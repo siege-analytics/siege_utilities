@@ -243,6 +243,24 @@ def no_matplotlib(monkeypatch):
         monkeypatch.setattr(mod, "MATPLOTLIB_AVAILABLE", False)
 
 
+@pytest.mark.parametrize(
+    ("charts", "layout", "message"),
+    [
+        ([{"type": "radar", "title": "unsupported"}], "1x1", "Unknown chart type"),
+        ([{"type": "bar"}, {"type": "line"}], "1x1", "Dashboard overflow"),
+    ],
+    ids=["unsupported-chart-type", "layout-overflow"],
+)
+def test_dashboard_validates_requests_before_missing_matplotlib_fallback(
+    no_matplotlib, charts, layout, message
+):
+    """A missing renderer must not hide invalid dashboard requests."""
+    from siege_utilities.reporting.chart_generator import ChartGenerator
+
+    with pytest.raises(RuntimeError, match=message):
+        ChartGenerator().create_dashboard(charts, layout=layout)
+
+
 def _placeholder_warnings(record):
     return [str(w.message) for w in record if "placeholder" in str(w.message)]
 

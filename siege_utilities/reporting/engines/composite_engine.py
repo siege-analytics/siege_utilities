@@ -238,9 +238,6 @@ class CompositeChartMixin:
             ReportLab Image object
         """
         fig = None
-        if not MATPLOTLIB_AVAILABLE:
-            return self._create_placeholder_chart(width, height, missing="matplotlib")
-
         try:
             # Parse layout: "<columns>x<rows>"; anything else is 2x2, as on develop.
             if 'x' in layout:
@@ -260,7 +257,7 @@ class CompositeChartMixin:
                     raise ValueError(f"Unknown chart type {chart_type!r} for {name!r}")
 
             if not MATPLOTLIB_AVAILABLE:
-                return self._create_placeholder_chart(width, height, "Matplotlib not available")
+                return self._create_placeholder_chart(width, height, missing="matplotlib")
 
             # Create subplot grid with very conservative sizing to prevent ReportLab crashes
             fig, axes = plt.subplots(rows, cols, figsize=(width, height), dpi=self.default_dpi)
