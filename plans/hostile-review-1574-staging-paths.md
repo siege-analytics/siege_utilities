@@ -3,19 +3,35 @@ ticket_refs:
   - siege-analytics/siege_utilities#1574: summarized in the self-review ticket comment
 ---
 
-# Hostile review: #1574 / PR #1739 staging-directory path shapes
+# Hostile review: #1574 / PR #1739 staging paths (superseded)
 
-Reviewer: a separate read-only review agent (same model family as the implementer). The cross-family exact-head re-review by the independent PR reviewer is still required and is requested after push.
-Scope: the uncommitted diff on top of the develop merge `378ca022` (`spark_utils.py`, `tests/test_atomic_write_with_staging_hadoop_fs.py`, `CHANGELOG.md`).
+The earlier hostile review in this file was of the branch before it was
+merged with develop `21281e20`. It reviewed `create_unique_staging_directory`
+path shapes and the original promotion, which cleared the caller's staging
+directory and deleted backups. That promotion design was replaced in the
+merge (commit `0a77e474`), so its findings no longer describe the code and
+are not repeated here as if they applied.
 
-## Findings and dispositions
+## Assumptions
 
-1. No blocker: the scheme regex `^[A-Za-z][A-Za-z0-9+.-]+:` keeps `C:/x`, `C:\x` and `\\server\share` local, matches uppercase schemes, and `rstrip('/')` keeps `file:///tmp/` and `hdfs://nn:8020/` intact.
-2. No blocker, documented: relative paths with a leading `name:` (`data:2024/x`) are now read as URIs. This matches Hadoop's own parsing, so it agrees with `atomic_write_with_staging`. Docstring and CHANGELOG now say so (follow-up 5, fixed).
-3. FOLLOW-UP, fixed: `Path("s3a://bucket/x")` stringifies to `s3a:/bucket/x`, silently losing the authority. A URI held in a `pathlib.Path` now raises `ValueError`; test `test_unique_staging_directory_rejects_a_uri_held_in_a_path`.
-4. FOLLOW-UP, fixed: the error text said "no authority or path" for `hdfs:/` and `file:///`, which do have a root path. Now "no authority or non-root path".
-5. FOLLOW-UP, fixed: the authority-less test accepted `ValueError`. It now requires the returned path.
-6. FOLLOW-UP, fixed: the `atomic_write_with_staging` `staging_directory` docstring now cross-references `create_unique_staging_directory` and the `fs.defaultFS` vs driver-local difference.
-7. No blocker: the new tests fail on `245969d6` (7 of 9 red there); the `Path.mkdir` patch uses `monkeypatch` and does not leak.
+The merged design is described in `plans/self-review-1574-staging-paths.md`.
 
-Verdict: no blockers; all follow-ups applied.
+## Test plan
+
+See `plans/self-review-1574-staging-paths.md`.
+
+## Findings
+
+Still applicable from the earlier review, because `create_unique_staging_directory`
+is carried over with only a docstring addition: a scheme of two or more characters is a URI and
+nothing is created on the driver; a URI held in a `pathlib.Path` raises
+`ValueError`; a URI with no authority or non-root path raises `ValueError`;
+and a one-letter drive prefix such as `C:/` stays local. The tests for these
+cases are in `tests/test_atomic_write_with_staging_hadoop_fs.py`.
+
+No hostile review of the merged promotion code has been recorded in this
+file.
+
+## Independent review
+
+Pending; the independent reviewer's record will be linked from #1574.
