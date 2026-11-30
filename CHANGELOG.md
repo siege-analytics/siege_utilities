@@ -1185,6 +1185,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   markdown-only schematics separately from execution groups and require code
   cells in every execution notebook. Align the notebook-system documentation
   with the schematic execution scope (#1671).
+- README, the Sphinx About and index pages and the Quick Start guide are
+  refreshed against the current code and no longer name a current release.
+  Examples that did not run are fixed: the Census examples call
+  `CensusAPIClient.fetch_data` (there is no `get_acs5`), the PL 94-171 example
+  calls `PLFileDownloader.get_data` (there is no `download_state`), the
+  `populate_demographics`, `populate_crosswalks` and `populate_nces` command
+  lines pass their required arguments, the Quick Start uses
+  `fetch_geographic_boundaries` instead of the deprecated
+  `get_census_boundaries`, imports `json` and passes a config to
+  `setup_distributed_environment`. The install extras, exception table,
+  services, Python support table and counts match the code, and the package
+  description is one tagline in `pyproject.toml`, the module docstring and
+  `__description__` (#1178).
 
 ## [6.0.0] - 2026-11-22
 

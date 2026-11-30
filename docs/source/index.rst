@@ -104,9 +104,8 @@ The canonical composition chain::
 
    **Releases** — `PyPI <https://pypi.org/project/siege-utilities/>`_ · `Release notes <https://github.com/siege-analytics/siege_utilities/releases>`_ · `Changelog <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md>`_
 
-   Each major release lists its breaking changes, each with a migration note,
-   under **BREAKING** in the changelog. Review them before upgrading across a
-   major version.
+   The changelog's **BREAKING** sections describe breaking changes, most with a
+   migration note. Review them before upgrading across a major version.
 
    Install: ``pip install siege-utilities``
 

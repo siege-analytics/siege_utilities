@@ -33,11 +33,11 @@ Releases and license
 --------------------
 
 Each release is published to `PyPI <https://pypi.org/project/siege-utilities/>`_
-from a verified version tag on ``main``. The
+from a verified version tag on ``main``. See the
 `release notes <https://github.com/siege-analytics/siege_utilities/releases>`_
-and the `changelog <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md>`_
-list every breaking change with a migration note; read them before upgrading
-across a major version.
+and the `changelog <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md>`_,
+whose **BREAKING** sections describe breaking changes, most with a migration
+note; read them before upgrading across a major version.
 
 Siege Utilities is licensed under Apache-2.0 from 6.0.0 on. Earlier releases
 keep the terms they were published under; see :doc:`license_model`.

@@ -6,7 +6,7 @@
 
 `siege_utilities` is the shared utilities library behind Siege Analytics workflows:
 
-**Releases:** [GitHub releases](https://github.com/siege-analytics/siege_utilities/releases) · [PyPI](https://pypi.org/project/siege-utilities/) · [Changelog and migration notes](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md). Each major release lists its breaking changes, each with a migration note, under **BREAKING** in the changelog; read them before upgrading across a major version.
+**Releases:** [GitHub releases](https://github.com/siege-analytics/siege_utilities/releases) · [PyPI](https://pypi.org/project/siege-utilities/) · [Changelog and migration notes](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md). The changelog's **BREAKING** sections describe breaking changes, most with a migration note; read them before upgrading across a major version.
 
 - Geospatial + GeoDjango boundary/data services (`[geo]` uses compatible wheels without system GDAL; source builds of Fiona/Rasterio, or installed Pyogrio, require libgdal; `[geodjango]` PostGIS; `[gdal]` native OSGeo bindings)
 - Census API, dataset selection, PL 94-171 and crosswalk tooling
@@ -101,9 +101,10 @@ Key exception types by subsystem:
 | geo.boundary_result | `BoundaryRetrievalError` (+ 6 subclasses) | `SiegeGeoError` | boundary lookup problems |
 
 All new exceptions use `raise ... from e` chaining — inspect `exc.__cause__`
-to see the underlying error. Because the exception types subclass standard
-Python exceptions, broad existing `except ValueError:` / `except LookupError:`
-handlers continue to work.
+to see the underlying error. Most of these types subclass `ValueError`,
+`LookupError` or `RuntimeError`, so broad existing handlers for those
+continue to work. `BoundaryRetrievalError` derives from `SiegeGeoError` →
+`SiegeError` → `Exception`; catch it, or `SiegeError`, directly.
 
 See [`docs/FAILURE_MODES.md`](docs/FAILURE_MODES.md) for the catalog of
 silent-swallow patterns this library has eliminated and the migration
@@ -296,7 +297,9 @@ python manage.py populate_congressional_terms
 # Recompute save()-derived fields on rows inserted with bulk_create
 python manage.py backfill_derived_fields --dry-run
 
-# Stage TIGER boundaries on S3 for Spark broadcast joins
+# Stage TIGER boundaries on S3 for Spark broadcast joins (needs the [s3] and
+# [geo] extras; --dry-run skips bucket creation and uploads but still builds
+# the S3 client)
 python manage.py stage_boundaries_s3 --year 2020 --type county --dry-run
 ```
 
@@ -442,7 +445,9 @@ report_gen.generate_pdf_report(report, output_path="report.pdf")
 A branded report draws the header, footer and page numbers on every page,
 uses the brand margins and colours its tables; wide tables are fitted to the
 page. `branding_config=None` (the default) looks the branding up by
-`client_name`, and `branding_config={}` gives an unbranded report. Logo URLs in
+`client_name`, and `branding_config={}` gives an unbranded report.
+`ReportGenerator` creates its `output_dir` (default `./reports`) when it is
+constructed; the PDF goes to `output_path`. Logo URLs in
 the branding are downloaded only with `fetch_remote_assets=True`; by default a
 PDF build makes no network calls. `AnalyticsReportGenerator` and
 `SocialMediaReportGenerator` take the same two arguments and return the path of
@@ -452,24 +457,26 @@ the PDF they write; PowerPoint decks come from `PowerPointGenerator`.
 
 ## Function Categories
 
+Main packages; the smaller `admin` (profile locations) and `data` (statistics primitives) packages are not listed.
+
 | Category | Package | Description | Extras |
 |----------|---------|-------------|--------|
 | **Core** | `core` | Logging, strings, basic utils | none |
 | **Config** | `config`, `conf` | Database, project, client and credential setup | none (`[config-extras]` for Hydra, `[credentials]` for keyring) |
 | **Files** | `files` | File ops, paths, remote downloads | none (`[data]` for tabular file formats) |
 | **Geo** | `geo` | Census data, boundaries, geocoding, isochrones, spatial ops, GeoDjango | `[geo]`, `[geodjango]` |
-| **Engines** | `engines` | One DataFrame API over pandas, DuckDB, Spark and PostGIS | `[data]`, `[performance]`, `[distributed]`, `[database]` |
+| **Engines** | `engines` | One DataFrame API over pandas, DuckDB, Spark and PostGIS | `[data]`, `[performance]`, `[distributed]`, `[database]` plus `[geo]` for PostGIS |
 | **Distributed** | `distributed`, `databricks` | Spark/HDFS helpers, Databricks bridge | `[distributed]`, `[databricks]` |
-| **Federation** | `trino`, `oss_unity_catalog` | Trino and open-source Unity Catalog clients | none |
+| **Federation** | `trino`, `oss_unity_catalog` | Trino federation SQL builders; external-table registration for open-source Unity Catalog | none |
 | **Analytics** | `analytics` | Google Analytics, Workspace (Sheets/Docs/Slides), Facebook, Snowflake | `[analytics]` |
 | **CRM** | `connectors` | Salesforce, HubSpot, Zoho, Microsoft Dynamics 365 | `[crm]` |
 | **Reporting** | `reporting` | Charts, maps, branded PDF reports, PowerPoint | `[reporting]` |
 | **Survey** | `survey` | RIM weighting and survey reports | `[survey]` |
 | **Domain data** | `political`, `economic`, `education`, `reference` | Political, economic and education data primitives and reference lookups | `[data]` for the economic, education and sample-data readers |
-| **Identifiers** | `identifiers`, `hygiene` | Entity identification, matching and data cleaning | none |
+| **Identifiers** | `identifiers` | Deterministic UUID5 identifiers and name, address and phone normalization | none |
 | **Schema** | `schema` | Schema migration runner | `[schema]` |
 | **Git** | `git` | Branch ops, commit management | none |
-| **Development** | `development`, `testing` | Architecture analysis, test environment setup | none |
+| **Development** | `development`, `testing`, `hygiene` | Architecture analysis, test environment setup, docstring generation | none |
 
 ## Installation Options
 
@@ -551,13 +558,14 @@ siege_utilities/
 ├── engines/             # One DataFrame API over pandas, DuckDB, Spark and PostGIS
 ├── distributed/         # Spark and HDFS helpers
 ├── databricks/          # Databricks auth, sessions, Unity Catalog, Lakebase, DataFrame bridge
-├── trino/, oss_unity_catalog/   # Trino and open-source Unity Catalog clients
+├── trino/, oss_unity_catalog/   # Trino federation SQL builders, open-source Unity Catalog table registration
 ├── connectors/          # Salesforce, HubSpot, Zoho, Dynamics 365 CRM connectors
 ├── analytics/           # GA4, Google Workspace (Sheets/Docs/Slides), Facebook, Snowflake
 ├── reporting/           # Branded PDF, PowerPoint, charts, maps, GA reports
 ├── survey/              # RIM weighting and survey reports
 ├── political/, economic/, education/, reference/   # Domain data primitives
-├── identifiers/, hygiene/   # Entity identification, matching, data cleaning
+├── identifiers/         # Deterministic UUID5 identifiers, name/address/phone normalization
+├── hygiene/             # Docstring generation for this package
 ├── schema/              # Schema migration runner
 ├── files/               # File operations, hashing, remote downloads
 ├── git/                 # Branch and commit helpers

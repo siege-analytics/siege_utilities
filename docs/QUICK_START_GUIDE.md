@@ -118,8 +118,11 @@ without them.
 # Requires the [distributed] extra (PySpark)
 from siege_utilities.distributed import create_local_config, setup_distributed_environment
 
-config = create_local_config(data_path="data/")
-spark, data_url, dependency_url = setup_distributed_environment(config)
+config = create_local_config(data_path="data/")  # must be an existing directory
+# Returns (spark, data_url, None): data_url is the HDFS path or file:// URL of
+# the data path; dependency_paths is not yet supported, so the third element
+# is always None.
+spark, data_url, _ = setup_distributed_environment(config)
 ```
 
 ### Databricks (first-class target)
