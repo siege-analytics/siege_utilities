@@ -662,7 +662,8 @@ class AlignmentResult:
         data: Aligned DataFrame with GEOIDs in the target vintage.
         source_vintage: Original boundary vintage year.
         target_vintage: Target boundary vintage year.
-        method: Method used for alignment (``'crosswalk'`` or ``'areal'``).
+        method: Method used for alignment (``'identity'``, ``'crosswalk'``, or
+            ``'areal'``).
         rows_before: Row count before alignment.
         rows_after: Row count after alignment.
         warnings: Any warnings generated during alignment.
@@ -683,11 +684,12 @@ class LongitudinalAligner:
     Aligns forward (older vintage to newer) one decade at a time, e.g.
     2000->2010->2020, or copies the data for equal vintages. Each step tries
     the Census crosswalk (published for 2010->2020 at tract, block_group, and
-    county). When the crosswalk is unavailable, including steps with no
-    published crosswalk, which the crosswalk client rejects before any cache
-    access or download, the step falls back to areal interpolation, with
-    ``method="areal"``, a result warning and a WARNING log. Backward
-    alignment (newer vintage to older) raises ValueError before any step.
+    county). When the crosswalk client raises ``CrosswalkUnavailable`` (no
+    published crosswalk for the step, rejected before any cache access or
+    download), the step falls back to areal interpolation, with
+    ``method="areal"``, a result warning and a WARNING log. Every other
+    crosswalk error propagates. Backward alignment (newer vintage to older)
+    raises ValueError before any step.
 
     Parameters
     ----------
@@ -755,6 +757,10 @@ class LongitudinalAligner:
         Returns
         -------
         AlignmentResult
+            Aligned data and provenance. Areal interpolation is used only when
+            no crosswalk is published for a forward step (the crosswalk client
+            raises ``CrosswalkUnavailable``), and is reported in ``method`` and
+            ``warnings``.
 
         Raises
         ------
@@ -763,6 +769,14 @@ class LongitudinalAligner:
             not a decennial vintage. These are rejected before crosswalk or
             areal interpolation. A forward step with no published crosswalk is
             not an error: it uses areal interpolation, as described above.
+        RuntimeError
+            If the crosswalk is unavailable and areal interpolation also fails.
+            Includes the failing transition and both causes, chained from the
+            areal error; no partial result is returned. A missing optional
+            dependency (``ImportError``) from areal interpolation propagates
+            unchanged, keeping its install hint. Every other crosswalk error,
+            such as the refusal to area-weight intensive columns on a merge,
+            propagates unchanged.
         """
         geo = geography or self.geography
         sfips = state_fips or self.state_fips
@@ -823,6 +837,9 @@ class LongitudinalAligner:
                     numeric,
                 )
 
+        # Keep crosswalk dependencies lazy, as in _apply_crosswalk_step.
+        from ..crosswalk.crosswalk_client import CrosswalkUnavailable
+
         for src, tgt in chain:
             # Only pass carried coverage when there is some, so step helpers
             # keep their earlier call shape on a first step.
@@ -837,10 +854,11 @@ class LongitudinalAligner:
                     f"{c}_coverage" for c in value_cols
                     if f"{c}_coverage" in current_df.columns
                 ]
-            except Exception as exc:
-                # Any crosswalk-step failure falls back to areal interpolation.
+            except CrosswalkUnavailable as exc:
+                # The client signals missing coverage explicitly; processing,
+                # validation, and download failures must propagate unchanged.
                 log.warning(
-                    "Crosswalk %d→%d failed (%s), trying areal interpolation",
+                    "Crosswalk %d→%d unavailable (%s), trying areal interpolation",
                     src, tgt, exc,
                 )
                 try:
@@ -853,23 +871,16 @@ class LongitudinalAligner:
                     warnings.append(
                         f"Used areal interpolation for {src}→{tgt} (crosswalk unavailable)"
                     )
+                except ImportError:
+                    # A missing optional dependency is not an alignment
+                    # failure; keep its install hint for the caller.
+                    raise
                 except Exception as areal_exc:
-                    msg = (
+                    raise RuntimeError(
                         f"Both crosswalk and areal interpolation failed for "
-                        f"{src}→{tgt}: {areal_exc}"
-                    )
-                    log.warning(msg)
-                    warnings.append(msg)
-                    # Return data as-is with warning
-                    return AlignmentResult(
-                        data=current_df,
-                        source_vintage=source_vintage,
-                        target_vintage=self.target_vintage,
-                        method="failed",
-                        rows_before=rows_before,
-                        rows_after=len(current_df),
-                        warnings=warnings,
-                    )
+                        f"{src}→{tgt}: crosswalk unavailable ({exc}); "
+                        f"areal interpolation failed ({areal_exc})"
+                    ) from areal_exc
 
         return AlignmentResult(
             data=current_df,

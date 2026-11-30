@@ -136,11 +136,18 @@ def main(*, spark_boundary_only=False):
     source = gpd.GeoDataFrame(nan_data, geometry=[box(0, 0, 1, 1), box(0, 1, 1, 2)], crs=3857)
     target = gpd.GeoDataFrame({"GEOID": ["T1"]}, geometry=[box(0, 0, 1, 2)], crs=3857)
     spatial_data = import_module("siege_utilities.geo.spatial_data")
+    # Since #1408 the aligner no longer masks the crosswalk's refusal to
+    # area-weight intensive columns on a merge with areal interpolation: only a
+    # CrosswalkUnavailable step falls back, so this refusal propagates.
     with patch.object(cp, "get_crosswalk", return_value=xwalk.drop(columns="overlap_area").assign(area_weight=[1.0, 1.0])):
         with patch.object(spatial_data, "get_census_boundaries", side_effect=lambda year, **kwargs: source.drop(columns="rate") if year == 2010 else target):
-            aligned = longitudinal.LongitudinalAligner().align(nan_data, source_vintage=2010, intensive_columns=["rate"])
-    assert aligned.method == "areal" and np.isclose(aligned.data.rate.iloc[0], 0.2)
-    print(f"align NaN fallback: rate={aligned.data.rate.iloc[0]}, method={aligned.method}")
+            try:
+                longitudinal.LongitudinalAligner().align(nan_data, source_vintage=2010, intensive_columns=["rate"])
+            except ValueError as exc:
+                assert "area-weight intensive" in str(exc)
+                print("align with an ambiguous merge: refusal propagates (ValueError, no areal fallback)")
+            else:
+                raise AssertionError("Aligner masked the crosswalk refusal")
 
     source = gpd.GeoDataFrame({"rate": [np.nan, 0.8]}, geometry=[box(0, 0, 1, 1), box(10, 10, 11, 11)], crs=3857)
     target = gpd.GeoDataFrame({"id": [1, 2]}, geometry=source.geometry, crs=3857)

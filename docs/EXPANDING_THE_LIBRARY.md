@@ -155,8 +155,12 @@ review:
   reconstruct it as `source_area * area_weight`. Weighting by whole-source
   area ignores partial overlap and produces a wrong mean. A merge the
   crosswalk cannot express (only an allocation factor, no absolute area)
-  raises rather than returning a wrong number; `LongitudinalAligner` then
-  falls back to real areal interpolation.
+  raises rather than returning a wrong number, and `LongitudinalAligner`
+  lets that error propagate. The aligner falls back to areal interpolation
+  only when the crosswalk client raises `CrosswalkUnavailable` (no published
+  crosswalk for the step); if areal interpolation then fails, it raises
+  `RuntimeError` naming both causes instead of returning partial data. Call
+  areal interpolation explicitly for intensive columns on such merges.
 - **Missing values** are excluded per variable from both the numerator and
   the denominator, so `[0.2, NaN]` yields `0.2`, not `0.1`.
 - **Zero-overlap sources contribute nothing** and must not trigger a false

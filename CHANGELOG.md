@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
+- `LongitudinalAligner.align` falls back to areal interpolation only when the
+  crosswalk client raises the new `CrosswalkUnavailable` (a `ValueError`
+  subclass exported from `siege_utilities.geo.crosswalk`) for a step with no
+  published crosswalk. Every other crosswalk error, such as a download or
+  validation failure or the processor's refusal to area-weight intensive
+  columns on a merge, now propagates unchanged; 6.0.0 and earlier releases
+  caught it and fell back to areal interpolation. If areal interpolation also
+  fails after an unavailable crosswalk, `align` raises `RuntimeError` naming
+  the transition and both causes, chained from the areal error, instead of
+  returning partial data with `method="failed"`. A missing optional areal
+  dependency raises its `ImportError` unchanged. The client also raises
+  `CrosswalkUnavailable` for a geography listed as unavailable for a year
+  pair, not only for an unlisted one. The fallback WARNING log now reads
+  `Crosswalk <source>→<target> unavailable` instead of `... failed`.
+  **Migration:** catch `CrosswalkUnavailable` (or `ValueError`) from
+  crosswalk calls and `RuntimeError` from `align` instead of checking
+  `method="failed"`; do not rely on an areal fallback after any other
+  crosswalk error, and call areal interpolation explicitly for intensive
+  columns on a merge the crosswalk cannot express. Log filters matching the
+  old `failed` wording must match `unavailable` (#1408).
+
 - `create_spark_session_with_databases` changes its default JDBC drivers to
   pgjdbc 42.7.15, MySQL Connector/J 26.10.0 and Oracle ojdbc8 23.26.3.0.0,
   replacing pgjdbc 42.3.1, mysql-connector-java 8.0.28 and ojdbc8 21.1.0.0
