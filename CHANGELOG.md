@@ -97,12 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session, and this call's staging child is renamed to the destination on
   that filesystem. The staging ownership and `mode` behaviour of the entry
   above are unchanged. How atomic the promotion is depends on the
-  filesystem: on HDFS and the local filesystem (`file:`) a directory rename
-  is atomic, so a reader never sees a partly published destination; object
-  stores such as S3A, GCS and Azure Blob implement a directory rename as a
-  copy of every object followed by a delete, so promotion there is not
-  atomic and a failure part-way can leave partial output until recovery
-  removes it. On those stores directories are key prefixes, so whether a
+  filesystem. On HDFS the staged directory is renamed to the destination,
+  which is atomic within one HDFS namespace. On the local filesystem
+  (`file:`) the staged output is first moved into a hidden sibling of the
+  destination, `.<name>_staging_<uuid>` in the destination's own directory,
+  as 6.0.0 copied it there (#1509): when the staging directory is on another
+  mount, Hadoop's local rename falls back to copying file by file, and that
+  copy lands only in the hidden sibling. The destination is then replaced by
+  a rename within its own directory, so a reader never sees it partly
+  published and a copy failure leaves it untouched. Object stores such as
+  S3A, GCS and Azure Blob implement a directory rename as a copy of every
+  object followed by a delete, so promotion there is not atomic and a
+  failure part-way can leave partial output until recovery removes it. On
+  those stores directories are key prefixes, so whether a
   call "created" its staging directory is a weak notion, and the staging
   directory is only ever removed with a non-recursive delete. Behaviour
   changes:
@@ -125,8 +132,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     file untouched (6.0.0 also raised there, when its rename failed). The
     promoted files are verified against the staged ones (names and sizes).
     If promotion fails, the previous destination is restored, including an
-    empty destination directory; if that recovery fails, `RuntimeError`
-    names the backup it kept.
+    empty destination directory (on the local filesystem with its previous
+    permissions); if that recovery fails, `RuntimeError` names the backup it
+    kept. As in 6.0.0, a destination that is a symbolic link to a non-empty
+    directory has the link itself moved aside as the backup, and any other
+    symbolic link (to an empty directory, to a file, or dangling) raises
+    `NotADirectoryError` and is left untouched.
+  - A destination spelled through `..` past a symbolic link (`link/../x`) is
+    now published at its lexical reading, as Spark resolves it; 6.0.0
+    published it at the path the operating system resolves through the
+    link. The refusing modes still treat either reading as existing.
+  - After a successful publish, an error removing a staging directory that
+    the call created now propagates instead of only being logged. A refusal
+    because the directory is not empty still only logs and leaves it.
+  - `spark_utils.shutil` and `spark_utils.tempfile` are no longer
+    attributes of the module, so code that patches them must patch the
+    standard-library modules instead.
   - `create_unique_staging_directory` no longer creates a literal local
     directory tree for a URI `base_path`. Any scheme of two or more
     characters, with or without `//authority` (`s3a://`, `hdfs://`,
@@ -140,9 +161,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     scheme-less `base_path` is still created eagerly on the driver's local
     disk and is not looked up through `fs.defaultFS`; one-letter drive
     prefixes such as `C:/` stay local.
-  None of this was run against a live HDFS, S3, ABFS or DBFS cluster; the
-  tests use a disk-backed Hadoop filesystem double and real Spark on the
-  local filesystem.
+  None of this was run against a live HDFS, S3, ABFS or DBFS cluster or
+  across two real mounts; the tests use a disk-backed Hadoop filesystem
+  double, including Hadoop's local copy fallback, and real Spark on the
+  local filesystem with that fallback forced.
   **Migration:** keep the staging directory and the destination on one
   filesystem, with the destination outside the staging directory's own path
   and not containing it. Expect empty output to raise rather than succeed.

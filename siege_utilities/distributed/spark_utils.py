@@ -1103,7 +1103,9 @@ def _driver_local_path(path: str) -> str:
     """The driver-local spelling of a ``file:`` or scheme-less path string."""
     text = str(path)
     if text.lower().startswith('file:'):
-        return urllib.parse.urlsplit(text).path or '/'
+        # Strip only the scheme and authority, as Hadoop does: '#' and '?'
+        # are part of the path, not a fragment or query.
+        return re.sub(r'^file:(//[^/]*)?', '', text, flags=re.IGNORECASE) or '/'
     return text
 
 
@@ -1123,11 +1125,19 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     incomplete output and restore the previous destination. Existing
     contents of ``staging_directory`` are never deleted or published (#1840).
 
-    This is not a transaction: readers may see a brief absence between the two
-    renames. How much of it is atomic depends on the filesystem class:
+    This is not a transaction: readers may see a brief absence between the
+    backup rename and the publishing rename. How much of it is atomic depends
+    on the filesystem class:
 
-    * HDFS and the local filesystem (``file:``) rename a directory atomically,
-      so the destination is never seen partially published.
+    * HDFS publishes by renaming the staged directory to the destination,
+      which is atomic within one HDFS namespace.
+    * On the local filesystem (``file:``) the staged output is first moved
+      into a hidden sibling of the destination, ``.<name>_staging_<uuid4hex>``
+      in the destination's own directory. When the staging directory is on
+      another mount, Hadoop's local rename falls back to copying file by
+      file, and that copy lands only in the hidden sibling. The destination is
+      then replaced by a rename within its own directory, so a reader never
+      sees it partially published, and a copy failure leaves it untouched.
     * Object stores such as S3A, GCS and Azure Blob implement a directory
       rename as a copy of every object followed by a delete. Promotion there
       is NOT atomic: readers can see a partially published destination, and a
@@ -1185,9 +1195,15 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         staging write always goes to a fresh path). ``'overwrite'``
         (default) and ``'append'`` replace an existing destination; a
         non-empty one is first renamed to ``<name>_backup_<uuid>``, which is
-        kept, and an empty one is removed and replaced without a backup. A
-        destination that is a file raises ``NotADirectoryError`` before
-        anything is published and is left untouched. ``'append'`` does not
+        kept, and an empty one is removed and replaced without a backup (if
+        publishing then fails it is put back, on the local filesystem with
+        its previous permissions). A destination that is a file, or on the
+        local filesystem a symbolic link that is not a link to a non-empty
+        directory, raises ``NotADirectoryError`` before anything is published
+        and is left untouched. A destination spelled with ``..`` is published
+        at its lexical reading, as Spark resolves it, even where the
+        operating system would resolve it through a symbolic link to another
+        directory. ``'append'`` does not
         merge into the destination. ``'error'``/``'errorifexists'`` raise
         ``FileExistsError`` if the destination exists, before anything is
         written. ``'ignore'`` returns without writing if it exists. The
@@ -1224,14 +1240,17 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         custom writer must too.
     NotADirectoryError
         ``mode`` is ``'overwrite'`` or ``'append'`` and ``final_destination``
-        is a file. Raised after the staging write and before anything is
-        published; the file is left untouched.
+        is a file, or on the local filesystem a symbolic link that is not a
+        link to a non-empty directory. Raised after the staging write and
+        before anything is published; the destination is left untouched.
     OSError
         The staged output contains no data files (only markers such as
         ``_SUCCESS``, or nothing); a Hadoop mutation returns False; a rename
-        is incomplete; or promoted data differs from the staged file names
-        and sizes. On object stores a failure part-way through the
-        copy-based rename can leave partial output before recovery runs.
+        is incomplete, including a local copy into the hidden sibling that
+        fails part-way (the destination is then untouched); or promoted data
+        differs from the staged file names and sizes. On object stores a
+        failure part-way through the copy-based rename can leave partial
+        output before recovery runs.
     RuntimeError
         No JVM-backed Spark session is available (Spark Connect is
         unsupported), or recovery fails. A recovery error identifies the
@@ -1311,8 +1330,10 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     # Never delete caller-owned contents (#1840): write into a unique child
     # path this call owns, and remove the parent only if this call made it.
     if is_local_fs:
-        # os.makedirs itself decides ownership: no check-then-create race.
-        local_root = _driver_local_path(staging_directory)
+        # os.makedirs itself decides ownership: no check-then-create race. It
+        # runs on the qualified Hadoop path, the same directory that is
+        # removed below, whatever the driver's cwd or a '#' or '?' in the URI.
+        local_root = staging_root.toUri().getPath()
         try:
             os.makedirs(local_root)
             created_staging_root = True
@@ -1335,6 +1356,7 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     backup_ready = False
     promotion_started = False
     primary_failed = False
+    publish_sibling = None
     try:
         log_info(f'Starting staged write to {final.toString()}')
         log_info(f'Using staging directory: {work.toString()}')
@@ -1351,16 +1373,41 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         staged_files = _hadoop_data_files(fs, work)
         if not fs.mkdirs(final.getParent()):
             raise OSError(f'Failed to create destination parent: {final.toString()}')
+        local_final = final.toUri().getPath() if is_local_fs else None
         if fs.exists(final) and not fs.isDirectory(final):
             # As before #1574: a directory cannot replace a file; leave it.
             raise NotADirectoryError(
                 f'{final_destination} exists and is not a directory; it was left untouched'
             )
+        if (is_local_fs and os.path.islink(local_final)
+                and not (os.path.isdir(local_final) and os.listdir(local_final))):
+            # As before #1574: only a link to a non-empty directory is moved
+            # aside as the backup; any other link (to an empty directory, to a
+            # file, or dangling) is not replaced.
+            raise NotADirectoryError(
+                f'{final_destination} is a symbolic link that is not a non-empty '
+                'directory; it was left untouched'
+            )
         removed_empty_destination = False
+        empty_destination_mode = None
+        publish_source = work
         try:
+            if is_local_fs:
+                # Hadoop's local rename falls back to a file-by-file copy when
+                # rename(2) fails, for example across mounts. Land the output
+                # in a hidden sibling of the destination first, so any copy
+                # happens where readers do not look and the visible step is a
+                # rename within the destination's own directory (#1509).
+                publish_sibling = hadoop_path(
+                    final.getParent(), f'.{final.getName()}_staging_{uuid.uuid4().hex}'
+                )
+                _hadoop_rename(fs, work, publish_sibling)
+                publish_source = publish_sibling
             if fs.exists(final):
                 # An empty destination is replaced without a backup; a
                 # non-empty one is renamed to a backup that is kept.
+                if is_local_fs:
+                    empty_destination_mode = os.stat(local_final).st_mode & 0o7777
                 removed_empty_destination = _hadoop_remove_dir_if_empty(
                     fs, final, 'destination')
                 if not removed_empty_destination:
@@ -1371,7 +1418,7 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                     _hadoop_rename(fs, final, backup)
                     backup_ready = True
             promotion_started = True
-            _hadoop_rename(fs, work, final)
+            _hadoop_rename(fs, publish_source, final)
             if _hadoop_data_files(fs, final) != staged_files:
                 raise OSError(f'Promoted files differ from staging: {final.toString()}')
         except BaseException as promotion_error:
@@ -1388,6 +1435,8 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                     # Put back the empty destination directory this call removed.
                     if not fs.mkdirs(final):
                         raise OSError(f'Failed to recreate destination: {final.toString()}')
+                    if empty_destination_mode is not None:
+                        os.chmod(local_final, empty_destination_mode)
             except BaseException as recovery_error:
                 backup_location = backup.toString() if backup is not None else 'none'
                 raise RuntimeError(
@@ -1403,12 +1452,17 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         primary_failed = True
         raise
     finally:
-        # Only this call's child is deleted recursively; the caller's
-        # staging directory and anything else in it are never touched.
-        try:
-            _hadoop_delete_if_exists(fs, work)
-        except (OSError, _Py4JError) as cleanup_error:
-            log_error(f'Error cleaning up staging directory {work.toString()}: {cleanup_error}')
+        # Only this call's child, and its hidden sibling of the destination,
+        # are deleted recursively; the caller's staging directory and
+        # anything else in it are never touched.
+        for owned in (work, publish_sibling):
+            if owned is None:
+                continue
+            try:
+                _hadoop_delete_if_exists(fs, owned)
+            except (OSError, _Py4JError) as cleanup_error:
+                log_error(f'Error cleaning up staging directory {owned.toString()}: '
+                    f'{cleanup_error}')
         if created_staging_root:
             try:
                 _hadoop_remove_dir_if_empty(fs, staging_root)

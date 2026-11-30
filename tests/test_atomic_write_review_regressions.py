@@ -150,6 +150,46 @@ def test_staging_write_failure_preserves_destination(tmp_path, monkeypatch, exis
     assert sorted(tmp_path.iterdir()) == ([final] if existing else [])
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_staging_copy_failure_preserves_destination(tmp_path, monkeypatch, existing):
+    """#1509: the staged output is copied beside the destination before it is
+    published. Here Hadoop's local rename falls back to copying (as it does
+    across mounts) and the second file copy fails: the destination is
+    untouched and nothing is left beside it."""
+    from siege_utilities.distributed import spark_utils
+    from tests import hadoop_fs_support
+
+    final = tmp_path / "final"
+    staging = tmp_path / "staging"
+    if existing:
+        final.mkdir()
+        (final / "old.csv").write_bytes(b"old complete data")
+    fs = HadoopFileSystem("file://", rename_between_directories="copy")
+    real_copy = hadoop_fs_support.shutil.copy2
+    copies = []
+
+    def interrupted_copy(source, destination, *args, **kwargs):
+        copies.append(destination)
+        if len(copies) == 2:
+            raise OSError("second copy failed")
+        return real_copy(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(hadoop_fs_support.shutil, "copy2", interrupted_copy)
+    with pytest.raises(OSError, match="second copy failed"):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs, ThreePartWriter()), str(final), str(staging),
+        )
+
+    assert len(copies) == 2
+    assert all(Path(copy).parent.name.startswith(".final_staging_") for copy in copies)
+    if existing:
+        assert sorted(p.name for p in final.iterdir()) == ["old.csv"]
+        assert (final / "old.csv").read_bytes() == b"old complete data"
+    else:
+        assert not final.exists()
+    assert sorted(tmp_path.iterdir()) == ([final] if existing else [])
+
+
 def test_staging_publish_failure_restores_backup(tmp_path, monkeypatch):
     from siege_utilities.distributed import spark_utils
 
@@ -160,8 +200,7 @@ def test_staging_publish_failure_restores_backup(tmp_path, monkeypatch):
     real_rename = fs.rename
 
     def fail_publication(source, destination):
-        # The published directory is this call's own child of the staging path.
-        if source.getName().startswith("staging_"):
+        if source.getName().startswith(".final_staging_"):
             assert sorted(p.name for p in fs.local(source).iterdir()) == [
                 "part-0.csv", "part-1.csv", "part-2.csv",
             ]
@@ -177,8 +216,9 @@ def test_staging_publish_failure_restores_backup(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [final]
 
 
+@pytest.mark.parametrize("between_directories", ["rename", "copy"])
 @pytest.mark.parametrize("existing", ["absent", "empty", "nonempty"])
-def test_staging_publishes_all_parts_together(tmp_path, monkeypatch, existing):
+def test_staging_publishes_all_parts_together(tmp_path, monkeypatch, existing, between_directories):
     from siege_utilities.distributed import spark_utils
 
     final = tmp_path / "final"
@@ -187,13 +227,14 @@ def test_staging_publishes_all_parts_together(tmp_path, monkeypatch, existing):
         final.mkdir()
     if existing == "nonempty":
         (final / "old.csv").write_bytes(b"old complete data")
-    fs = HadoopFileSystem("file://")
+    fs = HadoopFileSystem("file://", rename_between_directories=between_directories)
     real_rename = fs.rename
     publications = []
 
     def rename(source, destination):
-        # The published directory is this call's own child of the staging path.
-        if source.getName().startswith("staging_"):
+        # Only the hidden sibling beside the destination is ever published.
+        if source.getName().startswith(".final_staging_"):
+            assert fs.local(source).parent == final.parent
             assert sorted(p.name for p in fs.local(source).iterdir()) == [
                 "part-0.csv", "part-1.csv", "part-2.csv",
             ]
