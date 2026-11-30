@@ -1,5 +1,5 @@
 """
-siege_utilities — lazy-loaded package for data engineering, analytics, and distributed computing.
+siege_utilities — composable, lazy-loaded tools for geospatial, data engineering, analytics, and reporting workflows.
 
 Only core logging, settings, and string utilities are loaded eagerly.
 All other modules are loaded on first access via PEP 562 __getattr__.
@@ -32,7 +32,7 @@ try:
 except (ImportError, ValueError, ModuleNotFoundError):
     __version__ = "6.0.0"  # fallback for editable installs without metadata
 __author__ = "Siege Analytics"
-__description__ = "Comprehensive utilities for data engineering, analytics, and distributed computing"
+__description__ = "Composable Python tools for geospatial, data engineering, analytics, and reporting workflows."
 
 # ── Dependency wrapper for graceful failures ─────────────────────────
 

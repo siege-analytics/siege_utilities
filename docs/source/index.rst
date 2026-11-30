@@ -102,13 +102,11 @@ The canonical composition chain::
 
 .. note::
 
-   **v5.0.0** (November 2026) — `PyPI <https://pypi.org/project/siege-utilities/5.0.0/>`_ · `Release notes <https://github.com/siege-analytics/siege_utilities/releases/tag/v5.0.0>`_
+   **Releases** — `PyPI <https://pypi.org/project/siege-utilities/>`_ · `Release notes <https://github.com/siege-analytics/siege_utilities/releases>`_ · `Changelog <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md>`_
 
-   This major release hardens file and directory creation against unsafe names,
-   makes docstring generation a dry run by default, and changes the release
-   process to publish only verified tags from ``main``. Review the
-   `v5.0.0 migration notes <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md#500---2026-11-20>`_
-   before upgrading.
+   Each major release lists its breaking changes, each with a migration note,
+   under **BREAKING** in the changelog. Review them before upgrading across a
+   major version.
 
    Install: ``pip install siege-utilities``
 

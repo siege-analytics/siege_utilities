@@ -1,10 +1,12 @@
 # Quick Start Guide - Siege Utilities
 
-Get up and running with Siege Utilities 5.0.0. This guide is ordered by
+Get up and running with Siege Utilities. This guide is ordered by
 architectural priority: geo is the gravitational center, engines scale it,
 credentials unlock it, and domain packages feed it. See the
-[full documentation](https://siege-analytics.github.io/siege_utilities/) and
-[5.0.0 migration notes](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md#500---2026-11-20) before upgrading.
+[full documentation](https://siege-analytics.github.io/siege_utilities/), and
+read the BREAKING entries and migration notes in the
+[changelog](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md)
+before upgrading across a major version.
 
 ## Installation
 
@@ -31,15 +33,23 @@ scale the computation; reporting presents the results.
 ## 1. Geospatial (the gravitational center)
 
 ```python
-import siege_utilities as su
+import json
 
-# Get Census boundaries — the starting point for most analyses
-counties = su.get_census_boundaries(
+import siege_utilities as su
+from siege_utilities.geo import fetch_geographic_boundaries
+
+# Get Census boundaries — the starting point for most analyses.
+# The result carries the GeoDataFrame or a machine-readable error.
+result = fetch_geographic_boundaries(
     year=2020,
     geographic_level='county',
-    state_fips='06'  # California
+    state_fips='06',  # California
 )
-print(f"Found {len(counties)} counties")
+if result.success:
+    counties = result.geodataframe
+    print(f"Found {len(counties)} counties")
+else:
+    print(f"{result.error_code} at {result.error_stage}: {result.message}")
 
 # Geocode addresses into the coordinate system
 addresses = ["San Francisco, CA", "Los Angeles, CA"]
@@ -105,8 +115,11 @@ without them.
 ## 4. Distributed Computing
 
 ```python
-# Spark Connect — setup requires PySpark
-spark, data_path = su.setup_distributed_environment()
+# Requires the [distributed] extra (PySpark)
+from siege_utilities.distributed import create_local_config, setup_distributed_environment
+
+config = create_local_config(data_path="data/")
+spark, data_url, dependency_url = setup_distributed_environment(config)
 ```
 
 ### Databricks (first-class target)
@@ -202,7 +215,7 @@ clean_text = su.remove_wrapping_quotes_and_trim('  "hello world"  ')
 #     print("not available")  # caller cannot distinguish this from success
 
 # RIGHT — let the error propagate with context:
-from siege_utilities.geo import get_census_boundaries  # raises ImportError if GDAL missing
+from siege_utilities.geo import fetch_geographic_boundaries  # raises ImportError if the [geo] extra is missing
 ```
 
 ### Configuration Issues
@@ -220,7 +233,7 @@ create_default_profiles()
 
 ## Next Steps
 
-1. **Notebooks**: 41 notebooks in `notebooks/` — 29 live, 12 archived. Start with `notebooks/README.md`; use `python3 scripts/check_notebook_inventory.py --json` for the current governed/live/archive inventory.
+1. **Notebooks**: 42 notebooks in `notebooks/` — 30 live, 12 archived. Start with `notebooks/README.md`; use `python3 scripts/check_notebook_inventory.py --json` for the current governed/live/archive inventory.
 2. **Architecture**: `docs/ARCHITECTURE.md` for the full structural picture
 3. **Intent**: `docs/INTENT.md` for one-line module purposes
 4. **Tests**: `python -m pytest tests/` to verify the installation

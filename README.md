@@ -6,15 +6,17 @@
 
 `siege_utilities` is the shared utilities library behind Siege Analytics workflows:
 
-**Current release: [5.0.0](https://github.com/siege-analytics/siege_utilities/releases/tag/v5.0.0)** · [Upgrade and migration notes](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md#500---2026-11-20). The major release tightens path safety, makes docstring generation dry-run by default, and publishes only verified tags from `main`.
+**Releases:** [GitHub releases](https://github.com/siege-analytics/siege_utilities/releases) · [PyPI](https://pypi.org/project/siege-utilities/) · [Changelog and migration notes](https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md). Each major release lists its breaking changes, each with a migration note, under **BREAKING** in the changelog; read them before upgrading across a major version.
 
 - Geospatial + GeoDjango boundary/data services (`[geo]` uses compatible wheels without system GDAL; source builds of Fiona/Rasterio, or installed Pyogrio, require libgdal; `[geodjango]` PostGIS; `[gdal]` native OSGeo bindings)
-- Google Workspace write APIs (Sheets, Docs, Slides, Drive) with multi-account management
-- Census API/data selection/crosswalk tooling
+- Census API, dataset selection, PL 94-171 and crosswalk tooling
 - Isochrone analysis with configurable CRS and domain exceptions
-- Configuration and profile management
-- Distributed processing helpers (Spark/HDFS/Databricks)
-- Reporting and chart generation
+- Multi-engine DataFrames: the same operations on pandas, DuckDB, Spark and PostGIS (`engines/`)
+- Distributed and platform integrations: Spark/HDFS helpers (`distributed/`), the Databricks bridge (`databricks/`), Trino and Unity Catalog
+- Analytics and CRM connectors: Google Analytics, Facebook, Snowflake, Google Workspace write APIs (Sheets, Docs, Slides, Drive) with multi-account management, and Salesforce, HubSpot, Zoho and Microsoft Dynamics 365 (`connectors/`)
+- Domain packages for political, economic, education and survey (RIM weighting) data
+- Configuration, profile and credential management
+- Reporting: charts, maps, branded PDF reports and PowerPoint
 
 ## Related: Siege Analytics ZSH Configuration
 
@@ -31,8 +33,8 @@ They are designed to work together (the ZSH config sets up `SPARK_HOME`, `JAVA_H
 |---------|--------|-----|
 | 3.11 | **Fully supported** (floor) | Required pass |
 | 3.12 | **Fully supported** | Required pass |
-| 3.13 | **Supported** | Allow-failure while stabilizing |
-| 3.14 | **Experimental** | Not yet in CI (awaiting ecosystem wheels) |
+| 3.13 | **Supported** | Runs in CI; a failure fails the run but is not a required check |
+| 3.14 | **Experimental** | Runs in CI with `continue-on-error` while its native stack (numba, Apache Sedona, PySpark wheels) stabilizes |
 
 The library requires Python 3.11+. With compatible binary wheels, the `[geo]` extra installs its geospatial dependencies without system GDAL. It includes GeoPandas, Shapely, Fiona, PyProj and Rasterio through Tobler; Pyogrio availability depends on the resolved GeoPandas version. If pip must build Fiona or Rasterio from source (or Pyogrio when installed), install the matching system `libgdal` development files first. The native OSGeo bindings (`from osgeo import gdal`) are a separate opt-in `[gdal]` extra that requires a system libgdal matching the wheel version (see [Installation Options](#installation-options)). GeoDjango/PostGIS (`[geodjango]`) loads the system libgdal at runtime.
 
@@ -52,6 +54,7 @@ most common combinations.
 | **Geocoding + Demographics + Maps** | `pip install siege-utilities[geo,reporting,data]` | Census geocoder, geopandas, matplotlib, folium, plotly, pandas, numpy |
 | **Survey Analysis + Reports** | `pip install siege-utilities[survey,reporting,data]` | RIM weighting (weightipy), chart generation, PDF/PPTX export, pandas |
 | **Analytics Connectors** | `pip install siege-utilities[analytics,data]` | Google Analytics, Facebook, Snowflake, pandas |
+| **CRM Connectors** | `pip install siege-utilities[crm]` | Salesforce, HubSpot, Zoho and Microsoft Dynamics 365 connectors (MSAL for Dynamics), pandas |
 | **Multi-Engine DataFrames (local)** | `pip install siege-utilities[performance]` | DuckDB backend for fast local analytics |
 | **Multi-Engine DataFrames (cluster)** | `pip install siege-utilities[distributed]` | PySpark + Apache Sedona for distributed spatial processing |
 | **GeoDjango Spatial Platform** | `pip install siege-utilities[geo,geodjango,data]` | Full spatial models, services, management commands, PostGIS |
@@ -90,9 +93,12 @@ Key exception types by subsystem:
 | reporting.chart_types | `ChartCreationError` | `RuntimeError` | `create_function` failed |
 | reporting.client_branding | `ClientBrandingNotFoundError` | `LookupError` | named client has no config |
 | reporting.client_branding | `ClientBrandingError` | `RuntimeError` | I/O or YAML parse failure |
+| reporting.client_branding | `BrandingConfigError` | `ValueError` | a branding entry has the wrong shape (e.g. `page_margins.left`) |
+| reporting.client_branding | `BrandingColorError` | `BrandingConfigError` | a branding `colors` entry is not a readable colour |
+| reporting.report_generator | `TableRowTooTallError` | `ValueError` | a table row is taller than a page and cannot be split; no PDF is written |
 | geo.census_geocoder | `CensusGeocodeError` | `RuntimeError` | Census API/network failure |
 | geo.spatial_data | `SpatialDataError` | `RuntimeError` | portal dataset / OSM failure |
-| geo.boundary_result | `BoundaryRetrievalError` (+ 6 subclasses) | `Exception` | boundary lookup problems |
+| geo.boundary_result | `BoundaryRetrievalError` (+ 6 subclasses) | `SiegeGeoError` | boundary lookup problems |
 
 All new exceptions use `raise ... from e` chaining — inspect `exc.__cause__`
 to see the underlying error. Because the exception types subclass standard
@@ -196,7 +202,7 @@ pip install -e ".[dev]"
 3. Validate notebooks and notebook outputs:
 
 ```bash
-python -m pytest -q --no-cov tests/test_notebooks_output_policy.py
+python -m pytest -q --no-cov tests/test_notebook_hygiene.py
 ```
 
 If your change updates user-facing workflows or APIs, update the impacted notebooks and ensure `notebooks/output/` artifacts remain reviewable.
@@ -209,25 +215,33 @@ If your change updates user-facing workflows or APIs, update the impacted notebo
 
 ## GeoDjango Integration
 
-Full spatial data platform with **37 concrete models**, **9 population services**, and **7 management commands**.
+A spatial data platform of boundary, demographic, crosswalk, redistricting and political models, with population services and management commands to load them.
 
 ### Model Hierarchy
+
+Abbreviated; the full set is in `siege_utilities/geo/django/models/`.
 
 ```
 TemporalGeographicFeature (abstract — no geometry)
 ├── TemporalBoundary (abstract — MultiPolygon)
 │   ├── CensusTIGERBoundary (abstract — GEOID + TIGER metadata)
 │   │   ├── State, County, Tract, BlockGroup, Block, Place, ZCTA
-│   │   ├── CongressionalDistrict, CBSA, UrbanArea
+│   │   ├── CongressionalDistrict, CBSA, UrbanArea, PUMA, TribalArea, CountySubdivision
 │   │   ├── StateLegislativeUpper, StateLegislativeLower, VTD, Precinct
-│   │   └── SchoolDistrictElementary, Secondary, Unified
+│   │   ├── SchoolDistrictElementary, Secondary, Unified
+│   │   ├── Special districts (fire, water, hospital, library, cemetery, mosquito, other)
+│   │   └── PlanDistrict (redistricting plans)
 │   ├── GADMBoundary → GADMCountry, GADMAdmin1-5
 │   ├── NLRBRegion, FederalJudicialDistrict
-│   ├── NCESLocaleBoundary, TimezoneGeometry
-│   └── Intersections (County×CD, VTD×CD, Tract×CD)
+│   └── NCESLocaleBoundary, TimezoneGeometry, IsochroneResult
 ├── TemporalLinearFeature (abstract — MultiLineString)
-└── TemporalPointFeature (abstract — Point)
-    └── SchoolLocation
+├── TemporalPointFeature (abstract — Point)
+│   └── SchoolLocation
+└── SpatioTemporalEvent
+
+Non-geometry models: DemographicSnapshot, DemographicTimeSeries, TemporalCrosswalk,
+boundary intersections (County×CD, VTD×CD, Tract×CD), RedistrictingPlan,
+CongressionalTerm, Seat, Race, and NLRB case records.
 ```
 
 ### Spatial Queries
@@ -253,24 +267,40 @@ counties_2020 = County.objects.for_state("06").for_year(2020)
 # Census TIGER/Line boundaries
 python manage.py populate_boundaries --year 2020 --type county --state CA
 
-# Demographics from ACS
-python manage.py populate_demographics --year 2020 --dataset acs5 --variables B19013_001
+# Demographics from ACS (--variables takes a group: total_population,
+# demographics_basic, race_ethnicity, income, education, poverty, housing or all;
+# the Census API key comes from CENSUS_API_KEY)
+python manage.py populate_demographics --year 2020 --type tract --state CA --variables income
 
 # PL 94-171 redistricting data
 python manage.py populate_pl_demographics --year 2020 --state CA
 
 # Boundary crosswalks (2010 → 2020)
-python manage.py populate_crosswalks --source-year 2010 --target-year 2020
+python manage.py populate_crosswalks --source-year 2010 --target-year 2020 --type tract
 
-# NCES school district + locale data
-python manage.py populate_nces --year 2020
+# NCES locale boundaries, school locations and district enrichment
+python manage.py populate_nces --year 2020 --action all
 
 # NLRB region boundaries
 python manage.py populate_nlrb_regions --year 2024
 
 # Timezone boundaries (from timezone-boundary-builder)
 python manage.py populate_timezones --file timezones.geojson --year 2024
+
+# NCES urbanicity codes for tracts
+python manage.py classify_urbanicity --year 2020 --state CA
+
+# Congressional terms (1st Congress through --through, default 119)
+python manage.py populate_congressional_terms
+
+# Recompute save()-derived fields on rows inserted with bulk_create
+python manage.py backfill_derived_fields --dry-run
+
+# Stage TIGER boundaries on S3 for Spark broadcast joins
+python manage.py stage_boundaries_s3 --year 2020 --type county --dry-run
 ```
+
+Run `python manage.py <command> --help` for every option.
 
 ### Services
 
@@ -285,6 +315,8 @@ python manage.py populate_timezones --file timezones.geojson --year 2024
 | `NCESPopulationService` | Load school districts, locales, and school locations |
 | `NLRBPopulationService` | Populate NLRB region boundaries |
 | `TimezonePopulationService` | Load IANA timezone geometries from GeoJSON |
+| `IsochroneComputeService` | Compute isochrones through external providers and cache them in PostGIS |
+| `RDHLoaderService` | Load Redistricting Data Hub plans into the redistricting models |
 
 ### Demographics & Rollups
 
@@ -341,12 +373,13 @@ print(f"Use {result['recommendations']['primary_recommendation']['dataset']}")
 # Census API with caching
 from siege_utilities.geo import CensusAPIClient
 
-client = CensusAPIClient(cache_backend='django')  # or 'sqlite', 'memory'
-data = client.get_acs5(
-    year=2020,
+client = CensusAPIClient(cache_backend='django')  # default: 'parquet'
+data = client.fetch_data(
     variables=['B19013_001'],
+    year=2020,
+    dataset='acs5',
     geography='tract',
-    state='06',
+    state_fips='06',
 )
 ```
 
@@ -359,22 +392,25 @@ from siege_utilities.geo import CensusAPIClient
 
 client = CensusAPIClient(api_key="your-key")
 
-# ACS 5-Year estimates
-median_income = client.get_acs5(
-    year=2020,
+# ACS 5-Year estimates (margins of error are added unless include_moe=False)
+median_income = client.fetch_data(
     variables=['B19013_001', 'B01003_001'],
+    year=2020,
+    dataset='acs5',
     geography='county',
-    state='06',
+    state_fips='06',
 )
 
 # PL 94-171 redistricting data
 from siege_utilities.geo.census_files.pl_downloader import PLFileDownloader
 
 downloader = PLFileDownloader()
-pl_data = downloader.download_state("CA", year=2020)
+pl_data = downloader.get_data("CA", year=2020, geography='tract')
 ```
 
 ## Hydra + Pydantic Configuration
+
+Requires the `[config-extras]` extra.
 
 ```python
 from siege_utilities.config import HydraConfigManager
@@ -390,51 +426,76 @@ with HydraConfigManager() as manager:
 ```python
 from siege_utilities.reporting import ReportGenerator
 
-report_gen = ReportGenerator(client_name="Demo Company")
+brand = {"colors": {"primary": "#13293D", "secondary": "#2A628F", "text_color": "#1B1B1B"}}
+report_gen = ReportGenerator("Demo Company", branding_config=brand)
 
-report_content = {
-    "metadata": {"title": "Analytics Summary"},
-    "sections": [{"type": "text", "title": "Overview", "content": "Report summary."}],
-}
-report_gen.generate_pdf_report(report_content, output_path="report.pdf")
+report = report_gen.create_comprehensive_report(title="Analytics Summary")
+report = report_gen.add_text_section(report, "Overview", "Report summary.")
+report = report_gen.add_table_section(
+    report, "Largest counties",
+    [["Harris", 4731145], ["Travis", 1290188]],
+    headers=["County", "Population"],
+)
+report_gen.generate_pdf_report(report, output_path="report.pdf")
 ```
 
-**Capabilities**: 7+ map types (choropleth, marker, 3D, heatmap, cluster, flow), PDF reports with TOC, PowerPoint generation, GA geographic analysis with Census demographic joins.
+A branded report draws the header, footer and page numbers on every page,
+uses the brand margins and colours its tables; wide tables are fitted to the
+page. `branding_config=None` (the default) looks the branding up by
+`client_name`, and `branding_config={}` gives an unbranded report. Logo URLs in
+the branding are downloaded only with `fetch_remote_assets=True`; by default a
+PDF build makes no network calls. `AnalyticsReportGenerator` and
+`SocialMediaReportGenerator` take the same two arguments and return the path of
+the PDF they write; PowerPoint decks come from `PowerPointGenerator`.
+
+**Capabilities**: 7+ map types (choropleth, marker, 3D, heatmap, cluster, flow), branded PDF reports with TOC, PowerPoint generation, GA geographic analysis with Census demographic joins.
 
 ## Function Categories
 
-| Category | Count | Description | Dependencies |
-|----------|-------|-------------|--------------|
-| **Core** | 16 | Logging, strings, basic utils | None |
-| **Config** | 54 | Database, project, client setup | None |
-| **Files** | 21 | File ops, paths, remote downloads | None |
-| **Distributed** | 37 | Spark utilities, HDFS operations | PySpark |
-| **Geo** | 65+ | Census data, boundaries, spatial, GeoDjango | pandas, geopandas |
-| **Analytics** | 45+ | Google Analytics, Workspace (Sheets/Docs/Slides), Snowflake | pandas, google-api-python-client |
-| **Reporting** | 30+ | Charts, maps, GA reports, PDF generation | matplotlib, reportlab |
-| **Testing** | 15 | Environment setup, test runners | None |
-| **Git** | 9 | Branch ops, commit management | None |
-| **Development** | 9 | Architecture analysis, code hygiene | None |
-| **Hygiene** | 5 | Docstring generation, analysis | None |
-| **Data** | 3 | Sample data utilities | pandas |
+| Category | Package | Description | Extras |
+|----------|---------|-------------|--------|
+| **Core** | `core` | Logging, strings, basic utils | none |
+| **Config** | `config`, `conf` | Database, project, client and credential setup | none (`[config-extras]` for Hydra, `[credentials]` for keyring) |
+| **Files** | `files` | File ops, paths, remote downloads | none (`[data]` for tabular file formats) |
+| **Geo** | `geo` | Census data, boundaries, geocoding, isochrones, spatial ops, GeoDjango | `[geo]`, `[geodjango]` |
+| **Engines** | `engines` | One DataFrame API over pandas, DuckDB, Spark and PostGIS | `[data]`, `[performance]`, `[distributed]`, `[database]` |
+| **Distributed** | `distributed`, `databricks` | Spark/HDFS helpers, Databricks bridge | `[distributed]`, `[databricks]` |
+| **Federation** | `trino`, `oss_unity_catalog` | Trino and open-source Unity Catalog clients | none |
+| **Analytics** | `analytics` | Google Analytics, Workspace (Sheets/Docs/Slides), Facebook, Snowflake | `[analytics]` |
+| **CRM** | `connectors` | Salesforce, HubSpot, Zoho, Microsoft Dynamics 365 | `[crm]` |
+| **Reporting** | `reporting` | Charts, maps, branded PDF reports, PowerPoint | `[reporting]` |
+| **Survey** | `survey` | RIM weighting and survey reports | `[survey]` |
+| **Domain data** | `political`, `economic`, `education`, `reference` | Political, economic and education data primitives and reference lookups | `[data]` for the economic, education and sample-data readers |
+| **Identifiers** | `identifiers`, `hygiene` | Entity identification, matching and data cleaning | none |
+| **Schema** | `schema` | Schema migration runner | `[schema]` |
+| **Git** | `git` | Branch ops, commit management | none |
+| **Development** | `development`, `testing` | Architecture analysis, test environment setup | none |
 
 ## Installation Options
 
 ```bash
-# Core only (pyyaml, requests, tqdm, pydantic)
+# Core only (pyyaml, requests, httpx, tqdm, pydantic)
 pip install siege-utilities
 
 # Add extras for what you need
 pip install siege-utilities[geo]              # usually no system GDAL with compatible wheels; Fiona/Rasterio source builds need it
 pip install siege-utilities[geodjango]        # geo use + Django, DRF, PostGIS (system libgdal at runtime)
-pip install siege-utilities[data]             # pandas, numpy, openpyxl, faker
+pip install siege-utilities[data]             # pandas, numpy, openpyxl, pyarrow, faker, scipy
 pip install siege-utilities[reporting]        # matplotlib, seaborn, folium, plotly, reportlab
-pip install siege-utilities[analytics]        # GA4, Facebook, Snowflake, scipy, scikit-learn
+pip install siege-utilities[analytics]        # Google auth + API client, GA4 data/admin, Facebook Business, Snowflake, pandas
+pip install siege-utilities[crm]              # Salesforce, HubSpot, Zoho, Dynamics 365 connectors (MSAL, pandas)
 pip install siege-utilities[distributed]      # PySpark, Apache Sedona
+pip install siege-utilities[databricks]       # Databricks SDK, PySpark
+pip install siege-utilities[performance]      # DuckDB backend
 pip install siege-utilities[config-extras]    # Hydra, hydra-zen, omegaconf
 pip install siege-utilities[web]              # BeautifulSoup, lxml
 pip install siege-utilities[database]         # SQLAlchemy, psycopg2
+pip install siege-utilities[schema]           # psycopg 3 for the schema migration runner
+pip install siege-utilities[survey]           # weightipy RIM weighting
 pip install siege-utilities[all]              # Broad convenience set; omits [gdal], [wkls], [schema], [survey], [credentials], [notebooks], [dev], plus two [geo] dependencies
+
+# Further extras: [h3], [s2], [wkls], [etter], [3d], [credentials], [s3],
+# [notebooks], [dev]; see [project.optional-dependencies] in pyproject.toml.
 
 # Native OSGeo bindings (only if you import `osgeo` directly) — pin to your
 # system libgdal; this is the path CI exercises. A bare [geo,gdal] resolves
@@ -454,7 +515,7 @@ pip install -e ".[all,dev]"
 
 ## Testing
 
-**1884 tests** across all modules.
+More than 9,000 test functions across all modules (before parametrization).
 
 ```bash
 # Full suite
@@ -471,24 +532,35 @@ python -m pytest tests/ --tb=short -q
 
 ## Architecture
 
+Main packages; see [`docs/ARCHITECTURE.md`](https://github.com/siege-analytics/siege_utilities/blob/main/docs/ARCHITECTURE.md) for the layer model.
+
 ```
 siege_utilities/
-├── config/              # Census registry, Hydra/Pydantic configs, client management
+├── config/              # Census registry, Hydra/Pydantic configs, client and credential management
 │   ├── census_registry.py   # Single source of truth for Census metadata
 │   └── ...
-├── geo/                 # Geospatial: Census API, GEOID utils, geocoding, spatial ops
+├── geo/                 # Geospatial: Census API, GEOID utils, geocoding, isochrones, spatial ops
 │   ├── census_api_client.py
 │   ├── census_files/    # PL 94-171, TIGER/Line downloaders
 │   └── django/          # GeoDjango integration
-│       ├── models/      # 37 concrete models (boundaries, demographics, crosswalks)
-│       ├── services/    # 9 population services
-│       ├── management/  # 7 management commands
+│       ├── models/      # Boundary, demographic, crosswalk, redistricting and political models
+│       ├── services/    # Population services
+│       ├── management/  # Management commands
 │       ├── managers/    # Custom querysets (containing_point, nearest, for_year)
 │       └── serializers/ # DRF GeoJSON serializers
-├── distributed/         # Spark, HDFS, Databricks utilities
-├── reporting/           # PDF, PowerPoint, choropleth, GA reports
-├── analytics/           # GA4, Google Workspace (Sheets/Docs/Slides), Snowflake
+├── engines/             # One DataFrame API over pandas, DuckDB, Spark and PostGIS
+├── distributed/         # Spark and HDFS helpers
+├── databricks/          # Databricks auth, sessions, Unity Catalog, Lakebase, DataFrame bridge
+├── trino/, oss_unity_catalog/   # Trino and open-source Unity Catalog clients
+├── connectors/          # Salesforce, HubSpot, Zoho, Dynamics 365 CRM connectors
+├── analytics/           # GA4, Google Workspace (Sheets/Docs/Slides), Facebook, Snowflake
+├── reporting/           # Branded PDF, PowerPoint, charts, maps, GA reports
+├── survey/              # RIM weighting and survey reports
+├── political/, economic/, education/, reference/   # Domain data primitives
+├── identifiers/, hygiene/   # Entity identification, matching, data cleaning
+├── schema/              # Schema migration runner
 ├── files/               # File operations, hashing, remote downloads
+├── git/                 # Branch and commit helpers
 ├── core/                # Logging, string utilities
 └── development/         # Architecture analysis, package management
 ```
@@ -496,7 +568,7 @@ siege_utilities/
 ## Documentation
 
 - **Sphinx Docs**: [siege-analytics.github.io/siege_utilities](https://siege-analytics.github.io/siege_utilities/)
-- **Notebooks**: 41 notebooks in `notebooks/` — 29 live, 12 archived. All 29 live notebooks are governed/canonical; #1227 has no remaining legacy live notebook rewrite/archive backlog.
+- **Notebooks**: 42 notebooks in `notebooks/` — 30 live, 12 archived. Every live notebook is under the notebook hygiene checks, and all but `spatial/06_geodjango.ipynb` are in the execution list; `python3 scripts/check_notebook_inventory.py --json` prints the current inventory.
 
 ## Contributing
 
