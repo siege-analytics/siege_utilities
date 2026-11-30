@@ -49,7 +49,7 @@ Governing ticket: #1408 (the #1398 epic is context only and is not a governing t
 
 Review-Tier: C. This round merges develop 21281e20 into the PR and changes library code to keep the #1408 contract true against two develop changes: the forward areal fallback for steps with no published crosswalk (#1494, PR #1829) and the crosswalk cache read path (#2047).
 
-### Assumptions
+## Assumptions (develop 21281e20 merge)
 
 - Goal source: ticket #1408 as above. The aligner falls back to areal interpolation only on `CrosswalkUnavailable`; every other crosswalk error propagates; an areal failure after an unavailable crosswalk raises `RuntimeError` naming both causes, chained from the areal error; a missing optional dependency (`ImportError`) propagates unchanged.
 - #1494 keeps working: every documented unpublished case (2000 to 2010 at any level, block and place for 2010 to 2020, and a geography listed with `False`) reaches the aligner as `CrosswalkUnavailable` from the real client before any cache read or download.
@@ -57,14 +57,14 @@ Review-Tier: C. This round merges develop 21281e20 into the PR and changes libra
 - Roles: author is the PR owner; the independent reviewer reviews the pushed head.
 - Pre-author-inventory: the three conflicting files from a merge preview, plus the tests, docs and archived script that relied on the old fallback, found by searching for the old log text, `method="failed"` and plain `ValueError` stand-ins for an unpublished step. Recorded test evidence files under `docs/testing/` keep their historical log text.
 
-### Conflicts
+## Conflicts (develop 21281e20 merge)
 
 - `scripts/exception_contracts_allowlist.json`: develop's file kept, including its renamed `LongitudinalAligner.align` fingerprint, then both `align` entries removed because the narrowed handler no longer catches broadly. The guard reports 0 unlisted and 0 stale.
 - `crosswalk_client.py`: both sides added a top-level definition at the same place. Kept `CrosswalkUnavailable` and develop's `_cache_read_errors()`.
 - `longitudinal_data.py` docstring: develop's text on backward and non-decennial vintages kept; the fallback text names `CrosswalkUnavailable`, and the Raises section covers `RuntimeError` and the propagating errors.
 - `longitudinal_data.py` loop: develop's carried-coverage keyword arguments kept on both step calls; the PR's narrowed handler kept; `ImportError` from the areal step now propagates unwrapped.
 
-### Findings
+## Findings
 
 | Priority | Finding | Status |
 |---|---|---|
@@ -75,7 +75,7 @@ Review-Tier: C. This round merges develop 21281e20 into the PR and changes libra
 | P2 | The #1408 release note auto-merged into the released `[5.0.0]` section. | fixed: moved to `[Unreleased]` / BREAKING with a Migration note and the log wording change |
 | P2 | Contributor guide, class docstring and an archived verification script still described the old fallback after a crosswalk refusal. | fixed |
 
-### Test plan
+## Test plan (develop 21281e20 merge)
 
 - Focused: `test_longitudinal_aligner.py`, `test_geo_crosswalk_crosswalk_client_errors.py`, `test_geo_crosswalk_review_1408.py`, `test_batch1_1373.py`, `test_1994_crosswalk_cache_engine.py`, `test_1995_block_group_parent.py`, both `test_1494_*` files and `test_crosswalk_areal_missing_and_coverage.py`: 155 passed.
 - Crosswalk, areal, longitudinal and timeseries set (32 files): 1232 passed, 37 skipped. The two Django crosswalk-service files were not collected because Django is not installed locally; this PR does not touch that service.
@@ -83,9 +83,9 @@ Review-Tier: C. This round merges develop 21281e20 into the PR and changes libra
 - Guards: exception contracts 0 unlisted and 0 stale; broad-except 0 unreviewed; lint ratchet phases 2 to 4 pass; flake8 clean on the changed files. The error-path coverage check flags two modules this PR does not change, as on develop.
 - The archived round-6 script now passes its aligner section with the refusal propagating; it stops later at a Snowflake step because that connector is not installed locally.
 
-### Independent review
+## Independent review
 
-Requested on the pushed head. Earlier verdicts do not carry over because the head and the library code changed.
+Pending. The independent review of this head has not been posted yet; it will be posted on the pull request and linked from #1408. Earlier verdicts do not carry over because the head and the library code changed.
 
 ## Lead review
 
