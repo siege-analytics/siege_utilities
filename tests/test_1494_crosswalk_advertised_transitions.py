@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from siege_utilities.geo.crosswalk import crosswalk_processor
-from siege_utilities.geo.crosswalk.crosswalk_client import CrosswalkClient
+from siege_utilities.geo.crosswalk.crosswalk_client import CrosswalkClient, CrosswalkUnavailable
 from siege_utilities.geo.crosswalk.relationship_types import (
     CROSSWALK_FILE_PATTERNS,
     SUPPORTED_CROSSWALK_YEARS,
@@ -126,17 +126,17 @@ def reviewer_tract_data():
 def test_forward_path_without_crosswalk_falls_back_to_areal(
     reviewer_tract_data, caplog, source, target, geography, steps, areal_steps,
 ):
-    # Forward transitions keep develop's behaviour: every step tries the
-    # crosswalk, and a step whose crosswalk is not published falls back to
-    # areal interpolation, reported in method, warnings and a WARNING log
-    # (#1408 owns whether this fallback stays).
+    # Every forward step tries the crosswalk, and a step whose crosswalk is not
+    # published falls back to areal interpolation, reported in method,
+    # warnings and a WARNING log. Under #1408 only the client's
+    # CrosswalkUnavailable triggers that fallback.
     aligner = LongitudinalAligner(target_vintage=target, geography=geography)
 
     def crosswalk_step(df, src, tgt, geo, *args, **kwargs):
         # Stands in for the crosswalk client: published steps succeed and the
         # rest are rejected, as the client does before any cache or download.
         if not SUPPORTED_CROSSWALK_YEARS.get((src, tgt), {}).get(geo, False):
-            raise ValueError(f"Crosswalk not supported for {geo} {src}->{tgt}")
+            raise CrosswalkUnavailable(f"Crosswalk not supported for {geo} {src}->{tgt}")
         return df.copy()
 
     areal_result = reviewer_tract_data.assign(pop=[150.0, 150.0, 350.0, 350.0])
@@ -155,10 +155,26 @@ def test_forward_path_without_crosswalk_falls_back_to_areal(
     assert f"Used areal interpolation for {src}→{tgt} (crosswalk unavailable)" in result.warnings
     assert any(
         record.levelname == "WARNING"
-        and f"Crosswalk {src}→{tgt} failed" in record.getMessage()
+        and f"Crosswalk {src}→{tgt} unavailable" in record.getMessage()
         and "not supported" in record.getMessage()
         for record in caplog.records
     ), [record.getMessage() for record in caplog.records]
+
+
+def test_forward_step_with_a_plain_value_error_propagates_without_areal(reviewer_tract_data):
+    # The other side of the #1408 contract: a crosswalk error that is not
+    # CrosswalkUnavailable (here a plain ValueError, such as the processor's
+    # refusal to area-weight intensive columns on a merge) is not masked by
+    # areal interpolation.
+    aligner = LongitudinalAligner(target_vintage=2020, geography="tract")
+    error = ValueError("Cannot area-weight intensive columns ['rate'] on a merge")
+    with patch.object(
+        aligner, "_apply_crosswalk_step", side_effect=error,
+    ), patch.object(aligner, "_apply_areal_interpolation") as areal:
+        with pytest.raises(ValueError) as exc_info:
+            aligner.align(reviewer_tract_data, 2010, intensive_columns=["pop"])
+    assert exc_info.value is error
+    areal.assert_not_called()
 
 
 @pytest.mark.parametrize("geography", ["tract", "county", "block_group", "Block Group", "block-group", "blockgroup"])

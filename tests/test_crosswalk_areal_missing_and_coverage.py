@@ -20,6 +20,7 @@ box = pytest.importorskip("shapely.geometry").box
 
 from siege_utilities.geo import spatial_data  # noqa: E402
 from siege_utilities.geo.crosswalk import crosswalk_processor  # noqa: E402
+from siege_utilities.geo.crosswalk.crosswalk_client import CrosswalkUnavailable  # noqa: E402
 from siege_utilities.geo.crosswalk.crosswalk_processor import CrosswalkProcessor  # noqa: E402
 from siege_utilities.geo.interpolation.areal import interpolate_areal  # noqa: E402
 from siege_utilities.geo.timeseries.longitudinal_data import LongitudinalAligner  # noqa: E402
@@ -51,7 +52,9 @@ def _crosswalks(both_steps):
             return STEP1.copy()
         if both_steps and (source_year, target_year) == (2010, 2020):
             return STEP2.copy()
-        raise ValueError(f"no crosswalk {source_year}->{target_year}")
+        # As the real client does for an unpublished step (#1408): only this
+        # error lets the aligner fall back to areal interpolation.
+        raise CrosswalkUnavailable(f"no crosswalk {source_year}->{target_year}")
     return get_crosswalk
 
 

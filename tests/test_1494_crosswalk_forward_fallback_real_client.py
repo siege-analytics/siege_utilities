@@ -1,7 +1,9 @@
-"""rv8 suggested drop-in test (#1829 at 3f40faf4): the forward fallback driven through the REAL crosswalk
-client, not a stand-in. Only the areal step is stubbed (it needs boundary downloads).
+"""The forward fallback driven through the REAL crosswalk client, not a stand-in (#1494, #1408).
 
-Passes at head. Written so it can be pasted into tests/test_1494_crosswalk_advertised_transitions.py.
+Only the areal step is stubbed (it needs boundary downloads), and the network
+is blocked. Every documented unpublished case, including a geography listed
+with False, must reach the aligner as CrosswalkUnavailable before any cache
+read or download, and only that error falls back to areal interpolation.
 """
 import logging
 from unittest.mock import patch
@@ -51,6 +53,64 @@ def test_forward_unpublished_step_reaches_areal_through_the_real_client(
     assert result.warnings == [f"Used areal interpolation for {src}→{tgt} (crosswalk unavailable)"]
     messages = [
         r.getMessage() for r in caplog.records
-        if r.levelname == "WARNING" and f"Crosswalk {src}→{tgt} failed" in r.getMessage()
+        if r.levelname == "WARNING" and f"Crosswalk {src}→{tgt} unavailable" in r.getMessage()
     ]
     assert len(messages) == 1 and "not supported" in messages[0], messages
+
+
+def _blocked_client(tmp_path, monkeypatch):
+    downloads = []
+
+    def no_download(*args, **kwargs):
+        downloads.append(args)
+        raise AssertionError("an unpublished step must not download")
+
+    monkeypatch.setattr(crosswalk_client.requests, "get", no_download)
+    client = crosswalk_client.CrosswalkClient(cache_dir=tmp_path)
+    monkeypatch.setattr(crosswalk_client, "_default_client", client)
+    return client, downloads
+
+
+@pytest.mark.parametrize("source, target, geography", [
+    (2000, 2010, "tract"),
+    (2000, 2010, "block_group"),
+    (2000, 2010, "county"),
+    (2010, 2020, "block"),
+    (2010, 2020, "place"),
+])
+def test_every_documented_unpublished_case_raises_crosswalk_unavailable(
+    tmp_path, monkeypatch, source, target, geography,
+):
+    # docs/CENSUS_DATA_GUIDE.md: 2000->2010, and block and place geographies,
+    # have no published crosswalk. The real client must say so with
+    # CrosswalkUnavailable, before any cache read or download.
+    client, downloads = _blocked_client(tmp_path, monkeypatch)
+    with pytest.raises(crosswalk_client.CrosswalkUnavailable, match="not supported"):
+        client.get_crosswalk(source, target, geography)
+    assert downloads == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_geography_listed_as_unavailable_raises_crosswalk_unavailable(tmp_path, monkeypatch):
+    # A geography may be present in SUPPORTED_CROSSWALK_YEARS with False. The
+    # client must treat that as unavailable, not only an absent key.
+    monkeypatch.setitem(crosswalk_client.SUPPORTED_CROSSWALK_YEARS[(2010, 2020)], "county", False)
+    client, downloads = _blocked_client(tmp_path, monkeypatch)
+    with pytest.raises(crosswalk_client.CrosswalkUnavailable, match="not supported"):
+        client.get_crosswalk(2010, 2020, "county")
+    assert downloads == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_geography_listed_as_unavailable_reaches_areal_through_the_aligner(tmp_path, monkeypatch):
+    monkeypatch.setitem(crosswalk_client.SUPPORTED_CROSSWALK_YEARS[(2010, 2020)], "county", False)
+    _, downloads = _blocked_client(tmp_path, monkeypatch)
+    data = pd.DataFrame({"GEOID": ["06001", "06003"], "pop": [100.0, 200.0]})
+    areal_result = data.assign(pop=[110.0, 190.0])
+    aligner = LongitudinalAligner(target_vintage=2020, geography="county")
+    with patch.object(aligner, "_apply_areal_interpolation", return_value=areal_result) as areal:
+        result = aligner.align(data, 2010, intensive_columns=[])
+    assert downloads == []
+    assert [c.args[1:3] for c in areal.call_args_list] == [(2010, 2020)]
+    assert result.method == "areal"
+    assert result.warnings == ["Used areal interpolation for 2010→2020 (crosswalk unavailable)"]
