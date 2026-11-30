@@ -8,6 +8,7 @@ reported as direct_coverage=False. Exercise them through the root
 
 import logging
 
+import siege_utilities.core.logging as core_logging
 from siege_utilities import configure_shared_logging
 from siege_utilities import create_default_profiles
 from siege_utilities import log_warning
@@ -19,6 +20,7 @@ def test_configure_shared_logging_writes_records_to_file(tmp_path):
     root_logger = logging.getLogger()
     saved_siege = (list(siege_logger.handlers), siege_logger.level)
     saved_root = (list(root_logger.handlers), root_logger.level)
+    saved_shared_config = core_logging._logger_manager._shared_config
     try:
         result = configure_shared_logging(
             log_file_path=str(log_file), level="DEBUG"
@@ -31,6 +33,14 @@ def test_configure_shared_logging_writes_records_to_file(tmp_path):
         assert log_file.exists()
         assert "setup-contract-marker" in log_file.read_text(encoding="utf-8")
     finally:
+        # The library's LoggerManager caches every logger it configured and
+        # keeps the shared config. Resetting only the stdlib logger below
+        # leaves a cached logger at NOTSET with no handlers, which silences
+        # every later library record under a CRITICAL root (#2055). Drop the
+        # cache and restore the config so the next get_logger() configures
+        # the logger again.
+        core_logging.cleanup_all_loggers()
+        core_logging._logger_manager._shared_config = saved_shared_config
         # Restore global logging state so this test does not leak handlers.
         for handler in list(siege_logger.handlers):
             if handler not in saved_siege[0]:

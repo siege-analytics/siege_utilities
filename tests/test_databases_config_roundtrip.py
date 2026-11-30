@@ -7,7 +7,8 @@ import re
 
 import pytest
 
-from siege_utilities.core.logging import get_logger
+import siege_utilities.core.logging as core_logging
+from siege_utilities.core.logging import get_logger, log_warning
 
 from siege_utilities.config.databases import (
     create_database_config,
@@ -56,6 +57,68 @@ def test_password_roundtrip_uses_reported_env_var(
     loaded = load_database_config(name, str(tmp_path))
     assert loaded["password"] == "resolved-secret"
     assert get_spark_database_options(name, str(tmp_path))["password"] == "resolved-secret"
+
+
+# --- #2055: the guard above must hold in every leaked logger state, in any
+# test order. Each state is set up directly, checked to really hide the
+# library's records, and then the round-trip test runs inside it.
+
+RENAMED_DEFAULT_LOGGER = "siege_utilities_renamed_2055"
+
+
+@pytest.fixture
+def leaked_logger_state(request, monkeypatch):
+    """Leave the library's default logger the way a leaking test can leave it.
+
+    Request this fixture before ``caplog``: it is then torn down after caplog
+    has put back the levels it pinned, so the real state is restored last.
+    """
+    root = logging.getLogger()
+    emitter = get_logger()
+    saved_levels = (emitter.level, root.level)
+    if request.param == "notset-under-critical-root":
+        # What the #2053 leak left behind: cached, NOTSET, no handlers, and the
+        # CRITICAL root of the test settings.
+        monkeypatch.setattr(emitter, "handlers", [])
+        emitter.setLevel(logging.NOTSET)
+        root.setLevel(logging.CRITICAL)
+    elif request.param == "disabled":
+        monkeypatch.setattr(emitter, "disabled", True)
+    elif request.param == "renamed-and-disabled":
+        # A renamed default alone still reaches caplog; it matters when the
+        # logger the library now uses is the one that is silenced.
+        monkeypatch.setattr(
+            core_logging._logger_manager, "_default_name",
+            RENAMED_DEFAULT_LOGGER,
+        )
+        monkeypatch.setattr(get_logger(), "disabled", True)
+    else:
+        raise ValueError(f"unknown leaked logger state: {request.param}")
+    try:
+        yield request.param
+    finally:
+        emitter.setLevel(saved_levels[0])
+        root.setLevel(saved_levels[1])
+        core_logging.cleanup_logger(RENAMED_DEFAULT_LOGGER)
+
+
+@pytest.mark.parametrize(
+    "leaked_logger_state",
+    ["notset-under-critical-root", "disabled", "renamed-and-disabled"],
+    indirect=True,
+)
+def test_password_roundtrip_guard_holds_in_leaked_logger_states(
+    leaked_logger_state, tmp_path, monkeypatch, caplog,
+):
+    # The state is real: without the guard, a library warning never
+    # reaches caplog.
+    log_warning("leaked-state-probe-2055")
+    assert "leaked-state-probe-2055" not in caplog.text
+
+    test_password_roundtrip_uses_reported_env_var(
+        "analytics-db", "DB_ANALYTICS_DB_PASSWORD",
+        tmp_path, monkeypatch, caplog,
+    )
 
 
 def test_missing_saved_password_env_var_raises(tmp_path, monkeypatch):
