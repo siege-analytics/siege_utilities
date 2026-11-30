@@ -16,11 +16,12 @@ instead: ``error``/``errorifexists`` refuse an existing destination and
 import os
 import stat
 from pathlib import Path
-from unittest.mock import Mock
+from types import SimpleNamespace
 
 import pytest
 
 from siege_utilities.distributed.spark_utils import atomic_write_with_staging
+from tests.hadoop_fs_support import HadoopFileSystem, spark_session
 
 
 class SavingWriter:
@@ -50,9 +51,9 @@ class SavingWriter:
 
 
 def _df(writer):
-    df = Mock()
-    df.write = writer
-    return df
+    """A DataFrame whose JVM-backed session resolves paths on the local
+    filesystem (#1574 promotes through Hadoop's FileSystem API)."""
+    return SimpleNamespace(write=writer, sparkSession=spark_session(HadoopFileSystem("file://")))
 
 
 def _tree(root):

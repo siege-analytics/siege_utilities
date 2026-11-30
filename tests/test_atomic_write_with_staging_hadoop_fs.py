@@ -1,0 +1,526 @@
+"""Regression coverage for Spark output living outside the driver's disk."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from siege_utilities.distributed import spark_utils
+from tests.hadoop_fs_support import (
+    HadoopFileSystem, HadoopPath, HadoopWriter, dataframe,
+)
+
+
+@pytest.mark.parametrize("uri", ["hdfs://namenode", "s3a://bucket", "abfss://container@account", "dbfs://"])
+@pytest.mark.parametrize("qualified", [False, True])
+def test_promotes_output_on_spark_filesystem(tmp_path, uri, qualified):
+    fs = HadoopFileSystem(uri, tmp_path / "remote")
+    # The same scheme-less strings resolve to a different root in Spark.
+    staging = str(tmp_path / "driver" / "staging")
+    final = str(tmp_path / "driver" / "final")
+    if qualified:
+        staging, final = uri + staging, uri + final
+
+    spark_utils.atomic_write_with_staging(dataframe(fs), final, staging)
+
+    assert (fs.local(final) / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+    assert not fs.local(staging).exists()
+    assert not (tmp_path / "driver").exists()
+    assert not Path("s3a:").exists()
+    assert len(fs.renames) == 1
+
+
+def test_file_uri_promotes_to_local_disk(tmp_path):
+    fs = HadoopFileSystem("file://")
+    final, staging = tmp_path / "final", tmp_path / "staging"
+
+    spark_utils.atomic_write_with_staging(dataframe(fs), final.as_uri(), staging.as_uri())
+
+    assert (final / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+    assert not staging.exists()
+    assert not Path("file:").exists()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("failure", ["false", "raise", "partial", "empty", "incomplete", "noop", "interrupt"])
+def test_promotion_failure_restores_destination(tmp_path, monkeypatch, existing, failure):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    final, staging = "/output/final", "/staging"
+    if existing:
+        fs.local(final).mkdir(parents=True)
+        (fs.local(final) / "old.csv").write_text("old complete data")
+    rename = fs.rename
+    files = {"part-00000.csv": "first", "part-00001.csv": "second", "_SUCCESS": ""}
+
+    def fail_promotion(source, destination):
+        # The promoted directory is this call's own child of the staging path.
+        if not source.getName().startswith("staging_"):
+            return rename(source, destination)
+        if failure == "partial":
+            fs.local(destination).mkdir()
+            (fs.local(destination) / "partial.csv").write_text("partial")
+        if failure in {"empty", "incomplete"}:
+            rename(source, destination)
+            (fs.local(destination) / "part-00000.csv").unlink()
+            if failure == "empty":
+                (fs.local(destination) / "part-00001.csv").unlink()
+            return True
+        if failure == "noop":
+            return True
+        if failure == "interrupt":
+            raise KeyboardInterrupt()
+        if failure == "false":
+            return False
+        raise OSError("promotion failed")
+
+    monkeypatch.setattr(fs, "rename", fail_promotion)
+    expected = KeyboardInterrupt if failure == "interrupt" else OSError
+    with pytest.raises(expected):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs, HadoopWriter(fs, files)), final, staging,
+        )
+
+    if existing:
+        assert [p.name for p in fs.local(final).iterdir()] == ["old.csv"]
+        assert (fs.local(final) / "old.csv").read_text() == "old complete data"
+    else:
+        assert not fs.local(final).exists()
+    assert not fs.local(staging).exists()
+    assert not list(tmp_path.rglob("*_backup_*"))
+
+
+@pytest.mark.parametrize("files", [{}, {"_SUCCESS": ""}, {"nested/_SUCCESS": ""}])
+def test_empty_output_raises_without_touching_destination(tmp_path, monkeypatch, files):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    final = fs.local("/final")
+    final.mkdir()
+    (final / "old.csv").write_text("old")
+    logs = []
+    monkeypatch.setattr(spark_utils, "log_info", logs.append)
+
+    with pytest.raises(OSError, match="no data files"):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs, HadoopWriter(fs, files)), "/final", "/staging",
+        )
+
+    assert (final / "old.csv").read_text() == "old"
+    assert fs.renames == []
+    assert not fs.local("/staging").exists()
+    assert not any("completed successfully" in line for line in logs)
+
+
+@pytest.mark.parametrize("other_uri", ["s3a://bucket", "hdfs://other-namenode", "file://"])
+def test_rejects_different_filesystems_before_writing(tmp_path, other_uri):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path / "hdfs")
+    other = HadoopFileSystem(other_uri, tmp_path / "other")
+    writer = HadoopWriter(fs)
+
+    with pytest.raises(ValueError, match="same filesystem"):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs, writer, other), other_uri + "/final", "/staging",
+        )
+
+    assert writer.calls == []
+    assert not list(tmp_path.iterdir())
+
+
+def test_missing_jvm_raises_without_local_fallback(tmp_path):
+    with pytest.raises(RuntimeError, match="JVM-backed"):
+        spark_utils.atomic_write_with_staging(
+            SimpleNamespace(), str(tmp_path / "final"), str(tmp_path / "staging"),
+        )
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("final,staging", [
+    ("/same", "/same"), ("/final", "/final/staging"),
+    ("/", "/staging"),
+    ("hdfs://namenode/same", "/same"),
+    # Compared fully qualified: a trailing slash or '..' cannot hide it.
+    ("/same/", "/same"), ("/same", "hdfs://namenode/same/"),
+    ("/other/../same", "/same"), ("hdfs://namenode/x/../final", "/final/staging"),
+])
+def test_rejects_overlapping_paths_before_cleanup(tmp_path, final, staging):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local(staging).mkdir(parents=True)
+    (fs.local(staging) / "sentinel").write_text("keep")
+    writer = HadoopWriter(fs)
+
+    with pytest.raises(ValueError, match="overlap"):
+        spark_utils.atomic_write_with_staging(dataframe(fs, writer), final, staging)
+
+    assert (fs.local(staging) / "sentinel").read_text() == "keep"
+    assert writer.calls == []
+
+
+@pytest.mark.parametrize("final,staging", [
+    ("s3a://bucket/x/", "s3a://bucket/x"),
+    ("s3a://bucket/y/../x", "s3a://bucket/x"),
+])
+def test_rejects_overlap_spelled_differently_on_an_object_store(tmp_path, final, staging):
+    fs = HadoopFileSystem("s3a://bucket", tmp_path)
+    writer = HadoopWriter(fs)
+
+    with pytest.raises(ValueError, match="overlap"):
+        spark_utils.atomic_write_with_staging(dataframe(fs, writer), final, staging)
+
+    assert writer.calls == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_destination_inside_staging_beside_the_child_is_allowed(tmp_path):
+    """Only this call's child is promoted and removed, so a destination that
+    sits inside the caller's staging directory, beside the child, is safe."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local("/staging").mkdir()
+    (fs.local("/staging") / "sentinel").write_text("keep")
+
+    spark_utils.atomic_write_with_staging(dataframe(fs), "/staging/final", "/staging")
+
+    assert (fs.local("/staging/final") / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+    assert (fs.local("/staging") / "sentinel").read_text() == "keep"
+    assert sorted(p.name for p in fs.local("/staging").iterdir()) == ["final", "sentinel"]
+
+
+@pytest.mark.parametrize("existing", ["absent", "empty", "nonempty", "file"])
+@pytest.mark.parametrize("partition", ["country=us", "_country=us"])
+def test_success_publishes_partitions_and_keeps_a_nonempty_backup(tmp_path, existing, partition):
+    """As before #1574: a non-empty destination's backup is kept, an empty
+    one is replaced without a backup, and a file destination raises and is
+    left untouched."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    final = fs.local("/final")
+    if existing in {"empty", "nonempty"}:
+        final.mkdir()
+    if existing == "nonempty":
+        (final / "old").write_text("old")
+    if existing == "file":
+        final.write_text("old")
+    files = {f"{partition}/part-0.parquet": "new", "_SUCCESS": ""}
+
+    if existing == "file":
+        with pytest.raises(NotADirectoryError, match="left untouched"):
+            spark_utils.atomic_write_with_staging(
+                dataframe(fs, HadoopWriter(fs, files)), "/final", "/staging", file_format="parquet",
+            )
+        assert final.read_text() == "old"
+        assert sorted(tmp_path.iterdir()) == [final]
+        return
+
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs, HadoopWriter(fs, files)), "/final", "/staging", file_format="parquet",
+    )
+
+    assert (final / partition / "part-0.parquet").read_text() == "new"
+    backups = list(tmp_path.glob("final_backup_*"))
+    if existing == "nonempty":
+        assert len(backups) == 1 and (backups[0] / "old").read_text() == "old"
+    else:
+        assert backups == []
+    assert sorted(tmp_path.iterdir()) == sorted([final, *backups])
+
+
+def test_failed_restore_retains_backup_and_reports_location(tmp_path, monkeypatch):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local("/final").mkdir()
+    (fs.local("/final") / "old").write_text("recover me")
+    rename = fs.rename
+
+    def fail_after_backup(source, destination):
+        if source.getName() == "final":
+            return rename(source, destination)
+        return False
+
+    monkeypatch.setattr(fs, "rename", fail_after_backup)
+    with pytest.raises(RuntimeError, match="backup.*final_backup_"):
+        spark_utils.atomic_write_with_staging(dataframe(fs), "/final", "/staging")
+
+    backups = list(tmp_path.glob("final_backup_*"))
+    assert len(backups) == 1
+    assert (backups[0] / "old").read_text() == "recover me"
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_backup_rename_failure_preserves_old_data(tmp_path, monkeypatch, moved):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local("/final").mkdir()
+    (fs.local("/final") / "old").write_text("old")
+    rename = fs.rename
+
+    def fail_backup(source, destination):
+        if source.getName() == "final":
+            if moved:
+                rename(source, destination)
+            return False
+        return rename(source, destination)
+
+    monkeypatch.setattr(fs, "rename", fail_backup)
+    with pytest.raises(OSError, match="rename"):
+        spark_utils.atomic_write_with_staging(dataframe(fs), "/final", "/staging")
+
+    assert (fs.local("/final") / "old").read_text() == "old"
+    assert not fs.local("/staging").exists()
+
+
+def test_cleanup_failure_does_not_mask_write_error(tmp_path, monkeypatch):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    writer = HadoopWriter(fs)
+
+    def fail_write(destination):
+        fs.mkdirs(HadoopPath(destination))
+        raise ValueError("write failed")
+
+    monkeypatch.setattr(writer, "save", fail_write)
+    monkeypatch.setattr(fs, "delete", lambda *args: False)
+    with pytest.raises(ValueError, match="write failed"):
+        spark_utils.atomic_write_with_staging(dataframe(fs, writer), "/final", "/staging")
+
+
+def test_replaced_nonempty_destination_backup_is_kept(tmp_path, monkeypatch):
+    """The previous output is never deleted: its backup stays after success."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local("/final").mkdir()
+    (fs.local("/final") / "old").write_text("old")
+    delete = fs.delete
+    deleted = []
+
+    def record(path, recursive):
+        deleted.append(path.toString())
+        return delete(path, recursive)
+
+    monkeypatch.setattr(fs, "delete", record)
+    spark_utils.atomic_write_with_staging(dataframe(fs), "/final", "/staging")
+
+    assert (fs.local("/final") / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+    [backup] = tmp_path.glob("final_backup_*")
+    assert (backup / "old").read_text() == "old"
+    assert not any("_backup_" in path for path in deleted)
+
+
+def test_publish_failure_puts_back_a_removed_empty_destination(tmp_path, monkeypatch):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    fs.local("/final").mkdir()
+    rename = fs.rename
+
+    def fail_publish(source, destination):
+        if source.getName().startswith("staging_"):
+            raise OSError("publication failed")
+        return rename(source, destination)
+
+    monkeypatch.setattr(fs, "rename", fail_publish)
+    with pytest.raises(OSError, match="publication failed"):
+        spark_utils.atomic_write_with_staging(dataframe(fs), "/final", "/staging")
+
+    assert fs.local("/final").is_dir() and list(fs.local("/final").iterdir()) == []
+    assert not list(tmp_path.glob("final_backup_*"))
+
+
+@pytest.mark.parametrize("mode", ["overwrite", "append", "ignore", "errorifexists"])
+def test_mode_is_honoured_at_the_destination_and_staging_contents_are_kept(tmp_path, mode):
+    """#1840's contract on a Hadoop filesystem: the save mode governs the
+    destination, and the caller's staging contents are never deleted."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    for name in ("/final", "/staging"):
+        fs.local(name).mkdir()
+        (fs.local(name) / "old").write_text("old")
+    writer = HadoopWriter(fs)
+
+    if mode == "errorifexists":
+        with pytest.raises(FileExistsError, match="already exists"):
+            spark_utils.atomic_write_with_staging(dataframe(fs, writer), "/final", "/staging", mode=mode)
+    else:
+        spark_utils.atomic_write_with_staging(dataframe(fs, writer), "/final", "/staging", mode=mode)
+
+    if mode in ("overwrite", "append"):
+        assert not (fs.local("/final") / "old").exists()
+        assert (fs.local("/final") / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+        assert ("mode", mode) in writer.calls
+    else:
+        assert sorted(p.name for p in fs.local("/final").iterdir()) == ["old"]
+        assert writer.calls == []
+    assert sorted(p.name for p in fs.local("/staging").iterdir()) == ["old"]
+    assert (fs.local("/staging") / "old").read_text() == "old"
+
+
+# --- #1840 ownership on a Hadoop filesystem ----------------------------------
+
+
+class NeighbourWriter(HadoopWriter):
+    """Also drops another writer's file into the staging directory."""
+
+    def save(self, destination):
+        super().save(destination)
+        other = self.fs.local(destination).parent / "other_writer.txt"
+        other.write_text("not ours")
+
+
+@pytest.mark.parametrize("non_empty_delete", ["raise", "false"])
+def test_created_staging_root_with_other_content_is_left_in_place(tmp_path, non_empty_delete):
+    """A non-recursive delete refuses a non-empty directory, by raising (as
+    PathIsNotEmptyDirectoryException) or by returning False; either way the
+    other writer's file stays and the upload still succeeds."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path, non_empty_delete=non_empty_delete)
+
+    spark_utils.atomic_write_with_staging(dataframe(fs, NeighbourWriter(fs)), "/final", "/staging")
+
+    assert (fs.local("/final") / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+    assert [p.name for p in fs.local("/staging").iterdir()] == ["other_writer.txt"]
+    assert (fs.local("/staging") / "other_writer.txt").read_text() == "not ours"
+
+
+@pytest.mark.parametrize("non_empty_delete", ["raise", "false"])
+def test_existing_caller_staging_contents_are_never_deleted(tmp_path, non_empty_delete):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path, non_empty_delete=non_empty_delete)
+    fs.local("/staging").mkdir()
+    (fs.local("/staging") / "caller_sentinel.txt").write_text("caller data")
+    writer = HadoopWriter(fs)
+
+    spark_utils.atomic_write_with_staging(dataframe(fs, writer), "/final", "/staging")
+
+    assert [p.name for p in fs.local("/staging").iterdir()] == ["caller_sentinel.txt"]
+    saves = [call[1] for call in writer.calls if call[0] == "save"]
+    assert len(saves) == 1 and saves[0].startswith("/staging/staging_")
+
+
+def test_other_root_removal_errors_propagate_after_success(tmp_path, monkeypatch):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    delete = fs.delete
+
+    def deny_root(path, recursive):
+        if not recursive and path.getName() == "staging":
+            raise PermissionError("Permission denied: /staging")
+        return delete(path, recursive)
+
+    monkeypatch.setattr(fs, "delete", deny_root)
+    with pytest.raises(PermissionError, match="Permission denied"):
+        spark_utils.atomic_write_with_staging(dataframe(fs), "/final", "/staging")
+
+    assert (fs.local("/final") / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
+
+
+def test_root_removal_error_does_not_mask_the_primary_failure(tmp_path, monkeypatch):
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    writer = HadoopWriter(fs)
+    delete = fs.delete
+
+    def deny_root(path, recursive):
+        if not recursive and path.getName() == "staging":
+            raise PermissionError("Permission denied: /staging")
+        return delete(path, recursive)
+
+    def fail_write(destination):
+        HadoopWriter.save(writer, destination)
+        raise ValueError("write failed")
+
+    monkeypatch.setattr(fs, "delete", deny_root)
+    monkeypatch.setattr(writer, "save", fail_write)
+    with pytest.raises(ValueError, match="write failed"):
+        spark_utils.atomic_write_with_staging(dataframe(fs, writer), "/final", "/staging")
+
+
+@pytest.mark.e2e
+def test_real_spark_created_staging_root_with_other_content_is_left_in_place(
+    real_spark_session, tmp_path, monkeypatch
+):
+    """Real Hadoop LocalFileSystem: the non-recursive delete of a staging
+    directory this call created refuses it once another writer's file is
+    there, and the upload still succeeds."""
+    staging = tmp_path / "fresh_staging"
+    final = tmp_path / "final"
+    inventory = spark_utils._hadoop_data_files
+
+    def neighbour_arrives(fs, directory):
+        (staging / "other_writer.txt").write_text("not ours")
+        return inventory(fs, directory)
+
+    monkeypatch.setattr(spark_utils, "_hadoop_data_files", neighbour_arrives)
+    df = real_spark_session.createDataFrame([(1, "a"), (2, "b")], ["id", "name"])
+
+    spark_utils.atomic_write_with_staging(df, str(final), str(staging), file_format="parquet")
+
+    assert real_spark_session.read.parquet(str(final)).count() == 2
+    assert [p.name for p in staging.iterdir()] == ["other_writer.txt"]
+
+
+@pytest.mark.e2e
+def test_real_spark_overwrite_keeps_a_backup_of_a_nonempty_destination(real_spark_session, tmp_path):
+    final = tmp_path / "final"
+    real_spark_session.range(3).write.parquet(str(final))
+    df = real_spark_session.range(5)
+
+    spark_utils.atomic_write_with_staging(df, str(final), str(tmp_path / "staging"),
+                                          file_format="parquet")
+
+    assert real_spark_session.read.parquet(str(final)).count() == 5
+    [backup] = tmp_path.glob("final_backup_*")
+    assert real_spark_session.read.parquet(str(backup)).count() == 3
+
+
+def test_not_empty_detection_is_narrow():
+    from tests.hadoop_fs_support import PathIsNotEmptyDirectoryException
+
+    class JavaClass:
+        def getName(self):
+            return "org.apache.hadoop.fs.PathIsNotEmptyDirectoryException"
+
+    class JavaException:
+        def getClass(self):
+            return JavaClass()
+
+        def getMessage(self):
+            return "`/staging is non empty': Directory is not empty"
+
+    class FakePy4JError(Exception):
+        java_exception = JavaException()
+
+    assert spark_utils._is_not_empty_directory_error(PathIsNotEmptyDirectoryException("x"))
+    assert spark_utils._is_not_empty_directory_error(OSError(66, "Directory not empty"))
+    assert spark_utils._is_not_empty_directory_error(FakePy4JError("An error occurred"))
+    assert not spark_utils._is_not_empty_directory_error(PermissionError("Permission denied"))
+    assert not spark_utils._is_not_empty_directory_error(OSError("Input/output error"))
+
+
+def test_unique_staging_directory_never_creates_a_local_tree_for_a_uri(tmp_path, monkeypatch):
+    """A URI base_path must not materialise a literal local ``s3a:/`` tree;
+    the path string is returned preserving ``scheme://authority`` without a
+    driver-side mkdir (sibling-path fix for #1574)."""
+    monkeypatch.chdir(tmp_path)
+    try:
+        path = spark_utils.create_unique_staging_directory("s3a://bucket/_staging", "x")
+    except ValueError:
+        path = None  # rejecting non-local URIs loudly is acceptable
+    assert not (tmp_path / "s3a:").exists()
+    if path is not None:
+        assert path.startswith("s3a://bucket/_staging/staging_x_")
+
+
+@pytest.mark.parametrize("base", ["dbfs:/mnt/_staging", "hdfs:/warehouse/_staging", "file:/tmp/_staging"])
+def test_unique_staging_directory_authority_less_uri_creates_no_local_tree(tmp_path, monkeypatch, base):
+    monkeypatch.chdir(tmp_path)
+    scheme = base.split(":", 1)[0]
+    path = spark_utils.create_unique_staging_directory(base, "x")
+    assert not (tmp_path / f"{scheme}:").exists()
+    assert path.startswith(base + "/staging_x_")
+
+
+@pytest.mark.parametrize("base", ["s3a://", "dbfs:", "hdfs:/", "file:///"])
+def test_unique_staging_directory_rejects_uri_without_authority_or_path(tmp_path, monkeypatch, base):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="no authority or non-root path"):
+        spark_utils.create_unique_staging_directory(base, "x")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unique_staging_directory_rejects_a_uri_held_in_a_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="pass the URI as a str"):
+        spark_utils.create_unique_staging_directory(Path("s3a://bucket/_staging"), "x")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unique_staging_directory_keeps_single_letter_drive_paths_local(monkeypatch):
+    # A one-letter "scheme" is a Windows drive, not a URI: it is created locally.
+    made = []
+    monkeypatch.setattr(spark_utils.Path, "mkdir", lambda self, **kwargs: made.append(str(self)))
+    path = spark_utils.create_unique_staging_directory("C:/staging", "x")
+    assert made == [path]

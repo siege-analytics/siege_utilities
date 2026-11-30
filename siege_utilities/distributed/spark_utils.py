@@ -3,9 +3,9 @@ import os
 import pathlib
 from pathlib import Path
 import json
-import shutil
-import tempfile
 import logging
+import re
+import urllib.parse
 import uuid
 
 from siege_utilities.core.logging import get_logger, log_info, log_warning, log_error, log_debug
@@ -1017,74 +1017,204 @@ def backup_full_dataframe(df, step_name: str) -> None:
     log_info(f'{step_name}: Full DataFrame successfully backed up.')
 
 
+def _hadoop_delete_if_exists(fs, path):
+    """Delete a Hadoop path, treating a false return as a failure."""
+    if fs.exists(path):
+        if not fs.delete(path, True) or fs.exists(path):
+            raise OSError(f'Failed to delete Hadoop path: {path.toString()}')
+
+
+def _hadoop_rename(fs, source, destination):
+    """Check both Hadoop's boolean result and rename postconditions."""
+    if fs.exists(destination):
+        raise FileExistsError(f'Rename destination already exists: {destination.toString()}')
+    if not fs.rename(source, destination):
+        raise OSError(
+            f'Failed to rename {source.toString()} to {destination.toString()}'
+        )
+    if fs.exists(source) or not fs.exists(destination):
+        raise OSError(
+            f'Incomplete rename of {source.toString()} to {destination.toString()}'
+        )
+
+
+def _hadoop_data_files(fs, directory):
+    """Inventory data files, including partitions but excluding Spark markers."""
+    if not fs.exists(directory):
+        # Spark creates its output directory; a writer that did not is an error.
+        raise FileNotFoundError(f'Writer did not create its output directory: {directory.toString()}')
+    if not fs.isDirectory(directory):
+        raise OSError(f'Not a staged output directory: {directory.toString()}')
+    prefix = directory.toUri().getPath().rstrip('/') + '/'
+    files = {}
+    statuses = fs.listFiles(directory, True)
+    while statuses.hasNext():
+        status = statuses.next()
+        relative = status.getPath().toUri().getPath()[len(prefix):]
+        # Underscore-prefixed partition columns produce valid "_key=value" dirs.
+        if any(
+            part.startswith('.') or (part.startswith('_') and '=' not in part)
+            for part in relative.split('/')
+        ):
+            continue
+        files[relative] = status.getLen()
+    if not files:
+        raise OSError(f'Spark output contains no data files: {directory.toString()}')
+    return files
+
+
+# Hadoop's non-recursive delete of a non-empty directory raises on several
+# filesystems (PathIsNotEmptyDirectoryException, or an IOException whose
+# message says so) instead of returning False.
+_NOT_EMPTY_DIRECTORY_MARKERS = ('pathisnotemptydirectory', 'not empty', 'non-empty', 'non empty')
+
+
+def _is_not_empty_directory_error(error) -> bool:
+    """True only for the 'directory is not empty' refusal of a non-recursive delete."""
+    texts = [type(error).__name__, str(error)]
+    java_exception = getattr(error, 'java_exception', None)
+    if java_exception is not None:
+        texts += [str(java_exception.getClass().getName()), str(java_exception.getMessage())]
+    text = ' '.join(texts).lower()
+    return any(marker in text for marker in _NOT_EMPTY_DIRECTORY_MARKERS)
+
+
+def _hadoop_remove_dir_if_empty(fs, directory, description: str = 'staging directory') -> bool:
+    """Hadoop's ``os.rmdir``: remove ``directory`` only if it is empty.
+
+    ``fs.delete(directory, False)`` refuses a non-empty directory, by
+    returning False or by raising a 'not empty' error depending on the
+    filesystem. Either way the directory holds someone else's content and is
+    left in place. Any other error propagates. Returns True if removed.
+    """
+    try:
+        removed = fs.delete(directory, False)
+    except (OSError, _Py4JError) as error:
+        if not _is_not_empty_directory_error(error):
+            raise
+        removed = False
+    if not removed:
+        log_warning(f'Left {description} {directory.toString()} in place: '
+            'it is not empty or was already removed')
+    return removed
+
+
+def _driver_local_path(path: str) -> str:
+    """The driver-local spelling of a ``file:`` or scheme-less path string."""
+    text = str(path)
+    if text.lower().startswith('file:'):
+        return urllib.parse.urlsplit(text).path or '/'
+    return text
+
+
 def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     staging_directory: str, file_format: str='csv', delimiter: str=',',
     header: bool=True, mode: str='overwrite') -> None:
-    """Write a DataFrame atomically via a staging directory.
+    """Publish staged Spark output using its Hadoop filesystem.
 
-    Writes ``df`` to a new child of ``staging_directory``, then copies the complete result
-    into a sibling directory on the destination filesystem before publishing
-    it by rename. Write/copy failures leave the destination untouched. Existing
-    nonempty destinations are renamed to a unique backup before publication;
-    a failed publication restores that backup. There is a brief absence between
-    those two renames, but no partially copied directory is published.
+    Resolve both paths through the DataFrame's JVM-backed Spark session, so
+    scheme-less paths use Hadoop's default filesystem (``fs.defaultFS``), the
+    same one ``df.write.save`` uses. Write ``df`` to a new child of
+    ``staging_directory`` that this call owns, then rename that whole staged
+    directory to the destination. A non-empty existing destination is first
+    renamed to a unique sibling backup, which is kept; an empty destination
+    directory is removed first and replaced without a backup. Verify nonempty
+    data files before and after promotion. On promotion failure, remove
+    incomplete output and restore the previous destination. Existing
+    contents of ``staging_directory`` are never deleted or published (#1840).
+
+    This is not a transaction: readers may see a brief absence between the two
+    renames. How much of it is atomic depends on the filesystem class:
+
+    * HDFS and the local filesystem (``file:``) rename a directory atomically,
+      so the destination is never seen partially published.
+    * Object stores such as S3A, GCS and Azure Blob implement a directory
+      rename as a copy of every object followed by a delete. Promotion there
+      is NOT atomic: readers can see a partially published destination, and a
+      failure part-way leaves partial output that recovery then tries to
+      remove. Directories are key prefixes there, so whether this call
+      "created" the staging directory is a weak notion (see below).
+    * For any other filesystem, check whether its ``rename`` is atomic.
+
+    Recovery requires a functioning filesystem. If recovery fails, raise and
+    retain the backup for manual repair. Callers must serialize writes to the
+    destination. Process termination or concurrent writers to the same
+    destination cannot be recovered here.
 
     Parameters
     ----------
     df : pyspark.sql.DataFrame
-        DataFrame to write.
+        DataFrame with a JVM-backed Spark session (Spark Connect is unsupported).
     final_destination : str
         Target path where the completed output should live. Whether an
-        existing destination is replaced depends on ``mode``.
+        existing destination is replaced depends on ``mode``. It must be on
+        the same Hadoop filesystem as ``staging_directory``, must not be the
+        staging directory or contain it, and must not lie inside this call's
+        staging child. Paths are compared fully qualified, so a trailing
+        slash or a ``..`` spelling does not hide an overlap. A destination
+        inside ``staging_directory`` (beside the child) is allowed.
     staging_directory : str
-        Parent directory for the staging write. Each call writes into its
-        own new child, ``staging_{uuid4hex}``, and removes only that child
-        on success and on failure. Existing contents of
+        Parent directory for the staging write, on the same Hadoop filesystem
+        and with the same URI rules as ``df.write.save``. Each call writes
+        into its own new child, ``staging_{uuid4hex}``, and removes only that
+        child on success and on failure. Existing contents of
         ``staging_directory`` are never deleted and are never published to
         ``final_destination``. If this call created ``staging_directory``,
-        it removes the directory afterwards when it is empty (``os.rmdir``;
-        anything another writer put there stays). A directory that already
-        existed, including one built by
+        it removes the directory afterwards only when it is empty, with a
+        non-recursive delete (Hadoop's ``os.rmdir``; anything another writer
+        put there stays). On the local filesystem "created" is decided by
+        ``os.makedirs`` itself; Hadoop has no exclusive mkdir, so elsewhere it
+        is an existence check before ``mkdirs``, which a concurrent creator
+        can race (the non-recursive delete still never removes their files).
+        A directory that already existed, including one built by
         :func:`create_unique_staging_directory`, is left in place, empty,
-        after each call; remove it yourself, for example with ``os.rmdir``.
+        after each call; remove it yourself. A scheme-less path here is
+        looked up through ``fs.defaultFS``, unlike
+        :func:`create_unique_staging_directory`, which creates scheme-less
+        paths on the driver's local disk; on a cluster, build the staging
+        path from a fully qualified URI.
     file_format : str
-        Output format. Currently supports ``'csv'`` and ``'parquet'``;
-        defaults to ``'csv'``.
+        Spark output format, default ``'csv'``; also accepts parquet, JSON and
+        other formats supported by the Spark writer.
     delimiter : str
-        Field delimiter for CSV output. Ignored for parquet. Defaults
-        to ``','``.
+        CSV field delimiter, default ``','``. Ignored for other formats.
     header : bool
-        Include header row in CSV output. Ignored for parquet.
-        Defaults to ``True``.
+        Include the CSV header, default ``True``. Ignored for other formats.
     mode : str
         Save mode, case-insensitive, applied to ``final_destination`` (the
         staging write always goes to a fresh path). ``'overwrite'``
         (default) and ``'append'`` replace an existing destination; a
         non-empty one is first renamed to ``<name>_backup_<uuid>``, which is
-        kept. ``'append'`` does not merge into the destination.
-        ``'error'``/``'errorifexists'`` raise ``FileExistsError`` if the
-        destination exists, before anything is written. ``'ignore'``
-        returns without writing if it exists. For a path containing ``..``,
-        either reading counts: the lexical one (as Spark resolves it) or the
-        one the OS resolves, including through symlinks. Any other value, including
-        ``'default'`` and ``None`` (which Spark reads as errorifexists),
-        raises ``ValueError`` before anything is checked or written. The
-        existence check runs once before the write and does not guard
-        against a concurrent writer creating the destination meanwhile.
-        The validated mode is passed to ``df.write.mode(...)`` for the
-        staging write, where on a fresh path it has no further effect.
+        kept, and an empty one is removed and replaced without a backup. A
+        destination that is a file raises ``NotADirectoryError`` before
+        anything is published and is left untouched. ``'append'`` does not
+        merge into the destination. ``'error'``/``'errorifexists'`` raise
+        ``FileExistsError`` if the destination exists, before anything is
+        written. ``'ignore'`` returns without writing if it exists. The
+        destination's existence is read through its Hadoop filesystem, which
+        resolves ``..`` lexically (as Spark does); on the local filesystem
+        the one the OS resolves, including through symlinks, also counts.
+        Any other value, including ``'default'`` and ``None`` (which Spark
+        reads as errorifexists), raises ``ValueError`` before anything is
+        checked or written. The existence check runs once before the write
+        and does not guard against a concurrent writer creating the
+        destination meanwhile. The validated mode is passed to
+        ``df.write.mode(...)`` for the staging write, where on a fresh path
+        it has no further effect.
 
     Returns
     -------
     None
-        Side effect only — writes to ``final_destination``.
+        Side effect only; success is logged after verified nonempty promotion.
 
     Raises
     ------
     ValueError
         ``mode`` is not a string naming one of the five save modes above
-        (case-insensitive), for example ``'default'``, ``None`` or ``''``.
-        Raised before anything is checked or written.
+        (case-insensitive), for example ``'default'``, ``None`` or ``''``;
+        raised before anything is checked or written. Also raised, before
+        anything is written, when staging and destination are on different
+        filesystems or overlap as described under ``final_destination``.
     FileExistsError
         ``final_destination`` exists and ``mode`` is ``'error'`` or
         ``'errorifexists'``; or ``staging_directory`` exists but is not a
@@ -1092,9 +1222,26 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     FileNotFoundError
         The writer did not create its output directory. Spark creates it; a
         custom writer must too.
+    NotADirectoryError
+        ``mode`` is ``'overwrite'`` or ``'append'`` and ``final_destination``
+        is a file. Raised after the staging write and before anything is
+        published; the file is left untouched.
     OSError
-        Other filesystem failures are propagated after staging cleanup.
-        Spark write errors also propagate unchanged.
+        The staged output contains no data files (only markers such as
+        ``_SUCCESS``, or nothing); a Hadoop mutation returns False; a rename
+        is incomplete; or promoted data differs from the staged file names
+        and sizes. On object stores a failure part-way through the
+        copy-based rename can leave partial output before recovery runs.
+    RuntimeError
+        No JVM-backed Spark session is available (Spark Connect is
+        unsupported), or recovery fails. A recovery error identifies the
+        retained backup path and chains the recovery cause.
+    Exception
+        Spark write and Hadoop API exceptions otherwise propagate unchanged.
+        Staging cleanup errors are logged without masking the primary
+        failure; after a successful publish, an error removing a staging
+        directory this call created propagates, except the filesystem's
+        'directory is not empty' refusal, which leaves it in place.
     """
     # Spark writes into a fresh child path below, so it never sees an existing
     # directory; honour the save mode at the final destination instead.
@@ -1107,107 +1254,187 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
             "['append', 'error', 'errorifexists', 'ignore', 'overwrite']"
         )
     mode_key = mode.lower()
-    if mode_key in ('error', 'errorifexists', 'ignore') and (
-            os.path.lexists(final_destination)
-            # '<missing>/../x' is absent to the OS until this call creates
-            # '<missing>'; Spark resolves '..' lexically, so look there too.
-            or os.path.lexists(os.path.normpath(final_destination))
-            # A dangling link to the staging directory makes 'link/../x'
-            # unresolvable until this call creates its target; resolve the
-            # link's target textually to find the path it will name.
-            or os.path.lexists(os.path.realpath(final_destination))):
-        if mode_key == 'ignore':
-            log_info(f"{final_destination} already exists; mode='ignore' leaves it "
-                'untouched and writes nothing')
-            return
-        raise FileExistsError(
-            f'{final_destination} already exists and mode={mode!r} refuses to '
-            "replace it; pass mode='overwrite' to replace it"
-        )
-    sibling_staging = None
+    try:
+        spark = df.sparkSession
+        hadoop_path = spark._jvm.org.apache.hadoop.fs.Path
+        conf = spark._jsc.hadoopConfiguration()
+    except AttributeError as error:
+        raise RuntimeError('A JVM-backed Spark session is required') from error
+
+    staging_root = hadoop_path(str(staging_directory))
+    final = hadoop_path(str(final_destination))
+    fs = staging_root.getFileSystem(conf)
+    final_fs = final.getFileSystem(conf)
+    if fs.getUri().toString() != final_fs.getUri().toString():
+        raise ValueError('Staging and destination must use the same filesystem')
+    # Qualified paths are normalised (scheme, authority, '..', trailing '/'),
+    # so every comparison below sees the paths Spark and Hadoop will use.
+    staging_root, final = fs.makeQualified(staging_root), fs.makeQualified(final)
+    is_local_fs = urllib.parse.urlsplit(fs.getUri().toString()).scheme.lower() == 'file'
+
+    if mode_key in ('error', 'errorifexists', 'ignore'):
+        exists = fs.exists(final)
+        if is_local_fs and not exists:
+            local_final = _driver_local_path(final_destination)
+            exists = (
+                os.path.lexists(local_final)
+                # '<missing>/../x' is absent to the OS until this call creates
+                # '<missing>'; Spark resolves '..' lexically, so look there too.
+                or os.path.lexists(os.path.normpath(local_final))
+                # A dangling link to the staging directory makes 'link/../x'
+                # unresolvable until this call creates its target; resolve the
+                # link's target textually to find the path it will name.
+                or os.path.lexists(os.path.realpath(local_final)))
+        if exists:
+            if mode_key == 'ignore':
+                log_info(f"{final_destination} already exists; mode='ignore' leaves it "
+                    'untouched and writes nothing')
+                return
+            raise FileExistsError(
+                f'{final_destination} already exists and mode={mode!r} refuses to '
+                "replace it; pass mode='overwrite' to replace it"
+            )
+
+    # Spark gets the child in the caller's own spelling, as df.write.save would.
+    work_directory = f"{str(staging_directory).rstrip('/')}/staging_{uuid.uuid4().hex}"
+    work = fs.makeQualified(hadoop_path(work_directory))
+    # Never let the destination be, or contain, the staging directory, or sit
+    # inside this call's child: promotion and cleanup would then move or
+    # delete each other's data. A destination beside the child is fine.
+    for ancestor, descendant in ((final, staging_root), (work, final)):
+        current = descendant
+        while current is not None:
+            if ancestor.equals(current):
+                raise ValueError('Staging and destination must not overlap')
+            current = current.getParent()
+
     # Never delete caller-owned contents (#1840): write into a unique child
     # path this call owns, and remove the parent only if this call made it.
-    # os.makedirs itself decides ownership, so there is no check-then-create race.
+    if is_local_fs:
+        # os.makedirs itself decides ownership: no check-then-create race.
+        local_root = _driver_local_path(staging_directory)
+        try:
+            os.makedirs(local_root)
+            created_staging_root = True
+        except FileExistsError:
+            if not os.path.isdir(local_root):
+                raise
+            created_staging_root = False
+    else:
+        # Hadoop has no exclusive mkdir; a concurrent creator can win this
+        # race, and the non-recursive delete below still keeps their files.
+        if fs.exists(staging_root) and not fs.isDirectory(staging_root):
+            raise FileExistsError(
+                f'Staging path exists and is not a directory: {staging_root.toString()}'
+            )
+        created_staging_root = not fs.exists(staging_root)
+        if created_staging_root and not fs.mkdirs(staging_root):
+            raise OSError(f'Failed to create staging directory: {staging_root.toString()}')
+
+    backup = None
+    backup_ready = False
+    promotion_started = False
+    primary_failed = False
     try:
-        os.makedirs(staging_directory)
-        created_staging_root = True
-    except FileExistsError:
-        if not os.path.isdir(staging_directory):
-            raise
-        created_staging_root = False
-    work_dir = os.path.join(staging_directory, f'staging_{uuid.uuid4().hex}')
-    try:
-        log_info(f'Starting atomic write operation to {final_destination}')
-        log_info(f'Using staging directory: {work_dir}')
-        log_info('Writing data to staging directory')
+        log_info(f'Starting staged write to {final.toString()}')
+        log_info(f'Using staging directory: {work.toString()}')
         writer = df.write.mode(mode)
         if file_format.lower() == 'csv':
             writer = writer.format('csv').option('header', str(header).lower()
                 ).option('delimiter', delimiter)
-        elif file_format.lower() == 'parquet':
-            writer = writer.format('parquet')
-        elif file_format.lower() == 'json':
-            writer = writer.format('json')
+        elif file_format.lower() in ('parquet', 'json'):
+            writer = writer.format(file_format.lower())
         else:
             writer = writer.format(file_format)
-        writer.save(work_dir)
+        writer.save(work_directory)
         log_info('Successfully wrote data to staging directory')
-        final_path = Path(final_destination)
-        final_path.parent.mkdir(parents=True, exist_ok=True)
-        sibling_staging = tempfile.mkdtemp(
-            dir=final_path.parent, prefix=f'.{final_path.name}_staging_',
-        )
-        # Retain the directory permissions Spark chose rather than publishing
-        # mkdtemp's private mode for a potentially shared dataset.
-        shutil.copymode(work_dir, sibling_staging)
-        log_info('Copying staged files to destination filesystem')
-        files_moved = 0
-        for item in os.listdir(work_dir):
-            source_path = os.path.join(work_dir, item)
-            dest_path = os.path.join(sibling_staging, item)
-            if os.path.isdir(source_path):
-                shutil.copytree(source_path, dest_path)
-            else:
-                shutil.copy2(source_path, dest_path)
-            files_moved += 1
-        backup_dir = None
-        if final_path.is_dir() and any(final_path.iterdir()):
-            backup_dir = final_path.with_name(f'{final_path.name}_backup_{uuid.uuid4().hex}')
-            log_info(f'Backing up existing data to {backup_dir}')
-            os.replace(final_path, backup_dir)
-        try:
-            os.replace(sibling_staging, final_path)
-        except BaseException:
-            if backup_dir is not None:
-                os.replace(backup_dir, final_path)
-            raise
-        log_info(f'Successfully moved {files_moved} items to final destination'
+        staged_files = _hadoop_data_files(fs, work)
+        if not fs.mkdirs(final.getParent()):
+            raise OSError(f'Failed to create destination parent: {final.toString()}')
+        if fs.exists(final) and not fs.isDirectory(final):
+            # As before #1574: a directory cannot replace a file; leave it.
+            raise NotADirectoryError(
+                f'{final_destination} exists and is not a directory; it was left untouched'
             )
-        log_info('Atomic write operation completed successfully')
-    finally:
-        for directory in (sibling_staging, work_dir):
+        removed_empty_destination = False
+        try:
+            if fs.exists(final):
+                # An empty destination is replaced without a backup; a
+                # non-empty one is renamed to a backup that is kept.
+                removed_empty_destination = _hadoop_remove_dir_if_empty(
+                    fs, final, 'destination')
+                if not removed_empty_destination:
+                    backup = hadoop_path(
+                        final.getParent(), f'{final.getName()}_backup_{uuid.uuid4().hex}'
+                    )
+                    log_info(f'Backing up existing data to {backup.toString()}')
+                    _hadoop_rename(fs, final, backup)
+                    backup_ready = True
+            promotion_started = True
+            _hadoop_rename(fs, work, final)
+            if _hadoop_data_files(fs, final) != staged_files:
+                raise OSError(f'Promoted files differ from staging: {final.toString()}')
+        except BaseException as promotion_error:
             try:
-                if directory is not None and os.path.exists(directory):
-                    shutil.rmtree(directory)
-                    log_info(f'Cleaned up staging directory: {directory}')
-            except OSError as cleanup_error:
-                log_error(f'Error cleaning up staging directory: {cleanup_error}')
+                if backup is not None and fs.exists(backup):
+                    # A failed backup rename may still have moved the source.
+                    # If it did not, leave the original destination untouched.
+                    if backup_ready or not fs.exists(final):
+                        _hadoop_delete_if_exists(fs, final)
+                        _hadoop_rename(fs, backup, final)
+                elif promotion_started:
+                    _hadoop_delete_if_exists(fs, final)
+                if removed_empty_destination and not fs.exists(final):
+                    # Put back the empty destination directory this call removed.
+                    if not fs.mkdirs(final):
+                        raise OSError(f'Failed to recreate destination: {final.toString()}')
+            except BaseException as recovery_error:
+                backup_location = backup.toString() if backup is not None else 'none'
+                raise RuntimeError(
+                    f'Promotion failed ({promotion_error}); recovery failed for '
+                    f'{final.toString()}; backup retained at {backup_location}'
+                ) from recovery_error
+            raise
+        if backup is not None:
+            log_info(f'Kept the previous destination as {backup.toString()}')
+        log_info(f'Successfully promoted {len(staged_files)} data files to {final.toString()}')
+        log_info('Staged write operation completed successfully')
+    except BaseException:
+        primary_failed = True
+        raise
+    finally:
+        # Only this call's child is deleted recursively; the caller's
+        # staging directory and anything else in it are never touched.
+        try:
+            _hadoop_delete_if_exists(fs, work)
+        except (OSError, _Py4JError) as cleanup_error:
+            log_error(f'Error cleaning up staging directory {work.toString()}: {cleanup_error}')
         if created_staging_root:
             try:
-                # rmdir, not rmtree: anything another writer put here stays.
-                os.rmdir(staging_directory)
-            except OSError as cleanup_error:
-                log_warning(f'Left staging directory {staging_directory} in place: {cleanup_error}')
+                _hadoop_remove_dir_if_empty(fs, staging_root)
+            except (OSError, _Py4JError) as cleanup_error:
+                if not primary_failed:
+                    raise
+                # Never mask the primary failure with a cleanup error.
+                log_error(f'Error removing staging directory {staging_root.toString()}: '
+                    f'{cleanup_error}')
 
 
 def create_unique_staging_directory(base_path, operation_name: str = 'operation') -> str:
-    """Create a unique staging directory for atomic write operations.
+    """Build a unique staging path; create it only for a driver-local base.
 
     Parameters
     ----------
     base_path : str or pathlib.Path
-        Parent directory under which the staging directory is created.
-        Must be writable.
+        Parent of the staging path. A URI (any scheme of two or more
+        characters, with or without ``//authority``: ``s3a://bucket/x``,
+        ``hdfs://nn:8020/x``, ``dbfs:/mnt/x``, ``hdfs:/x``, ``file:/x``) is
+        returned as a string and nothing is created. As in Hadoop, a leading
+        ``name:`` of two or more characters is read as a scheme, so a
+        relative ``data:2024/x`` is a URI too. Pass URIs as ``str``: a
+        ``pathlib.Path`` drops ``//authority``. A scheme-less path is a
+        directory on the **driver's local disk** and must be writable there;
+        it is not looked up through ``fs.defaultFS``.
     operation_name : str
         Human-readable label included in the directory name so concurrent
         operations remain distinguishable in logs. Defaults to
@@ -1216,19 +1443,57 @@ def create_unique_staging_directory(base_path, operation_name: str = 'operation'
     Returns
     -------
     str
-        Absolute path to the newly created staging directory. The name
-        has the shape ``{base_path}/staging_{operation_name}_{uuid4hex}``
-        and is guaranteed unique.
+        A unique staging path of the shape
+        ``{base_path}/staging_{operation_name}_{uuid4hex}``.
+
+    Raises
+    ------
+    ValueError
+        If ``base_path`` is a URI with no authority or non-root path
+        (``s3a://``, ``dbfs:``, ``hdfs:/``, ``file:///``), or a URI held in a
+        ``pathlib.Path``.
 
     Notes
     -----
     Used by :func:`atomic_write_with_staging` to isolate in-progress
     writes from the final destination so partial or failed writes never
     leave a corrupt file at the target path. That function removes only what
-    it creates inside this directory, so the directory itself is left in
-    place, empty, after each call; remove it, for example with ``os.rmdir``.
+    it creates inside this directory. A directory created here (scheme-less
+    base) is therefore left in place, empty, after each call; remove it, for
+    example with ``os.rmdir``. For a URI base nothing is created here, so
+    :func:`atomic_write_with_staging` creates the directory itself and
+    removes it again afterwards if it is empty.
+
+    For a URI ``base_path`` the path string is built directly, preserving the
+    scheme, any ``//authority`` and the original slashes, and **no directory
+    is created on the driver**. Creating it with local ``os``/``pathlib``
+    would materialise a literal local ``s3a:/bucket/...`` or ``dbfs:/...``
+    tree and never touch the cluster filesystem. The caller's Spark/Hadoop
+    write creates it on the correct filesystem.
+
+    A scheme-less ``base_path`` is created eagerly on the driver's local
+    disk. On a cluster where ``fs.defaultFS`` is HDFS or DBFS, a path such as
+    ``/warehouse/_staging`` is therefore *not* the cluster path that
+    :func:`atomic_write_with_staging` would use; pass a fully qualified URI
+    (``hdfs://...``, ``dbfs:/...``, ``s3a://...``) for cluster staging. A
+    one-letter scheme (``C:/staging``) is a Windows drive and stays local.
     """
-    staging_dir = Path(base_path
-        ) / f'staging_{operation_name}_{uuid.uuid4().hex}'
+    base = str(base_path)
+    suffix = f'staging_{operation_name}_{uuid.uuid4().hex}'
+    if re.match(r'^[A-Za-z][A-Za-z0-9+.-]+:', base):
+        if isinstance(base_path, pathlib.PurePath):
+            # Path() collapses 's3a://bucket' to 's3a:/bucket', losing the authority.
+            raise ValueError(
+                f"Staging base {base!r} is a URI held in a pathlib.Path, which drops "
+                "'//authority'; pass the URI as a str"
+            )
+        # URI path, with or without //authority: string-join only, no mkdir.
+        if re.fullmatch(r'[A-Za-z][A-Za-z0-9+.-]+:/*', base):
+            raise ValueError(
+                f"Staging base URI {base!r} has no authority or non-root path; "
+                "pass a base such as 's3a://bucket/_staging' or 'dbfs:/mnt/_staging'"
+            )
+        return f"{base.rstrip('/')}/{suffix}"
+    staging_dir = Path(base) / suffix
     staging_dir.mkdir(parents=True, exist_ok=True)
     return str(staging_dir)

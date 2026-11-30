@@ -87,6 +87,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mode='errorifexists'` instead of `'default'` or `None`. A custom writer
   must create the directory it is given.
 
+- `atomic_write_with_staging` now promotes Spark output through the Hadoop
+  filesystem of its paths instead of the driver's local disk. Through 6.0.0
+  it listed and copied the staged output with driver-local `os` and `shutil`
+  calls, while Spark wrote through Hadoop (`fs.defaultFS` for scheme-less
+  paths, or the URI's scheme). On HDFS, S3, ABFS or DBFS it therefore looked
+  at an empty or missing local directory, and the real destination was never
+  updated (#1574). Both paths are now resolved through the DataFrame's Spark
+  session, and this call's staging child is renamed to the destination on
+  that filesystem. The staging ownership and `mode` behaviour of the entry
+  above are unchanged. How atomic the promotion is depends on the
+  filesystem: on HDFS and the local filesystem (`file:`) a directory rename
+  is atomic, so a reader never sees a partly published destination; object
+  stores such as S3A, GCS and Azure Blob implement a directory rename as a
+  copy of every object followed by a delete, so promotion there is not
+  atomic and a failure part-way can leave partial output until recovery
+  removes it. On those stores directories are key prefixes, so whether a
+  call "created" its staging directory is a weak notion, and the staging
+  directory is only ever removed with a non-recursive delete. Behaviour
+  changes:
+  - Staged output with no data files (nothing, or only markers such as
+    `_SUCCESS`) raises `OSError` and leaves the destination unchanged.
+    6.0.0 published the empty output and reported success.
+  - A JVM-backed Spark session is required. Spark Connect sessions, and
+    stand-in objects without `sparkSession._jvm`, raise `RuntimeError`
+    before anything is written.
+  - Staging and destination on different filesystems raise `ValueError`, as
+    do a destination that is, or contains, the staging directory, or that
+    lies inside this call's staging child. Paths are compared fully
+    qualified. A destination inside the staging directory, beside the
+    child, is allowed.
+  - Replacing a destination with `mode='overwrite'` or `'append'` keeps
+    6.0.0's rules: a non-empty destination is renamed to
+    `<name>_backup_<uuid>`, which is kept; an empty destination directory
+    is removed and replaced without a backup; and a file at the destination
+    raises `NotADirectoryError` before anything is published, leaving the
+    file untouched (6.0.0 also raised there, when its rename failed). The
+    promoted files are verified against the staged ones (names and sizes).
+    If promotion fails, the previous destination is restored, including an
+    empty destination directory; if that recovery fails, `RuntimeError`
+    names the backup it kept.
+  - `create_unique_staging_directory` no longer creates a literal local
+    directory tree for a URI `base_path`. Any scheme of two or more
+    characters, with or without `//authority` (`s3a://`, `hdfs://`,
+    `abfss://`, `dbfs:/`, `hdfs:/`, `file:/`), is returned as a unique path
+    string with the original slashes and nothing is created; the Spark
+    write creates it on the right filesystem. As in Hadoop, a leading
+    `name:` of two or more characters is a scheme, so a relative
+    `data:2024/x` is treated as a URI. A URI with no authority or non-root
+    path (`s3a://`, `dbfs:`, `hdfs:/`, `file:///`), or a URI passed as a
+    `pathlib.Path` (which drops `//authority`), raises `ValueError`. A
+    scheme-less `base_path` is still created eagerly on the driver's local
+    disk and is not looked up through `fs.defaultFS`; one-letter drive
+    prefixes such as `C:/` stay local.
+  None of this was run against a live HDFS, S3, ABFS or DBFS cluster; the
+  tests use a disk-backed Hadoop filesystem double and real Spark on the
+  local filesystem.
+  **Migration:** keep the staging directory and the destination on one
+  filesystem, with the destination outside the staging directory's own path
+  and not containing it. Expect empty output to raise rather than succeed.
+  Use a JVM-backed (classic) Spark session, not Spark Connect. Pass
+  staging URIs to `create_unique_staging_directory` as `str`, with an
+  authority or non-root path, and on a cluster pass a fully qualified URI
+  as the staging base. On object stores, don't assume readers are isolated
+  from a partly published destination.
+
 - `SnowflakeConnector.upload_dataframe(..., overwrite=True)` (and
   `upload_to_snowflake(..., overwrite=True)`) no longer drops or truncates the
   target table before the new rows are loaded. Through 6.0.0, with
