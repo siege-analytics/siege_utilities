@@ -137,7 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     kept. As in 6.0.0, a destination that is a symbolic link to a non-empty
     directory has the link itself moved aside as the backup, and any other
     symbolic link (to an empty directory, to a file, or dangling) raises
-    `NotADirectoryError` and is left untouched.
+    `NotADirectoryError` and is left untouched. Opt-in removal after a
+    verified promotion is deferred to #2059.
   - A destination spelled through `..` past a symbolic link (`link/../x`) is
     now published at its lexical reading, as Spark resolves it; 6.0.0
     published it at the path the operating system resolves through the

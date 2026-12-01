@@ -29,9 +29,15 @@ nothing is created on the driver; a URI held in a `pathlib.Path` raises
 and a one-letter drive prefix such as `C:/` stays local. The tests for these
 cases are in `tests/test_atomic_write_with_staging_hadoop_fs.py`.
 
-No hostile review of the merged promotion code has been recorded in this
-file.
+The original promotion's removal of the previous destination's backup was
+dropped in the merge, so the backup is kept as on develop; opt-in removal
+after a verified promotion is deferred to #2059.
+
+The hostile review of the merged promotion code is independent and is
+tracked under #1574, not written in this file.
 
 ## Independent review
 
-Pending; the independent reviewer's record will be linked from #1574.
+Independent review of the merged code: v4, FAIL at a72b344e; re-review at
+the current head in progress. The hub posts the review record on the PR
+before enqueue.
