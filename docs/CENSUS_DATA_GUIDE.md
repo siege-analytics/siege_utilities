@@ -989,10 +989,16 @@ the transfer is stalled or trickling, so the client's fallback still applies.
 An interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
 running download. An abandoned transfer runs on a daemon thread, so it never
 delays the process from exiting and never publishes a cache file.
-Partial downloads are removed on failure. Every reuse verifies a SHA-256
-sidecar; a missing, unreadable or invalid sidecar causes a fresh download. If
+A partial `.part` file is removed on failure, except where the platform
+refuses to delete a file that is still open (Windows, when an abandoned
+transfer holds it), in which case it may remain in the cache directory.
+Every reuse verifies a SHA-256
+sidecar; a missing, unreadable or invalid sidecar causes a fresh download, and
+an unreadable one is logged as a warning naming the sidecar. If
 the new sidecar cannot be written, the downloaded table is still returned and
-is downloaded again next time. Cache files
+is downloaded again next time. That fresh download needs a writable cache
+directory: in a read-only directory, a table whose sidecar is missing or
+invalid raises `PermissionError`. Cache files
 written by 6.0.0 and earlier therefore download once to acquire a checksum;
 writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
 table you know is intact. This detects local

@@ -174,9 +174,10 @@ class BulkFileSource:
 
     Downloads are streamed to ``cache_dir`` and reused by (year, period,
     table), with no expiry. Each cache reuse verifies a SHA-256 sidecar; a
-    missing, unreadable or mismatched sidecar triggers a fresh download. If the
-    sidecar cannot be written, the downloaded table is still returned and is
-    downloaded again next time. This detects local corruption, not changes on
+    missing, unreadable or mismatched sidecar triggers a fresh download (an
+    unreadable one is logged as a warning), which needs a writable
+    ``cache_dir``. If the sidecar cannot be written, the downloaded table is
+    still returned and is downloaded again next time. This detects local corruption, not changes on
     the server. Delete cached files to refresh them.
     If omitted, a source-owned temporary directory lasts for this instance.
     Downloads use ``requests``, so ``REQUESTS_CA_BUNDLE``/``CURL_CA_BUNDLE``
@@ -333,12 +334,17 @@ class BulkFileSource:
                 log.debug("Using verified cached Summary File %s", path)
                 return path, True
             log.warning("Summary File checksum mismatch; downloading %s again", path)
+        except FileNotFoundError:
+            # Nothing cached yet, or a table cached without a sidecar (every
+            # cache written before checksums existed): download, no warning.
+            log.debug("No verified Summary File cache for %s; downloading", path)
         except (OSError, UnicodeError) as error:
-            # A missing, unreadable or undecodable table or sidecar (including a
-            # sidecar path that is a directory) is never trusted: download again.
-            log.debug(
-                "Summary File cache/checksum missing or unusable for %s (%s)",
-                path, type(error).__name__,
+            # An unreadable or undecodable table or sidecar (including a sidecar
+            # path that is a directory) is never trusted: download again.
+            log.warning(
+                "Could not read cached Summary File %s or its checksum sidecar %s (%s); "
+                "downloading it again",
+                path, checksum_path, type(error).__name__,
             )
         log.info("Downloading Summary File %s", url)
         output = NamedTemporaryFile(dir=self.cache_dir, suffix=".part", delete=False)
@@ -396,7 +402,8 @@ class BulkFileSource:
                 "Could not write checksum sidecar %s (%s); %s will be downloaded again",
                 checksum_path, type(error).__name__, path.name,
             )
-        log.info("Cached Summary File %s", path)
+        else:
+            log.info("Cached Summary File %s", path)
         return path, False
 
     def _stream_download(self, url: str, output: IO[bytes], stop: threading.Event) -> str:

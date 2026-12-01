@@ -928,8 +928,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` and the requests exception types
   are unchanged. Cached tables are SHA-256 checked before reuse, so caches
   without a valid sidecar, including every cache written by 6.0.0 and earlier,
-  are downloaded again once; a sidecar that cannot be read counts as invalid,
-  and if a new sidecar cannot be written the table is still returned and is
+  are downloaded again once; a sidecar that cannot be read counts as invalid
+  and is logged as a warning, and if a new sidecar cannot be written the table is still returned and is
   downloaded again next time. `Provenance` gains `location` (every origin URL, so a two-table bulk
   request reports both, where 6.0.0 kept only the first; API URLs are built
   without the key and end in `&key=[REDACTED]` when one was sent),
@@ -946,7 +946,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   existing bulk cache, since every table cached by 6.0.0 or earlier has no
   sidecar and is no longer trusted (to keep a table you know is intact, write
   its hex SHA-256 digest to `<file>.sha256` beside it before the first
-  fetch); read `location`/`cache_paths` rather than `url_or_path` when more
+  fetch); that re-download needs a writable cache directory, so in a
+  read-only directory a table whose sidecar is missing or invalid raises
+  `PermissionError`; read `location`/`cache_paths` rather than `url_or_path` when more
   than one source was used.
 
 ### Changed

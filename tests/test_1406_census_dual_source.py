@@ -328,6 +328,59 @@ def test_unreadable_sidecar_downloads_again_and_is_replaced(tmp_path, wire):
     assert wire[1].call_count == 1
 
 
+@pytest.mark.parametrize("sidecar_state", ["missing", "unreadable", "utf16"])
+def test_unusable_sidecar_warns_once_naming_it_and_missing_sidecar_does_not_warn(
+    tmp_path, wire, caplog, monkeypatch, sidecar_state,
+):
+    # A missing sidecar is the normal first-download case and stays quiet. A
+    # sidecar that exists but cannot be read or decoded is logged once, naming
+    # the sidecar and the error class, and the table is downloaded again.
+    cache_dir = tmp_path / "bulk"
+    name, content = _seed_one_table(cache_dir)
+    sidecar = cache_dir / f"{name}.sha256"
+    error_class = None
+    if sidecar_state == "utf16":
+        sidecar.write_bytes(hashlib.sha256(content).hexdigest().encode("utf-16"))
+        error_class = "UnicodeDecodeError"
+    elif sidecar_state == "unreadable":
+        sidecar.write_text(hashlib.sha256(content).hexdigest() + "\n", encoding="ascii")
+        real_read_text = Path.read_text
+
+        def read_text(self, *args, **kwargs):
+            if self == sidecar:
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_read_text(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", read_text)
+        error_class = "PermissionError"
+    request = {**REQUEST, "variables": ["B01003_001E"]}
+    with caplog.at_level(logging.DEBUG, logger="siege_utilities.geo.census.dual_source"):
+        frame, provenance = BulkFileSource(cache_dir).fetch(**request)
+    assert frame["B01003_001E"].tolist() == [1628997, 9721138, 3276208]
+    assert provenance.cache_hit is False
+    assert wire[1].call_count == 1
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    if error_class is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1
+        assert str(sidecar) in warnings[0]
+        assert f"({error_class})" in warnings[0]
+
+
+@pytest.mark.parametrize("sidecar_writable", [True, False])
+def test_cached_message_only_when_the_sidecar_was_written(tmp_path, wire, caplog, sidecar_writable):
+    cache_dir = tmp_path / "bulk"
+    name, _ = _seed_one_table(cache_dir)
+    if not sidecar_writable:
+        (cache_dir / f"{name}.sha256").mkdir()
+    with caplog.at_level(logging.INFO, logger="siege_utilities.geo.census.dual_source"):
+        BulkFileSource(cache_dir).fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(message.startswith("Cached Summary File") for message in messages) is sidecar_writable
+    assert any("Could not write checksum sidecar" in message for message in messages) is not sidecar_writable
+
+
 def test_bulk_cache_with_matching_preseeded_sidecars_is_reused(tmp_path, wire):
     # A `<file>.sha256` sidecar holding the file's hex SHA-256 digest marks an
     # existing cached table as trusted, so no download happens.
@@ -436,6 +489,49 @@ def test_interrupt_during_stalled_bulk_download_is_not_held(tmp_path, stalled_tr
         timer.cancel()
         signal.signal(signal.SIGINT, previous)
     assert elapsed < 1.5
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_failing_partial_file_cleanup_does_not_replace_the_timeout(
+    tmp_path, stalled_transport, monkeypatch,
+):
+    # Windows refuses to delete a file the abandoned worker still holds open.
+    stalled_transport("body")
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self.suffix == ".part":
+            raise PermissionError(13, "file is in use", str(self))
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    source = BulkFileSource(tmp_path, timeout=0.2, total_timeout=0.3)
+    with pytest.raises(requests.Timeout, match="did not finish within"):
+        source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+
+
+def test_worker_start_failure_closes_the_partial_file(tmp_path, monkeypatch):
+    from siege_utilities.geo.census import dual_source as dual_source_module
+
+    opened = []
+    real_tempfile = dual_source_module.NamedTemporaryFile
+    real_start = threading.Thread.start
+
+    def tracking(*args, **kwargs):
+        handle = real_tempfile(*args, **kwargs)
+        opened.append(handle)
+        return handle
+
+    def start(self):
+        if self.name == "census-summary-file":
+            raise RuntimeError("can't start new thread")
+        return real_start(self)
+
+    monkeypatch.setattr(dual_source_module, "NamedTemporaryFile", tracking)
+    monkeypatch.setattr(threading.Thread, "start", start)
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        BulkFileSource(tmp_path).fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    assert [handle.closed for handle in opened] == [True]
     assert list(tmp_path.iterdir()) == []
 
 
