@@ -38,6 +38,6 @@ tracked under #1574, not written in this file.
 
 ## Independent review
 
-Independent hostile review of the merged code: FAIL at a72b344e; the
-re-review at this head is in progress. The hub posts the review record on
+Independent hostile review of the merged code: FAIL at a72b344e and at
+64cb2275; the re-review at this head is in progress. The hub posts the review record on
 this PR before enqueue.

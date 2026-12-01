@@ -485,6 +485,28 @@ def test_local_copy_fallback_never_shows_a_partial_destination(tmp_path):
     assert not list((tmp_path / "data").glob(".final_staging_*"))
 
 
+def test_local_copy_fallback_leaves_the_old_destination_in_place_while_copying(tmp_path):
+    """From the independent review of #1739: the copy into the hidden sibling
+    finishes before the old destination is moved aside, so a reader sees the
+    old data throughout the copy, then nothing briefly, then the new output.
+    Moving the destination first would show it absent while files copy."""
+    fs = HadoopFileSystem("file://", rename_between_directories="copy")
+    final = tmp_path / "data" / "final"
+    final.mkdir(parents=True)
+    (final / "old.csv").write_text("old")
+    files = {f"part-{index:05d}.csv": f"id\n{index}\n" for index in range(5)}
+    files["_SUCCESS"] = ""
+    fs.watch = final
+
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs, HadoopWriter(fs, files)), str(final), str(tmp_path / "scratch" / "stg"),
+    )
+
+    copying = len(files) + 1
+    assert fs.observations[:copying] == [["old.csv"]] * copying
+    assert fs.observations[copying:] == [None, sorted(files)]
+
+
 def _restore_modes(path):
     for root, dirs, _files in os.walk(path):
         for name in dirs:
@@ -630,6 +652,93 @@ def test_refusing_mode_reads_a_file_uri_destination_with_hash_or_question_mark(t
 
     assert (final / "part-00000.csv").exists()
     assert list((tmp_path / "run").iterdir()) == []
+
+
+@pytest.mark.parametrize("mode", ["error", "errorifexists", "ignore"])
+def test_refusing_modes_see_a_dangling_link_reached_through_dotdot(tmp_path, mode):
+    """From the independent review of #1739: the first of the three driver
+    readings (os.path.lexists on the spelling as given) is the only one that
+    sees a dangling link reached through 'link/..'; normpath names another
+    path and realpath follows the dangling link."""
+    (tmp_path / "elsewhere" / "dir").mkdir(parents=True)
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "link").symlink_to(tmp_path / "elsewhere" / "dir")
+    (tmp_path / "elsewhere" / "x").symlink_to(tmp_path / "nowhere")
+    spelled = f"{tmp_path}/base/link/../x"
+    assert os.path.lexists(spelled)
+    assert not os.path.lexists(os.path.normpath(spelled))
+    assert not os.path.lexists(os.path.realpath(spelled))
+    fs = HadoopFileSystem("file://")
+
+    if mode == "ignore":
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs), spelled, str(tmp_path / "stg"), mode=mode)
+    else:
+        with pytest.raises(FileExistsError):
+            spark_utils.atomic_write_with_staging(
+                dataframe(fs), spelled, str(tmp_path / "stg"), mode=mode)
+
+    assert not (tmp_path / "base" / "x").exists()
+    assert not (tmp_path / "stg").exists()
+    assert os.path.islink(tmp_path / "elsewhere" / "x")
+
+
+# --- destination names Hadoop must not read as a URI ---------------------------
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("existing", ["absent", "empty", "nonempty"])
+def test_real_spark_destination_name_with_a_colon_is_published(real_spark_session, tmp_path, existing):
+    """From the independent review of #1739: Hadoop's Path(parent, child)
+    parses the child for a URI scheme, so the hidden sibling and the backup
+    are built from strings; a colon in the destination's name must publish."""
+    final = tmp_path / "run_2026-01-01T10:00:00"
+    if existing != "absent":
+        final.mkdir()
+    if existing == "nonempty":
+        (final / "old.csv").write_text("old")
+
+    spark_utils.atomic_write_with_staging(
+        real_spark_session.range(5), str(final), str(tmp_path / "staging"), file_format="parquet")
+
+    assert real_spark_session.read.parquet(str(final)).count() == 5
+    backups = list(tmp_path.glob("run_2026-01-01T10:00:00_backup_*"))
+    assert len(backups) == (1 if existing == "nonempty" else 0)
+    assert not list(tmp_path.glob(".run_*"))
+
+
+_DESTINATION_NAMES = [
+    "run_2026-01-01T10:00:00", "a:b", ":lead", "plain", "hash#tag", "q?mark",
+    "pct%20x", "with space", "dt=2026-01-01", "br[a]ce", "café",
+]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("existing", ["absent", "empty", "nonempty"])
+@pytest.mark.parametrize("name", _DESTINATION_NAMES)
+def test_real_spark_destination_names_are_published(real_spark_session, tmp_path, name, existing):
+    """From the independent review of #1739: the eleven destination names it
+    checked, in each destination state. Files are counted on disk, because
+    Spark's reader would read '[a]' and '?' in a path as glob patterns."""
+    import pyarrow.parquet as pq
+
+    final = tmp_path / name
+    if existing != "absent":
+        final.mkdir()
+    if existing == "nonempty":
+        (final / "old.csv").write_text("old")
+
+    spark_utils.atomic_write_with_staging(
+        real_spark_session.range(5), str(final), str(tmp_path / "staging"), file_format="parquet")
+
+    parts = sorted(final.glob("part-*"))
+    assert sum(pq.read_metadata(part).num_rows for part in parts) == 5
+    siblings = [entry.name for entry in tmp_path.iterdir()]
+    backups = [entry for entry in siblings if entry.startswith(f"{name}_backup_")]
+    assert len(backups) == (1 if existing == "nonempty" else 0)
+    if backups:
+        assert (tmp_path / backups[0] / "old.csv").read_text() == "old"
+    assert not [entry for entry in siblings if entry.startswith(f".{name}_staging_")]
 
 
 # --- symbolic-link destinations behave as before #1574 (F3) -------------------

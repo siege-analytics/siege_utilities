@@ -146,6 +146,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - After a successful publish, an error removing a staging directory that
     the call created now propagates instead of only being logged. A refusal
     because the directory is not empty still only logs and leaves it.
+  - When Hadoop's local copy into the hidden sibling fails part-way (for
+    example on an unreadable part file), the JVM's exception propagates as
+    `py4j.protocol.Py4JJavaError`, which is not an `OSError`; 6.0.0 raised
+    `PermissionError` or another `OSError` from its driver-side copy. The
+    destination is untouched in both. Code that catches only `OSError`
+    around this call must also catch `Py4JJavaError`.
   - `spark_utils.shutil` and `spark_utils.tempfile` are no longer
     attributes of the module, so code that patches them must patch the
     standard-library modules instead.

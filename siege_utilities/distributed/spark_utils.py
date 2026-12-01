@@ -1246,11 +1246,16 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     OSError
         The staged output contains no data files (only markers such as
         ``_SUCCESS``, or nothing); a Hadoop mutation returns False; a rename
-        is incomplete, including a local copy into the hidden sibling that
-        fails part-way (the destination is then untouched); or promoted data
-        differs from the staged file names and sizes. On object stores a
-        failure part-way through the copy-based rename can leave partial
-        output before recovery runs.
+        reports success but is incomplete; or promoted data differs from the
+        staged file names and sizes. On object stores a failure part-way
+        through the copy-based rename can leave partial output before
+        recovery runs.
+    py4j.protocol.Py4JJavaError
+        A Hadoop call raises in the JVM, for example when the local copy
+        into the hidden sibling fails part-way (an unreadable part file);
+        the Java exception is not converted to ``OSError``. The destination
+        is then untouched and the hidden sibling is removed. Callers that
+        catch only ``OSError`` do not catch it.
     RuntimeError
         No JVM-backed Spark session is available (Spark Connect is
         unsupported), or recovery fails. A recovery error identifies the
@@ -1398,8 +1403,11 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                 # in a hidden sibling of the destination first, so any copy
                 # happens where readers do not look and the visible step is a
                 # rename within the destination's own directory (#1509).
+                # Built from a string: Path(parent, child) would parse a ':'
+                # in the destination's name as a URI scheme and raise.
                 publish_sibling = hadoop_path(
-                    final.getParent(), f'.{final.getName()}_staging_{uuid.uuid4().hex}'
+                    f"{final.getParent().toString().rstrip('/')}/"
+                    f'.{final.getName()}_staging_{uuid.uuid4().hex}'
                 )
                 _hadoop_rename(fs, work, publish_sibling)
                 publish_source = publish_sibling
@@ -1412,7 +1420,8 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                     fs, final, 'destination')
                 if not removed_empty_destination:
                     backup = hadoop_path(
-                        final.getParent(), f'{final.getName()}_backup_{uuid.uuid4().hex}'
+                        f"{final.getParent().toString().rstrip('/')}/"
+                        f'{final.getName()}_backup_{uuid.uuid4().hex}'
                     )
                     log_info(f'Backing up existing data to {backup.toString()}')
                     _hadoop_rename(fs, final, backup)
