@@ -1232,6 +1232,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   markdown-only schematics separately from execution groups and require code
   cells in every execution notebook. Align the notebook-system documentation
   with the schematic execution scope (#1671).
+- `ChartGenerator.create_dashboard` documents when it raises without
+  matplotlib: unsupported chart types, non-positive layouts and grid overflow
+  raise `RuntimeError` with or without matplotlib, while invalid data raises
+  only when matplotlib is installed, because without it the placeholder is
+  returned before the data is checked. A new test pins that order and the
+  placeholder's warning naming matplotlib. The behavior is unchanged (#2063).
 
 ## [6.0.0] - 2026-11-22
 
