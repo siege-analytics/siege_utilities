@@ -964,11 +964,13 @@ fallback without changing the API's transport retries.
 The bulk source also works directly with the same request keywords. Every
 failure raises; a missing table, missing column, malformed table or absent
 requested geography is never returned as an empty success. Provenance records
-`source`, every origin URL in `location` (API secrets are redacted), and one
-source-level attempt. `cache_hit=True` means at least one input was cached;
+`source`, every origin URL in `location`, and one source-level attempt. API
+URLs in `location` are built without the API key and end in `&key=[REDACTED]`
+when a key was sent, so no part of the key, well-formed or not, reaches
+provenance or a saved frame. `cache_hit=True` means at least one input was cached;
 `cache_paths` identifies cached tables, parquet files, or Django cache keys.
 For a mixed bulk request, `location` still lists all origin URLs while
-`cache_paths` lists only cached inputs. The v4.0.0 `url_or_path` field remains
+`cache_paths` lists only cached inputs. The 6.0.0 `url_or_path` field remains
 available and reports the first served URL or cache path. The client adds
 prior attempts and sets `degraded=True` when fallback succeeds.
 `CensusAPI.fetch_data` exposes the same per-return metadata in
@@ -977,15 +979,22 @@ prior attempts and sets `degraded=True` when fallback succeeds.
 Only ACS detailed-table estimates and margins are supported (`acs1` and
 `acs5`, API variables such as `B01003_001E` and `B01003_001M`). Variable aliases
 resolve through the same `VariableRegistry` as the API. Each table is downloaded
-once per year/period into the cache. As a documented behavior change from
-v4.0.0, `total_timeout` defaults to 300 seconds per table, covering connection,
-redirects, and streaming with cancellation even while a read is pending.
-`timeout` still bounds each HTTP operation. The synchronous source uses an
-HTTPX async transport in its own thread/event loop, so it also works from an
-existing event loop. HTTP failures retain the requests exception categories.
+once per year/period into the cache. Downloads use `requests`, so
+`REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` apply and HTTP failures keep their
+requests types (an `HTTPError` carries its `response`). As a documented
+behavior change from 6.0.0, `total_timeout` defaults to 300 seconds per table;
+`timeout` still bounds connecting and each read. A transfer still running at
+`total_timeout` raises `requests.exceptions.Timeout` after its current read,
+and the call returns with that error no later than `total_timeout + timeout`
+even if the transfer is stalled, so the client's fallback still applies. An
+interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
+running download. An abandoned transfer stops after its current read and
+never publishes a cache file.
 Partial downloads are removed on failure. Every reuse verifies a SHA-256
-sidecar; missing or invalid sidecars cause a fresh download. Existing v4.0.0
-cache files therefore download once to acquire a checksum. This detects local
+sidecar; missing or invalid sidecars cause a fresh download. Cache files
+written by 6.0.0 and earlier therefore download once to acquire a checksum;
+writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
+table you know is intact. This detects local
 corruption, not server-side revisions. Files still have no expiry: remove them
 to refresh. Without `cache_dir`, a temporary cache lasts for the source's lifetime.
 Parsing reads only `GEO_ID` and requested columns in chunks; tables align by GEOID,

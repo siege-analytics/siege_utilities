@@ -1,9 +1,8 @@
 """Offline contracts for the dual-source Census framework (#1375)."""
 
 from dataclasses import FrozenInstanceError, dataclass
-from unittest.mock import AsyncMock, Mock, call
+from unittest.mock import Mock, call
 
-import httpx
 import pandas as pd
 import pytest
 from requests.exceptions import Timeout
@@ -290,20 +289,18 @@ def test_wrapped_transport_timeout_triggers_default_fallback(
 
 def test_bulk_source_propagates_transport_error(request_kwargs, monkeypatch):
     source: CensusDataSource = BulkFileSource()
-    error = httpx.ReadTimeout("Summary File timeout")
-    monkeypatch.setattr(httpx.AsyncClient, "send", AsyncMock(side_effect=error))
+    error = Timeout("Summary File timeout")
+    monkeypatch.setattr("requests.get", Mock(side_effect=error))
 
     assert source.name == "bulk"
     with pytest.raises(Timeout, match="Summary File timeout") as raised:
         source.fetch(**request_kwargs)
-    assert str(raised.value) == str(error)
+    assert raised.value is error
 
 
 def test_bulk_transport_error_propagates(primary, request_kwargs, monkeypatch):
     primary.fetch.side_effect = CensusRateLimitError("API exhausted")
-    monkeypatch.setattr(
-        httpx.AsyncClient, "send", AsyncMock(side_effect=httpx.ReadTimeout("Summary File timeout")),
-    )
+    monkeypatch.setattr("requests.get", Mock(side_effect=Timeout("Summary File timeout")))
 
     with pytest.raises(Timeout, match="Summary File timeout"):
         DualSourceCensusClient(primary, BulkFileSource()).fetch(

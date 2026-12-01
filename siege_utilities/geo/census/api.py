@@ -224,7 +224,8 @@ class CensusAPI:
 
         Returns:
             DataFrame with per-return retrieval metadata in
-            ``attrs['census_source']``: redacted origin URLs in ``location``,
+            ``attrs['census_source']``: origin URLs in ``location``, built
+            without the API key (``&key=[REDACTED]`` marks that one was sent),
             a ``cache_hit`` boolean, and served cache paths/keys in ``cache_paths``.
         """
         # Resolve variables via registry
@@ -242,6 +243,12 @@ class CensusAPI:
         # Check cache
         cache_key = self._generate_cache_key(var_list, year, dataset, geography, state_fips, county_fips)
         url = self._build_url(var_list, year, dataset, geography, state_fips, county_fips)
+        # Provenance is built from a URL that never contained the key: a
+        # malformed key (quotes, spaces, a "Bearer " prefix) can slip past
+        # redact_url_secrets, so redacting the keyed URL is not enough.
+        origin = self._build_url(
+            var_list, year, dataset, geography, state_fips, county_fips, with_key=False,
+        ) + ("&key=[REDACTED]" if self.api_key else "")
         cached_df = self._get_from_cache(cache_key)
         if cached_df is not None:
             cache_location = (
@@ -249,7 +256,7 @@ class CensusAPI:
                 else str(self.cache_dir / f"{cache_key}.parquet")
             )
             cached_df.attrs['census_source'] = {
-                'location': (redact_url_secrets(url),),
+                'location': (origin,),
                 'cache_hit': True, 'cache_paths': (cache_location,),
             }
             log.info(f"Returning cached data for {geography} ({len(cached_df)} rows)")
@@ -266,7 +273,7 @@ class CensusAPI:
         # Metadata belongs to this return, not to mutable client-wide state or
         # the cached frame. A later cache hit supplies its own retrieval origin.
         df.attrs['census_source'] = {
-            'location': (redact_url_secrets(url),),
+            'location': (origin,),
             'cache_hit': False, 'cache_paths': (),
         }
 
@@ -285,6 +292,8 @@ class CensusAPI:
         geography: str,
         state_fips: Optional[str],
         county_fips: Optional[str],
+        *,
+        with_key: bool = True,
     ) -> str:
         dataset_path = DatasetSelector.get_dataset_path(year, dataset)
         var_str = ','.join(['NAME'] + variables)
@@ -292,7 +301,7 @@ class CensusAPI:
 
         url = f"{self.base_url}/{dataset_path}?get={var_str}&{geo_clause}"
 
-        if self.api_key:
+        if with_key and self.api_key:
             url += f"&key={self.api_key}"
 
         return url

@@ -5,6 +5,9 @@ import hashlib
 from io import BytesIO
 import os
 from pathlib import Path
+import signal
+import sys
+import threading
 import time
 from unittest.mock import Mock
 
@@ -17,7 +20,7 @@ from siege_utilities.geo.census import api as api_module
 from siege_utilities.geo.census.api import CensusAPI
 from siege_utilities.geo.census.dual_source import (
     AlternationPolicy, ApiSource, BulkFileSource, DualSourceCensusClient,
-    SUMMARY_FILE_BASE_URL,
+    Provenance, SUMMARY_FILE_BASE_URL,
 )
 
 FIXTURES = Path(__file__).parent / "data" / "summary_file"
@@ -72,9 +75,6 @@ def wire(monkeypatch):
         return response
 
     monkeypatch.setattr(requests, "get", get)
-    client_class = httpx.AsyncClient
-    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=bulk_get(str(req.url))))
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client_class(transport=transport, **kw))
     return api_get, bulk_get
 
 
@@ -286,48 +286,101 @@ def test_bulk_cache_with_matching_preseeded_sidecars_is_reused(tmp_path, wire):
     assert wire[1].call_count == 0
 
 
-@pytest.mark.parametrize("stall", ["body", "headers", "slow_drip"])
-def test_bulk_total_deadline_cancels_stalled_stream(tmp_path, monkeypatch, stall):
-    closed = []
+class _StalledBody:
+    """A response body whose reads block (or drip) until the test releases it."""
 
-    class StalledStream(httpx.AsyncByteStream):
-        async def __aiter__(self):
-            yield b"GEO_ID|B01003_E001\n"
-            if stall == "slow_drip":
-                for byte in b"0500000US06037|9721138\n":
-                    await asyncio.sleep(0.02)
-                    yield bytes([byte])
-            else:
-                await asyncio.sleep(10)
-                yield b"0500000US06037|9721138\n"
+    def __init__(self, release, mode):
+        self.release = release
+        self.mode = mode
+        self.pending = [b"GEO_ID|B01003_E001\n"]
+        self.drip = list(b"0500000US06037|9721138\n")
 
-        async def aclose(self):
-            closed.append(True)
+    def read(self, size=-1):
+        if self.pending:
+            return self.pending.pop(0)
+        if self.mode == "slow_drip" and self.drip:
+            time.sleep(0.05)
+            return bytes([self.drip.pop(0)])
+        self.release.wait(30)
+        return b""
 
-    client_class = httpx.AsyncClient
+    def close(self):
+        """Called by requests.Response.close()."""
 
-    async def handler(request):
-        if stall == "headers":
-            try:
-                await asyncio.sleep(10)
-            finally:
-                closed.append(True)
-        return httpx.Response(200, stream=StalledStream())
 
-    transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client_class(transport=transport, **kw))
-    # Current develop consumes this complete response and never checks a deadline.
-    response = requests.Response()
-    response.status_code = 200
-    response.raw = BytesIO(b"GEO_ID|B01003_E001\n0500000US06037|9721138\n")
-    monkeypatch.setattr(requests, "get", Mock(return_value=response))
-    source = BulkFileSource(tmp_path)
-    source.total_timeout = 0.05
+@pytest.fixture
+def stalled_transport(monkeypatch):
+    """Patch requests.get with a transfer that stalls in headers, body or drips."""
+    release = threading.Event()
+    calls = []
+
+    def install(mode):
+        def get(url, **kwargs):
+            calls.append(url)
+            if mode == "headers":
+                release.wait(30)
+            response = requests.Response()
+            response.status_code = 200
+            response.url = url
+            response.raw = _StalledBody(release, mode)
+            return response
+
+        monkeypatch.setattr(requests, "get", get)
+        return calls
+
+    yield install
+    release.set()  # let abandoned worker threads finish
+
+
+@pytest.mark.parametrize("stall", ["headers", "body", "slow_drip"])
+def test_bulk_deadline_raises_requests_timeout_without_waiting_for_the_transfer(
+    tmp_path, stalled_transport, stall,
+):
+    stalled_transport(stall)
+    source = BulkFileSource(tmp_path, timeout=0.2, total_timeout=0.3)
     started = time.monotonic()
-    with pytest.raises(requests.Timeout, match="total download timeout"):
+    with pytest.raises(requests.Timeout) as raised:
         source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
-    assert time.monotonic() - started < 2
-    assert closed
+    assert time.monotonic() - started < 1.5
+    assert type(raised.value) is not TimeoutError
+    assert "Summary File" in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_stalled_bulk_primary_falls_back_after_the_deadline(tmp_path, stalled_transport):
+    stalled_transport("body")
+    frame = pd.DataFrame({"GEOID": ["06037"], "NAME": ["Los Angeles"], "B01003_001E": [1]})
+    secondary = Mock()
+    secondary.name = "api"
+    secondary.fetch.return_value = (frame, Provenance("api", None, 1, False))
+    client = DualSourceCensusClient(
+        BulkFileSource(tmp_path, timeout=0.2, total_timeout=0.3), secondary,
+        AlternationPolicy(max_api_attempts=1),
+    )
+    started = time.monotonic()
+    result, provenance = client.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    assert time.monotonic() - started < 1.5
+    assert result is frame
+    assert provenance.degraded and provenance.attempts == 2
+    secondary.fetch.assert_called_once()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX SIGINT delivery")
+def test_interrupt_during_stalled_bulk_download_is_not_held(tmp_path, stalled_transport, monkeypatch):
+    stalled_transport("body")
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    timer = threading.Timer(0.3, os.kill, args=(os.getpid(), signal.SIGINT))
+    source = BulkFileSource(tmp_path, timeout=30, total_timeout=30)
+    started = time.monotonic()
+    timer.start()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+        elapsed = time.monotonic() - started
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, previous)
+    assert elapsed < 1.5
     assert list(tmp_path.iterdir()) == []
 
 
@@ -337,16 +390,34 @@ def test_bulk_total_timeout_requires_finite_positive_value(value):
         BulkFileSource(total_timeout=value)
 
 
+def _serve_body(monkeypatch, body, content_length):
+    def get(url, **kwargs):
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response.headers["Content-Length"] = content_length
+        response.raw = BytesIO(body)
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+
+
 def test_content_length_mismatch_never_publishes_cache(tmp_path, monkeypatch):
     body = b"GEO_ID|B01003_E001\n0500000US06037|1\n"
-    client_class = httpx.AsyncClient
-    transport = httpx.MockTransport(lambda req: httpx.Response(
-        200, content=body, headers={"content-length": str(len(body) + 10)},
-    ))
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client_class(transport=transport, **kw))
+    _serve_body(monkeypatch, body, str(len(body) + 10))
     with pytest.raises(OSError, match="Incomplete Summary File"):
         BulkFileSource(tmp_path).fetch(**{**REQUEST, "variables": ["B01003_001E"]})
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("content_length", ["12abc", "", "3.5", "٣"])
+def test_non_integer_content_length_is_treated_as_unknown(tmp_path, monkeypatch, content_length):
+    body = b"GEO_ID|B01003_E001\n0500000US06037|1\n"
+    _serve_body(monkeypatch, body, content_length)
+    frame, provenance = BulkFileSource(tmp_path).fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    assert frame["B01003_001E"].tolist() == [1]
+    assert provenance.cache_hit is False
+    assert (tmp_path / "acsdt1y2022-b01003.dat.sha256").is_file()
 
 
 def test_sync_bulk_fetch_works_inside_running_event_loop(sources, wire):
@@ -376,3 +447,55 @@ def test_django_cache_provenance_is_per_return(tmp_path, wire):
         assert wire[0].call_count == 1
     finally:
         cache.delete(f"census_api:{key}")
+
+
+# A synthetic 40-character key and the malformed shapes of test_1996: a quoted,
+# padded or prefixed key slips past URL redaction, so provenance must never be
+# built from a URL that contains the key.
+KEY_CORE = "6c1e2d3f4a5b69788796a5b4c3d2e1f0a9b8c7d6"
+_KEY_A, _KEY_B = KEY_CORE[:20], KEY_CORE[20:]
+MALFORMED_KEYS = {
+    "plain": KEY_CORE,
+    "double_quoted": f'"{KEY_CORE}"',
+    "single_quoted": f"'{KEY_CORE}'",
+    "leading_space": f" {KEY_CORE}",
+    "trailing_newline": f"{KEY_CORE}\n",
+    "inner_space": f"{_KEY_A} {_KEY_B}",
+    "angle_brackets": f"<{KEY_CORE}>",
+    "key_equals_prefix": f"key={KEY_CORE}",
+    "inner_ampersand": f"{_KEY_A}&{_KEY_B}",
+    "inner_hash": f"{_KEY_A}#{_KEY_B}",
+    "inner_percent": f"{_KEY_A}%{_KEY_B}",
+    "inner_question_mark": f"{_KEY_A}?{_KEY_B}",
+    "parenthesised": f"({KEY_CORE})",
+    "bearer_prefix": f"Bearer {KEY_CORE}",
+}
+
+
+def _key_fragments(text):
+    """Every run of 8 or more consecutive key characters found in text."""
+    return [KEY_CORE[i:i + 8] for i in range(len(KEY_CORE) - 7) if KEY_CORE[i:i + 8] in text]
+
+
+@pytest.mark.parametrize("path", ["live", "cache_hit"])
+@pytest.mark.parametrize("shape", list(MALFORMED_KEYS))
+def test_api_provenance_never_carries_any_part_of_the_api_key(tmp_path, wire, shape, path):
+    cache_dir = tmp_path / "api"
+    if path == "cache_hit":
+        # Warm the cache with a well-formed key; the cache key ignores the key.
+        ApiSource(CensusAPI(api_key=KEY_CORE, cache_dir=cache_dir)).fetch(**REQUEST)
+    api = CensusAPI(api_key=MALFORMED_KEYS[shape], cache_dir=cache_dir)
+    frame, provenance = ApiSource(api).fetch(**REQUEST)
+    assert provenance.cache_hit is (path == "cache_hit")
+    assert wire[0].call_count == 1
+    saved = tmp_path / "saved.parquet"
+    frame.to_parquet(saved)
+    surfaces = {
+        "attrs": repr(frame.attrs),
+        "provenance": repr(provenance),
+        "parquet": saved.read_bytes().decode("latin-1"),
+    }
+    leaks = {name: _key_fragments(text) for name, text in surfaces.items()}
+    assert {name: found for name, found in leaks.items() if found} == {}
+    assert provenance.location == frame.attrs["census_source"]["location"]
+    assert all(location.endswith("&key=[REDACTED]") for location in provenance.location)
