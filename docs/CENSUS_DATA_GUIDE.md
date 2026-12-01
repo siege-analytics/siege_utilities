@@ -983,15 +983,16 @@ once per year/period into the cache. Downloads use `requests`, so
 `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` apply and HTTP failures keep their
 requests types (an `HTTPError` carries its `response`). As a documented
 behavior change from 6.0.0, `total_timeout` defaults to 300 seconds per table;
-`timeout` still bounds connecting and each read. A transfer still running at
-`total_timeout` raises `requests.exceptions.Timeout` after its current read,
-and the call returns with that error no later than `total_timeout + timeout`
-even if the transfer is stalled, so the client's fallback still applies. An
-interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
-running download. An abandoned transfer stops after its current read and
-never publishes a cache file.
+`timeout` still bounds connecting and each read. The call raises
+`requests.exceptions.Timeout` no later than `total_timeout + timeout`, even if
+the transfer is stalled or trickling, so the client's fallback still applies.
+An interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
+running download. An abandoned transfer runs on a daemon thread, so it never
+delays the process from exiting and never publishes a cache file.
 Partial downloads are removed on failure. Every reuse verifies a SHA-256
-sidecar; missing or invalid sidecars cause a fresh download. Cache files
+sidecar; a missing, unreadable or invalid sidecar causes a fresh download. If
+the new sidecar cannot be written, the downloaded table is still returned and
+is downloaded again next time. Cache files
 written by 6.0.0 and earlier therefore download once to acquire a checksum;
 writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
 table you know is intact. This detects local

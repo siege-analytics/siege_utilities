@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 from io import BytesIO
+import logging
 import os
 from pathlib import Path
 import signal
@@ -273,6 +274,60 @@ def test_pre_1406_bulk_cache_without_sidecars_is_downloaded_again_once(tmp_path,
     assert wire[1].call_count == len(URLS)
 
 
+def _seed_one_table(cache_dir):
+    name = "acsdt1y2022-b01003.dat"
+    cache_dir.mkdir(parents=True)
+    content = (FIXTURES / name).read_bytes()
+    (cache_dir / name).write_bytes(content)
+    return name, content
+
+
+def test_sidecar_path_that_is_a_directory_downloads_again_and_returns_data(tmp_path, wire, caplog):
+    # An unusable sidecar is treated like a missing one. If the new sidecar
+    # cannot be written either, the downloaded table is still returned and is
+    # published without a sidecar, so the next fetch downloads it again.
+    cache_dir = tmp_path / "bulk"
+    name, _ = _seed_one_table(cache_dir)
+    (cache_dir / f"{name}.sha256").mkdir()
+    request = {**REQUEST, "variables": ["B01003_001E"]}
+    with caplog.at_level(logging.WARNING, logger="siege_utilities.geo.census.dual_source"):
+        frame, provenance = BulkFileSource(cache_dir).fetch(**request)
+    assert frame["B01003_001E"].tolist() == [1628997, 9721138, 3276208]
+    assert provenance.cache_hit is False
+    assert wire[1].call_count == 1
+    assert sorted(path.name for path in cache_dir.iterdir()) == [name, f"{name}.sha256"]
+    assert (cache_dir / f"{name}.sha256").is_dir()
+    assert any("Could not write checksum sidecar" in record.getMessage() for record in caplog.records)
+    _, again = BulkFileSource(cache_dir).fetch(**request)
+    assert again.cache_hit is False
+    assert wire[1].call_count == 2
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="needs POSIX permissions that bind the current user",
+)
+def test_unreadable_sidecar_downloads_again_and_is_replaced(tmp_path, wire):
+    cache_dir = tmp_path / "bulk"
+    name, content = _seed_one_table(cache_dir)
+    sidecar = cache_dir / f"{name}.sha256"
+    sidecar.write_text(hashlib.sha256(content).hexdigest() + "\n", encoding="ascii")
+    sidecar.chmod(0)
+    request = {**REQUEST, "variables": ["B01003_001E"]}
+    try:
+        frame, provenance = BulkFileSource(cache_dir).fetch(**request)
+    finally:
+        if sidecar.exists():
+            sidecar.chmod(0o600)
+    assert frame["B01003_001E"].tolist() == [1628997, 9721138, 3276208]
+    assert provenance.cache_hit is False
+    assert wire[1].call_count == 1
+    assert sidecar.read_text(encoding="ascii").strip() == hashlib.sha256(content).hexdigest()
+    _, again = BulkFileSource(cache_dir).fetch(**request)
+    assert again.cache_hit is True
+    assert wire[1].call_count == 1
+
+
 def test_bulk_cache_with_matching_preseeded_sidecars_is_reused(tmp_path, wire):
     # A `<file>.sha256` sidecar holding the file's hex SHA-256 digest marks an
     # existing cached table as trusted, so no download happens.
@@ -381,6 +436,63 @@ def test_interrupt_during_stalled_bulk_download_is_not_held(tmp_path, stalled_tr
         timer.cancel()
         signal.signal(signal.SIGINT, previous)
     assert elapsed < 1.5
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.fixture
+def chunked_trickle(monkeypatch):
+    """A body that yields a small chunk every 0.1 s, forever, at the chunk level."""
+    produced = []
+
+    def get(url, **kwargs):
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response.raw = BytesIO(b"")
+
+        def iter_content(chunk_size=1, decode_unicode=False):
+            yield b"GEO_ID|B01003_E001\n"
+            while True:
+                time.sleep(0.1)
+                produced.append(time.monotonic())
+                yield b"0" * 10
+
+        response.iter_content = iter_content
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    return produced
+
+
+def test_in_worker_deadline_stops_a_chunked_trickle(tmp_path, chunked_trickle):
+    # The caller's own wait here is 5.3 s; the worker's per-chunk deadline
+    # check must end the transfer at about total_timeout instead.
+    source = BulkFileSource(tmp_path, timeout=5, total_timeout=0.3)
+    started = time.monotonic()
+    with pytest.raises(requests.Timeout, match="total download timeout after 0.3s"):
+        source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    assert time.monotonic() - started < 2
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX SIGINT delivery")
+def test_abandoned_worker_stops_at_its_next_chunk(tmp_path, chunked_trickle):
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    timer = threading.Timer(0.3, os.kill, args=(os.getpid(), signal.SIGINT))
+    source = BulkFileSource(tmp_path, timeout=30, total_timeout=30)
+    timer.start()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, previous)
+    time.sleep(0.5)  # several chunk intervals
+    workers = [t for t in threading.enumerate() if t.name == "census-summary-file"]
+    consumed = len(chunked_trickle)
+    time.sleep(0.5)
+    assert workers == []
+    assert len(chunked_trickle) == consumed
     assert list(tmp_path.iterdir()) == []
 
 

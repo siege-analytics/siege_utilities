@@ -919,17 +919,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Census dual-source retrieval: `BulkFileSource` downloads now have a total
   deadline, `total_timeout=300` seconds by default (finite and positive, else
   `ValueError`), in addition to the per-request `timeout`, which still bounds
-  connecting and each read. A transfer still running at `total_timeout` raises
-  `requests.exceptions.Timeout` after its current read, and the call returns
-  with that error no later than `total_timeout` plus `timeout` even if the
-  transfer is stalled, so the dual-source fallback still applies; 6.0.0 kept
-  downloading. An interrupt (Ctrl-C) is not held by a running download. An
-  abandoned transfer stops after its current read and never publishes a cache
-  file. Downloads still use `requests`, so `REQUESTS_CA_BUNDLE` and
-  `CURL_CA_BUNDLE` and the requests exception types are unchanged. Cached
-  tables are SHA-256 checked before reuse, so caches without a valid sidecar,
-  including every cache written by 6.0.0 and earlier, are downloaded again
-  once. `Provenance` gains `location` (every origin URL, so a two-table bulk
+  connecting and each read. The call raises `requests.exceptions.Timeout` no
+  later than `total_timeout` plus `timeout`, even if the transfer is stalled
+  or trickling, so the dual-source fallback still applies; 6.0.0 kept
+  downloading. An interrupt (Ctrl-C) is not held by a running download, and an
+  abandoned transfer runs on a daemon thread, so it never delays process exit
+  and never publishes a cache file. Downloads still use `requests`, so
+  `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` and the requests exception types
+  are unchanged. Cached tables are SHA-256 checked before reuse, so caches
+  without a valid sidecar, including every cache written by 6.0.0 and earlier,
+  are downloaded again once; a sidecar that cannot be read counts as invalid,
+  and if a new sidecar cannot be written the table is still returned and is
+  downloaded again next time. `Provenance` gains `location` (every origin URL, so a two-table bulk
   request reports both, where 6.0.0 kept only the first; API URLs are built
   without the key and end in `&key=[REDACTED]` when one was sent),
   `cache_hit` and `cache_paths`; `CensusAPI.fetch_data` reports the same in

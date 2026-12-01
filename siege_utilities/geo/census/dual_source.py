@@ -6,7 +6,7 @@ Every success returns the source's unchanged DataFrame and provenance;
 failures raise. ``BulkFileSource`` reads ACS table-based Summary Files.
 """
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from concurrent.futures import wait as wait_for_futures
 import csv
 from dataclasses import dataclass, replace
@@ -173,18 +173,20 @@ class BulkFileSource:
     """Read ACS detailed tables from the table-based Summary File service.
 
     Downloads are streamed to ``cache_dir`` and reused by (year, period,
-    table), with no expiry. Each cache reuse verifies a SHA-256 sidecar;
-    missing/mismatched checksums trigger a fresh download. This detects local
-    corruption, not changes on the server. Delete cached files to refresh them.
+    table), with no expiry. Each cache reuse verifies a SHA-256 sidecar; a
+    missing, unreadable or mismatched sidecar triggers a fresh download. If the
+    sidecar cannot be written, the downloaded table is still returned and is
+    downloaded again next time. This detects local corruption, not changes on
+    the server. Delete cached files to refresh them.
     If omitted, a source-owned temporary directory lasts for this instance.
     Downloads use ``requests``, so ``REQUESTS_CA_BUNDLE``/``CURL_CA_BUNDLE``
     and the requests exception types apply. ``timeout`` bounds connecting and
-    each read. ``total_timeout`` bounds a whole table download: a transfer
-    still running at ``total_timeout`` raises ``requests.exceptions.Timeout``
-    after its current read, and the call itself returns with that error no
-    later than ``total_timeout + timeout`` even if the transfer is stalled.
-    The call also returns at once on an interrupt; an abandoned transfer stops
-    after its current read and never publishes a cache file.
+    each read. ``total_timeout`` bounds a whole table download: the call
+    raises ``requests.exceptions.Timeout`` no later than
+    ``total_timeout + timeout``, even if the transfer is stalled or trickling.
+    The call also returns at once on an interrupt. An abandoned transfer runs
+    on a daemon thread, so it never delays process exit, and it never
+    publishes a cache file.
     Parsing retains only requested columns and matching geography rows.
 
     ``NAME`` is an object column of missing values: downloading the separate
@@ -331,19 +333,37 @@ class BulkFileSource:
                 log.debug("Using verified cached Summary File %s", path)
                 return path, True
             log.warning("Summary File checksum mismatch; downloading %s again", path)
-        except (FileNotFoundError, UnicodeError):
-            log.debug("Summary File cache/checksum missing or unreadable for %s", path)
+        except (OSError, UnicodeError) as error:
+            # A missing, unreadable or undecodable table or sidecar (including a
+            # sidecar path that is a directory) is never trusted: download again.
+            log.debug(
+                "Summary File cache/checksum missing or unusable for %s (%s)",
+                path, type(error).__name__,
+            )
         log.info("Downloading Summary File %s", url)
         output = NamedTemporaryFile(dir=self.cache_dir, suffix=".part", delete=False)
         temporary_path = Path(output.name)
         stop = threading.Event()
-        # The transfer runs in a worker so the caller can stop waiting at the
-        # deadline or on an interrupt without joining it. The worker owns the
-        # temporary file handle and stops after its current read once
-        # ``stop`` is set; only this thread publishes the cache file.
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="census-summary-file")
+        future: Future[str] = Future()
+
+        def transfer() -> None:
+            try:
+                future.set_result(self._stream_download(url, output, stop))
+            except BaseException as error:  # handed to the caller unchanged
+                future.set_exception(error)
+
+        # A daemon worker: the caller stops waiting at the deadline or on an
+        # interrupt without joining it, and the process can exit while an
+        # abandoned read is still pending. The worker owns the temporary file
+        # handle and stops at its next chunk once ``stop`` is set; only this
+        # thread publishes the cache file.
+        worker = threading.Thread(target=transfer, name="census-summary-file", daemon=True)
         try:
-            future = executor.submit(self._stream_download, url, output, stop)
+            try:
+                worker.start()
+            except BaseException:
+                output.close()  # the worker never took ownership of the handle
+                raise
             limit = self.total_timeout + self.timeout
             finished, _ = wait_for_futures([future], timeout=limit)
             if not finished:
@@ -354,21 +374,39 @@ class BulkFileSource:
             # Done: the worker's checksum, or its own error unchanged.
             checksum = future.result()
             temporary_path.replace(path)
-            with atomic_write_path(checksum_path) as temporary_checksum:
-                temporary_checksum.write_text(checksum + "\n", encoding="ascii")
         finally:
             stop.set()
-            executor.shutdown(wait=False, cancel_futures=True)
-            temporary_path.unlink(missing_ok=True)
+            # An abandoned worker may still hold the partial file open, and
+            # Windows refuses to delete an open file. Failing to remove it must
+            # not replace the original error (such as Timeout or Ctrl-C).
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError as error:
+                log.debug(
+                    "Could not remove partial Summary File %s (%s)",
+                    temporary_path, type(error).__name__,
+                )
+        try:
+            with atomic_write_path(checksum_path) as temporary_checksum:
+                temporary_checksum.write_text(checksum + "\n", encoding="ascii")
+        except OSError as error:
+            # The table is complete and is returned; without a sidecar it is not
+            # trusted, so the next fetch downloads it again.
+            log.warning(
+                "Could not write checksum sidecar %s (%s); %s will be downloaded again",
+                checksum_path, type(error).__name__, path.name,
+            )
         log.info("Cached Summary File %s", path)
         return path, False
 
     def _stream_download(self, url: str, output: IO[bytes], stop: threading.Event) -> str:
         """Stream one table into ``output`` and return its SHA-256 hex digest.
 
-        Runs in a worker thread. ``timeout`` bounds connecting and each read;
-        ``total_timeout`` is checked between chunks, so a slow trickle stops
-        at the deadline. HTTP and transport errors keep their requests types.
+        Runs in a daemon worker thread. ``timeout`` bounds connecting and each
+        read. ``total_timeout`` and ``stop`` are checked once per chunk, so on
+        a slow trickle neither takes effect until a chunk completes; the hard
+        bound is the caller's wait of ``total_timeout + timeout``. HTTP and
+        transport errors keep their requests types.
         """
         deadline = time.monotonic() + self.total_timeout
         checksum = hashlib.sha256()
