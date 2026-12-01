@@ -70,10 +70,11 @@ def primary(frame):
 
 
 @pytest.fixture
-def secondary(frame):
+def secondary():
     return FakeSource(
         "bulk", Mock(return_value=(
-            frame.copy(), Provenance("bulk", "summary-file.csv", 1, False),
+            pd.DataFrame({"GEOID": ["01001", "01003"], "B01001_001E": [300, 400]}),
+            Provenance("bulk", "summary-file.csv", 1, False),
         )),
     )
 
@@ -134,7 +135,7 @@ def test_both_fail_reraises_last_error(
 
 
 @pytest.mark.parametrize("use_secondary", [False, True])
-def test_consistent_shape_and_provenance_on_every_return(
+def test_preserves_source_frame_and_provenance_on_every_return(
     primary, secondary, request_kwargs, use_secondary,
 ):
     if use_secondary:

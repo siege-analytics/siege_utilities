@@ -934,7 +934,7 @@ from siege_utilities.geo.census.dual_source import (
 
 client = DualSourceCensusClient(
     ApiSource(CensusAPI()),
-    BulkFileSource(cache_dir=".cache/acs-summary", timeout=15),
+    BulkFileSource(cache_dir=".cache/acs-summary", timeout=15, total_timeout=300),
 )
 frame, provenance = client.fetch(
     variables=["B01003_001E", "B19013_001E"],
@@ -964,14 +964,45 @@ fallback without changing the API's transport retries.
 The bulk source also works directly with the same request keywords. Every
 failure raises; a missing table, missing column, malformed table or absent
 requested geography is never returned as an empty success. Provenance records
-`source="bulk"`, the first requested table's URL, and one source-level attempt;
-the client adds prior attempts and sets `degraded=True` when fallback succeeds.
+`source`, every origin URL in `location`, and one source-level attempt. API
+URLs in `location` are built without the API key and end in `&key=[REDACTED]`
+when a key was sent, so the key, well-formed or not, is never added to
+provenance or a saved frame. `cache_hit=True` means at least one input was cached;
+`cache_paths` identifies cached tables, parquet files, or Django cache keys.
+For a mixed bulk request, `location` still lists all origin URLs while
+`cache_paths` lists only cached inputs. The 6.0.0 `url_or_path` field remains
+available and reports the first served URL or cache path. The client adds
+prior attempts and sets `degraded=True` when fallback succeeds.
+`CensusAPI.fetch_data` exposes the same per-return metadata in
+`frame.attrs["census_source"]`; it does not keep shared last-request state.
 
 Only ACS detailed-table estimates and margins are supported (`acs1` and
 `acs5`, API variables such as `B01003_001E` and `B01003_001M`). Variable aliases
 resolve through the same `VariableRegistry` as the API. Each table is downloaded
-once per year/period into the cache, with a bounded HTTP connect/read timeout;
-partial downloads are removed on failure. Files have no expiry: remove them
+once per year/period into the cache. Downloads use `requests`, so
+`REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` apply and HTTP failures keep their
+requests types (an `HTTPError` carries its `response`). As a documented
+behavior change from 6.0.0, `total_timeout` defaults to 300 seconds per table;
+`timeout` still bounds connecting and each read. The call raises
+`requests.exceptions.Timeout` no later than `total_timeout + timeout`, even if
+the transfer is stalled or trickling, so the client's fallback still applies.
+An interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
+running download. An abandoned transfer runs on a daemon thread, so it never
+delays the process from exiting and never publishes a cache file.
+A partial `.part` file is removed on failure, except where the platform
+refuses to delete a file that is still open (Windows, when an abandoned
+transfer holds it), in which case it may remain in the cache directory.
+Every reuse verifies a SHA-256
+sidecar; a missing, unreadable or invalid sidecar causes a fresh download, and
+an unreadable one is logged as a warning naming the sidecar. If
+the new sidecar cannot be written, the downloaded table is still returned and
+is downloaded again next time. That fresh download needs a writable cache
+directory: in a read-only directory, a table whose sidecar is missing or
+invalid raises `PermissionError`. Cache files
+written by 6.0.0 and earlier therefore download once to acquire a checksum;
+writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
+table you know is intact. This detects local
+corruption, not server-side revisions. Files still have no expiry: remove them
 to refresh. Without `cache_dir`, a temporary cache lasts for the source's lifetime.
 Parsing reads only `GEO_ID` and requested columns in chunks; tables align by GEOID,
 with missing table/geography combinations represented as NaN in the outer join.
@@ -987,6 +1018,8 @@ GEOIDs, and places `GEOID`, `NAME` first. Supported geographies are nation,
 state, county, tract, block group and place. State/county FIPS filters operate
 on the FIPS tail. Whole states use `0400000US` and counties use `0500000US`;
 component rows such as `04000A0US06` are excluded. Nation's FIPS tail is empty.
+The API source now supports `geography="nation"` via `for=us:1`, matching the
+bulk result's empty GEOID. Both reject state/county filters for national data.
 County filters are supported only for counties, tracts and block groups.
 Tracts and block groups require a state, as they do in `CensusAPI`.
 
