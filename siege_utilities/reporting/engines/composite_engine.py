@@ -224,7 +224,10 @@ class CompositeChartMixin:
         omitted series labels default to "Dataset N". Scatter labels supply
         x coordinates. Multiple pie datasets are concentric rings, ordered
         from outside to inside, with series/category entries in the legend.
-        Invalid data, unsupported types, and grid overflow raise RuntimeError.
+        Unsupported types, non-positive layouts and grid overflow raise
+        RuntimeError, with or without matplotlib. Invalid data raises
+        RuntimeError only when matplotlib is installed; without it the
+        placeholder is returned before the data is checked.
 
         Args:
             charts: List of chart configurations
