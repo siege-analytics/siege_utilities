@@ -111,7 +111,7 @@ def private_ca(tmp_path):
     subprocess.run(
         [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
          "-config", str(config), "-keyout", str(key), "-out", str(cert)],
-        check=True, capture_output=True,
+        check=True, capture_output=True, timeout=30,
     )
     return cert, key
 
