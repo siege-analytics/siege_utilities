@@ -288,7 +288,9 @@ def test_backup_rename_stopped_part_way_names_both_paths(tmp_path, monkeypatch):
         spark_utils.atomic_write_with_staging(dataframe(fs), "/out/final", "/out/staging")
 
     [backup] = fs.local("/out").glob("final_backup_*")
-    assert f"backup retained at s3a://bucket/out/{backup.name}" in str(caught.value)
+    assert str(caught.value).endswith(
+        "recovery failed for s3a://bucket/out/final; "
+        f"backup retained at s3a://bucket/out/{backup.name}")
     cause = caught.value.__cause__
     assert isinstance(cause, OSError)
     assert str(cause).endswith(

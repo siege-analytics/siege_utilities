@@ -1088,7 +1088,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to its backup, the `RuntimeError` now names both paths and chains an
   `OSError` saying the previous data may be split between them; before, the
   rename's own error propagated without saying so, and recovery was not
-  attempted.
+  attempted. As for any failed recovery, this holds when promotion was
+  interrupted: after a `KeyboardInterrupt` or `SystemExit` during
+  promotion, a recovery that fails or cannot proceed, including this
+  part-way backup case, raises the `RuntimeError` naming the destination and
+  the backup, and the interrupt stays in the exception chain as the recovery
+  error's context. Before, an interrupt during a part-way backup rename
+  propagated as itself. Whether that contract should change is tracked in
+  #2085.
 - Tables from `ReportGenerator.add_table_section` no longer run off the page
   (#1993). A table whose cells fit on one line within the margins is built
   exactly as before. A wider one gets column widths from its content: narrow

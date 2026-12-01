@@ -1273,7 +1273,12 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         unsupported), or recovery fails, including when a rename that is not
         atomic moved the previous destination to its backup only part-way. A
         recovery error identifies the destination and the retained backup
-        path and chains the recovery cause.
+        path and chains the recovery cause. This holds when promotion was
+        interrupted too: after a ``KeyboardInterrupt`` or ``SystemExit``
+        during promotion, a recovery that fails or cannot proceed, including
+        the part-way backup case, raises this ``RuntimeError`` and not the
+        interrupt, which stays in the exception chain as the recovery
+        error's context.
     Exception
         Spark write and Hadoop API exceptions otherwise propagate unchanged.
         Staging cleanup errors are logged without masking the primary
@@ -1455,8 +1460,10 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                         _hadoop_delete_if_exists(fs, final)
                         _hadoop_rename(fs, backup, final)
                     else:
-                        # Only a rename that is not atomic (object stores) gets
-                        # here: both paths exist and either may be incomplete.
+                        # Only a rename that is not atomic gets here: an object
+                        # store's copy-and-delete, or Hadoop's local copy
+                        # fallback when rename(2) fails. Both paths exist and
+                        # either may be incomplete, or both may be complete.
                         raise OSError(
                             'The backup rename stopped part-way; the previous data '
                             f'may be split between {final.toString()} and '
