@@ -338,12 +338,16 @@ class TestIntegration:
     def setup_method(self):
         """Set up test environment."""
         self.temp_dir = Path(tempfile.mkdtemp())
-    
+        self.saved_shared_config = core_logging._logger_manager._shared_config
+
     def teardown_method(self):
         """Clean up test environment."""
         cleanup_all_loggers()
+        # test_multiple_loggers_shared_file sets the global shared config, as
+        # TestGlobalFunctions does; restore it here too (#2055).
+        core_logging._logger_manager._shared_config = self.saved_shared_config
         shutil.rmtree(self.temp_dir, ignore_errors=True)
-    
+
     def test_multiple_loggers_shared_file(self):
         """Test multiple loggers sharing one file."""
         log_file = self.temp_dir / "shared.log"

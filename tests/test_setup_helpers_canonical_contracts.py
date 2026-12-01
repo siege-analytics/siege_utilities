@@ -65,3 +65,32 @@ def test_create_default_profiles_returns_and_writes_profiles(tmp_path):
     # The user profile plus one file per client profile are written to disk.
     assert "default.yaml" in written
     assert len(written) == 1 + len(clients)
+
+
+def test_shared_logging_contract_test_leaves_the_library_logger_usable(tmp_path):
+    """#2055: the test above must not leave the library logger silenced."""
+    manager = core_logging._logger_manager
+    siege_logger = logging.getLogger("siege_utilities")
+    saved = (
+        manager._shared_config, manager._default_name,
+        list(siege_logger.handlers), siege_logger.level,
+    )
+    try:
+        # The state that exposed the leak: nothing configured yet.
+        core_logging.cleanup_all_loggers()
+        manager._shared_config = None
+        manager._default_name = "siege_utilities"
+        siege_logger.handlers = []
+        siege_logger.setLevel(logging.NOTSET)
+
+        test_configure_shared_logging_writes_records_to_file(tmp_path)
+
+        assert manager._shared_config is None
+        emitter = core_logging.get_logger()
+        assert emitter.level != logging.NOTSET
+        assert emitter.handlers
+    finally:
+        core_logging.cleanup_all_loggers()
+        manager._shared_config, manager._default_name = saved[0], saved[1]
+        siege_logger.handlers = saved[2]
+        siege_logger.setLevel(saved[3])
