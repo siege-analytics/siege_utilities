@@ -1349,6 +1349,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   services, Python support table and counts match the code, and the
   `pyproject.toml` description and `__description__` are one tagline, and the
   module docstring follows it (#1178).
+- The #2063 dashboard test now also checks, with matplotlib installed, that
+  every requested chart is drawn: the first series colour must appear in each
+  chart's half of the image, so a skipped chart or a blank image fails it.
+  The case comes from the independent review of #2064, and the existing
+  with-matplotlib case is renamed to say that it checks only that no
+  placeholder is used. The behavior is unchanged (#2071).
 
 ## [6.0.0] - 2026-11-22
 

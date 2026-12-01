@@ -7,7 +7,9 @@ does the matplotlib check return a placeholder, which names matplotlib like
 every other chart. With matplotlib installed the dashboard is drawn as before.
 
 The four no-matplotlib cases were written by the independent reviewer of
-#2045; the with-matplotlib case covers the third half of #2063.
+#2045. Of the two with-matplotlib cases, one checks that no placeholder is
+used (#2063) and one, from the independent review of #2064, checks that every
+requested chart is drawn (#2071).
 """
 import base64
 import io
@@ -52,7 +54,12 @@ def test_dashboard_without_matplotlib_still_rejects_invalid_configuration(no_mat
             ChartGenerator().create_dashboard(charts, layout=layout)
 
 
-def test_dashboard_with_matplotlib_draws_charts_without_a_placeholder(monkeypatch):
+def test_dashboard_with_matplotlib_uses_no_placeholder(monkeypatch):
+    """With matplotlib, no placeholder is created or warned about and the image is not blank-sized.
+
+    Whether each chart is actually drawn is checked by
+    test_dashboard_with_matplotlib_contains_both_charts (#2071).
+    """
     from PIL import Image as PILImage
 
     placeholder_calls = []
@@ -73,3 +80,29 @@ def test_dashboard_with_matplotlib_draws_charts_without_a_placeholder(monkeypatc
     raw = base64.b64decode(image.filename.split(",", 1)[1])
     width, height = PILImage.open(io.BytesIO(raw)).size
     assert width > 1 and height > 1
+
+
+def test_dashboard_with_matplotlib_contains_both_charts():
+    """Both requested charts are drawn: the first series colour appears in the
+    left half (the bars) and in the right half (the line).
+
+    From the independent review of #2064 (#2071).
+    """
+    import matplotlib.colors as mcolors
+    from PIL import Image as PILImage
+
+    generator = ChartGenerator()
+    image = generator.create_dashboard([_config(), _config("line", "Trend")], layout="2x1")
+
+    raw = base64.b64decode(image.filename.split(",", 1)[1])
+    picture = PILImage.open(io.BytesIO(raw)).convert("RGB")
+    width, height = picture.size
+    series = tuple(round(channel * 255) for channel in mcolors.to_rgb(generator.color_palette[0]))
+
+    def series_pixels(box):
+        colours = picture.crop(box).getcolors(maxcolors=width * height)
+        return sum(count for count, colour in colours
+                   if all(abs(a - b) <= 2 for a, b in zip(colour, series)))
+
+    assert series_pixels((0, 0, width // 2, height)) > 0, "no bars in the left half"
+    assert series_pixels((width // 2, 0, width, height)) > 0, "no line in the right half"
