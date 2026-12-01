@@ -41,8 +41,9 @@ ALLOWLIST = {
         "value flows into it. fetch_data appends it to a URL built by "
         "_build_url(..., with_key=False); the keyed request URL comes separately from "
         "_build_url, allow-listed above. "
-        "test_api_provenance_never_carries_any_part_of_the_api_key pins zero key "
-        "characters in location, frame.attrs, Provenance and saved parquet.",
+        "test_api_provenance_never_carries_any_part_of_the_api_key finds no run of 8 "
+        "or more key characters in location, frame.attrs, the Provenance repr or "
+        "saved parquet bytes.",
     ("geo/providers/tamu_batch.py", "TAMUBatchGeocoder._tamu_request",
      "urllib.parse.urlencode(params)"):
         "TAMU v4.01 documents query authentication. _tamu_request raises a fresh "

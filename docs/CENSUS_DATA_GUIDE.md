@@ -966,7 +966,7 @@ failure raises; a missing table, missing column, malformed table or absent
 requested geography is never returned as an empty success. Provenance records
 `source`, every origin URL in `location`, and one source-level attempt. API
 URLs in `location` are built without the API key and end in `&key=[REDACTED]`
-when a key was sent, so no part of the key, well-formed or not, reaches
+when a key was sent, so the key, well-formed or not, is never added to
 provenance or a saved frame. `cache_hit=True` means at least one input was cached;
 `cache_paths` identifies cached tables, parquet files, or Django cache keys.
 For a mixed bulk request, `location` still lists all origin URLs while
