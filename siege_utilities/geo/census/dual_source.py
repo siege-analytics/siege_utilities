@@ -6,14 +6,19 @@ Every success returns the source's unchanged DataFrame and provenance;
 failures raise. ``BulkFileSource`` reads ACS table-based Summary Files.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait as wait_for_futures
 import csv
 from dataclasses import dataclass, replace
+import hashlib
 import logging
 import math
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile, TemporaryDirectory
-from typing import Any, Protocol
+import threading
+import time
+from typing import IO, Any, Mapping, Protocol
 
 import numpy as np
 import pandas as pd
@@ -25,6 +30,7 @@ from siege_utilities.geo.census_api_client import (
     CensusRateLimitError,
     CensusServerError,
 )
+from siege_utilities.files.operations import atomic_write_path
 from .api import CensusAPI
 from .dataset_selector import DatasetSelector
 from .variable_registry import (
@@ -57,6 +63,21 @@ _SENTINELS = ACS_SENTINELS
 _SENTINEL_STRINGS = ACS_SENTINEL_STRINGS
 
 
+def _declared_length(headers: Mapping[str, str]) -> int | None:
+    """Return a usable Content-Length, or None when it cannot be checked.
+
+    A body sent with a Content-Encoding is decoded on read, so its size does
+    not match the header. A value that is not a plain ASCII integer is
+    treated as unknown rather than raising.
+    """
+    if headers.get("Content-Encoding"):
+        return None
+    value = (headers.get("Content-Length") or "").strip()
+    if not (value.isascii() and value.isdigit()):
+        return None
+    return int(value)
+
+
 def api_to_summary_variable(variable: str) -> str:
     """Translate an ACS detailed-table estimate/MOE code; raise on other codes."""
     match = re.fullmatch(r"([BC][0-9]{5}[A-Z]*)_([0-9]{3})([EM])", variable)
@@ -79,8 +100,13 @@ def summary_to_api_variable(variable: str) -> str:
 class Provenance:
     """Origin and retrieval history for one returned frame.
 
-    ``source`` is ``"api"`` or ``"bulk"``. ``url_or_path`` is None when the
-    source does not expose its location. ``attempts`` counts source-level
+    ``source`` is ``"api"`` or ``"bulk"``. ``location`` lists every origin URL,
+    even when a cache supplies the data; API URLs are built without the key
+    and carry ``&key=[REDACTED]`` when one was sent. ``cache_hit`` is True if
+    any input was cached; ``cache_paths`` identifies those inputs (filesystem
+    paths or Django cache keys). ``url_or_path`` retains the first served
+    URL/path for callers using the 6.0.0 field.
+    ``attempts`` counts source-level
     fetch calls for this request, including failed calls across both sources;
     transport retries and cache access inside a source are not counted.
     ``degraded`` indicates that the secondary source served the request.
@@ -90,6 +116,13 @@ class Provenance:
     url_or_path: str | None
     attempts: int
     degraded: bool
+    location: tuple[str, ...] = ()
+    cache_hit: bool = False
+    cache_paths: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.location and self.url_or_path is not None:
+            object.__setattr__(self, "location", (self.url_or_path,))
 
 
 class CensusDataSource(Protocol):
@@ -115,8 +148,8 @@ class ApiSource:
 
         CensusAPI reports exhausted server/transport failures as
         CensusServerError. Also recognize wrapped Timeout causes from
-        injected clients. The API does not expose the served URL/cache
-        path, so ``url_or_path`` is None.
+        injected clients. CensusAPI attaches retrieval metadata to the
+        returned frame, keeping concurrent requests separate.
         """
         log.debug("Fetching Census tabular data through the API source")
         try:
@@ -125,8 +158,14 @@ class ApiSource:
             if isinstance(error.__cause__, Timeout):
                 raise error.__cause__ from None
             raise
+        metadata = frame.attrs.get("census_source", {})
+        locations = tuple(metadata.get("location", ()))
+        cache_paths = tuple(metadata.get("cache_paths", ()))
+        served = cache_paths or locations
         return frame, Provenance(
-            source="api", url_or_path=None, attempts=1, degraded=False,
+            source="api", url_or_path=served[0] if served else None,
+            attempts=1, degraded=False, location=locations,
+            cache_hit=metadata.get("cache_hit", False), cache_paths=cache_paths,
         )
 
 
@@ -134,8 +173,18 @@ class BulkFileSource:
     """Read ACS detailed tables from the table-based Summary File service.
 
     Downloads are streamed to ``cache_dir`` and reused by (year, period,
-    table), with no expiry. If omitted, a source-owned temporary directory
-    lasts for this instance's lifetime. Delete cached files to refresh them.
+    table), with no expiry. Each cache reuse verifies a SHA-256 sidecar;
+    missing/mismatched checksums trigger a fresh download. This detects local
+    corruption, not changes on the server. Delete cached files to refresh them.
+    If omitted, a source-owned temporary directory lasts for this instance.
+    Downloads use ``requests``, so ``REQUESTS_CA_BUNDLE``/``CURL_CA_BUNDLE``
+    and the requests exception types apply. ``timeout`` bounds connecting and
+    each read. ``total_timeout`` bounds a whole table download: a transfer
+    still running at ``total_timeout`` raises ``requests.exceptions.Timeout``
+    after its current read, and the call itself returns with that error no
+    later than ``total_timeout + timeout`` even if the transfer is stalled.
+    The call also returns at once on an interrupt; an abandoned transfer stops
+    after its current read and never publishes a cache file.
     Parsing retains only requested columns and matching geography rows.
 
     ``NAME`` is an object column of missing values: downloading the separate
@@ -152,14 +201,18 @@ class BulkFileSource:
         cache_dir: str | Path | None = None,
         *,
         timeout: float = 15,
+        total_timeout: float = 300,
         chunksize: int = 50_000,
         registry: VariableRegistry | None = None,
     ) -> None:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
+        if not math.isfinite(total_timeout) or total_timeout <= 0:
+            raise ValueError("total_timeout must be finite and positive")
         if isinstance(chunksize, bool) or not isinstance(chunksize, int) or chunksize < 1:
             raise ValueError("chunksize must be a positive integer")
         self.timeout = timeout
+        self.total_timeout = total_timeout
         self.chunksize = chunksize
         self._registry = registry if registry is not None else VariableRegistry()
         self._temporary_cache = (
@@ -218,11 +271,16 @@ class BulkFileSource:
         period = int(dataset[-1])
         frames = []
         urls = []
+        served = []
+        cache_paths = []
         for table, columns in tables.items():
             filename = f"acsdt{period}y{year}-{table.lower()}.dat"
             url = f"{SUMMARY_FILE_BASE_URL}/{year}/table-based-SF/data/{period}YRData/{filename}"
             urls.append(url)
-            path = self._download(url, filename)
+            path, cache_hit = self._download(url, filename)
+            served.append(str(path) if cache_hit else url)
+            if cache_hit:
+                cache_paths.append(str(path))
             frames.append(self._read_table(path, columns, geography, state_fips, county_fips))
 
         frame = pd.concat(frames, axis=1).reset_index()
@@ -256,28 +314,85 @@ class BulkFileSource:
         frame.insert(1, "NAME", None)
         frame = frame[["GEOID", "NAME", *concrete]]
         log.info("Read %s %s rows from %s Summary File tables", len(frame), geography, len(tables))
-        return frame, Provenance("bulk", urls[0], 1, False)
+        return frame, Provenance(
+            "bulk", served[0], 1, False, location=tuple(urls),
+            cache_hit=bool(cache_paths), cache_paths=tuple(cache_paths),
+        )
 
-    def _download(self, url: str, filename: str) -> Path:
+    def _download(self, url: str, filename: str) -> tuple[Path, bool]:
         path = self.cache_dir / filename
-        if path.is_file():
-            log.debug("Using cached Summary File %s", path)
-            return path
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        checksum_path = path.with_suffix(path.suffix + ".sha256")
+        try:
+            expected = checksum_path.read_text(encoding="ascii").strip()
+            with path.open("rb") as cached:
+                actual = hashlib.file_digest(cached, "sha256").hexdigest()
+            if actual == expected:
+                log.debug("Using verified cached Summary File %s", path)
+                return path, True
+            log.warning("Summary File checksum mismatch; downloading %s again", path)
+        except (FileNotFoundError, UnicodeError):
+            log.debug("Summary File cache/checksum missing or unreadable for %s", path)
         log.info("Downloading Summary File %s", url)
-        with NamedTemporaryFile(dir=self.cache_dir, suffix=".part", delete=False) as output:
-            temporary_path = Path(output.name)
-            try:
-                with requests.get(url, stream=True, timeout=self.timeout) as response:
-                    response.raise_for_status()
-                    for chunk in response.iter_content(chunk_size=1024 * 1024):
-                        output.write(chunk)
-                output.close()
-                temporary_path.replace(path)
-            finally:
-                temporary_path.unlink(missing_ok=True)
+        output = NamedTemporaryFile(dir=self.cache_dir, suffix=".part", delete=False)
+        temporary_path = Path(output.name)
+        stop = threading.Event()
+        # The transfer runs in a worker so the caller can stop waiting at the
+        # deadline or on an interrupt without joining it. The worker owns the
+        # temporary file handle and stops after its current read once
+        # ``stop`` is set; only this thread publishes the cache file.
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="census-summary-file")
+        try:
+            future = executor.submit(self._stream_download, url, output, stop)
+            limit = self.total_timeout + self.timeout
+            finished, _ = wait_for_futures([future], timeout=limit)
+            if not finished:
+                raise Timeout(
+                    f"Summary File download of {url} did not finish within {limit:g}s "
+                    f"(total_timeout={self.total_timeout:g}s, timeout={self.timeout:g}s)"
+                )
+            # Done: the worker's checksum, or its own error unchanged.
+            checksum = future.result()
+            temporary_path.replace(path)
+            with atomic_write_path(checksum_path) as temporary_checksum:
+                temporary_checksum.write_text(checksum + "\n", encoding="ascii")
+        finally:
+            stop.set()
+            executor.shutdown(wait=False, cancel_futures=True)
+            temporary_path.unlink(missing_ok=True)
         log.info("Cached Summary File %s", path)
-        return path
+        return path, False
+
+    def _stream_download(self, url: str, output: IO[bytes], stop: threading.Event) -> str:
+        """Stream one table into ``output`` and return its SHA-256 hex digest.
+
+        Runs in a worker thread. ``timeout`` bounds connecting and each read;
+        ``total_timeout`` is checked between chunks, so a slow trickle stops
+        at the deadline. HTTP and transport errors keep their requests types.
+        """
+        deadline = time.monotonic() + self.total_timeout
+        checksum = hashlib.sha256()
+        size = 0
+        with output:
+            with requests.get(url, stream=True, timeout=self.timeout) as response:
+                response.raise_for_status()
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if stop.is_set():
+                        return ""  # the caller has stopped waiting
+                    output.write(chunk)
+                    checksum.update(chunk)
+                    size += len(chunk)
+                    if time.monotonic() > deadline:
+                        raise Timeout(
+                            f"Summary File total download timeout after "
+                            f"{self.total_timeout:g}s: {url}"
+                        )
+                expected = _declared_length(response.headers)
+                if expected is not None and size != expected:
+                    raise OSError(
+                        f"Incomplete Summary File {url}: expected {expected} bytes, got {size}"
+                    )
+        return checksum.hexdigest()
 
     def _read_table(
         self,

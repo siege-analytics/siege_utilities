@@ -916,6 +916,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logs a warning giving their count and examples, while direct
   `reconcile_names` calls do not (#1433).
 
+- Census dual-source retrieval: `BulkFileSource` downloads now have a total
+  deadline, `total_timeout=300` seconds by default (finite and positive, else
+  `ValueError`), in addition to the per-request `timeout`, which still bounds
+  connecting and each read. A transfer still running at `total_timeout` raises
+  `requests.exceptions.Timeout` after its current read, and the call returns
+  with that error no later than `total_timeout` plus `timeout` even if the
+  transfer is stalled, so the dual-source fallback still applies; 6.0.0 kept
+  downloading. An interrupt (Ctrl-C) is not held by a running download. An
+  abandoned transfer stops after its current read and never publishes a cache
+  file. Downloads still use `requests`, so `REQUESTS_CA_BUNDLE` and
+  `CURL_CA_BUNDLE` and the requests exception types are unchanged. Cached
+  tables are SHA-256 checked before reuse, so caches without a valid sidecar,
+  including every cache written by 6.0.0 and earlier, are downloaded again
+  once. `Provenance` gains `location` (every origin URL, so a two-table bulk
+  request reports both, where 6.0.0 kept only the first; API URLs are built
+  without the key and end in `&key=[REDACTED]` when one was sent),
+  `cache_hit` and `cache_paths`; `CensusAPI.fetch_data` reports the same in
+  `attrs['census_source']`. `url_or_path` remains and reports the first served
+  URL or cache path (for API results it was `None` on 6.0.0); for mixed
+  cached/live table requests `cache_hit=True` means at least one table was
+  cached. Nation-level API requests now work, using `for=us:1` and matching the
+  bulk source's empty FIPS tail (6.0.0 rejected the `nation` geography); a
+  nation request with state or county filters raises `ValueError`. Concurrent
+  deletion during parquet cache expiry is a cache miss instead of a
+  `FileNotFoundError` (#1406). **Migration:** pass a larger `total_timeout` to
+  `BulkFileSource` on slow links; expect a one-time re-download of the
+  existing bulk cache, since every table cached by 6.0.0 or earlier has no
+  sidecar and is no longer trusted (to keep a table you know is intact, write
+  its hex SHA-256 digest to `<file>.sha256` beside it before the first
+  fetch); read `location`/`cache_paths` rather than `url_or_path` when more
+  than one source was used.
+
 ### Changed
 
 - `scripts/check_exception_contracts.py`, the exception-contract guard that CI
@@ -1238,6 +1270,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only when matplotlib is installed, because without it the placeholder is
   returned before the data is checked. A new test pins that order and the
   placeholder's warning naming matplotlib. The behavior is unchanged (#2063).
+- Correction to the 4.0.0 entry for #1374, which says "Year-based discovery is
+  unchanged and builds byte-identical URLs." Year-based discovery builds the
+  corrected `/data/{year}/...` URLs introduced by #1373 in 4.0.0; v3.23.0
+  built the incorrect `/data/data/{year}/...` URLs, so the URLs are not
+  byte-identical to the prior release. The released entry is left as
+  published (#1406).
 
 ## [6.0.0] - 2026-11-22
 
