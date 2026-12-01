@@ -614,6 +614,24 @@ def test_real_spark_file_uri_with_hash_or_question_mark_keeps_caller_staging(
     assert not (tmp_path / "run").exists()
 
 
+@pytest.mark.parametrize("char", ["#", "?"])
+def test_refusing_mode_reads_a_file_uri_destination_with_hash_or_question_mark(tmp_path, char):
+    """The refusing modes' driver-side existence check reads '#' and '?' as
+    part of a file: path, as Hadoop does, not as a fragment or query; a
+    fragment reading would see the existing 'run' and refuse."""
+    (tmp_path / "run").mkdir()
+    final = tmp_path / f"run{char}1" / "out"
+    fs = HadoopFileSystem("file://")
+
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs), "file://" + str(final), "file://" + str(tmp_path / "stg"),
+        mode="errorifexists",
+    )
+
+    assert (final / "part-00000.csv").exists()
+    assert list((tmp_path / "run").iterdir()) == []
+
+
 # --- symbolic-link destinations behave as before #1574 (F3) -------------------
 
 

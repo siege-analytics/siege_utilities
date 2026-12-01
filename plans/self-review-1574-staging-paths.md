@@ -50,9 +50,10 @@ Review-Tier: C
 ## Test plan
 
 - Red before: on develop's code, the current
-  `tests/test_atomic_write_with_staging_hadoop_fs.py` fails 83 of its 99
+  `tests/test_atomic_write_with_staging_hadoop_fs.py` fails 85 of its 101
   tests (16 pass), because the Spark double writes to a separate Hadoop root
-  and develop looks at the driver's path. Measured at head `2d850b1d` by
+  and develop looks at the driver's path. (At head `2d850b1d`, before the
+  two `#`/`?` refusing-mode tests were added, it was 83 of 99.) Measured by
   replacing only the module with develop's
   (`git restore --source=21281e20 --worktree siege_utilities/distributed/spark_utils.py`),
   running `python -m pytest -p no:cacheprovider --no-cov -q
@@ -73,11 +74,12 @@ Review-Tier: C
 - The Hadoop-filesystem test file covers promotion on HDFS, S3A, ABFS and DBFS
   paths and on `file:` URIs; ownership of the staging directory, including a
   relative path resolved against the filesystem's working directory and
-  `file:` URIs containing `#` or `?`; both not-empty delete behaviours;
+  `file:` URIs containing `#` or `?`; a refusing mode reading a `file:`
+  destination containing `#` or `?`; both not-empty delete behaviours;
   root-removal errors after success and after a failure; narrow not-empty
   detection; overlap checks on qualified paths; backup retention; symbolic
   link destinations; the local copy fallback, with a reader's view recorded
-  after every copied file; and five real-Spark cases. It has 99 tests, all
+  after every copied file; and five real-Spark cases. It has 101 tests, all
   passing.
 - `tests/test_atomic_write_review_regressions.py` again carries develop's
   #1509 test `test_staging_copy_failure_preserves_destination` (the copy into
@@ -85,7 +87,7 @@ Review-Tier: C
   develop's assertion that the published directory's parent is the
   destination's parent.
 - Mutants: sixteen single-line mutants, each recorded exactly in the
-  Mutants section below. Fourteen are killed and two survive. They replace
+  Mutants section below. Fifteen are killed and one survives. They replace
   the mutant counts given at earlier heads and in the `2d850b1d` commit
   message (16, 65, 12, 6, 2, 1, 1 and 1). Those were run on mostly
   unrecorded forms of the edits, some with the real-Spark tests excluded,
@@ -133,13 +135,16 @@ the next one; after the last, `git hash-object` of the file equalled
 `python -m pytest -p no:cacheprovider --no-cov -q --tb=no tests/test_1840_staging_ownership.py tests/test_atomic_write_with_staging_hadoop_fs.py tests/test_atomic_write_review_regressions.py tests/test_distributed_write_canonical_contracts.py`
 
 That is 200 tests, real-Spark tests included; all 200 pass on the
-unmutated file.
+unmutated file. These runs were made at `796fd680`, before the two
+refusing-mode `#`/`?` tests were added. After they were added (202 tests),
+M2b was run again with the same command, and its result is given in the
+M2b row; the other rows keep their 200-test results.
 
 | Mutant | Point | Line | Original | Mutant | Result |
 |---|---|---|---|---|---|
 | M1 | F1 | `:1395` | `if is_local_fs:` | `if False:` | 12 failed, 188 passed |
 | M2 | F2 | `:1336` | `local_root = staging_root.toUri().getPath()` | `local_root = _driver_local_path(staging_directory)` | 2 failed, 198 passed |
-| M2b | F2 | `:1108` | `return re.sub(r'^file:(//[^/]*)?', '', text, flags=re.IGNORECASE) or '/'` | `return urllib.parse.urlsplit(text).path or '/'` | 0 failed, 200 passed (survives) |
+| M2b | F2 | `:1108` | `return re.sub(r'^file:(//[^/]*)?', '', text, flags=re.IGNORECASE) or '/'` | `return urllib.parse.urlsplit(text).path or '/'` | 0 failed, 200 passed before the new tests (survived); 2 failed, 200 passed of 202 with them |
 | M3 | F3 | `:1382` | `if (is_local_fs and os.path.islink(local_final)` | `if (False and os.path.islink(local_final)` | 2 failed, 198 passed |
 | M4 | F5 | `:1438` | `if empty_destination_mode is not None:` | `if False:` | 1 failed, 199 passed |
 | M5 | (b) | `:1319` | `work = fs.makeQualified(hadoop_path(work_directory))` | `work = staging_root` | 81 failed, 119 passed |
@@ -154,14 +159,19 @@ unmutated file.
 | M14 | F4.8 | `:1035` | `if fs.exists(source) or not fs.exists(destination):` | `if False and (fs.exists(source) or not fs.exists(destination)):` | 1 failed, 199 passed |
 | M15 | F4.9 | `:1374` | `if not fs.mkdirs(final.getParent()):` | `if False and not fs.mkdirs(final.getParent()):` | 1 failed, 199 passed |
 
-Two mutants survive:
+M2b survived the first run. Local ownership now uses the qualified Hadoop
+path (`:1336`, M2), so `_driver_local_path` is reached only by the
+refusing modes' driver-local existence readings (`:1297`), after
+`fs.exists` has said the destination is absent, and no test exercised a
+`file:` destination containing `#` or `?` there.
+`hfs::test_refusing_mode_reads_a_file_uri_destination_with_hash_or_question_mark`
+(`#` and `?`) now does. It creates `<tmp>/run` and publishes with
+`errorifexists` to the absent `file://<tmp>/run#1/out` (or `run?1/out`). On
+this head that publishes; under M2b the destination reads as `<tmp>/run`,
+which exists, so the call raises `FileExistsError` and both cases fail.
 
-- M2b. Local ownership now uses the qualified Hadoop path (`:1336`, M2), so
-  `_driver_local_path` is reached only by the refusing modes' driver-local
-  existence readings (`:1297`), after `fs.exists` has said the destination
-  is absent. No test exercises a `file:` destination containing `#` or `?`
-  on that path, so its `#`/`?` handling is unpinned. A test for it is a
-  follow-up.
+One mutant survives:
+
 - M10. By my reading this mutant is equivalent: whenever
   `os.path.lexists(local_final)` is true, the `normpath` reading (`:1302`)
   names the same entry, or the `realpath` reading (`:1306`) resolves the
@@ -187,7 +197,7 @@ merge, and ROW 7 is the ruling that destination replacement matches develop.
 | (e) #2049's 78 ownership tests kept and green | `tests/test_1840_staging_ownership.py`: only the `_df` helper and imports differ from develop | all 78 pass, 10 of them on real Spark | n/a |
 | ROW 7 Destination replacement matches develop | file at destination raises `:1377-1381`; empty destination removed non-recursively, non-empty renamed to a kept backup `:1406-1419`; restore on failure `:1424-1439`; kept backup logged `:1447-1448` | `hfs::test_success_publishes_partitions_and_keeps_a_nonempty_backup`, `hfs::test_replaced_nonempty_destination_backup_is_kept`, `hfs::test_real_spark_overwrite_keeps_a_backup_of_a_nonempty_destination`, `hfs::test_publish_failure_puts_back_a_removed_empty_destination`, `rr::test_staging_publishes_all_parts_together` | not re-measured in this pass |
 | F1 Local promotion not atomic across mounts | hidden sibling `:1395-1405`; same-directory publish `:1421`; sibling removed in `finally` `:1458` | `hfs::test_local_copy_fallback_never_shows_a_partial_destination`, `hfs::test_real_spark_copy_fallback_never_shows_a_partial_destination`, `rr::test_staging_copy_failure_preserves_destination` (restored from develop), `rr::test_staging_publishes_all_parts_together` (parent assertion restored; rename and copy) | M1: 12 |
-| F2 Ownership decided on a different path than the one removed | `os.makedirs` on the qualified path `:1336`; `file:` reading keeps `#` and `?` `:1102-1109` | `hfs::test_relative_staging_path_uses_the_filesystem_working_directory` (2), `hfs::test_file_uri_with_hash_or_question_mark_keeps_caller_staging` (2), `hfs::test_real_spark_file_uri_with_hash_or_question_mark_keeps_caller_staging` (2) | M2: 2; M2b survives (see Mutants) |
+| F2 Ownership decided on a different path than the one removed | `os.makedirs` on the qualified path `:1336`; `file:` reading keeps `#` and `?` `:1102-1109` | `hfs::test_relative_staging_path_uses_the_filesystem_working_directory` (2), `hfs::test_file_uri_with_hash_or_question_mark_keeps_caller_staging` (2), `hfs::test_real_spark_file_uri_with_hash_or_question_mark_keeps_caller_staging` (2), `hfs::test_refusing_mode_reads_a_file_uri_destination_with_hash_or_question_mark` (2) | M2: 2; M2b: 2 (of 202) |
 | F3 Symbolic link to an empty directory replaced | `:1382-1390` | `hfs::test_symlink_destination_that_is_not_a_nonempty_directory_raises` (empty directory, dangling, file), `hfs::test_symlink_to_a_nonempty_directory_is_moved_aside_as_the_backup` | M3: 2 |
 | F4.1 Non-local "created" forced to True | `:1351` | `hfs::test_existing_empty_caller_staging_is_kept_on_a_hadoop_filesystem` | M7: 1 |
 | F4.2 Non-local "staging path is a file" check | `:1347-1350` | `hfs::test_staging_path_that_is_a_file_raises_on_a_hadoop_filesystem` | M8: 1 |
@@ -243,6 +253,6 @@ merge, and ROW 7 is the ruling that destination replacement matches develop.
 ## Independent review
 
 The first review of the merged tree failed on finding 6. This revision
-addresses findings 6 to 8. Independent review of the merged code: v4, FAIL
-at a72b344e; re-review at the current head in progress. The hub posts the
-review record on the PR before enqueue.
+addresses findings 6 to 8. Independent hostile review of the merged code:
+FAIL at a72b344e; the re-review at this head is in progress. The hub posts
+the review record on this PR before enqueue.
