@@ -1114,9 +1114,12 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     header: bool=True, mode: str='overwrite') -> None:
     """Publish staged Spark output using its Hadoop filesystem.
 
-    Resolve both paths through the DataFrame's JVM-backed Spark session, so
-    scheme-less paths use Hadoop's default filesystem (``fs.defaultFS``), the
-    same one ``df.write.save`` uses. Write ``df`` to a new child of
+    Resolve both paths with the Hadoop configuration of the DataFrame's
+    JVM-backed Spark session, as ``df.write.save`` does: the SparkContext's
+    configuration plus settings made on that session (for example with
+    ``spark.conf.set``). Scheme-less paths therefore use the session's
+    default filesystem (``fs.defaultFS``), and per-session filesystem
+    settings such as credentials apply. Write ``df`` to a new child of
     ``staging_directory`` that this call owns, then rename that whole staged
     directory to the destination. A non-empty existing destination is first
     renamed to a unique sibling backup, which is kept; an empty destination
@@ -1147,9 +1150,13 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     * For any other filesystem, check whether its ``rename`` is atomic.
 
     Recovery requires a functioning filesystem. If recovery fails, raise and
-    retain the backup for manual repair. Callers must serialize writes to the
-    destination. Process termination or concurrent writers to the same
-    destination cannot be recovered here.
+    retain the backup for manual repair. On a store whose rename is a copy
+    followed by deletes, a failure while the previous destination is being
+    moved aside, or while it is being put back, can leave the previous data
+    split between the destination and ``<destination>_backup_<id>``. Nothing
+    is deleted and the error names both paths; check both before retrying.
+    Callers must serialize writes to the destination. Process termination or
+    concurrent writers to the same destination cannot be recovered here.
 
     Parameters
     ----------
@@ -1162,7 +1169,12 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         staging directory or contain it, and must not lie inside this call's
         staging child. Paths are compared fully qualified, so a trailing
         slash or a ``..`` spelling does not hide an overlap. A destination
-        inside ``staging_directory`` (beside the child) is allowed.
+        inside ``staging_directory`` (beside the child) is allowed. The
+        overlap check compares path spellings and does not resolve symbolic
+        links. On a local filesystem, a staging directory reached through a
+        link into the destination is not detected: the write succeeds and the
+        staging directory's contents move into the backup with the rest of
+        the previous data.
     staging_directory : str
         Parent directory for the staging write, on the same Hadoop filesystem
         and with the same URI rules as ``df.write.save``. Each call writes
@@ -1258,8 +1270,10 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         catch only ``OSError`` do not catch it.
     RuntimeError
         No JVM-backed Spark session is available (Spark Connect is
-        unsupported), or recovery fails. A recovery error identifies the
-        retained backup path and chains the recovery cause.
+        unsupported), or recovery fails, including when a rename that is not
+        atomic moved the previous destination to its backup only part-way. A
+        recovery error identifies the destination and the retained backup
+        path and chains the recovery cause.
     Exception
         Spark write and Hadoop API exceptions otherwise propagate unchanged.
         Staging cleanup errors are logged without masking the primary
@@ -1281,7 +1295,9 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     try:
         spark = df.sparkSession
         hadoop_path = spark._jvm.org.apache.hadoop.fs.Path
-        conf = spark._jsc.hadoopConfiguration()
+        # The session's Hadoop configuration, as df.write.save uses: the
+        # context's configuration plus settings made on this session.
+        conf = spark._jsparkSession.sessionState().newHadoopConf()
     except AttributeError as error:
         raise RuntimeError('A JVM-backed Spark session is required') from error
 
@@ -1438,6 +1454,13 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                     if backup_ready or not fs.exists(final):
                         _hadoop_delete_if_exists(fs, final)
                         _hadoop_rename(fs, backup, final)
+                    else:
+                        # Only a rename that is not atomic (object stores) gets
+                        # here: both paths exist and either may be incomplete.
+                        raise OSError(
+                            'The backup rename stopped part-way; the previous data '
+                            f'may be split between {final.toString()} and '
+                            f'{backup.toString()}')
                 elif promotion_started:
                     _hadoop_delete_if_exists(fs, final)
                 if removed_empty_destination and not fs.exists(final):

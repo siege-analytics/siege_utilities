@@ -2,6 +2,7 @@
 
 import os
 import threading
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -264,6 +265,39 @@ def test_backup_rename_failure_preserves_old_data(tmp_path, monkeypatch, moved):
     assert not fs.local("/staging").exists()
 
 
+def test_backup_rename_stopped_part_way_names_both_paths(tmp_path, monkeypatch):
+    """From the independent triage of #2082: on a store that renames by
+    copying and deleting, the move of the old destination to its backup can
+    stop after some objects moved. Nothing is deleted, and the error names
+    both paths, since the previous data may be split between them."""
+    fs = HadoopFileSystem("s3a://bucket", tmp_path)
+    fs.local("/out/final").mkdir(parents=True)
+    (fs.local("/out/final") / "a.csv").write_text("a")
+    (fs.local("/out/final") / "b.csv").write_text("b")
+    rename = fs.rename
+
+    def move_one_then_fail(source, destination):
+        if source.getName() == "final":
+            fs.local(destination).mkdir()
+            (fs.local(source) / "a.csv").rename(fs.local(destination) / "a.csv")
+            raise OSError("store error while moving b.csv")
+        return rename(source, destination)
+
+    monkeypatch.setattr(fs, "rename", move_one_then_fail)
+    with pytest.raises(RuntimeError) as caught:
+        spark_utils.atomic_write_with_staging(dataframe(fs), "/out/final", "/out/staging")
+
+    [backup] = fs.local("/out").glob("final_backup_*")
+    assert f"backup retained at s3a://bucket/out/{backup.name}" in str(caught.value)
+    cause = caught.value.__cause__
+    assert isinstance(cause, OSError)
+    assert str(cause).endswith(
+        "may be split between s3a://bucket/out/final and "
+        f"s3a://bucket/out/{backup.name}")
+    assert sorted(p.name for p in fs.local("/out/final").iterdir()) == ["b.csv"]
+    assert sorted(p.name for p in backup.iterdir()) == ["a.csv"]
+
+
 def test_cleanup_failure_does_not_mask_write_error(tmp_path, monkeypatch):
     fs = HadoopFileSystem("hdfs://namenode", tmp_path)
     writer = HadoopWriter(fs)
@@ -456,6 +490,25 @@ def test_real_spark_overwrite_keeps_a_backup_of_a_nonempty_destination(real_spar
     assert real_spark_session.read.parquet(str(final)).count() == 5
     [backup] = tmp_path.glob("final_backup_*")
     assert real_spark_session.read.parquet(str(backup)).count() == 3
+
+
+@pytest.mark.e2e
+def test_real_spark_paths_resolve_with_the_session_configuration(real_spark_session, tmp_path):
+    """From the independent triage of #2082: df.write.save resolves paths
+    with the session's Hadoop configuration (the context's plus settings made
+    on that session), so a default filesystem set only on the session must
+    be the one the staged write is published on."""
+    name = f"t{uuid.uuid4().hex[:8]}"
+    inside, elsewhere = tmp_path / "in", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    session = real_spark_session.newSession()
+    session.conf.set("fs.defaultFS", f"viewfs://{name}/")
+    session.conf.set(f"fs.viewfs.mounttable.{name}.link.{inside}", f"file://{elsewhere}")
+
+    spark_utils.atomic_write_with_staging(session.range(3), f"{inside}/final", f"{inside}/stg")
+
+    assert list((elsewhere / "final").glob("part-*"))
+    assert not list((elsewhere / "stg").glob("staging_*"))
 
 
 # --- local publication is a rename beside the destination (#1509) -------------

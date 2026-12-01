@@ -117,9 +117,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   calls, while Spark wrote through Hadoop (`fs.defaultFS` for scheme-less
   paths, or the URI's scheme). On HDFS, S3, ABFS or DBFS it therefore looked
   at an empty or missing local directory, and the real destination was never
-  updated (#1574). Both paths are now resolved through the DataFrame's Spark
-  session, and this call's staging child is renamed to the destination on
-  that filesystem. The staging ownership and `mode` behaviour of the entry
+  updated (#1574). Both paths are now resolved with the Hadoop configuration
+  of the DataFrame's Spark session, as `df.write.save` resolves them (the
+  SparkContext's configuration plus settings made on that session, #2082),
+  and this call's staging child is renamed to the destination on that
+  filesystem. The staging ownership and `mode` behaviour of the entry
   above are unchanged. How atomic the promotion is depends on the
   filesystem. On HDFS the staged directory is renamed to the destination,
   which is atomic within one HDFS namespace. On the local filesystem
@@ -147,7 +149,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     do a destination that is, or contains, the staging directory, or that
     lies inside this call's staging child. Paths are compared fully
     qualified. A destination inside the staging directory, beside the
-    child, is allowed.
+    child, is allowed. The overlap check compares path spellings and does
+    not resolve symbolic links. On a local filesystem, a staging directory
+    reached through a link into the destination is not detected: the write
+    succeeds and the staging directory's contents move into the backup with
+    the rest of the previous data.
   - Replacing a destination with `mode='overwrite'` or `'append'` keeps
     6.0.0's rules: a non-empty destination is renamed to
     `<name>_backup_<uuid>`, which is kept; an empty destination directory
@@ -157,8 +163,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     promoted files are verified against the staged ones (names and sizes).
     If promotion fails, the previous destination is restored, including an
     empty destination directory (on the local filesystem with its previous
-    permissions); if that recovery fails, `RuntimeError` names the backup it
-    kept. As in 6.0.0, a destination that is a symbolic link to a non-empty
+    permissions); if that recovery fails, `RuntimeError` names the
+    destination and the backup it kept. On a store whose rename is a copy
+    followed by deletes, a failure while the previous destination is being
+    moved aside, or while it is being put back, can leave the previous data
+    split between the destination and `<destination>_backup_<id>`. Nothing
+    is deleted and the error names both paths; check both before retrying.
+    As in 6.0.0, a destination that is a symbolic link to a non-empty
     directory has the link itself moved aside as the backup, and any other
     symbolic link (to an empty directory, to a file, or dangling) raises
     `NotADirectoryError` and is left untouched. Opt-in removal after a
@@ -194,8 +205,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     prefixes such as `C:/` stay local.
   None of this was run against a live HDFS, S3, ABFS or DBFS cluster or
   across two real mounts; the tests use a disk-backed Hadoop filesystem
-  double, including Hadoop's local copy fallback, and real Spark on the
-  local filesystem with that fallback forced.
+  double, including Hadoop's local copy fallback and a rename that stops
+  part-way, and real Spark on the local filesystem with that fallback
+  forced and with a default filesystem set only on the session.
   **Migration:** keep the staging directory and the destination on one
   filesystem, with the destination outside the staging directory's own path
   and not containing it. Expect empty output to raise rather than succeed.
@@ -1064,6 +1076,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `atomic_write_with_staging` resolves its paths with the Spark session's
+  Hadoop configuration, the one `df.write.save` uses (#2082). The #1574
+  change above read the SparkContext's configuration instead, so a setting
+  made only on the session, such as `fs.defaultFS` or a storage credential
+  set with `spark.conf.set`, was not seen: Spark wrote the staged output on
+  the session's filesystem, the promotion looked for it on another, raised
+  `FileNotFoundError`, published nothing and left the staged output behind.
+  The code before the #1574 change failed the same way. Also, when a rename
+  that is not atomic stops part-way while moving the previous destination
+  to its backup, the `RuntimeError` now names both paths and chains an
+  `OSError` saying the previous data may be split between them; before, the
+  rename's own error propagated without saying so, and recovery was not
+  attempted.
 - Tables from `ReportGenerator.add_table_section` no longer run off the page
   (#1993). A table whose cells fit on one line within the margins is built
   exactly as before. A wider one gets column widths from its content: narrow
