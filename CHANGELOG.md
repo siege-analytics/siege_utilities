@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crosswalk client raises the new `CrosswalkUnavailable` (a `ValueError`
   subclass exported from `siege_utilities.geo`, alongside `get_crosswalk`
   and `apply_crosswalk`, and from `siege_utilities.geo.crosswalk`; both
-  names are the same class, #2066) for a step with no published crosswalk. Every other crosswalk error, such as a download or
+  names are the same class, #2066) when no crosswalk is configured for the requested year pair or geography. Every other crosswalk error, such as a download or
   validation failure or the processor's refusal to area-weight intensive
   columns on a merge, now propagates unchanged; 6.0.0 and earlier releases
   caught it and fell back to areal interpolation. If areal interpolation also
@@ -1069,9 +1069,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   existing bulk cache, since every table cached by 6.0.0 or earlier has no
   sidecar and is no longer trusted (to keep a table you know is intact, write
   its hex SHA-256 digest to `<file>.sha256` beside it before the first
-  fetch); that re-download needs a writable cache directory, so in a
-  read-only directory a table whose sidecar is missing or invalid raises
-  `OSError` (`PermissionError` when the directory is not writable); read
+  fetch); that re-download needs a writable cache directory, and if the
+  directory cannot be written a table whose sidecar is missing or invalid
+  raises `OSError`: `PermissionError` (a subclass of `OSError`) when write
+  permission is denied, and plain `OSError` (for example `EROFS`) on a
+  read-only filesystem; read
   `location`/`cache_paths` rather than `url_or_path` when more
   than one source was used.
 
@@ -1175,7 +1177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them to their `ReportGenerator`, so facade reports can use a branding
   dictionary and opt in to remote logos (#1789).
 - `CrosswalkUnavailable`, a `ValueError` subclass that the crosswalk client
-  raises for a step with no published crosswalk, exported from
+  raises when no crosswalk is configured for the requested year pair or
+  geography, exported from
   `siege_utilities.geo` and `siege_utilities.geo.crosswalk` (#1408, #2066).
 - `siege_utilities.identifiers.normalize_phone_v1` and
   `normalize_address_v1` (#1416).
