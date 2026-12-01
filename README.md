@@ -340,7 +340,7 @@ results = svc.rollup(
     source_level='tract',
     target_level='county',
     year=2020,
-    variables=['B19013_001', 'B01003_001'],
+    variables=['B19013_001E', 'B01003_001E'],
     state_fips='06',
     min_coverage=0.8,  # warn if <80% of child geographies have data
 )
@@ -350,7 +350,7 @@ results = svc.rollup(
     source_level='tract',
     target_level='county',
     year=2020,
-    variables=['B01003_001'],
+    variables=['B01003_001E'],
     crosswalk_year=2010,  # map 2010 tracts to 2020 counties via crosswalk
 )
 ```
@@ -376,9 +376,9 @@ print(f"Use {result['recommendations']['primary_recommendation']['dataset']}")
 # Census API with caching
 from siege_utilities.geo import CensusAPIClient
 
-client = CensusAPIClient(cache_backend='django')  # default: 'parquet'
+client = CensusAPIClient(cache_backend='django')  # needs configured Django settings; default: 'parquet'
 data = client.fetch_data(
-    variables=['B19013_001'],
+    variables=['B19013_001E'],
     year=2020,
     dataset='acs5',
     geography='tract',
@@ -397,7 +397,7 @@ client = CensusAPIClient(api_key="your-key")
 
 # ACS 5-Year estimates (margins of error are added unless include_moe=False)
 median_income = client.fetch_data(
-    variables=['B19013_001', 'B01003_001'],
+    variables=['B19013_001E', 'B01003_001E'],
     year=2020,
     dataset='acs5',
     geography='county',
@@ -446,8 +446,9 @@ A branded report draws the header, footer and page numbers on every page,
 uses the brand margins and colours its tables; wide tables are fitted to the
 page. `branding_config=None` (the default) looks the branding up by
 `client_name`, and `branding_config={}` gives an unbranded report.
-`ReportGenerator` creates its `output_dir` (default `./reports`) when it is
-constructed; the PDF goes to `output_path`. Logo URLs in
+`ReportGenerator` creates its `output_dir` (default `./reports`) and the
+branding directory `~/.siege_utilities/branding` when it is constructed; the
+PDF goes to `output_path`. Logo URLs in
 the branding are downloaded only with `fetch_remote_assets=True`; by default a
 PDF build makes no network calls. `AnalyticsReportGenerator` and
 `SocialMediaReportGenerator` take the same two arguments and return the path of
