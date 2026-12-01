@@ -99,6 +99,7 @@ Key exception types by subsystem:
 | geo.census_geocoder | `CensusGeocodeError` | `RuntimeError` | Census API/network failure |
 | geo.spatial_data | `SpatialDataError` | `RuntimeError` | portal dataset / OSM failure |
 | geo.boundary_result | `BoundaryRetrievalError` (+ 6 subclasses) | `SiegeGeoError` | boundary lookup problems |
+| geo.crosswalk | `CrosswalkUnavailable` | `ValueError` | no published crosswalk for a requested step |
 
 All new exceptions use `raise ... from e` chaining — inspect `exc.__cause__`
 to see the underlying error. Most of these types subclass `ValueError`,
