@@ -367,7 +367,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `datetime.min`, such as a `datetime.max` "never expires" value, cannot be
   shifted by a UTC offset and is read at its nominal instant, so it still
   compares as far future (or far past) in any local timezone. Stored values
-  are not converted, and valid naive future values behave as in 6.0.0.
+  are not converted, and valid naive future values behave as in 6.0.0. The
+  validator methods `Credential.validate_expires_at`,
+  `OAuthIntegration.validate_expires_at`,
+  `Collaborator.validate_access_expires` and
+  `Collaboration.validate_end_date` are removed; code that calls them
+  directly, or overrides them in a subclass, must drop those calls or
+  overrides.
   **Migration:** code that relied on that validation error
   to reject an already-expired value must check the value itself, for example
   by calling the model's expiry or active-state check after construction
