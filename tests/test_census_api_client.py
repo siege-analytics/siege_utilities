@@ -526,7 +526,10 @@ class TestCensusAPIResponseNormalization:
             [f'06{index:03d}' for index in range(1, len(values) + 1)], name='GEOID',
         )
         source = BulkFileSource(cache_dir=tmp_path)
-        monkeypatch.setattr(source, '_download', Mock(return_value=tmp_path / 'synthetic.dat'))
+        # _download returns (path, cache_hit) since #1406.
+        monkeypatch.setattr(
+            source, '_download', Mock(return_value=(tmp_path / 'synthetic.dat', False)),
+        )
         monkeypatch.setattr(source, '_read_table', Mock(return_value=bulk_raw))
 
         api_result = CensusAPI._convert_numeric_columns(raw)
@@ -557,7 +560,10 @@ class TestCensusAPIResponseNormalization:
             [f'06{index:03d}' for index in range(1, len(values) + 1)], name='GEOID',
         )
         source = BulkFileSource(cache_dir=tmp_path)
-        monkeypatch.setattr(source, '_download', Mock(return_value=tmp_path / 'synthetic.dat'))
+        # _download returns (path, cache_hit) since #1406.
+        monkeypatch.setattr(
+            source, '_download', Mock(return_value=(tmp_path / 'synthetic.dat', False)),
+        )
         monkeypatch.setattr(source, '_read_table', Mock(return_value=bulk_raw))
         api_result = CensusAPI._convert_numeric_columns(raw)
         bulk_result, _ = source.fetch(
