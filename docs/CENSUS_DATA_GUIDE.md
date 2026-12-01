@@ -997,8 +997,10 @@ sidecar; a missing, unreadable or invalid sidecar causes a fresh download, and
 an unreadable one is logged as a warning naming the sidecar. If
 the new sidecar cannot be written, the downloaded table is still returned and
 is downloaded again next time. That fresh download needs a writable cache
-directory: in a read-only directory, a table whose sidecar is missing or
-invalid raises `PermissionError`. Cache files
+directory. If the directory cannot be written, a table whose sidecar is
+missing or invalid raises `OSError`: `PermissionError` (a subclass of
+`OSError`) when write permission is denied, and plain `OSError` (for example
+`EROFS`) on a read-only filesystem. Cache files
 written by 6.0.0 and earlier therefore download once to acquire a checksum;
 writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
 table you know is intact. This detects local

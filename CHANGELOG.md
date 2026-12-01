@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-01
+
 ### BREAKING
 
 - `LongitudinalAligner.align` falls back to areal interpolation only when the
   crosswalk client raises the new `CrosswalkUnavailable` (a `ValueError`
   subclass exported from `siege_utilities.geo`, alongside `get_crosswalk`
   and `apply_crosswalk`, and from `siege_utilities.geo.crosswalk`; both
-  names are the same class, #2066) for a step with no published crosswalk. Every other crosswalk error, such as a download or
+  names are the same class, #2066) when no crosswalk is configured for the requested year pair or geography. Every other crosswalk error, such as a download or
   validation failure or the processor's refusal to area-weight intensive
   columns on a merge, now propagates unchanged; 6.0.0 and earlier releases
   caught it and fell back to areal interpolation. If areal interpolation also
@@ -365,7 +367,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `datetime.min`, such as a `datetime.max` "never expires" value, cannot be
   shifted by a UTC offset and is read at its nominal instant, so it still
   compares as far future (or far past) in any local timezone. Stored values
-  are not converted. **Migration:** code that relied on that validation error
+  are not converted, and valid naive future values behave as in 6.0.0. The
+  validator methods `Credential.validate_expires_at`,
+  `OAuthIntegration.validate_expires_at`,
+  `Collaborator.validate_access_expires` and
+  `Collaboration.validate_end_date` are removed; code that calls them
+  directly, or overrides them in a subclass, must drop those calls or
+  overrides.
+  **Migration:** code that relied on that validation error
   to reject an already-expired value must check the value itself, for example
   by calling the model's expiry or active-state check after construction
   (#1496).
@@ -459,6 +468,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surfaces as `ConnectorError` instead of being retried. Check the job's state
   in Salesforce before running the bulk call again; the failed job is left
   open and is not closed.
+
 - `ReportGenerator.generate_pdf_report` now applies the client's branding to
   the whole PDF, not only to the charts. Through 6.0.0 the page template was
   built without it, so a report for a branded client (for example
@@ -515,6 +525,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   access at build time) to `ReportGenerator`, `AnalyticsReportGenerator` or
   `SocialMediaReportGenerator`, or point `logo.image_url` at a local file,
   which needs no opt-in.
+
 - Census catalog cache filenames percent-encode dataset ids, keeping slash-based
   ids such as `eits/resconst` and `dec/pl` in the cache directory and visible to
   cache clearing. Yearless keys use a distinct `none` suffix, and cache logging
@@ -531,6 +542,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   containing `/` or other percent-encoded characters and for each yearless
   entry (formerly `_None.json`), and delete the old files by hand if disk
   space matters.
+
 - PostGIS and DuckDB `upload_spatial_data` (and `upload_to_postgis` /
   `upload_to_duckdb`) default to `if_exists='fail'` instead of `'replace'`, so
   an upload no longer silently replaces an existing table. DuckDB also accepts
@@ -538,6 +550,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `geometry_wkt` (its storage column), which v6.0.0 silently overwrote.
   **Migration:** pass `if_exists='replace'` where replacing an existing table
   is intended, and rename any `geometry_wkt` column before uploading (#1818).
+
 - PostGIS and DuckDB `execute_spatial_query` return rows for every
   row-returning statement, including CTEs (`WITH ...`) and
   `INSERT`/`UPDATE`/`DELETE ... RETURNING`. In v6.0.0 only queries starting
@@ -550,6 +563,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#2036). **Migration:** code that read a number from a CTE or `RETURNING`
   query now receives a GeoDataFrame; use `len(result)` for the count or read
   the returned rows.
+
 - PostGIS `execute_spatial_query` inside a caller's transaction no longer
   rolls back that transaction on the caller's behalf, and commits it only for a
   write. A failed statement rolls back to a savepoint and keeps the caller's
@@ -572,6 +586,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   should be discarded; commit explicitly after read-only statements and after
   statements without one of those write keywords; finish a
   transaction opened with `BEGIN` with `COMMIT` or `ROLLBACK`.
+
 - PostGIS and DuckDB reads keep the source CRS when `crs` is omitted.
   `download_spatial_data` and PostGIS `execute_spatial_query` previously
   reprojected to the configured default CRS (EPSG:4326), and DuckDB labelled
@@ -596,13 +611,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `databricks.dataframe_bridge.spark_to_geopandas` raises `ValueError` when the
   CRS metadata column mixes null and non-null values, even when `crs=` is
-  supplied, where v4.0.0 let unknown-CRS rows inherit another row's CRS. When
+  supplied, where 6.0.0 let unknown-CRS rows inherit another row's CRS. When
   the stored CRS is known and `crs=` names a different CRS, coordinates are
   reprojected to `crs=` instead of being relabelled without transformation
   (stored EPSG:4326 `POINT (1 1)` with `crs="EPSG:3857"` now has x ≈ 111319.49,
-  where v4.0.0 returned x = 1.0 labelled EPSG:3857). An
+  where 6.0.0 returned x = 1.0 labelled EPSG:3857). An
   invalid stored CRS definition raises `pyproj.exceptions.CRSError` even when
-  `crs=` is supplied, where v4.0.0 hid it behind the requested CRS. When the
+  `crs=` is supplied, where 6.0.0 hid it behind the requested CRS. When the
   metadata column is absent or entirely null, `crs=` declares the input CRS
   without transforming, and omitting it leaves the CRS unknown (#1413).
   **Migration:** fill missing CRS metadata or split rows by CRS before
@@ -616,7 +631,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `to_crs(3857)`. `h3_spatial_join` and `s2_spatial_join` reproject polygon
   frames to EPSG:4326 instead of joining on projected metres, and
   `h3_index_polygon` and `s2_index_polygon` now accept GeoDataFrame/GeoSeries
-  polygon inputs (v4.0.0 raised `TypeError` for them) and reproject them the
+  polygon inputs (6.0.0 raised `TypeError` for them) and reproject them the
   same way. Inputs without a CRS, including bare Shapely or GeoJSON polygons,
   whose coordinates exceed ±180 longitude or ±90 latitude now raise
   `ValueError` naming the function, axis and value, where v4.0.0 passed them
@@ -628,6 +643,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before calling these functions; bare Shapely or GeoJSON geometries must be
   longitude/latitude degrees; expect `ValueError` where v4.0.0 silently
   returned codes, cells or join rows for out-of-range coordinates.
+
 - Git branch operations and workflows reject refs that 6.0.0 and earlier
   releases accepted:
   option-like refs, reserved revision aliases, bare filenames and bare worktree
@@ -726,6 +742,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `get_file_path`) or create the directory itself, and code that set a
   path variable after import and expected it to be ignored must set it
   before the first read (#1448).
+
 - AREA, POPULATION and HOUSING crosswalk transformations use `area_weight`,
   `population_weight` and `housing_weight`, respectively, and raise `ValueError`
   naming the source and target for a missing weight on a matched
@@ -791,8 +808,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   areal interpolation. Forward alignment is unchanged: a step with no
   published crosswalk (2000->2010, and 2010->2020 for `block`, `place` and
   other levels outside the table) still uses areal interpolation, reported as
-  `method="areal"` with a warning, and whether that fallback stays is left to
-  #1408. A cache file placed by hand for such a step is no longer read
+  `method="areal"` with a warning; since #1408 that fallback applies only when
+  the crosswalk client raises `CrosswalkUnavailable` (see the #1408 entry
+  above). A cache file placed by hand for such a step is no longer read
   (#1494). **Migration:** normalize and align forward only (older
   vintage to newer); stop reading `(2000, 2010)` or `block` from
   `SUPPORTED_CROSSWALK_YEARS`; update any code that matches the old error
@@ -884,7 +902,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preserves string ZIPs (including ZIP+4), converts the dictionary address
   fields (street, city, state, ZIP) to strings, and treats NaN/None and pandas
   NA/NaT as empty values, so the same input rows produce different query
-  strings and results than on v4.0.0. Caller IDs pass through unchanged.
+  strings and results than on 6.0.0. Caller IDs pass through unchanged.
   Numeric ZIP+4 values are padded to nine digits; invalid numeric ZIPs
   (negative, fractional, boolean, non-finite, or over nine digits) become empty
   values. The public Census `geocode_batch` / `geocode_batch_chunked`
@@ -961,7 +979,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown chart types and invalid datasets, including missing or non-finite
   values, now raise `RuntimeError` ("Dashboard Error: ...") naming the
   affected chart, instead of logging the subplot error and returning a
-  partial image; facade charts still draw a missing value as a gap. A
+  partial image; invalid datasets raise only when matplotlib is installed,
+  because without it the placeholder is returned before the data is checked
+  (#2063). Facade charts still draw a missing value as a gap. A
   `layout` without a lowercase `x` (such as `"4"`, `"2X2"` or `(2, 2)`) still
   gives a 2x2 grid. The bar engine's `group_by` draws side-by-side grouped
   bars with a legend (repeated category/group pairs are summed, missing pairs
@@ -1055,10 +1075,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   existing bulk cache, since every table cached by 6.0.0 or earlier has no
   sidecar and is no longer trusted (to keep a table you know is intact, write
   its hex SHA-256 digest to `<file>.sha256` beside it before the first
-  fetch); that re-download needs a writable cache directory, so in a
-  read-only directory a table whose sidecar is missing or invalid raises
-  `PermissionError`; read `location`/`cache_paths` rather than `url_or_path` when more
+  fetch); that re-download needs a writable cache directory, and if the
+  directory cannot be written a table whose sidecar is missing or invalid
+  raises `OSError`: `PermissionError` (a subclass of `OSError`) when write
+  permission is denied, and plain `OSError` (for example `EROFS`) on a
+  read-only filesystem; read
+  `location`/`cache_paths` rather than `url_or_path` when more
   than one source was used.
+
+- `atomic_write_with_staging`: when a rename that is not atomic stops
+  part-way while the previous destination is moved to its backup, the call
+  raises `RuntimeError` naming both paths instead of the rename's own error;
+  see the Fixed entry for #2082.
+
+- `ReportGenerator.add_table_section`: a repeated header row taller than the
+  page frame less 72 pt raises `TableRowTooTallError` where 6.0.0 built the
+  table, and a row that cannot be cut to fit a page raises it instead of
+  `LayoutError`; see the Fixed entry for #1993.
+
+- A chart call with a missing optional module now emits a `UserWarning`
+  naming the module, so under `-W error::UserWarning` it raises instead of
+  returning a placeholder; see the Fixed entry for #2041.
+
+- `create_powerpoint_generator()` with python-pptx missing and no profile
+  raises the constructor's `ImportError` instead of `FileNotFoundError`; see
+  the Fixed entry for #2042.
+
+- Report facade charts raise the named `ValueError` for a NumPy complex value,
+  which 6.0.0 drew with its imaginary part dropped, and for an int too large
+  even for a float; see the Fixed entry for #1988.
+
+- A DuckDB batch that writes to two attached databases, or that runs
+  `INSERT ...; CHECKPOINT`, now raises and rolls back; see the Fixed entry for
+  #1818 on connector-opened writes.
+
+- DuckDB uploads refuse an attribute column named `geometry` when the active
+  geometry has another name; see the Fixed entry for #1818 on upload
+  transactions.
+
+- DuckDB `upload_spatial_data(..., if_exists='append')` refuses data in a
+  different CRS; see the Fixed entry for #1818 on stored DuckDB CRSs.
+
+- Invalid S2 cell IDs (outside the 64-bit range, or a bare `pd.NA`) raise
+  `ValueError` or `TypeError` instead of returning unusable values; see the
+  Fixed entry for #1473.
+
+- A Census API data request redirected to the missing-key or invalid-key page
+  raises `CensusAPIKeyError` at once, any other response that is not JSON
+  raises `CensusAPIError` without retrying, and data requests now need a key;
+  see the Fixed entry for #1996.
 
 ### Changed
 
@@ -1087,6 +1152,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `verify_round9_hardening.py` and `verify_batch1_1373.py` scripts, and
   `check_security.py`, which the CI bandit step replaces, moved to
   `scripts/archive/`.
+- **Packaging behavior change from 6.0.0 and earlier releases:**
+  `pip install 'siege-utilities[crm]'` now installs `msal>=1.27.0` and pandas
+  for the CRM connectors; `[all]` also includes MSAL. 6.0.0 and earlier
+  releases declared no MSAL dependency, so every extra left Dynamics
+  authentication unavailable without a separate install. The floor is 1.27.0
+  because Dynamics token renewal calls
+  `ConfidentialClientApplication.remove_tokens_for_client`, which MSAL Python
+  first ships in 1.27.0. Dynamics dependency errors now recommend `[crm]`, and
+  CI installs it so the Dynamics tests execute instead of skipping (#1449).
 
 ### Added
 
@@ -1108,6 +1182,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `branding_config=None` and `fetch_remote_assets=False` arguments and pass
   them to their `ReportGenerator`, so facade reports can use a branding
   dictionary and opt in to remote logos (#1789).
+- `CrosswalkUnavailable`, a `ValueError` subclass that the crosswalk client
+  raises when no crosswalk is configured for the requested year pair or
+  geography, exported from
+  `siege_utilities.geo` and `siege_utilities.geo.crosswalk` (#1408, #2066).
+- `siege_utilities.identifiers.normalize_phone_v1` and
+  `normalize_address_v1` (#1416).
+- `crm_dedup_pipeline(..., identifier_columns=, identifier_normalizers=,
+  address_columns=)` and the `name_candidate_id` column of its merge table
+  (#1416).
+- `ReconciliationResult.name_matching_skipped`, also in `to_dict()` (#1433).
+- `s2_cell_id_to_int64`, and an opt-in `as_signed=True` on point indexing,
+  polygon indexing, region covers and range generation (#1473).
+- Crosswalk `<col>_coverage` output columns and a `carried_coverage` argument
+  on `transform`, `apply_crosswalk` and `normalize_to_year`;
+  `normalize_to_year(..., weight_method=, intensive_variables=)` and
+  `get_longitudinal_data(..., intensive_columns=)` (#1409, #1945).
+- `export_prepared_df_as_csv_to_path_using_delimiter(..., mode=)` (#1838,
+  #1839).
+- `conf.settings.SPARK_JDBC_PACKAGES` (also `SIEGE_SPARK_JDBC_PACKAGES`) to
+  replace the default JDBC package string (#1483).
+- `BulkFileSource(..., total_timeout=300)`, and `Provenance.location`,
+  `cache_hit` and `cache_paths` (#1406).
+- `source_crs=` on DuckDB reads, to supply the CRS of a table written without
+  one (#1818).
 
 ### Fixed
 
@@ -1220,12 +1318,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     with repeated labels on non-numeric columns now have rows with exactly as
     many cells as headers; selecting columns by label had repeated every
     column sharing a label (#1988).
-- Make the Databricks bridge notebook's schematic example project to a metric
-  CRS, buffer with a radius in meters, and transform back to EPSG:4326. Keep
-  the angular-degree caveat and document caller-side filtering and row bounds
-  before collection to driver memory. Remove the persistent-table overwrite
-  from the capped sample and document the bridge's CRS column parameters and
-  output (#1665).
 - PDF headers and footers from `BaseReportTemplate` (and so `ReportGenerator`)
   now place `header.right_text`, `footer.right_text` and the page number flush
   against the right margin. They were positioned from `Paragraph.wrapOn()`,
@@ -1273,15 +1365,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skipped with a logged error and the rest of the report is built. Objects
   that are not PIL images but provide `save()` and `mode` are embedded as
   before, without downsampling (#2000).
-- **Packaging behavior change from 6.0.0 and earlier releases:**
-  `pip install 'siege-utilities[crm]'` now installs `msal>=1.27.0` and pandas
-  for the CRM connectors; `[all]` also includes MSAL. 6.0.0 and earlier
-  releases declared no MSAL dependency, so every extra left Dynamics
-  authentication unavailable without a separate install. The floor is 1.27.0
-  because Dynamics token renewal calls
-  `ConfidentialClientApplication.remove_tokens_for_client`, which MSAL Python
-  first ships in 1.27.0. Dynamics dependency errors now recommend `[crm]`, and
-  CI installs it so the Dynamics tests execute instead of skipping (#1449).
 - On a connection the connector opened, a spatial query's write commits only
   after its result is decoded and rolls back on any error, so a failed
   multi-statement DuckDB write leaves nothing behind. A PostGIS
@@ -1366,6 +1449,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exact-type empty payload; subclasses and every other value are redacted, so
   falsey containers and objects no longer leak. Key representations,
   field-marker policies, and non-redacted exports are unchanged. (#1460)
+- Connector diagnostics no longer redact a plain-literal value in a quoted
+  JSON or mapping field named `code` or `key`; see the BREAKING entry for
+  #1920.
 
 ### Documentation
 
@@ -1428,6 +1514,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   built the incorrect `/data/data/{year}/...` URLs, so the URLs are not
   byte-identical to the prior release. The released entry is left as
   published (#1406).
+- Make the Databricks bridge notebook's schematic example project to a metric
+  CRS, buffer with a radius in meters, and transform back to EPSG:4326. Keep
+  the angular-degree caveat and document caller-side filtering and row bounds
+  before collection to driver memory. Remove the persistent-table overwrite
+  from the capped sample and document the bridge's CRS column parameters and
+  output (#1665).
+
+### Known limitations
+
+- `atomic_write_with_staging` compares path spellings and does not resolve
+  symbolic links, so on a local filesystem a staging directory reached
+  through a link into the destination is not detected (#2082).
+- On a store whose rename is a copy followed by deletes, a failure while the
+  previous destination is moved aside or put back can leave the previous data
+  split between the destination and `<destination>_backup_<id>`; nothing is
+  deleted and the error names both paths (#2082).
+- After a `KeyboardInterrupt` or `SystemExit` during promotion in
+  `atomic_write_with_staging`, a recovery that fails raises `RuntimeError`
+  with the interrupt in its context rather than the interrupt itself; whether
+  that should change is tracked in #2085.
+- The first README rollup example sums median household income
+  (`B19013_001E`) with the default `operation='sum'`, and the second
+  example's `crosswalk_year=2010` / `year=2020` pairing is under review
+  (#2075).
+- The heatmap fallback used when seaborn is not installed raises `TypeError`
+  for a nullable `Float64` or `Int64` pivot with a missing cell (#2078).
+- `create_convergence_diagram` fails with an unclear error ("'NoneType'
+  object has no attribute 'linspace'") when pandas or numpy is not installed
+  and matplotlib is (#2079).
+- Further minor issues in the staged-write path are tracked in #2082.
 
 ## [6.0.0] - 2026-11-22
 
