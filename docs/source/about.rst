@@ -12,11 +12,14 @@ What it provides
 - **Geospatial foundations:** geocoding, Census data and boundaries, GEOID
   handling, coordinate reference systems, spatial operations, and pluggable
   providers.
-- **Data and compute tools:** common utilities for pandas, DuckDB, Spark and
-  distributed environments, plus domain packages for political, economic,
-  education, survey, and analytics workflows.
-- **Outputs and integrations:** reporting and chart generation, Google
-  Workspace APIs, configuration, connectors, and reusable file operations.
+- **Data and compute tools:** one DataFrame API over pandas, DuckDB, Spark and
+  PostGIS, Databricks, Trino and Unity Catalog integrations, plus domain
+  packages for political, economic, education, survey, and analytics
+  workflows.
+- **Outputs and integrations:** branded PDF reports, PowerPoint and chart
+  generation, Google Workspace APIs, analytics and CRM connectors (Salesforce,
+  HubSpot, Zoho, Microsoft Dynamics 365), configuration, and reusable file
+  operations.
 
 The package is modular: install only the extras your workflow needs. With
 compatible binary wheels, ``[geo]`` can be installed without system GDAL;
@@ -26,15 +29,18 @@ requires libgdal. Native ``osgeo`` bindings and
 GeoDjango/PostGIS have separate installation paths. See :doc:`getting_started`
 and the :doc:`installation_troubleshooting` guide.
 
-Current release
----------------
+Releases and license
+--------------------
 
-The current release is **5.0.0**. It strengthens path validation for files and
-directories, defaults docstring generation to a dry run, and publishes PyPI
-releases only from verified version tags on ``main``. Read the
-`release notes <https://github.com/siege-analytics/siege_utilities/releases/tag/v5.0.0>`_
-and `migration notes <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md#500---2026-11-20>`_
-before upgrading.
+Each release is published to `PyPI <https://pypi.org/project/siege-utilities/>`_
+from a verified version tag on ``main``. See the
+`release notes <https://github.com/siege-analytics/siege_utilities/releases>`_
+and the `changelog <https://github.com/siege-analytics/siege_utilities/blob/main/CHANGELOG.md>`_,
+whose **BREAKING** sections describe breaking changes, most with a migration
+note; read them before upgrading across a major version.
+
+Siege Utilities is licensed under Apache-2.0 from 6.0.0 on. Earlier releases
+keep the terms they were published under; see :doc:`license_model`.
 
 Project links
 -------------
