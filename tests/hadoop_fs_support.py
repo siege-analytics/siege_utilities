@@ -177,6 +177,8 @@ def spark_session(*filesystems):
     )
     return SimpleNamespace(
         _jsc=SimpleNamespace(hadoopConfiguration=lambda: conf),
+        _jsparkSession=SimpleNamespace(
+            sessionState=lambda: SimpleNamespace(newHadoopConf=lambda: conf)),
         _jvm=SimpleNamespace(org=SimpleNamespace(apache=SimpleNamespace(
             hadoop=SimpleNamespace(fs=SimpleNamespace(Path=HadoopPath)),
         ))),
