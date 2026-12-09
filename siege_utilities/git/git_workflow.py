@@ -272,11 +272,20 @@ def complete_feature_workflow(
         run_git_command("push", "--", "origin", f"refs/heads/{target_branch}", repo_path=repo_path)
         log_info(f"Pushed changes to {target_branch}")
 
-        # Delete feature branch if requested
+        # Delete feature branch if requested. The merge is already pushed, so a
+        # refused delete (for example `branch -d` after a squash merge) is a
+        # warning, not a failure: reporting failure would invite a repeat merge.
+        branch_deleted = False
         if delete_branch:
-            # Delete local branch
-            run_git_command("branch", "-d", "--", feature_branch, repo_path=repo_path)
-            log_info(f"Deleted local branch: {feature_branch}")
+            try:
+                run_git_command("branch", "-d", "--", feature_branch, repo_path=repo_path)
+                branch_deleted = True
+                log_info(f"Deleted local branch: {feature_branch}")
+            except (GitError, RuntimeError) as exc:
+                log_warning(
+                    f"Merged and pushed {feature_branch}, but could not delete the local "
+                    f"branch; delete it manually: {exc}"
+                )
 
             # Delete remote branch
             try:
@@ -291,6 +300,7 @@ def complete_feature_workflow(
             "target_branch": target_branch,
             "squash": squash,
             "delete_branch": delete_branch,
+            "branch_deleted": branch_deleted,
             "workflow": "feature_completed"
         }
 
@@ -385,12 +395,23 @@ def release_workflow(
         log_info(f"Created release branch: {branch_name}")
 
         # Update version files if they exist
-        _update_version_files(version, repo_path)
+        changed_files = _update_version_files(version, repo_path) or []
 
-        # Commit version changes
-        run_git_command("add", ".", repo_path=repo_path)
-        run_git_command("commit", "-m", f"chore: prepare release {version}", repo_path=repo_path)
-        log_info(f"Committed version {version} changes")
+        # Commit only the version files changed here. The pathspec keeps
+        # untracked files and anything the caller had already staged out of
+        # the release commit.
+        if changed_files:
+            run_git_command("add", "--", *changed_files, repo_path=repo_path)
+            run_git_command(
+                "commit", "-m", f"chore: prepare release {version}", "--", *changed_files,
+                repo_path=repo_path,
+            )
+            log_info(f"Committed version {version} changes: {', '.join(changed_files)}")
+        else:
+            log_warning(
+                f"No version file was changed for {version}; the release branch "
+                f"has no release commit"
+            )
 
         # Push to remote if requested
         if auto_push:
@@ -403,6 +424,7 @@ def release_workflow(
             "version": version,
             "base_branch": base_branch,
             "auto_push": auto_push,
+            "committed_files": changed_files,
             "workflow": "release_started"
         }
 
@@ -415,8 +437,40 @@ def release_workflow(
             "base_branch": base_branch
         }
 
-def _update_version_files(version: str, repo_path: str) -> None:
-    """Update common version files."""
+# A TOML table header such as ``[project]`` or ``[tool.poetry]`` (not ``[[array]]``).
+_TOML_TABLE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$")
+# The bare ``version`` key: ``python_version`` and ``target-version`` do not match.
+_TOML_VERSION = re.compile(r"""^(\s*version\s*=\s*)(["'])[^"']*\2""")
+_PYPROJECT_VERSION_TABLES = {"project", "tool.poetry"}
+
+
+def _set_pyproject_version(content: str, version: str) -> str:
+    """Set ``version`` in the ``[project]`` and ``[tool.poetry]`` tables only.
+
+    Other keys that end in ``version`` (``python_version``, ``target-version``)
+    and ``version`` keys in other tables are left unchanged, as is a project
+    whose version is ``dynamic``.
+    """
+    lines = content.splitlines(keepends=True)
+    table = None
+    for index, line in enumerate(lines):
+        header = _TOML_TABLE.match(line)
+        if header:
+            table = header.group(1)
+            continue
+        if table in _PYPROJECT_VERSION_TABLES:
+            lines[index] = _TOML_VERSION.sub(
+                lambda m: f"{m.group(1)}{m.group(2)}{version}{m.group(2)}", line, count=1,
+            )
+    return "".join(lines)
+
+
+def _update_version_files(version: str, repo_path: str) -> List[str]:
+    """Update common version files and return the names of those changed.
+
+    Only files whose content actually changes are written and returned, so
+    the caller can stage exactly those files.
+    """
 
     version_files = [
         "VERSION",
@@ -426,6 +480,7 @@ def _update_version_files(version: str, repo_path: str) -> None:
         "package.json"
     ]
 
+    changed: List[str] = []
     for filename in version_files:
         file_path = Path(repo_path) / filename
         if file_path.exists():
@@ -434,20 +489,22 @@ def _update_version_files(version: str, repo_path: str) -> None:
 
                 # Update version in different file formats
                 if filename in ["VERSION", "version.txt"]:
-                    file_path.write_text(version + "\n")
+                    updated = version + "\n"
                 elif filename == "setup.py":
-                    content = re.sub(r"version=['\"][^'\"]*['\"]", f"version='{version}'", content)
-                    file_path.write_text(content)
+                    # The lookbehind skips keywords such as python_version=.
+                    updated = re.sub(r"(?<![\w.])version=['\"][^'\"]*['\"]", f"version='{version}'", content)
                 elif filename == "pyproject.toml":
-                    content = re.sub(r'version = "[^"]*"', f'version = "{version}"', content)
-                    file_path.write_text(content)
-                elif filename == "package.json":
-                    content = re.sub(r'"version": "[^"]*"', f'"version": "{version}"', content)
-                    file_path.write_text(content)
+                    updated = _set_pyproject_version(content, version)
+                else:  # package.json
+                    updated = re.sub(r'"version": "[^"]*"', f'"version": "{version}"', content)
 
-                log_info(f"Updated version in {filename}")
+                if updated != content:
+                    file_path.write_text(updated)
+                    changed.append(filename)
+                    log_info(f"Updated version in {filename}")
             except (OSError, ValueError) as e:
                 log_warning(f"Could not update {filename}: {e}")
+    return changed
 
 def get_workflow_status(repo_path: str = ".") -> Dict[str, Union[str, List[str], Dict[str, str]]]:
     """Get the current workflow status of the repository."""
