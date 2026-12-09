@@ -22,7 +22,8 @@ Example usage:
 """
 
 import logging
-from typing import Callable, List, Optional, Union
+import re
+from typing import Callable, Iterable, List, Optional, Union
 
 import pandas as pd
 import numpy as np
@@ -44,6 +45,25 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
+
+
+# A Census ACS margin-of-error variable code: a table id (detailed, collapsed,
+# subject, profile or comparison profile table, with an optional
+# race/iteration letter), optional middle segments such as a subject-table
+# column (``_C01``) or a comparison-profile year (``_2020``), and a cell
+# number, ending in ``M`` (or ``PM`` for a percent). Estimates end in
+# ``E``/``PE``. Annotation columns (``...MA``/``...EA``) do not match.
+_ACS_MOE_CODE = re.compile(r'[A-Z]+\d+[A-Z]?(?:_C?\d+)*_\d+P?M')
+
+
+def _acs_moe_columns(columns: Iterable) -> List[str]:
+    """Return the ACS margin-of-error columns among *columns*, in order.
+
+    Census API names identify a margin of error by its ``M`` suffix
+    (``B01001_001M`` is the MOE of ``B01001_001E``), so a column is an MOE by
+    its code even when its estimate is not in the frame.
+    """
+    return [c for c in columns if isinstance(c, str) and _ACS_MOE_CODE.fullmatch(c)]
 
 
 # =============================================================================
@@ -212,6 +232,21 @@ class CrosswalkProcessor:
                 that had data. Each name must be ``<col>_coverage`` for a value
                 column ``<col>``.
 
+        ACS margins of error (#1477): a value column with a Census ACS MOE
+        code (``..._NNNM``, see ``_acs_moe_columns``) is never summed as a
+        count. With aggregation_func='sum', each source row contributes
+        ``w * MOE`` and a target's MOE is the root-sum-of-squares of its
+        contributions, sqrt(sum((w * MOE)**2)) (U.S. Census Bureau,
+        "Understanding and Using American Community Survey Data", 2020,
+        chapter 8, formula (1) for a sum and formula (9) with a fixed share
+        ``w``). This approximation assumes independent source estimates and
+        fixed allocation shares; it ignores covariance and allocation
+        uncertainty. A missing contributing MOE makes the target MOE missing,
+        like an estimate (#1945). The MOE is excluded with a warning when the
+        formula does not apply: any other aggregation_func, an MOE or its
+        estimate listed in intensive_variables, or a percent MOE
+        (``..._NNNPM``), whose uncertainty needs the proportion formula.
+
         Returns:
             DataFrame with data in target boundary vintage, including a
             <col>_coverage column for each transformed value column: the share
@@ -275,6 +310,32 @@ class CrosswalkProcessor:
                     f"as a value."
                 )
 
+        intensive_set = set(intensive_variables or [])
+
+        # ACS margins of error are never summed as counts (#1477). Decide per
+        # MOE column whether root-sum-of-squares applies; otherwise exclude it
+        # (and any coverage carried for it) with a warning.
+        excluded_moes = {}
+        for col in _acs_moe_columns(value_columns):
+            if col.endswith('PM'):
+                excluded_moes[col] = "a percent MOE needs the proportion formula"
+            elif aggregation_func != 'sum':
+                excluded_moes[col] = f"aggregation_func {aggregation_func!r} is not a sum"
+            elif col in intensive_set or col[:-1] + 'E' in intensive_set:
+                excluded_moes[col] = "it or its estimate is intensive"
+        if excluded_moes:
+            log.warning(
+                "Excluding ACS margin-of-error columns from the result: %s. "
+                "Root-sum-of-squares propagation applies only to sums of "
+                "extensive estimates; estimates are unaffected.",
+                "; ".join(f"{c} ({why})" for c, why in excluded_moes.items()),
+            )
+            value_columns = [c for c in value_columns if c not in excluded_moes]
+            carried = [
+                c for c in carried if c[: -len('_coverage')] not in excluded_moes
+            ]
+        rss_moes = set(_acs_moe_columns(value_columns))
+
         # Each value column <col> produces a <col>_coverage output. An input
         # column of that name would be overwritten in the result, or, in a
         # chained step, transformed as a count and then overwritten, so it
@@ -300,8 +361,6 @@ class CrosswalkProcessor:
             )
 
         log.info(f"Transforming {len(df)} rows with {len(value_columns)} value columns")
-
-        intensive_set = set(intensive_variables or [])
 
         # All internal columns use a reserved prefix so they can never collide
         # with user input columns. A caller's data may legitimately contain a
@@ -414,7 +473,16 @@ class CrosswalkProcessor:
         # contributing row is a row with nonzero weight; a missing value on one
         # makes the target total missing (#1945), so mark those rows.
         for col in extensive_cols:
-            merged[f'{R}weighted_{col}'] = merged[col] * merged[c_weight]
+            if col in rss_moes:
+                # An ACS MOE contributes (w * MOE)**2; the target MOE is the
+                # square root of the summed contributions (root-sum-of-squares,
+                # Census ACS handbook 2020, ch. 8, formulas (1) and (9); see
+                # transform's docstring). Float first so large MOEs cannot
+                # overflow an integer square.
+                moe = pd.to_numeric(merged[col], errors='coerce').astype(float)
+                merged[f'{R}weighted_{col}'] = (moe * merged[c_weight].astype(float)) ** 2
+            else:
+                merged[f'{R}weighted_{col}'] = merged[col] * merged[c_weight]
             merged[f'{R}covered_{col}'] = merged[c_weight] * _coverage_factor(col)
             # weighted_mean denominator: the weight of the rows whose value is
             # present. Carried coverage says how complete a value is, not how
@@ -551,6 +619,8 @@ class CrosswalkProcessor:
         # geo.interpolation.areal.interpolate_areal for extensive variables.
         if aggregation_func == 'sum':
             for col in extensive_cols:
+                if col in rss_moes:
+                    result[col] = np.sqrt(result[col])
                 result.loc[result[f'{R}missing_{col}'].astype(bool), col] = np.nan
 
         # Coverage is the non-missing contribution weight / total target weight.
@@ -681,6 +751,10 @@ def apply_crosswalk(
 
     This is the main function for transforming data between Census years.
     It handles all relationship types (unchanged, splits, merges) automatically.
+    ACS margin-of-error columns (``..._NNNM``) are combined by
+    root-sum-of-squares of ``w * MOE`` with aggregation_func='sum', or
+    excluded with a warning where that formula does not apply (#1477; see
+    CrosswalkProcessor.transform).
 
     Args:
         df: DataFrame with data in source boundary vintage

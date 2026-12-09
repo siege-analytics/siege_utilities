@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- ACS margins of error are no longer lost or summed as counts in the
+  temporal and timeseries paths (#1477). `TemporalTimeseriesBuilder.build`
+  now finds an estimate's MOE: snapshots keep the Census API names, so the
+  MOE of `B01001_001E` is read from `B01001_001M` (falling back to the
+  estimate's own key), where 7.0.0 and earlier always returned
+  `moe_values` of `None`. Boundary normalization (`CrosswalkProcessor.transform`,
+  `apply_crosswalk`, `normalize_to_year`, `get_longitudinal_data` with
+  `normalize_boundaries=True`, and `LongitudinalAligner`) treats any
+  column with an ACS MOE code (`..._NNNM`) as a margin of error, whether
+  or not its estimate is present: with `aggregation_func='sum'`, each source
+  piece contributes `w * MOE` and a target's MOE is
+  `sqrt(sum((w * MOE)**2))`, the Census Bureau's root-sum-of-squares
+  approximation (U.S. Census Bureau, "Understanding and Using American
+  Community Survey Data", 2020, chapter 8, formulas (1) and (9)), which
+  assumes independent estimates and fixed allocation shares. 7.0.0 summed
+  `w * MOE` linearly, so a merge of MOEs 3 and 4 gave 7 instead of 5. A
+  missing contributing MOE makes the target MOE missing, as for estimates.
+  The MOE column (and its `<col>_coverage`) is now excluded with a WARNING
+  where that formula does not apply: any other `aggregation_func`, an MOE
+  or its estimate listed as intensive, a percent MOE (`..._NNNPM`), and the
+  aligner's areal-interpolation fallback. Estimates and non-ACS columns are
+  unchanged. **Migration:** expect smaller MOEs on merged targets and
+  non-`None` `moe_values` from the builder; where you need an MOE for a
+  mean, an intensive estimate or a percentage, compute it from the source
+  estimates with the handbook's ratio or proportion formulas instead of
+  relying on the transformed column.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

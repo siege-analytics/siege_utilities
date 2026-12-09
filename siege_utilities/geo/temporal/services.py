@@ -88,7 +88,11 @@ class TemporalTimeseriesBuilder:
             geography_type: Geography level name
             snapshots_df: Pre-loaded snapshots DataFrame with columns:
                 boundary_id, year, values (dict column), moe_values (dict column).
-                If None, loads from self.store.
+                If None, loads from self.store. Snapshots keep the Census API
+                names (see ``TemporalDemographicService.build_snapshots``), so
+                the MOE of an ACS estimate ``..._NNNE`` is looked up under
+                ``..._NNNM``; if that key is absent, under the variable's own
+                code, for snapshots that key MOEs by estimate.
 
         Returns:
             List of TimeseriesBuildResult (one per variable), with
@@ -133,6 +137,11 @@ class TemporalTimeseriesBuilder:
         boundary_ids = None
         boundary_positions: list[list[int]] = []
         for variable in variables:
+            # build_snapshots keeps API names: an estimate ``..._NNNE`` has its
+            # MOE under ``..._NNNM`` (#1477). Other names keep their own key.
+            moe_keys = (
+                [variable[:-1] + "M", variable] if variable.endswith("E") else [variable]
+            )
             result = TimeseriesBuildResult(
                 variable_code=variable,
                 geography_type=geography_type,
@@ -165,8 +174,11 @@ class TemporalTimeseriesBuilder:
                         if val is not None:
                             values_by_year[yr] = val
                             moe_vals = row.get("moe_values", {})
-                            if isinstance(moe_vals, dict) and variable in moe_vals:
-                                moe_by_year[yr] = moe_vals[variable]
+                            if isinstance(moe_vals, dict):
+                                for key in moe_keys:
+                                    if key in moe_vals:
+                                        moe_by_year[yr] = moe_vals[key]
+                                        break
 
                 if len(values_by_year) < 2:
                     result.records_skipped += 1
@@ -310,7 +322,9 @@ class TemporalDemographicService:
                 uses all columns except geoid_column and 'NAME'.
 
         Returns:
-            List of DemographicSnapshotSchema instances
+            List of DemographicSnapshotSchema instances. ``values`` and
+            ``moe_values`` keep the API column names: estimates under
+            ``..._NNNE`` and their MOEs under ``..._NNNM``.
         """
         if variable_columns is None:
             exclude = {geoid_column, "NAME", "name", "state", "county", "tract"}
