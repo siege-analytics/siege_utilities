@@ -16,6 +16,7 @@ try:
     from pptx import Presentation
     from pptx.util import Inches, Pt
     from pptx.enum.text import PP_ALIGN
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
     PPTX_AVAILABLE = True
 except ImportError:
     PPTX_AVAILABLE = False
@@ -23,6 +24,12 @@ except ImportError:
     Inches = None
     Pt = None
     PP_ALIGN = None
+    MSO_SHAPE_TYPE = None
+
+# Data rows per table slide: at 0.4" per row, 12 rows plus the header fill the
+# 5.5" the table may take below the title. Longer tables continue on
+# "<title> (continued)" slides (#1607).
+_TABLE_ROWS_PER_SLIDE = 12
 
 log = logging.getLogger(__name__)
 
@@ -712,51 +719,89 @@ class PowerPointGenerator:
         self._format_content_slide(slide)
         return slide
 
+    def _add_image_content_slide(self, prs: Presentation, title: str, image: Any,
+                                 kind: str, caption: Optional[str] = None) -> Any:
+        """Add a slide holding one embedded image, and an optional caption.
+
+        The image goes through ``_add_chart_to_slide``, so it may be a mapping
+        with ``image_path`` (or ``path``), an image path, or a chart engine
+        image. If nothing can be embedded (no image was given, the file does
+        not exist, or the object is not an image), raises ``ValueError``
+        naming the slide, instead of showing a placeholder (#1607).
+
+        Returns:
+            The added Slide.
+        """
+        slide = prs.slides.add_slide(prs.slide_layouts[self.slide_layouts['title_only']])
+        slide.shapes.title.text = title
+        picture_height = Inches(4.6) if caption else Inches(5.3)
+        shape = self._add_chart_to_slide(image, slide, Inches(0.5), Inches(1.6),
+                                         Inches(9.0), picture_height, kind=kind)
+        if shape.shape_type != MSO_SHAPE_TYPE.PICTURE:
+            raise ValueError(
+                f"{kind} slide {title!r} has no image to embed: give an existing "
+                f"image file as 'image_path' (or an image path, or a chart engine "
+                f"image); placeholder slides are not generated"
+            )
+        if caption:
+            box = slide.shapes.add_textbox(Inches(0.5), Inches(6.4), Inches(9.0), Inches(0.6))
+            box.text_frame.word_wrap = True
+            box.text_frame.text = str(caption)
+            for paragraph in box.text_frame.paragraphs:
+                paragraph.font.size = Pt(14)
+        return slide
+
     def _add_charts_slides(self, prs: Presentation, charts: List[Dict[str, Any]]) -> List[Any]:
-        """Add slides with charts. Returns the list of added Slides."""
+        """Add one slide per chart, embedding its ``image_path``.
+
+        Raises ``ValueError`` for a chart with no image to embed (#1607).
+        Returns the list of added Slides.
+        """
+        return [
+            self._add_image_content_slide(prs, chart_config.get('title', f'Chart {i+1}'),
+                                          chart_config, "Chart")
+            for i, chart_config in enumerate(charts)
+        ]
+
+    def _add_paginated_table(self, prs: Presentation, title: str,
+                             headers: List[Any], data: List[Any]) -> List[Any]:
+        """Add a table, continuing on ``"<title> (continued)"`` slides.
+
+        Each slide holds the header row and up to ``_TABLE_ROWS_PER_SLIDE``
+        data rows, so a long table never runs off the slide (#1607). With
+        no headers or no data, adds a title-only slide.
+
+        Returns:
+            The list of added Slides, in order.
+
+        Raises:
+            ValueError: A row has more values than there are headers; the
+                extra values used to be dropped silently.
+        """
+        for row_number, row_data in enumerate(data, 1):
+            if len(row_data) > len(headers):
+                raise ValueError(
+                    f"Table {title!r}: row {row_number} has {len(row_data)} values "
+                    f"but there are {len(headers)} headers"
+                )
+
+        layout = prs.slide_layouts[self.slide_layouts['title_only']]
+        if not headers or not data:
+            slide = prs.slides.add_slide(layout)
+            slide.shapes.title.text = title
+            return [slide]
+
         added: List[Any] = []
-        for i, chart_config in enumerate(charts):
-            slide_layout = prs.slide_layouts[self.slide_layouts['content']]
-            slide = prs.slides.add_slide(slide_layout)
+        for start in range(0, len(data), _TABLE_ROWS_PER_SLIDE):
+            page = data[start:start + _TABLE_ROWS_PER_SLIDE]
+            slide = prs.slides.add_slide(layout)
+            slide.shapes.title.text = title if start == 0 else f"{title} (continued)"
 
-            # Set title
-            title_shape = slide.shapes.title
-            title_shape.text = chart_config.get('title', f'Chart {i+1}')
-
-            # Add chart description
-            content_shape = slide.placeholders[1]
-            content_shape.text = f"Chart type: {chart_config.get('type', 'Unknown')}\n\nData visualization will be added here."
-
-            # Apply formatting
-            self._format_content_slide(slide)
-            added.append(slide)
-        return added
-
-    def _add_tables_slides(self, prs: Presentation, tables: List[Dict[str, Any]]) -> List[Any]:
-        """Add slides with rendered data tables. Returns the list of added Slides."""
-        added: List[Any] = []
-        for i, table_config in enumerate(tables):
-            slide_layout = prs.slide_layouts[self.slide_layouts['title_only']]
-            slide = prs.slides.add_slide(slide_layout)
-
-            # Set title
-            title_shape = slide.shapes.title
-            title_shape.text = table_config.get('title', f'Table {i+1}')
-
-            headers = table_config.get('headers', [])
-            data = table_config.get('data', [])
-
-            if not headers or not data:
-                # Title-only slide still counts as added per writing-code:11 floor (a).
-                added.append(slide)
-                continue
-
-            rows = len(data) + 1
-            cols = len(headers)
+            rows = len(page) + 1
             table_shape = slide.shapes.add_table(
-                rows, cols,
+                rows, len(headers),
                 Inches(0.5), Inches(1.8),
-                Inches(9.0), Inches(min(0.4 * rows, 5.5)),
+                Inches(9.0), Inches(0.4 * rows),
             ).table
 
             for col_idx, header in enumerate(headers):
@@ -766,14 +811,26 @@ class PowerPointGenerator:
                     paragraph.font.size = Pt(11)
                     paragraph.font.bold = True
 
-            for row_idx, row_data in enumerate(data):
+            for row_idx, row_data in enumerate(page):
                 for col_idx, value in enumerate(row_data):
-                    if col_idx < cols:
-                        cell = table_shape.cell(row_idx + 1, col_idx)
-                        cell.text = str(value)
-                        for paragraph in cell.text_frame.paragraphs:
-                            paragraph.font.size = Pt(10)
+                    cell = table_shape.cell(row_idx + 1, col_idx)
+                    cell.text = str(value)
+                    for paragraph in cell.text_frame.paragraphs:
+                        paragraph.font.size = Pt(10)
             added.append(slide)
+        return added
+
+    def _add_tables_slides(self, prs: Presentation, tables: List[Dict[str, Any]]) -> List[Any]:
+        """Add slides with rendered data tables. Returns the list of added Slides.
+
+        A long table continues on further slides; see ``_add_paginated_table``.
+        """
+        added: List[Any] = []
+        for i, table_config in enumerate(tables):
+            added.extend(self._add_paginated_table(
+                prs, table_config.get('title', f'Table {i+1}'),
+                table_config.get('headers', []), table_config.get('data', []),
+            ))
         return added
 
     def _add_insights_slide(self, prs: Presentation, insights: List[str]) -> Any:
@@ -861,24 +918,16 @@ class PowerPointGenerator:
         return slide
 
     def _add_trends_slides(self, prs: Presentation, trends: Dict[str, Any]) -> List[Any]:
-        """Add slides with performance trends. Returns the list of added Slides."""
-        added: List[Any] = []
-        for trend_name, trend_data in trends.items():
-            slide_layout = prs.slide_layouts[self.slide_layouts['content']]
-            slide = prs.slides.add_slide(slide_layout)
-            
-            # Set title
-            title_shape = slide.shapes.title
-            title_shape.text = f"{trend_name} Trend"
-            
-            # Add trend description
-            content_shape = slide.placeholders[1]
-            content_shape.text = f"Trend analysis for {trend_name}\n\nTrend chart will be added here."
+        """Add one ``"<name> Trend"`` slide per trend, embedding its chart image.
 
-            # Apply formatting
-            self._format_content_slide(slide)
-            added.append(slide)
-        return added
+        Each value is the trend's chart: an image path, a mapping with
+        ``image_path``, or a chart engine image. A value with no image to
+        embed raises ``ValueError`` (#1607). Returns the list of added Slides.
+        """
+        return [
+            self._add_image_content_slide(prs, f"{trend_name} Trend", trend_data, "Trend")
+            for trend_name, trend_data in trends.items()
+        ]
 
     def _add_recommendations_slide(self, prs: Presentation, recommendations: List[str]) -> Any:
         """Add a recommendations slide. Returns the added Slide."""
@@ -903,101 +952,61 @@ class PowerPointGenerator:
         return slide
 
     def _add_content_slide(self, prs: Presentation, slide_config: Dict[str, Any]) -> Any:
-        """Add a content slide. Returns the added Slide."""
+        """Add a content slide. Returns the added Slide.
+
+        Raises ``ValueError`` when the config has no ``content``, instead of
+        writing placeholder text (#1607).
+        """
+        title = slide_config.get('title', 'Content Slide')
+        if slide_config.get('content') is None:
+            raise ValueError(f"Content slide {title!r} has no 'content'")
         slide_layout = prs.slide_layouts[self.slide_layouts['content']]
         slide = prs.slides.add_slide(slide_layout)
-        
+
         # Set title
         title_shape = slide.shapes.title
-        title_shape.text = slide_config.get('title', 'Content Slide')
-        
+        title_shape.text = title
+
         # Set content
         content_shape = slide.placeholders[1]
-        content_shape.text = slide_config.get('content', 'Content will be added here.')
+        content_shape.text = slide_config['content']
 
         # Apply formatting
         self._format_content_slide(slide)
         return slide
 
     def _add_chart_slide(self, prs: Presentation, slide_config: Dict[str, Any]) -> Any:
-        """Add a chart slide. Returns the added Slide."""
-        slide_layout = prs.slide_layouts[self.slide_layouts['content']]
-        slide = prs.slides.add_slide(slide_layout)
-        
-        # Set title
-        title_shape = slide.shapes.title
-        title_shape.text = slide_config.get('title', 'Chart Slide')
-        
-        # Add chart description
-        content_shape = slide.placeholders[1]
-        caption = slide_config.get('caption', 'Chart will be added here.')
-        content_shape.text = caption
+        """Add a chart slide embedding ``image_path``, with its ``caption``.
 
-        # Apply formatting
-        self._format_content_slide(slide)
-        return slide
+        Raises ``ValueError`` when there is no image to embed (#1607).
+        Returns the added Slide.
+        """
+        return self._add_image_content_slide(
+            prs, slide_config.get('title', 'Chart Slide'), slide_config, "Chart",
+            caption=slide_config.get('caption'),
+        )
 
     def _add_table_slide(self, prs: Presentation, slide_config: Dict[str, Any]) -> Any:
-        """Add a table slide with an actual rendered table. Returns the added Slide."""
-        slide_layout = prs.slide_layouts[self.slide_layouts['title_only']]
-        slide = prs.slides.add_slide(slide_layout)
+        """Add a table slide with an actual rendered table.
 
-        # Set title
-        title_shape = slide.shapes.title
-        title_shape.text = slide_config.get('title', 'Table Slide')
-
-        headers = slide_config.get('headers', [])
-        data = slide_config.get('data', [])
-
-        if not headers or not data:
-            # Title-only slide is still a valid added slide per writing-code:11 floor (a).
-            return slide
-
-        rows = len(data) + 1  # +1 for header row
-        cols = len(headers)
-
-        # Position table below title
-        table_shape = slide.shapes.add_table(
-            rows, cols,
-            Inches(0.5), Inches(1.8),
-            Inches(9.0), Inches(min(0.4 * rows, 5.5)),
-        ).table
-
-        # Populate header row
-        for col_idx, header in enumerate(headers):
-            cell = table_shape.cell(0, col_idx)
-            cell.text = str(header)
-            for paragraph in cell.text_frame.paragraphs:
-                paragraph.font.size = Pt(11)
-                paragraph.font.bold = True
-
-        # Populate data rows
-        for row_idx, row_data in enumerate(data):
-            for col_idx, value in enumerate(row_data):
-                if col_idx < cols:
-                    cell = table_shape.cell(row_idx + 1, col_idx)
-                    cell.text = str(value)
-                    for paragraph in cell.text_frame.paragraphs:
-                        paragraph.font.size = Pt(10)
-        return slide
+        A long table continues on further slides; see ``_add_paginated_table``.
+        Returns the first added Slide.
+        """
+        return self._add_paginated_table(
+            prs, slide_config.get('title', 'Table Slide'),
+            slide_config.get('headers', []), slide_config.get('data', []),
+        )[0]
 
     def _add_image_slide(self, prs: Presentation, slide_config: Dict[str, Any]) -> Any:
-        """Add an image slide. Returns the added Slide."""
-        slide_layout = prs.slide_layouts[self.slide_layouts['content']]
-        slide = prs.slides.add_slide(slide_layout)
-        
-        # Set title
-        title_shape = slide.shapes.title
-        title_shape.text = slide_config.get('title', 'Image Slide')
-        
-        # Add image description
-        content_shape = slide.placeholders[1]
-        caption = slide_config.get('caption', 'Image will be added here.')
-        content_shape.text = caption
+        """Add an image slide embedding ``image_path``, with its ``caption``.
 
-        # Apply formatting
-        self._format_content_slide(slide)
-        return slide
+        Raises ``ValueError`` when there is no image to embed (#1607).
+        Returns the added Slide.
+        """
+        return self._add_image_content_slide(
+            prs, slide_config.get('title', 'Image Slide'), slide_config, "Image",
+            caption=slide_config.get('caption'),
+        )
 
     def _add_comparison_slide(self, prs: Presentation, slide_config: Dict[str, Any]) -> Any:
         """Add a comparison slide with two-column layout using textboxes. Returns the added Slide."""
@@ -1258,37 +1267,28 @@ class PowerPointGenerator:
         title_shape = slide.shapes.title
         title_shape.text = "Summary Statistics"
         
-        # Get numeric columns
-        numeric_cols = df.select_dtypes(include=['number']).columns
-        
-        # Add left content with first half of statistics
-        left_content = slide.placeholders[1]
-        left_text = ""
-        
-        for col in numeric_cols[:len(numeric_cols)//2]:
-            stats = df[col].describe()
-            left_text += f"{col}:\n"
-            left_text += f"  Mean: {stats['mean']:.2f}\n"
-            left_text += f"  Std: {stats['std']:.2f}\n"
-            left_text += f"  Min: {stats['min']:.2f}\n"
-            left_text += f"  Max: {stats['max']:.2f}\n\n"
-        
-        left_content.text = left_text
-        
-        # Add right content with second half of statistics
-        if len(numeric_cols) > 1:
-            right_content = slide.placeholders[2]
-            right_text = ""
-            
-            for col in numeric_cols[len(numeric_cols)//2:]:
+        # Every numeric column is shown: the first half (rounded up) on the
+        # left, the rest on the right. A single column goes on the left; it
+        # used to be dropped, leaving the slide blank (#1607).
+        numeric_cols = list(df.select_dtypes(include=['number']).columns)
+
+        def column_stats(columns) -> str:
+            text = ""
+            for col in columns:
                 stats = df[col].describe()
-                right_text += f"{col}:\n"
-                right_text += f"  Mean: {stats['mean']:.2f}\n"
-                right_text += f"  Std: {stats['std']:.2f}\n"
-                right_text += f"  Min: {stats['min']:.2f}\n"
-                right_text += f"  Max: {stats['max']:.2f}\n\n"
-            
-            right_content.text = right_text
+                text += f"{col}:\n"
+                text += f"  Mean: {stats['mean']:.2f}\n"
+                text += f"  Std: {stats['std']:.2f}\n"
+                text += f"  Min: {stats['min']:.2f}\n"
+                text += f"  Max: {stats['max']:.2f}\n\n"
+            return text
+
+        split = (len(numeric_cols) + 1) // 2
+        slide.placeholders[1].text = (
+            column_stats(numeric_cols[:split]) if numeric_cols
+            else "No numeric columns in this data."
+        )
+        slide.placeholders[2].text = column_stats(numeric_cols[split:])
 
         # Apply formatting
         self._format_content_slide(slide)
@@ -1318,7 +1318,7 @@ class PowerPointGenerator:
             sample_df = df.iloc[i:i+rows_per_slide]
             
             # Create formatted table text
-            content_text = "Columns: " + " | ".join(df.columns.tolist()) + "\n\n"
+            content_text = "Columns: " + " | ".join(str(col) for col in df.columns) + "\n\n"
             
             for idx, row in sample_df.iterrows():
                 row_text = " | ".join([str(val)[:20] for val in row.values])
