@@ -131,18 +131,16 @@ def _check_credential_kind(credential_kind: Optional[str]) -> None:
 
 
 def _resolve_credential_kind(account: Dict[str, Any],
-                             credential_data: Any) -> str:
+                             credential_data: Dict[str, Any]) -> str:
     """Return the profile's credential kind, inferring it when unset (#1472).
 
     A JSON object with ``"type": "service_account"`` is a service-account
-    key; anything else is treated as an OAuth authorized-user token.
+    key; any other JSON object is treated as an OAuth authorized-user token.
     """
     credential_kind = account.get('credential_kind')
     _check_credential_kind(credential_kind)
     if credential_kind is not None:
         return credential_kind
-    if not isinstance(credential_data, dict):
-        return 'oauth-token'
     if credential_data.get('type') == 'service_account':
         return 'service-account'
     return 'oauth-token'
@@ -154,6 +152,13 @@ def _connector_for_account(
     """Build an authenticated connector for the profile's credential kind."""
     with open(creds_path, 'r', encoding='utf-8') as creds_f:
         credential_data = json.load(creds_f)
+    # Both Google loaders need an object; the batch records this ValueError
+    # for the account and moves on. Only the type name is reported.
+    if not isinstance(credential_data, dict):
+        raise ValueError(
+            "credential file must contain a JSON object, got "
+            f"{type(credential_data).__name__}"
+        )
 
     if _resolve_credential_kind(account, credential_data) == 'service-account':
         return GoogleAnalyticsConnector(
@@ -672,9 +677,17 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
     Batch retrieve GA data for all accounts associated with a client.
 
     Each account authenticates with the credential kind its profile records,
-    or the kind inferred from its credential file. A failure for one account,
-    including an authentication error, is recorded in ``errors`` and the batch
-    moves on to the next account.
+    or the kind inferred from its credential file.
+
+    These failures are recorded for the account in ``errors`` and the batch
+    moves on to the next account: a Google authentication error (including
+    ``RefreshError``) or API error, a ``ValueError`` or ``KeyError`` (for
+    example a credential file that is malformed JSON, not a JSON object, or
+    missing fields), an ``OSError``, a ``ua`` or unknown ``account_type``,
+    and a missing credentials file. Any other exception stops the batch. In
+    particular, the ``RuntimeError`` that :meth:`get_ga4_data` raises for an
+    incomplete report propagates out of the batch and the summary for the
+    accounts already processed is not returned.
 
     Args:
         client_id: Client ID to retrieve data for

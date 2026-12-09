@@ -223,6 +223,38 @@ def test_saved_profile_with_invalid_kind_or_malformed_json_is_a_per_account_erro
     assert [Path(p).name for p in result["output_files"]] == ["ga_3_2026-01-01_2026-01-31.parquet"]
 
 
+@pytest.mark.parametrize("content", ["[]", '"x"', "42", "null"])
+@pytest.mark.parametrize("credential_kind", [None, "oauth-token", "service-account"])
+def test_saved_profile_with_non_object_json_is_a_per_account_error(
+    ga, tmp_path, monkeypatch, content, credential_kind,
+):
+    # Like google-auth, the loader doubles read the file and call .keys().
+    def load_token(filename, scopes):
+        json.loads(Path(filename).read_text()).keys()
+        return ga.credentials
+
+    ga.oauth.from_authorized_user_file.side_effect = load_token
+    lookup = MagicMock(side_effect=AssertionError("no 1Password fallback"))
+    monkeypatch.setattr(ga.module, "get_google_service_account_from_1password", lookup, raising=False)
+    before, after = _profile(ga, tmp_path, "1"), _profile(ga, tmp_path, "3")
+    bad = _profile(ga, tmp_path, "2", credential_kind=credential_kind)
+    Path(bad["credentials_file"]).write_text(content)
+    _use_profiles(ga, monkeypatch, [before, bad, after])
+
+    result = _batch(ga, tmp_path)
+
+    assert result["success"] is False
+    assert result["accounts_processed"] == 2
+    assert result["errors"] == [
+        "Error processing account ga_2: credential file must contain a JSON object, got "
+        + type(json.loads(content)).__name__
+    ]
+    assert [Path(p).name for p in result["output_files"]] == [
+        f"ga_{i}_2026-01-01_2026-01-31.parquet" for i in (1, 3)
+    ]
+    lookup.assert_not_called()
+
+
 # --- 2. account_type "both" -------------------------------------------------
 
 def test_both_is_retrieved_as_ga4_with_a_sunset_warning(ga, tmp_path, monkeypatch, caplog):
