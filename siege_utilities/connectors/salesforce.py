@@ -697,12 +697,20 @@ class SalesforceConnector(_SecretRedactionMixin):
         it. To send a top-level null, use
         ``update_record(object_type, record_id, {"Field": None})``; whether
         that clears the field depends on the field. Pandas dtype coercion can
-        turn a ``None`` into NaN before sanitizing. Inside a nested dict, an
-        explicit ``None`` is sent as JSON null, and a NaN, NaT or ``pd.NA``
-        raises :class:`ConnectorError` before any upsert request (for a Bulk
-        API upload, before the job is created). Missing list items are sent as
-        null in place. Dates and timestamps are sent as ISO 8601 strings and
-        numpy scalars as native Python values.
+        turn a ``None`` into NaN before sanitizing. On either path, inside a
+        nested dict a NaN, NaT or ``pd.NA`` raises :class:`ConnectorError`
+        before any upsert request (for a Bulk API upload, before the job is
+        created).
+
+        Nested values differ by path. The Composite path sends JSON: inside a
+        nested dict an explicit ``None`` is sent as JSON null, and missing
+        list items are sent as null in place. A Bulk API upload is CSV
+        instead: a
+        nested dict or list is written into its cell as Python text, not
+        JSON, so ``{"Ref__c": "a", "Other": None}`` becomes the cell
+        ``{'Ref__c': 'a', 'Other': None}`` and ``[1, None, float("nan")]``
+        becomes ``[1, None, None]``. Dates and timestamps are sent as ISO 8601
+        strings and numpy scalars as native Python values.
 
         Args:
             object_type: Salesforce object API name.
