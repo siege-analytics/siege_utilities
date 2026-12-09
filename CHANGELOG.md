@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The shipped example config `configs/client/client_a/database_connections.yaml`
+  used the placeholder host `CHANGE_ME`, which `DatabaseConnection` rejects as
+  a hostname, so the entry could not be loaded. The placeholder is now
+  `client-a-db.invalid`, a valid hostname in the reserved `.invalid` domain
+  that never resolves. A new test loads every shipped config file through
+  the model the library builds from it (#1490).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
