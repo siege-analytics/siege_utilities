@@ -92,9 +92,12 @@ class TestAddTableSectionSort:
 
         gen = ReportGenerator.__new__(ReportGenerator)
         content = {"sections": []}
+        # Headers are passed as headers: without them the first row is data
+        # and is sorted with the rest (#1602).
         result = gen.add_table_section(
             content, "Test",
-            table_data=[["Name", "Val"], ["B", "2"], ["A", "1"]],
+            table_data=[["B", "2"], ["A", "1"]],
+            headers=["Name", "Val"],
             sort_by=0,
         )
         rows = result["sections"][0]["content"]["data"]
@@ -124,7 +127,8 @@ class TestAddTableSlideSort:
         content = {"sections": []}
         result = gen.add_table_slide(
             content, "Test",
-            table_data=[["Name", "Val"], ["B", "2"], ["A", "1"]],
+            table_data=[["B", "2"], ["A", "1"]],
+            headers=["Name", "Val"],
             sort_by="Val", sort_order="desc",
         )
         rows = result["sections"][0]["content"]["data"]

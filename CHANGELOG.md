@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- **Sorted tables without `headers` sort every row (#1602).** `ReportGenerator.add_table_section(..., sort_by=...)` and `PowerPointGenerator.add_table_slide(..., sort_by=...)` treated the first row of a list `table_data` as a header and kept it on top, even when no `headers` were given. That pinned the first data row unsorted. Now the first row is a header only when `headers` is given (or the data is a DataFrame, whose columns become the headers).
+  - A table that carried its header row inside `table_data` without `headers=` now has that row sorted with the data. A `sort_by` column name then raises `ValueError`, because there is no header to look it up in.
+  - **Migration:** pass the header row as `headers=[...]` and only data rows as `table_data`.
+
+### Fixed
+
+- **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
+  - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
+  - Rows whose value is `None` or NaN always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

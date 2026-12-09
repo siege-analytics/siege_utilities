@@ -539,8 +539,11 @@ class PowerPointGenerator:
             table_data = [headers] + table_data
 
         if sort_by is not None:
+            # As in ReportGenerator.add_table_section: a header row was
+            # prepended exactly when headers is set (#1602).
             table_data = sort_table_data(
-                table_data, sort_by=sort_by, sort_order=sort_order
+                table_data, sort_by=sort_by, sort_order=sort_order,
+                has_header=bool(headers),
             )
 
         content = {

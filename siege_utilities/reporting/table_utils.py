@@ -2,9 +2,44 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 __all__ = ["sort_table_data"]
+
+# Currency symbols removed before a formatted number is parsed (#1602).
+_CURRENCY_SYMBOLS = "$€£¥₹₩"  # $ € £ ¥ ₹ ₩
+_UNICODE_MINUS = "−"
+
+
+def _number_from_text(text: str) -> Optional[float]:
+    """Parse a formatted number such as ``"$1,200"``, ``"(1,234)"`` or ``"45%"``.
+
+    Accepts currency symbols, thousands separators, a percent sign, the
+    Unicode minus sign and accounting negatives in parentheses. Returns
+    None for text that is not a number.
+    """
+    cleaned = text.strip().replace(_UNICODE_MINUS, "-")
+    negative = cleaned.startswith("(") and cleaned.endswith(")")
+    if negative:
+        cleaned = cleaned[1:-1]
+    for symbol in _CURRENCY_SYMBOLS + ",%":
+        cleaned = cleaned.replace(symbol, "")
+    cleaned = cleaned.strip().rstrip("s")
+    try:
+        value = float(cleaned)
+    except ValueError:
+        return None
+    return -value if negative else value
+
+
+def _is_missing(value: Any) -> bool:
+    """Whether *value* is None or a NaN-like value (NaN, NaT, pandas NA)."""
+    if value is None:
+        return True
+    try:
+        return bool(value != value)
+    except (TypeError, ValueError):  # pandas.NA cannot be converted to bool
+        return True
 
 
 def sort_table_data(
@@ -21,6 +56,11 @@ def sort_table_data(
             ``None`` preserves existing order.
         sort_order: ``'asc'`` or ``'desc'``.
         has_header: Whether the first row is a header row.
+
+    Numbers sort by value, including text such as ``"$1,200"``,
+    ``"(1,234)"`` (negative), ``"−5"`` or ``"45%"``; other text sorts after
+    numbers, case-insensitively. Rows whose value is None or NaN always
+    come last, in input order, whichever the sort order.
 
     Returns:
         A new list with rows sorted. The header row (if present) stays first.
@@ -70,16 +110,16 @@ def sort_table_data(
     def _sort_key(row):
         val = row[col_idx]
         if isinstance(val, str):
-            cleaned = val.replace(",", "").replace("%", "").rstrip("s")
-            try:
-                return (0, float(cleaned))
-            except (ValueError, TypeError):
-                return (1, val.lower())
-        if val is None:
-            return (2, "")
+            number = _number_from_text(val)
+            return (1, val.lower()) if number is None else (0, number)
         return (0, val)
 
-    sorted_rows = sorted(rows, key=_sort_key, reverse=(sort_order == "desc"))
+    # Missing values are kept out of the sort and always go last, in both
+    # directions; reversing a key that puts them last would put them first,
+    # and NaN compares false with everything (#1602).
+    present = [row for row in rows if not _is_missing(row[col_idx])]
+    missing = [row for row in rows if _is_missing(row[col_idx])]
+    sorted_rows = sorted(present, key=_sort_key, reverse=(sort_order == "desc")) + missing
 
     if header is not None:
         return [header] + sorted_rows
