@@ -163,6 +163,25 @@ def test_targets_that_do_not_overlap_each_other_do_not_warn(caplog, targets):
     assert _warnings(caplog) == []
 
 
+def test_weight_lost_while_reattaching_labels_is_reported(caplog, monkeypatch):
+    from siege_utilities.engines import dataframe_engine
+
+    real_reattach = dataframe_engine._reattach_target_labels
+
+    def drop_last_row(labels, totals, out_col):
+        return real_reattach(labels, totals, out_col).iloc[:-1]
+
+    monkeypatch.setattr(dataframe_engine, "_reattach_target_labels", drop_last_row)
+    with caplog.at_level(logging.WARNING, logger=ENGINE_LOGGER):
+        result = PandasEngine().apportion(_source(), _halves(tid=[1, 2]), "pop")
+
+    assert result["apportioned_pop"].sum() == pytest.approx(50.0)
+    integrity = [w for w in _warnings(caplog) if "overlay pieces" in w]
+    assert len(integrity) == 1
+    assert "50.0" in integrity[0] and "100.0" in integrity[0]
+    assert "apportioned_pop" in integrity[0]
+
+
 def test_target_column_named_like_the_output_raises():
     with pytest.raises(ValueError, match="apportioned_pop"):
         PandasEngine().apportion(_source(), _halves(apportioned_pop=[1.0, 2.0]), "pop")

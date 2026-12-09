@@ -199,6 +199,24 @@ def _validate_spatial_join_crs(left: Any, right: Any) -> None:
 # ABC
 # ---------------------------------------------------------------------------
 
+def _reattach_target_labels(labels: Any, totals: Any, out_col: str) -> Any:
+    """Attach apportioned totals to their targets' attribute columns.
+
+    ``labels`` holds the target attribute columns in target order; ``totals``
+    is indexed by target position. Targets without a total (no overlap) get
+    no row. Rows are sorted by the attribute columns, nulls last, ties in
+    target order, matching the order the former groupby produced (#1527).
+    """
+    result = labels.iloc[totals.index.to_numpy()].reset_index(drop=True)
+    result[out_col] = totals.to_numpy()
+    label_cols = [c for c in result.columns if c != out_col]
+    if label_cols:
+        result = result.sort_values(
+            label_cols, kind="mergesort", na_position="last",
+        ).reset_index(drop=True)
+    return result
+
+
 class DataFrameEngine(ABC):
     """Abstract base class for engine-agnostic DataFrame operations."""
 
@@ -749,10 +767,16 @@ class DataFrameEngine(ABC):
         targets with identical attributes stay separate, and column names
         shared with the source (such as ``GEOID`` or ``weight_col``) are kept
         as target labels. Targets with no overlap are omitted. Rows are sorted
-        by the target attributes, nulls last. The apportioned values sum to
-        the source weight covered by the targets; if they do not (targets
-        that overlap one another receive their shared area once each), a
-        warning gives both totals. A target column already
+        by the target attributes, nulls last.
+
+        Two totals are checked, each logging a warning with both values on a
+        mismatch beyond float tolerance. First, the returned total must equal
+        the total of the overlay pieces before aggregation; a mismatch means
+        weight was lost or duplicated while aggregating or re-attaching target
+        labels (it does not check the apportioning formula). Second, it must
+        equal the source weight covered by the union of the targets; targets
+        that overlap one another make it larger, because their shared area is
+        apportioned once per target. A target column already
         named ``apportioned_<weight_col>`` raises ``ValueError``.
         """
         import geopandas as gpd
@@ -802,16 +826,21 @@ class DataFrameEngine(ABC):
         overlay = gpd.overlay(src_slim, tgt_slim, how="intersection")
         overlay[out_col] = overlay["_src_weight"] * (overlay.geometry.area / overlay["_src_area"])
         totals = overlay.groupby("_tgt_pos")[out_col].sum()
+        result = _reattach_target_labels(pd.DataFrame(tgt[label_cols]), totals, out_col)
 
-        # Re-attach the labels. Targets with no overlap have no row. Rows are
-        # sorted by the target attributes, as the former groupby sorted them,
-        # with nulls last and ties in target order.
-        result = pd.DataFrame(tgt[label_cols]).iloc[totals.index.to_numpy()].reset_index(drop=True)
-        result[out_col] = totals.to_numpy()
-        if label_cols:
-            result = result.sort_values(
-                label_cols, kind="mergesort", na_position="last",
-            ).reset_index(drop=True)
+        # Integrity check: the returned total must equal the total of the
+        # overlay pieces before aggregation. A mismatch means weight was lost
+        # or duplicated while aggregating or re-attaching target labels; it
+        # does not check the apportioning formula itself.
+        pieces_total = float(overlay[out_col].sum())
+        returned_total = float(result[out_col].sum())
+        if not np.isclose(returned_total, pieces_total, rtol=1e-9, atol=1e-9):
+            _log.warning(
+                "apportion: returned %s total %r differs from the overlay pieces' "
+                "total %r; weight was lost or duplicated while aggregating or "
+                "re-attaching target labels.",
+                out_col, returned_total, pieces_total,
+            )
 
         # Reconcile against the covered source weight computed independently
         # of the overlay: each source's weight times the share of its area
