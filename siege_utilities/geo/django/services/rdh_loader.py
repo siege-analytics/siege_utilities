@@ -270,7 +270,8 @@ class RDHLoaderService:
 
         # A reload replaces the plan's districts: drop those the new file no
         # longer has, so districts from two files never mix (#1599).
-        stale = plan.districts.exclude(district_number__in=file_districts)
+        # EVIDENCE MUTANT for PR #2096, not for merging: delete not scoped to this plan.
+        stale = PlanDistrict.objects.exclude(district_number__in=file_districts)
         stale_count = stale.count()
         if stale_count:
             logger.warning(
