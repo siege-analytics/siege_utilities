@@ -80,23 +80,33 @@ class DemographicSnapshotSchema(BaseModel):
 
     @model_validator(mode="after")
     def auto_populate_summaries(self):
-        """Auto-populate summary fields from values, mirroring Django save()."""
+        """Auto-populate summary fields from values, mirroring Django save().
+
+        An ACS jam value (for example ``-666666666``, a suppressed estimate)
+        is not a number: it leaves the summary field None (#1403).
+        """
         if self.values:
+            # Imported here so importing the schemas stays light.
+            from siege_utilities.geo.census.variable_registry import _acs_scalar
+
             if "B01001_001E" in self.values and self.total_population is None:
+                value = _acs_scalar(self.values["B01001_001E"])
                 try:
-                    self.total_population = int(self.values["B01001_001E"])
+                    self.total_population = None if value is None else int(value)
                 except (ValueError, TypeError):
                     pass
 
             if "B19013_001E" in self.values and self.median_household_income is None:
+                value = _acs_scalar(self.values["B19013_001E"])
                 try:
-                    self.median_household_income = int(self.values["B19013_001E"])
+                    self.median_household_income = None if value is None else int(value)
                 except (ValueError, TypeError):
                     pass
 
             if "B01002_001E" in self.values and self.median_age is None:
+                value = _acs_scalar(self.values["B01002_001E"])
                 try:
-                    self.median_age = float(self.values["B01002_001E"])
+                    self.median_age = None if value is None else float(value)
                 except (ValueError, TypeError):
                     pass
         return self
