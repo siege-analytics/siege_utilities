@@ -12,7 +12,8 @@ from siege_utilities.geo.boundary_sources import load_census_boundaries
 class _FailingEngine:
     """Engine stand-in whose load_polygons raises a loadable error."""
 
-    def load_polygons(self, path):
+    def load_polygons(self, path, **kwargs):
+        # load_census_boundaries passes format="parquet" since #1569.
         raise OSError(f"no such object: {path}")
 
 
