@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import abc
 import logging
+import math
 import time
 from typing import TYPE_CHECKING, Any, Dict, Literal, Mapping, Optional
 
@@ -106,28 +107,49 @@ def _normalize_provider(provider: str) -> str:
     )
 
 
-def _validate_inputs(latitude: float, longitude: float, travel_time_minutes: int) -> None:
+def _validate_inputs(latitude: float, longitude: float, travel_time_minutes: float) -> None:
     if not (-90 <= latitude <= 90):
         raise ValueError("latitude must be between -90 and 90")
     if not (-180 <= longitude <= 180):
         raise ValueError("longitude must be between -180 and 180")
-    if travel_time_minutes <= 0:
-        raise ValueError("travel_time_minutes must be > 0")
+    if not math.isfinite(travel_time_minutes) or travel_time_minutes <= 0:
+        raise ValueError("travel_time_minutes must be a finite number > 0")
+    # ORS takes whole seconds; a value that rounds to 0 s would ask for an
+    # empty isochrone (#1505).
+    if round(travel_time_minutes * 60) < 1:
+        raise ValueError(
+            f"travel_time_minutes={travel_time_minutes!r} rounds to 0 seconds; "
+            "use at least 1 second (about 0.0084 minutes)"
+        )
+
+
+_VALHALLA_COSTING = {
+    "driving-car": "auto",
+    "driving-hgv": "truck",
+    "cycling-regular": "bicycle",
+    "foot-walking": "pedestrian",
+    "auto": "auto",
+    "truck": "truck",
+    "bicycle": "bicycle",
+    "pedestrian": "pedestrian",
+}
 
 
 def _valhalla_costing(profile: str) -> str:
+    """Map a profile to a Valhalla costing model.
+
+    Raises:
+        ValueError: The profile has no Valhalla costing here. It used to be
+            computed as ``"auto"`` (driving), which silently returned a car
+            isochrone for walking or cycling profiles (#1505).
+    """
     profile_norm = (profile or "").strip().lower()
-    mapping = {
-        "driving-car": "auto",
-        "driving-hgv": "truck",
-        "cycling-regular": "bicycle",
-        "foot-walking": "pedestrian",
-        "auto": "auto",
-        "truck": "truck",
-        "bicycle": "bicycle",
-        "pedestrian": "pedestrian",
-    }
-    return mapping.get(profile_norm, "auto")
+    if profile_norm not in _VALHALLA_COSTING:
+        raise ValueError(
+            f"Unsupported Valhalla profile {profile!r}; use one of: "
+            + ", ".join(sorted(_VALHALLA_COSTING))
+        )
+    return _VALHALLA_COSTING[profile_norm]
 
 
 def _dispatch_request(
@@ -162,7 +184,7 @@ def _dispatch_request(
 def build_isochrone_request(
     latitude: float,
     longitude: float,
-    travel_time_minutes: int,
+    travel_time_minutes: float,
     *,
     provider: str = _PROVIDER_ORS,
     base_url: Optional[str] = None,
@@ -177,21 +199,32 @@ def build_isochrone_request(
     Args:
         latitude: Center latitude (-90 to 90).
         longitude: Center longitude (-180 to 180).
-        travel_time_minutes: Travel-time contour in minutes (must be > 0).
+        travel_time_minutes: Travel-time contour in minutes; may be
+            fractional. ORS receives ``round(travel_time_minutes * 60)``
+            seconds and Valhalla the minutes unchanged, so ``7.5`` is 450 s
+            or 7.5 min (#1505). Must be finite and at least one second.
         provider: ``"openrouteservice"`` (or ``"ors"``) or ``"valhalla"``.
         base_url: Custom server root for self-hosted providers.
         profile: Travel profile (``"driving-car"``, ``"cycling-regular"``,
-            ``"foot-walking"``, etc.).
-        api_key: Optional API key (commonly used for hosted ORS).
+            ``"foot-walking"``, etc.). For Valhalla only ``driving-car``,
+            ``driving-hgv``, ``cycling-regular``, ``foot-walking`` and the
+            costing names ``auto``, ``truck``, ``bicycle``, ``pedestrian``
+            are accepted.
+        api_key: Optional API key (commonly used for hosted ORS), sent in
+            the ``Authorization`` header.
         extra_params: Provider-specific extra request fields merged into the
-            JSON body (Valhalla) or query params (ORS).
+            JSON body for both providers (for ORS, options such as
+            ``range_type``, ``smoothing`` or ``attributes``). They are
+            merged last, so they can override the generated fields.
 
     Returns:
         An :class:`IsochroneRequest` dict with ``provider``, ``method``,
         ``url``, ``headers``, ``params``, and ``json`` keys.
 
     Raises:
-        ValueError: If inputs are out of range or provider is unknown.
+        ValueError: If inputs are out of range, ``travel_time_minutes``
+            rounds to 0 seconds or is not finite, the provider is unknown,
+            or the Valhalla profile is not supported.
     """
     _validate_inputs(latitude, longitude, travel_time_minutes)
     provider_norm = _normalize_provider(provider)
@@ -204,16 +237,21 @@ def build_isochrone_request(
         }
         if api_key:
             headers["Authorization"] = api_key
+        # ORS v2 POST /v2/isochrones/{profile} reads its options from the
+        # JSON body, not the query string (#1505).
+        ors_body: Dict[str, Any] = {
+            "locations": [[float(longitude), float(latitude)]],
+            "range": [round(travel_time_minutes * 60)],
+        }
+        if extra_params:
+            ors_body.update(dict(extra_params))
         return IsochroneRequest(
             provider="openrouteservice",
             method="POST",
             url=f"{root}/v2/isochrones/{profile}",
             headers=headers,
-            params=dict(extra_params or {}),
-            json={
-                "locations": [[float(longitude), float(latitude)]],
-                "range": [int(travel_time_minutes) * 60],
-            },
+            params={},
+            json=ors_body,
         )
 
     # Valhalla
@@ -221,7 +259,7 @@ def build_isochrone_request(
     payload: Dict[str, Any] = {
         "locations": [{"lat": float(latitude), "lon": float(longitude)}],
         "costing": _valhalla_costing(profile),
-        "contours": [{"time": int(travel_time_minutes)}],
+        "contours": [{"time": float(travel_time_minutes)}],
         "polygons": True,
     }
     if extra_params:
@@ -239,7 +277,7 @@ def build_isochrone_request(
 def get_isochrone(
     latitude: float,
     longitude: float,
-    travel_time_minutes: int,
+    travel_time_minutes: float,
     *,
     provider: str = _PROVIDER_ORS,
     base_url: Optional[str] = None,
@@ -254,14 +292,16 @@ def get_isochrone(
     Args:
         latitude: Center latitude.
         longitude: Center longitude.
-        travel_time_minutes: Travel-time contour in minutes.
+        travel_time_minutes: Travel-time contour in minutes; may be
+            fractional (see :func:`build_isochrone_request`).
         provider: ``"openrouteservice"`` (default) or ``"valhalla"``.
         base_url: Custom server root for self-hosted providers.
         profile: Travel profile (``"driving-car"``, ``"cycling-regular"``,
             ``"foot-walking"``, etc.).
         api_key: Optional API key (commonly used for hosted ORS).
         timeout_seconds: HTTP timeout in seconds (default 30).
-        extra_params: Provider-specific extra request fields.
+        extra_params: Provider-specific extra request fields, merged into
+            the JSON body for both providers.
         max_retries: Maximum number of attempts for transient failures
             (default 3). Set to 1 to disable retries.
 
@@ -272,7 +312,9 @@ def get_isochrone(
     Raises:
         IsochroneNetworkError: On timeout, connection, or DNS failure.
         IsochroneProviderError: On HTTP error or unparseable response.
-        ValueError: If inputs are out of range or provider is unknown.
+        ValueError: If inputs are out of range, ``travel_time_minutes``
+            rounds to 0 seconds or is not finite, the provider is unknown,
+            or the Valhalla profile is not supported.
     """
     request_def = build_isochrone_request(
         latitude,
@@ -413,7 +455,7 @@ class IsochroneProvider(abc.ABC):
         self,
         lat: float,
         lon: float,
-        time_minutes: int,
+        time_minutes: float,
         profile: str = "driving-car",
     ) -> Dict[str, Any]:
         """Fetch an isochrone as a GeoJSON dict.
@@ -484,7 +526,7 @@ class OpenRouteServiceProvider(IsochroneProvider):
         self,
         lat: float,
         lon: float,
-        time_minutes: int,
+        time_minutes: float,
         profile: str = "driving-car",
     ) -> Dict[str, Any]:
         return get_isochrone(
@@ -532,7 +574,7 @@ class ValhallaProvider(IsochroneProvider):
         self,
         lat: float,
         lon: float,
-        time_minutes: int,
+        time_minutes: float,
         profile: str = "driving-car",
     ) -> Dict[str, Any]:
         return get_isochrone(
