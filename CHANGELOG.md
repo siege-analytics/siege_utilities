@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `PostGISConnector.execute_spatial_query` reads the SRID of every returned
+  row instead of the first one. Geometries with SRID 0 (unknown) are
+  returned with `crs=None` and a warning instead of being labelled with the
+  default CRS (EPSG:4326), and a result whose rows carry different SRIDs
+  (unknown 0 included) raises `SpatialQueryError` instead of being returned
+  as one frame in the first row's CRS (#1843). **Migration:** for SRID-0 data
+  whose CRS you know, pass `crs=` (it is assigned with a warning, as before)
+  or set the SRID in the query with `ST_SetSRID`; for mixed SRIDs, transform
+  the geometries to one SRID in the query with `ST_Transform`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

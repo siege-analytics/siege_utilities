@@ -690,19 +690,27 @@ class PostGISConnector:
         statement runs as written; a batch mixing one with other statements is
         rejected before anything runs.
 
+        The geometry column's CRS comes from the SRID of every returned row.
+        Rows with SRID 0 (unknown) are returned with ``crs=None`` and a
+        warning, never relabelled with the default CRS. A result whose rows
+        carry different SRIDs (unknown 0 included) cannot be described by one
+        CRS and raises ``SpatialQueryError``; transform the geometries to one
+        SRID in the query.
+
         Args:
             query: SQL query string
-            crs: Optional output CRS. Omit to preserve the native SRID when
-                available; otherwise use the configured default CRS.
+            crs: Optional output CRS. Omit to preserve the native SRID. With
+                SRID 0 (unknown) geometries, ``crs`` is assigned to them, with a
+                warning, without reprojection.
             **kwargs: Additional parameters
 
         Returns:
             GeoDataFrame for row-returning queries, int rowcount for others.
 
         Raises:
-            SpatialQueryError: If the connection is unavailable or the
-                query fails. The original exception is chained as
-                ``__cause__``.
+            SpatialQueryError: If the connection is unavailable, the query
+                fails, the geometry cannot be decoded, or the result mixes
+                SRIDs. The original exception is chained as ``__cause__``.
         """
         from siege_utilities.geo.crs import reproject_if_needed
 
@@ -819,7 +827,17 @@ class PostGISConnector:
                     )
                     geometry = gpd.GeoSeries.from_wkb(wkb)
                     non_null = geometry.dropna()
-                    srid = int(get_srid(non_null.iloc[0])) if len(non_null) else 0
+                    # Read every row's SRID (#1843): a frame carries one CRS,
+                    # so rows with different SRIDs (unknown 0 included) cannot
+                    # be labelled truthfully and are rejected.
+                    srids = sorted({int(s) for s in get_srid(non_null.to_numpy())})
+                    if len(srids) > 1:
+                        raise ValueError(
+                            f"PostGIS result mixes geometry SRIDs {srids}; a "
+                            f"GeoDataFrame carries one CRS. Transform the geometries "
+                            f"to one SRID in the query (ST_Transform / ST_SetSRID)."
+                        )
+                    srid = srids[0] if srids else 0
                     result = result.set_geometry(geometry.rename(geom_col))
                     if srid:
                         with self.connection.cursor() as crs_cursor:
@@ -831,12 +849,14 @@ class PostGISConnector:
                         # Match read_postgis's EPSG fallback for an absent row.
                         source_crs = f"{authority[0]}:{authority[1]}" if authority else f"EPSG:{srid}"
                         result = result.set_crs(source_crs)
-                    elif crs is None:
+                    elif crs is None and len(non_null):
+                        # Unknown coordinates stay unknown (#1843): never
+                        # relabelled with the default CRS.
                         log.warning(
-                            "PostGIS geometries lack SRID metadata; assuming the default CRS. "
-                            "Pass crs= to specify a target CRS."
+                            "PostGIS geometries have SRID 0 (unknown CRS); returning "
+                            "them with crs=None. Pass crs= to declare their CRS."
                         )
-                    if crs is not None or not srid:
+                    if crs is not None:
                         result = reproject_if_needed(result, crs)
             else:
                 result = cursor.rowcount
