@@ -11,16 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`,
   and the top-level `upload_to_snowflake`, which forwards its `table_name`
-  to `upload_dataframe`, resolve database, schema and table names the way
-  Snowflake resolves unquoted names (#1421). 3.23.0 sent these names unquoted; since 4.0.0 the
-  connector wrapped each name in double quotes with its case kept, so a
-  lower-case name such as
+  to `upload_dataframe`, resolve database, schema and table names by new
+  rules (#1421). 3.23.0 sent these names unquoted, so Snowflake upper-cased
+  every one of them; since 4.0.0 the connector wrapped each name in double
+  quotes with its case kept, so a lower-case name such as
   `database="analytics"` asked for a case-sensitive `"analytics"` and missed
   an object created unquoted, which Snowflake stores as `ANALYTICS`. Now a
   plain name (letters, digits and underscores) written all in lower case or
   all in upper case is sent as its upper-case stored form, so `analytics`
-  and `ANALYTICS` both address `ANALYTICS`. A plain name in mixed case keeps
-  its case (`MyTable`). A name passed with its own double quotes is used
+  and `ANALYTICS` both address `ANALYTICS`, as an unquoted name and 3.23.0
+  did. A plain name in mixed case keeps its case and is sent quoted, so
+  `MyTable` addresses the case-sensitive `MyTable`. That differs from an
+  unquoted name in SQL and from 3.23.0, which both reach `MYTABLE`; write the
+  name in one case (`mytable` or `MYTABLE`) to reach `MYTABLE`. A name passed with its own double quotes is used
   exactly: `'"events"'` addresses `events`, and a quoted name may contain
   spaces (`'"My Table"'`) but no double quote and no character that is not
   printable, such as a control character, a zero-width space or a no-break
