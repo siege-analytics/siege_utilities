@@ -93,7 +93,9 @@ def _stored_object_name(name: Any, label: str) -> str:
     * a plain name (letters, digits and underscores, not starting with a
       digit) written all in lower case or all in upper case resolves as an
       unquoted name: ``analytics`` -> ``ANALYTICS``;
-    * a plain name in mixed case keeps its case: ``MyTable`` -> ``MyTable``;
+    * a plain name in mixed case keeps its case: ``MyTable`` -> ``MyTable``.
+      Unlike an unquoted name in SQL, which would reach ``MYTABLE``, it then
+      addresses the case-sensitive ``MyTable``;
     * a name passed with its own double quotes is used exactly:
       ``'"events"'`` -> ``events``, ``'"My Table"'`` -> ``My Table``. This
       reaches objects created as quoted lower-case names, such as tables the
@@ -352,7 +354,10 @@ class SnowflakeConnector:
                 plain name (letters, digits and underscores) written all in
                 lower case or all in upper case is resolved that way:
                 ``"events"`` and ``"EVENTS"`` both address ``EVENTS``. A
-                plain name in mixed case keeps its case (``"MyTable"``). To
+                plain name in mixed case keeps its case and is sent quoted:
+                ``"MyTable"`` addresses the case-sensitive ``MyTable``, not
+                ``MYTABLE`` as an unquoted name in SQL (or 3.23.0) would;
+                write it in one case to reach ``MYTABLE``. To
                 address an object whose stored name is lower case, such as a
                 table this connector created from 4.0.0 to 7.0.0, pass the name
                 in double quotes: ``'"events"'``. With the default
@@ -458,7 +463,9 @@ class SnowflakeConnector:
             ConnectionError: If not connected and connection fails.
             ValueError: If ``table_name`` is not a valid name, before any SQL.
                 An invalid ``database`` or ``schema`` name raises
-                ``RuntimeError``, as any other upload failure does.
+                ``RuntimeError``, as any other upload failure does, also
+                before any SQL: both names are checked before ``USE
+                DATABASE``.
             RuntimeError: If the upload fails, wrapping the SDK's
                 ``DatabaseError`` family (including ``ProgrammingError`` and
                 ``OperationalError``) and ``ValueError``. With
@@ -482,12 +489,7 @@ class SnowflakeConnector:
         # them (#1421); every statement and write_pandas use that form.
         table = _stored_object_name(table_name, "table name")
         try:
-            if database:
-                stored_database = _stored_object_name(database, "database name")
-                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
-            if schema:
-                stored_schema = _stored_object_name(schema, "schema name")
-                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
+            self._use_database_and_schema(database, schema)
 
             if table != table_name and table == table_name.upper():
                 # A plain lower-case name was folded to upper case (#1421). A
@@ -607,6 +609,26 @@ class SnowflakeConnector:
         create_statement = f'{create} {table_sql} ({", ".join(columns)})'
         self.cursor.execute(create_statement)
         log.info(f"Created table {table_name} with {len(columns)} columns")
+
+    def _use_database_and_schema(
+        self, database: Optional[str], schema: Optional[str],
+    ) -> None:
+        """Switch to *database* and *schema*, resolved like table names.
+
+        Both names are resolved before either ``USE`` statement runs, so an
+        invalid schema name raises before ``USE DATABASE`` changes the
+        session (#1421).
+
+        Raises:
+            ValueError: *database* or *schema* is not a valid name, before
+                any SQL. Callers wrap it in ``RuntimeError``.
+        """
+        stored_database = _stored_object_name(database, "database name") if database else None
+        stored_schema = _stored_object_name(schema, "schema name") if schema else None
+        if stored_database:
+            self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
+        if stored_schema:
+            self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
 
     def _warn_if_lowercase_table_exists(self, table_name: str, table: str) -> None:
         """Log a warning if a table is stored under the lower-case spelling.
@@ -961,19 +983,14 @@ class SnowflakeConnector:
             ConnectionError: If not connected and connection fails.
             ValueError: If ``table_name`` is not a valid name, before any SQL.
             RuntimeError: If the query fails, or ``database`` or ``schema`` is
-                not a valid name.
+                not a valid name (checked before any SQL).
         """
         if not self.connection:
             self.connect()
 
         table = _stored_object_name(table_name, "table name")
         try:
-            if database:
-                stored_database = _stored_object_name(database, "database name")
-                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
-            if schema:
-                stored_schema = _stored_object_name(schema, "schema name")
-                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
+            self._use_database_and_schema(database, schema)
 
             # The stored name, quoted: a plain lower-case name reaches the
             # object an unquoted name would (#1421), and a mixed-case or
@@ -1026,18 +1043,13 @@ class SnowflakeConnector:
         Raises:
             ConnectionError: If not connected and connection fails.
             RuntimeError: If the query fails, or ``database`` or ``schema`` is
-                not a valid name.
+                not a valid name (checked before any SQL).
         """
         if not self.connection:
             self.connect()
 
         try:
-            if database:
-                stored_database = _stored_object_name(database, "database name")
-                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
-            if schema:
-                stored_schema = _stored_object_name(schema, "schema name")
-                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
+            self._use_database_and_schema(database, schema)
 
             self.cursor.execute("SHOW TABLES")
             tables = [row[1] for row in self.cursor.fetchall()]

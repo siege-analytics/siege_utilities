@@ -245,6 +245,23 @@ def test_table_info_for_a_name_with_a_trailing_newline_raises_before_any_sql():
     assert cursor.statements == []
 
 
+@pytest.mark.parametrize("schema", ["bad name", "public\n", '"a""b"'])
+@pytest.mark.parametrize("method", ["upload", "table_info", "list_tables"])
+def test_invalid_schema_raises_before_use_database(writes, method, schema):
+    """Both names are checked first, so the session's database is not
+    switched by a call that is then rejected."""
+    cursor = RecordingCursor()
+    conn = _connector(cursor)
+    call = {
+        "upload": lambda: conn.upload_dataframe(DF, "EVENTS", database="analytics", schema=schema),
+        "table_info": lambda: conn.get_table_info("EVENTS", database="analytics", schema=schema),
+        "list_tables": lambda: conn.list_tables(database="analytics", schema=schema),
+    }[method]
+    with pytest.raises(RuntimeError):
+        call()
+    assert cursor.statements == [] and writes == []
+
+
 @pytest.mark.parametrize("field", ["database", "schema"])
 def test_database_or_schema_with_a_trailing_newline_is_never_sent(writes, field):
     cursor = RecordingCursor()
