@@ -43,7 +43,18 @@ POLICY_PHRASES = [
     ("missing list items stay in place", "list items are sent as null in place"),
     ("dates become ISO 8601", "Dates and timestamps are sent as ISO 8601 strings"),
     ("numpy scalars become native", "numpy scalars as native Python values"),
+    ("non-JSON scalars are sent as strings",
+     "such as infinity or a ``Decimal``, is sent as its string form"),
 ]
+
+# How each connector treats a failed request other than the sanitizer cases.
+OTHER_FAILURE_PHRASES = {
+    ConnectorProtocol: "depends on the connector",
+    SalesforceConnector: "failed step of a Bulk job raises for the whole call",
+    HubSpotConnector: "reported as failures in the returned",
+    ZohoConnector: "reported as failures in the returned",
+    DynamicsConnector: "reported as failures in the returned",
+}
 
 
 def _doc(owner):
@@ -65,6 +76,27 @@ def test_upsert_docstring_lists_connector_error(owner):
     raises = _doc(owner).split("Raises:", 1)
     assert len(raises) == 2, f"{owner.__name__}.upsert_records has no Raises section"
     assert "ConnectorError:" in raises[1]
+
+
+@pytest.mark.parametrize("owner", UPSERT_OWNERS, ids=lambda owner: owner.__name__)
+def test_upsert_raises_section_is_complete(owner):
+    raises = _doc(owner).split("Raises:", 1)[1]
+    # Auth and rate-limit errors stop the whole call in every connector.
+    assert "ConnectorAuthError: " in raises and "raised for the whole call" in raises
+    assert "ConnectorRateLimitError: " in raises
+    # The sanitizer cases, named precisely rather than "cannot be represented".
+    assert "nesting too deep to encode" in raises
+    assert "cannot be represented as JSON" not in raises
+    # What happens to any other failed request differs by connector.
+    assert OTHER_FAILURE_PHRASES[owner] in raises
+
+
+def test_non_json_scalars_are_sent_as_strings_as_documented():
+    from decimal import Decimal
+
+    from siege_utilities.connectors._protocol import sanitize_record
+
+    assert sanitize_record({"x": float("inf"), "d": Decimal("1.50")}) == {"x": "inf", "d": "1.50"}
 
 
 def test_salesforce_docstring_states_bulk_csv_blank_cells():

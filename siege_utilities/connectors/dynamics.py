@@ -544,10 +544,21 @@ class DynamicsConnector(_SecretRedactionMixin):
         raises :class:`ConnectorError` before any upsert request. Missing list
         items are sent as null in place. Dates and timestamps are sent as ISO
         8601 strings and numpy scalars as native Python values.
+        A scalar that strict JSON cannot encode, such as infinity or a
+        ``Decimal``, is sent as its string form (``"inf"``, ``"1.50"``) rather
+        than raising.
 
         Raises:
-            ConnectorError: a nested dict value is a missing pandas/numpy
-                value, or a record cannot be represented as JSON.
+            ConnectorAuthError: the session expired; raised for the whole
+                call.
+            ConnectorRateLimitError: an API rate limit was hit; raised for the
+                whole call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Any other failed batch request is
+                not raised: that batch's records are reported as failures in
+                the returned :class:`UpsertResult`.
         """
         from siege_utilities.connectors._protocol import UpsertError
 

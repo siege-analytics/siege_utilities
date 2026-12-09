@@ -705,12 +705,14 @@ class SalesforceConnector(_SecretRedactionMixin):
         Nested values differ by path. The Composite path sends JSON: inside a
         nested dict an explicit ``None`` is sent as JSON null, and missing
         list items are sent as null in place. A Bulk API upload is CSV
-        instead: a
-        nested dict or list is written into its cell as Python text, not
-        JSON, so ``{"Ref__c": "a", "Other": None}`` becomes the cell
+        instead: a nested dict or list is written into its cell as Python
+        text, not JSON, so ``{"Ref__c": "a", "Other": None}`` becomes the cell
         ``{'Ref__c': 'a', 'Other': None}`` and ``[1, None, float("nan")]``
         becomes ``[1, None, None]``. Dates and timestamps are sent as ISO 8601
-        strings and numpy scalars as native Python values.
+        strings and numpy scalars as native Python values. A scalar that
+        strict JSON cannot encode, such as infinity or a ``Decimal``, is sent
+        as its string form (``"inf"``, ``"1.50"``) rather than raising, on
+        either path.
 
         Args:
             object_type: Salesforce object API name.
@@ -723,8 +725,17 @@ class SalesforceConnector(_SecretRedactionMixin):
             :class:`UpsertResult` with per-record outcome.
 
         Raises:
-            ConnectorError: a nested dict value is a missing pandas/numpy
-                value, or a record cannot be represented as JSON.
+            ConnectorAuthError: the session expired; raised for the whole
+                call.
+            ConnectorRateLimitError: an API rate limit was hit; raised for the
+                whole call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Also any other failed request: an
+                HTTP error on a Composite batch (for example 400 or 500) or a
+                failed step of a Bulk job raises for the whole call, and the
+                results of earlier batches are not returned.
         """
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame, nothing to upsert", object_type)

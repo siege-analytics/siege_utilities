@@ -982,7 +982,10 @@ class ConnectorProtocol(Protocol):
         nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
         or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
         Missing list items are sent as null in place. Dates and timestamps are
-        sent as ISO 8601 strings and numpy scalars as native Python values.
+        sent as ISO 8601 strings and numpy scalars as native Python values. A
+        scalar that strict JSON cannot encode, such as infinity or a
+        ``Decimal``, is sent as its string form (``"inf"``, ``"1.50"``) rather
+        than raising.
 
         Args:
             object_type: Target CRM object.
@@ -994,9 +997,14 @@ class ConnectorProtocol(Protocol):
             :class:`UpsertResult` with per-record outcome.
 
         Raises:
-            ConnectorAuthError: session expired.
-            ConnectorRateLimitError: API rate limit hit.
-            ConnectorError: a nested dict value is a missing pandas/numpy
-                value, or a record cannot be represented as JSON.
+            ConnectorAuthError: session expired; raised for the whole call.
+            ConnectorRateLimitError: API rate limit hit; raised for the whole
+                call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Whether any other failed request
+                raises or is reported per record in the returned
+                :class:`UpsertResult` depends on the connector.
         """
         ...
