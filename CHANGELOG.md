@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The Connecticut 2022 planning-region guard now also covers county
+  subdivisions and integer GEOIDs (#1437, #1869). `place_history` and
+  `get_longitudinal_data` (boundary normalization) raise the same
+  `ValueError` for a CT county-subdivision GEOID (10 digits, such as
+  `0900100100`) that crosses 2022, and for the `cousub`, `county_subdivision`
+  and `county subdivision` levels, where 7.0.0 passed them through as
+  unchanged. An integer GEOID is padded to its level's GEOID length when the
+  geography level is known (so `9001010100` at level `tract` is the CT tract
+  `09001010100`), and raises `ValueError` as ambiguous when no level is given,
+  since its width cannot say whether it is a CT tract without its leading
+  zero or a 10-digit county subdivision; 7.0.0 skipped integer GEOIDs.
+  Non-CT GEOIDs and queries that do not cross 2022 are unchanged.
+  **Migration:** pass GEOIDs as zero-padded strings, or pass the geography
+  level with integer GEOIDs; CT county-subdivision queries across 2022 now
+  need the CT crosswalk, which is not yet supported (#1795).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
