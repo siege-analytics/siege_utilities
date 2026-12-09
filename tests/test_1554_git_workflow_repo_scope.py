@@ -7,7 +7,9 @@ system settings. No network is used.
 """
 
 import ast
+import os
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -44,7 +46,15 @@ def _git(cwd, *args):
 
 @pytest.fixture
 def isolated_git(tmp_path, monkeypatch):
-    """A git environment that ignores the user's configuration."""
+    """A git environment that ignores the user's configuration.
+
+    Inherited GIT_* variables are removed first: git exports GIT_DIR,
+    GIT_INDEX_FILE and others to hooks and to commands it runs, and they
+    would point these tests at the developer's own repository.
+    """
+    for name in list(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
     config = tmp_path / "gitconfig"
     config.write_text("")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
@@ -53,6 +63,14 @@ def isolated_git(tmp_path, monkeypatch):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test Author")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
     return tmp_path
+
+
+@pytest.fixture
+def warnings(monkeypatch):
+    """The messages git_workflow logs as warnings."""
+    messages = []
+    monkeypatch.setattr(git_workflow, "log_warning", messages.append)
+    return messages
 
 
 @pytest.fixture
@@ -138,18 +156,75 @@ def test_refused_branch_delete_after_push_reports_success(work_repo, other_repo)
     assert _git(work_repo, "rev-parse", "main") == _git(work_repo, "rev-parse", "origin/main")
 
 
+def test_refused_local_delete_keeps_the_remote_branch_and_teammate_work(
+    work_repo, other_repo, warnings,
+):
+    # The review's reproducer: pushed without upstream tracking, squash-merged,
+    # and a teammate has pushed one more commit to origin/feature/t.
+    origin = work_repo.parent / "origin.git"
+    _git(work_repo, "switch", "-c", "feature/t")
+    (work_repo / "t.txt").write_text("t\n")
+    _git(work_repo, "add", "t.txt")
+    _git(work_repo, "commit", "-m", "t work")
+    _git(work_repo, "push", "origin", "feature/t")
+    _git(work_repo, "switch", "main")
+    mate = work_repo.parent / "mate"
+    _git(work_repo.parent, "clone", str(origin), str(mate))
+    _git(mate, "switch", "feature/t")
+    (mate / "mate.txt").write_text("a teammate's unmerged work\n")
+    _git(mate, "add", "mate.txt")
+    _git(mate, "commit", "-m", "teammate commit")
+    _git(mate, "push", "origin", "feature/t")
+    teammate_commit = _git(mate, "rev-parse", "HEAD")
+
+    result = complete_feature_workflow("feature/t", repo_path=str(work_repo))
+
+    assert result["status"] == "success", result
+    assert result["branch_deleted"] is False
+    assert result["remote_branch_deleted"] is False
+    assert _git(origin, "rev-parse", "refs/heads/feature/t") == teammate_commit
+    assert "feature/t" in _git(work_repo, "branch", "--list", "feature/t")
+    assert any("remote branch kept: local branch not fully merged" in message
+               for message in warnings)
+
+
 def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo):
+    origin = work_repo.parent / "origin.git"
     _git(work_repo, "switch", "-c", "feature/z")
     (work_repo / "z.txt").write_text("z\n")
     _git(work_repo, "add", "z.txt")
     _git(work_repo, "commit", "-m", "z work")
+    _git(work_repo, "push", "origin", "feature/z")
     _git(work_repo, "switch", "main")
 
     result = complete_feature_workflow("feature/z", repo_path=str(work_repo), squash=False)
 
     assert result["status"] == "success", result
     assert result["branch_deleted"] is True
+    assert result["remote_branch_deleted"] is True
     assert _git(work_repo, "branch", "--list", "feature/z") == ""
+    assert _git(origin, "for-each-ref", "--format=%(refname)", "refs/heads/feature") == ""
+
+
+def test_no_branch_is_deleted_when_not_requested(work_repo, other_repo):
+    origin = work_repo.parent / "origin.git"
+    _git(work_repo, "switch", "-c", "feature/k")
+    (work_repo / "k.txt").write_text("k\n")
+    _git(work_repo, "add", "k.txt")
+    _git(work_repo, "commit", "-m", "k work")
+    _git(work_repo, "push", "origin", "feature/k")
+    _git(work_repo, "switch", "main")
+
+    result = complete_feature_workflow(
+        "feature/k", repo_path=str(work_repo), squash=False, delete_branch=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["branch_deleted"] is False
+    assert result["remote_branch_deleted"] is False
+    assert _git(origin, "for-each-ref", "--format=%(refname)", "refs/heads/feature") == (
+        "refs/heads/feature/k"
+    )
 
 
 # --- Item 2: release_workflow commits only the version files it changed -------
@@ -182,17 +257,111 @@ def test_release_commits_only_the_changed_version_file(work_repo, other_repo):
     assert result["committed_files"] == ["pyproject.toml"]
 
 
-def test_release_without_version_files_makes_no_commit(work_repo, other_repo):
+def _commit_and_push(repo, files):
+    for name, text in files.items():
+        (repo / name).write_text(text)
+    _git(repo, "add", *files)
+    _git(repo, "commit", "-m", "add project files")
+    _git(repo, "push", "origin", "main")
+
+
+def _release_heads(repo):
+    origin = repo.parent / "origin.git"
+    return _git(origin, "for-each-ref", "--format=%(refname)", "refs/heads/release")
+
+
+def test_release_without_version_files_fails_and_pushes_nothing(work_repo, other_repo):
     (work_repo / ".env").write_text("PLACEHOLDER=1\n")
     before = _git(work_repo, "rev-parse", "HEAD")
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    # A bump that would commit nothing is a failure, as on develop.
+    assert result["status"] == "failed", result
+    assert "nothing to commit" in result["error"]
+    assert _git(work_repo, "rev-parse", "HEAD") == before
+    assert _release_heads(work_repo) == ""
+    assert "?? .env" in _git(work_repo, "status", "--porcelain").splitlines()
+
+
+def test_release_with_every_version_file_current_fails(work_repo, other_repo):
+    _commit_and_push(work_repo, {"VERSION": "1.2.0\n"})
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert _release_heads(work_repo) == ""
+
+
+def test_release_stages_only_files_that_changed(work_repo, other_repo):
+    # VERSION already holds the version, so only pyproject.toml changes.
+    _commit_and_push(work_repo, {"VERSION": "1.2.0\n", "pyproject.toml": PYPROJECT})
 
     result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo), auto_push=False)
 
     assert result["status"] == "success", result
+    assert result["committed_files"] == ["pyproject.toml"]
+    assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml"
+
+
+def test_git_ignored_version_file_is_updated_but_not_committed(
+    work_repo, other_repo, warnings,
+):
+    # The review's reproducer: a generated version.txt that .gitignore excludes.
+    _commit_and_push(work_repo, {".gitignore": "version.txt\n", "pyproject.toml": PYPROJECT})
+    (work_repo / "version.txt").write_text("1.0.0\n")
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "success", result
+    assert result["committed_files"] == ["pyproject.toml"]
+    assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml"
+    assert (work_repo / "version.txt").read_text() == "1.2.0\n"
+    assert _release_heads(work_repo) == "refs/heads/release/1.2.0"
+    assert any("version.txt" in message and "ignored" in message for message in warnings)
+
+
+def test_release_with_only_an_ignored_version_file_fails(work_repo, other_repo):
+    _commit_and_push(work_repo, {".gitignore": "version.txt\n"})
+    (work_repo / "version.txt").write_text("1.0.0\n")
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert _release_heads(work_repo) == ""
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                    reason="root ignores file modes")
+def test_unwritable_version_file_fails_the_release(work_repo, other_repo):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    before = _git(work_repo, "rev-parse", "HEAD")
+    (work_repo / "pyproject.toml").chmod(0o444)
+    try:
+        result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+    finally:
+        (work_repo / "pyproject.toml").chmod(0o644)
+
+    assert result["status"] == "failed", result
+    assert (work_repo / "pyproject.toml").read_text() == PYPROJECT
     assert _git(work_repo, "rev-parse", "HEAD") == before
-    assert _git(work_repo, "branch", "--show-current") == "release/1.2.0"
-    assert "?? .env" in _git(work_repo, "status", "--porcelain").splitlines()
-    assert result["committed_files"] == []
+    assert _release_heads(work_repo) == ""
+
+
+def test_pyproject_that_cannot_be_rewritten_exactly_fails_the_release(work_repo, other_repo):
+    # A version declared through an inline table cannot be located on its own
+    # line, so the bump fails instead of committing an unchanged version.
+    text = '[tool]\npoetry = {name = "demo", version = "1.0.0"}\n'
+    _commit_and_push(work_repo, {"pyproject.toml": text, "VERSION": "1.0.0\n"})
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert "tool.poetry.version" in result["error"]
+    # Nothing is written when pyproject.toml cannot be rewritten.
+    assert (work_repo / "pyproject.toml").read_text() == text
+    assert (work_repo / "VERSION").read_text() == "1.0.0\n"
+    assert _release_heads(work_repo) == ""
 
 
 # --- Item 3: only the project version key is rewritten ------------------------
@@ -247,3 +416,175 @@ def test_files_already_at_the_version_are_not_reported(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\nversion = "2.0.0"\n')
 
     assert _update_version_files("2.0.0", str(tmp_path)) == []
+
+
+# --- pyproject.toml corpus from the independent review of PR #2092 ------------
+#
+# "bump": project.version / tool.poetry.version become the new version and no
+# other parsed value changes. "none": no static project version is declared
+# (or it is already current), so the file is untouched. "invalid": the input
+# is not valid TOML; the bump fails and the file is untouched.
+
+TOML_CORPUS = {
+    "the PR's own fixture": ("bump", PYPROJECT),
+    "tool.poetry only": (
+        "bump",
+        '[tool.poetry]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[tool.poetry.dependencies]\npython = "^3.11"\n',
+    ),
+    "project and tool.poetry": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[tool.poetry]\nname = "demo"\nversion = "1.0.0"\n',
+    ),
+    "commented-out version before the real one": (
+        "bump",
+        '[project]\nname = "demo"\n# version = "0.9.0"\n#version = "0.8.0"\n'
+        'version = "1.0.0"\n',
+    ),
+    "dynamic version": (
+        "none",
+        '[project]\nname = "demo"\ndynamic = ["version"]\n\n'
+        '[tool.setuptools.dynamic]\nversion = {attr = "demo.__version__"}\n',
+    ),
+    "single quotes, no spaces": ("bump", "[project]\nname='demo'\nversion='1.0.0'\n"),
+    "tabs and extra spaces": ("bump", '[project]\nname = "demo"\n\tversion\t=\t"1.0.0"   \n'),
+    "trailing comment that contains quotes": (
+        "bump", '[project]\nversion = "1.0.0"  # was "0.9.0", see \'notes\'\n',
+    ),
+    "no newline at end of file": ("bump", '[project]\nname = "demo"\nversion = "1.0.0"'),
+    "header with spaces and a comment": ("bump", '[ project ]  # the package\nversion = "1.0.0"\n'),
+    "header written with spaces around the dot": (
+        "bump", '[tool . poetry]\nname = "demo"\nversion = "1.0.0"\n',
+    ),
+    "quoted table name": ("bump", '["project"]\nname = "demo"\nversion = "1.0.0"\n'),
+    "top-level dotted key": ("bump", 'project.name = "demo"\nproject.version = "1.0.0"\n'),
+    "version key before any table": (
+        "none", 'version = "1.0.0"\n\n[project]\nname = "demo"\ndynamic = ["version"]\n',
+    ),
+    "poetry dependency inline tables": (
+        "bump",
+        '[tool.poetry]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[tool.poetry.dependencies]\npython = "^3.11"\n'
+        'requests = {version = "^2.28", optional = true}\n',
+    ),
+    "array of tables right after [tool.poetry]": (
+        "bump",
+        '[tool.poetry]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[[tool.poetry.dependencies.requests]]\nversion = "<=2.28"\npython = "<3.11"\n\n'
+        '[[tool.poetry.dependencies.requests]]\nversion = "^2.31"\npython = ">=3.11"\n',
+    ),
+    "array of tables right after [project]": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[[tool.example.plugin]]\nname = "a"\nversion = "3.4.5"\n',
+    ),
+    "array of tables after another table": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n[tool.example]\nx = 1\n\n'
+        '[[tool.example.plugin]]\nname = "a"\nversion = "3.4.5"\n',
+    ),
+    "project.urls table with a key named version": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[project.urls]\nversion = "https://example.invalid/v"\n',
+    ),
+    "tool.commitizen version": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[tool.commitizen]\nversion = "1.0.0"\ntag_format = "v$version"\n',
+    ),
+    "tool.bumpversion current_version": (
+        "bump",
+        '[project]\nname = "demo"\nversion = "1.0.0"\n\n'
+        '[tool.bumpversion]\ncurrent_version = "1.0.0"\n',
+    ),
+    "multi-line string holding a version-like line": (
+        "bump",
+        '[tool.poetry]\nname = "demo"\ndescription = """\nPin it with\n'
+        'version = "0.0.1"\nin your config.\n"""\nversion = "1.0.0"\n',
+    ),
+    "multi-line string holding a header-like line": (
+        "bump",
+        '[tool.poetry]\nname = "demo"\ndescription = """\nPut it under\n'
+        '[tool.other]\nin your config.\n"""\nversion = "1.0.0"\n',
+    ),
+    "nested array element that looks like a header": (
+        "bump",
+        '[project]\nname = "demo"\nmatrix = [\n  ["a", "b"],\n  ["c"]\n]\n'
+        'version = "1.0.0"\n',
+    ),
+    "triple-quoted version": ("bump", '[project]\nname = "demo"\nversion = """1.0.0"""\n'),
+    "empty version": ("bump", '[project]\nname = "demo"\nversion = ""\n'),
+    "mismatched quotes": ("invalid", '[project]\nname = "demo"\nversion = "1.0.0\'\n'),
+    "byte-order mark": ("invalid", '﻿[project]\nname = "demo"\nversion = "1.0.0"\n'),
+    "CRLF line endings": (
+        "bump",
+        '[project]\r\nname = "demo"\r\nversion = "1.0.0"\r\n\r\n'
+        '[tool.mypy]\r\npython_version = "3.11"\r\n',
+    ),
+    "other keys ending in version inside [project]": (
+        "bump",
+        '[project]\nname = "demo"\nmin_version = "0.1"\napi-version = "2"\n'
+        'version = "1.0.0"\n',
+    ),
+    "already at the version": ("none", '[project]\nname = "demo"\nversion = "9.9.9"\n'),
+}
+
+_VERSION_KEYS = {"project.version", "tool.poetry.version"}
+
+
+def _leaves(value, prefix=""):
+    if isinstance(value, dict):
+        for key in value:
+            yield from _leaves(value[key], f"{prefix}.{key}" if prefix else key)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _leaves(item, f"{prefix}[{index}]")
+    else:
+        yield prefix, value
+
+
+def test_corpus_has_the_reviews_29_valid_inputs():
+    valid = [name for name, (expected, _) in TOML_CORPUS.items() if expected != "invalid"]
+    assert len(TOML_CORPUS) == 31
+    assert len(valid) == 29
+
+
+@pytest.mark.parametrize("name", sorted(TOML_CORPUS))
+def test_pyproject_corpus(tmp_path, name):
+    expected, original = TOML_CORPUS[name]
+    path = tmp_path / "pyproject.toml"
+    # Bytes, so CRLF endings reach the function unchanged on every platform.
+    path.write_bytes(original.encode("utf-8"))
+
+    if expected == "invalid":
+        with pytest.raises(ValueError):
+            _update_version_files("9.9.9", str(tmp_path))
+        assert path.read_bytes() == original.encode("utf-8")
+        return
+
+    changed = _update_version_files("9.9.9", str(tmp_path))
+    if expected == "none":
+        assert changed == []
+        assert path.read_bytes() == original.encode("utf-8")
+        return
+
+    after = path.read_bytes().decode("utf-8")
+    before_values = dict(_leaves(tomllib.loads(original)))
+    after_values = dict(_leaves(tomllib.loads(after)))
+    differing = {key for key in before_values.keys() | after_values.keys()
+                 if before_values.get(key) != after_values.get(key)}
+    declared = {key for key in before_values if key in _VERSION_KEYS}
+    assert changed == ["pyproject.toml"]
+    assert declared and differing == declared
+    assert all(after_values[key] == "9.9.9" for key in declared)
+
+
+def test_inherited_git_variables_do_not_reach_the_tests(monkeypatch, request):
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.setenv(name, "/nonexistent")
+
+    request.getfixturevalue("isolated_git")
+
+    assert not {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"} & set(os.environ)

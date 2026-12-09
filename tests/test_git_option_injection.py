@@ -43,7 +43,8 @@ def recorder(monkeypatch):
     recorded = GitRecorder()
     monkeypatch.setattr(operations, "run_git_command", recorded)
     monkeypatch.setattr(workflow, "run_git_command", recorded)
-    monkeypatch.setattr(workflow, "_update_version_files", lambda *args: None)
+    # release_workflow fails when no version file changes, so report one.
+    monkeypatch.setattr(workflow, "_update_version_files", lambda *args: ["VERSION"])
 
     def unexpected_subprocess(*args, **kwargs):
         pytest.fail("Recorder tests must never execute a subprocess")
@@ -120,7 +121,9 @@ LIBRARY_OPTIONS = {
     "pull": {"--", "--rebase"},
     "merge": {"--", "--squash", "--ff-only"},
     "rebase": {"--", "-i"},
-    "commit": {"-m"},
+    "commit": {"-m", "--"},
+    "add": {"--"},
+    "check-ignore": {"--"},
     "stash": {"--"},
     "reset": {"--soft", "--"},
     "cherry-pick": {"--"},
@@ -160,7 +163,7 @@ def test_legitimate_names_use_unambiguous_argv(function, kwargs, recorder):
             if argument.startswith("-"):
                 assert argument in LIBRARY_OPTIONS.get(command, set()), argv
         if command in {"switch", "push", "pull", "merge", "rebase", "stash",
-                       "reset", "cherry-pick", "tag"} or argv[:2] == ("branch", "-d"):
+                       "reset", "cherry-pick", "tag", "add", "check-ignore"} or argv[:2] == ("branch", "-d"):
             assert "--" in argv, argv
         if command in {"push", "pull"}:
             separator = argv.index("--")
