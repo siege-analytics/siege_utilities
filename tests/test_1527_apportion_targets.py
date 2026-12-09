@@ -5,6 +5,8 @@ target's weight, and a column name shared with the source (GEOID, or the
 weight column itself) must not break the aggregation.
 """
 
+import logging
+
 import geopandas as gpd
 import pandas as pd
 import pytest
@@ -119,6 +121,46 @@ def test_multiple_sources_reconcile_with_the_source_total():
     assert result["GEOID"].tolist() == ["left", "right"]
     assert result["apportioned_pop"].tolist() == pytest.approx([70.0, 70.0])
     assert result["apportioned_pop"].sum() == pytest.approx(140.0)
+
+
+ENGINE_LOGGER = "siege_utilities.engines.dataframe_engine"
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records
+            if r.name == ENGINE_LOGGER and r.levelno >= logging.WARNING]
+
+
+def test_overlapping_targets_warn_that_the_total_exceeds_the_covered_weight(caplog):
+    # The second target covers the left half of the first, so the left half
+    # of the source is apportioned twice: 150 apportioned of 100 covered.
+    targets = gpd.GeoDataFrame(
+        {"tid": ["whole", "left"]}, geometry=[box(0, 0, 2, 1), box(0, 0, 1, 1)], crs=CRS,
+    )
+    with caplog.at_level(logging.WARNING, logger=ENGINE_LOGGER):
+        result = PandasEngine().apportion(_source(), targets, "pop")
+
+    assert result.set_index("tid")["apportioned_pop"].to_dict() == pytest.approx(
+        {"whole": 100.0, "left": 50.0}
+    )
+    warnings = _warnings(caplog)
+    assert len(warnings) == 1
+    assert "150.0" in warnings[0] and "100.0" in warnings[0]
+
+
+@pytest.mark.parametrize("targets", [
+    _halves(tid=[1, 2]),
+    gpd.GeoDataFrame({"tid": [1]}, geometry=[box(0, 0, 1, 1)], crs=CRS),
+    gpd.GeoDataFrame({"tid": [1, 2]}, geometry=[box(0, 0, 1, 2), box(1, 0, 2, 2)], crs=CRS),
+], ids=["partition", "partial-coverage", "taller-targets"])
+def test_targets_that_do_not_overlap_each_other_do_not_warn(caplog, targets):
+    sources = gpd.GeoDataFrame(
+        {"pop": [100.0, 40.0]}, geometry=[box(0, 0, 2, 1), box(0, 1, 2, 2)], crs=CRS,
+    )
+    with caplog.at_level(logging.WARNING, logger=ENGINE_LOGGER):
+        PandasEngine().apportion(sources, targets, "pop")
+
+    assert _warnings(caplog) == []
 
 
 def test_target_column_named_like_the_output_raises():

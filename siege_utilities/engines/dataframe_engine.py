@@ -750,7 +750,9 @@ class DataFrameEngine(ABC):
         shared with the source (such as ``GEOID`` or ``weight_col``) are kept
         as target labels. Targets with no overlap are omitted. Rows are sorted
         by the target attributes, nulls last. The apportioned values sum to
-        the source weight covered by the targets. A target column already
+        the source weight covered by the targets; if they do not (targets
+        that overlap one another receive their shared area once each), a
+        warning gives both totals. A target column already
         named ``apportioned_<weight_col>`` raises ``ValueError``.
         """
         import geopandas as gpd
@@ -811,11 +813,22 @@ class DataFrameEngine(ABC):
                 label_cols, kind="mergesort", na_position="last",
             ).reset_index(drop=True)
 
-        covered = overlay[out_col].sum()
-        if not np.isclose(result[out_col].sum(), covered):
+        # Reconcile against the covered source weight computed independently
+        # of the overlay: each source's weight times the share of its area
+        # inside the union of all targets. They differ when targets overlap
+        # one another, because the shared area is apportioned once per target.
+        target_union = (
+            tgt_slim.geometry.union_all() if hasattr(tgt_slim.geometry, "union_all")
+            else tgt_slim.geometry.unary_union
+        )
+        covered_share = src_slim.geometry.intersection(target_union).area / src_slim["_src_area"]
+        covered = float((src_slim["_src_weight"] * covered_share).sum())
+        apportioned = float(result[out_col].sum())
+        if not np.isclose(apportioned, covered, rtol=1e-9, atol=1e-9):
             _log.warning(
-                "apportion: apportioned total %s does not match the covered source "
-                "weight %s.", result[out_col].sum(), covered,
+                "apportion: apportioned %s total %r differs from the covered source "
+                "weight %r; overlapping targets count their shared area once per target.",
+                weight_col, apportioned, covered,
             )
         return result
 
