@@ -239,6 +239,75 @@ def test_cli_reports_allowlisted_changes_with_before_and_after(contracts, tmp_pa
     assert "API contract check: PASS" in out
 
 
+def test_unused_allowlist_entries_are_found_per_category(contracts, compare):
+    base, cand = contracts
+    raw = compare.diff_contracts(base, cand)
+    allowlist = {
+        "signature_changes": ["write_table", "make_chart", "Reporter", "gone_long_ago"],
+        "removed_symbols": ["old_name"],
+        "kind_changes": ["write_table"],
+        "unverified_symbols": ["never_unverified"],
+    }
+
+    assert compare.unused_allowlist_entries(raw, allowlist) == {
+        "removed_symbols": ["old_name"],
+        "signature_changes": ["gone_long_ago"],
+        "kind_changes": ["write_table"],
+        "unverified_symbols": ["never_unverified"],
+    }
+    assert compare.unused_allowlist_entries(raw, {"signature_changes": ["write_table"]}) == {}
+
+
+def test_cli_warns_on_unused_entries_without_failing(contracts, tmp_path):
+    base, cand = contracts
+    (tmp_path / "base.json").write_text(json.dumps(base), encoding="utf-8")
+    (tmp_path / "cand.json").write_text(json.dumps(cand), encoding="utf-8")
+    (tmp_path / "allow.json").write_text(json.dumps(
+        {"signature_changes": ["write_table", "make_chart", "Reporter", "gone_long_ago"],
+         "removed_symbols": ["old_name"]}), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "compare_public_api_contracts.py"),
+         "--baseline", str(tmp_path / "base.json"), "--candidate", str(tmp_path / "cand.json"),
+         "--release-impact", "major", "--allowlist", str(tmp_path / "allow.json")],
+        capture_output=True, text=True, timeout=60,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING: 2 allow-list entries matched no change" in result.stdout
+    assert "  removed_symbols: ['old_name']" in result.stdout
+    assert "  signature_changes: ['gone_long_ago']" in result.stdout
+    assert "API contract check: PASS" in result.stdout
+
+
+def test_cli_prints_no_warning_when_every_entry_is_used(contracts, tmp_path):
+    base, cand = contracts
+    (tmp_path / "base.json").write_text(json.dumps(base), encoding="utf-8")
+    (tmp_path / "cand.json").write_text(json.dumps(cand), encoding="utf-8")
+    (tmp_path / "allow.json").write_text(json.dumps(
+        {"signature_changes": ["write_table", "make_chart", "Reporter"]}), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "compare_public_api_contracts.py"),
+         "--baseline", str(tmp_path / "base.json"), "--candidate", str(tmp_path / "cand.json"),
+         "--release-impact", "major", "--allowlist", str(tmp_path / "allow.json")],
+        capture_output=True, text=True, timeout=60,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING" not in result.stdout
+    assert "matched no change" not in result.stdout
+    assert "API contract check: PASS" in result.stdout
+
+
+def test_repository_allowlist_has_only_entries_a_category_can_use():
+    allowlist = json.loads((SCRIPTS / "contract_allowlist.json").read_text(encoding="utf-8"))
+    assert set(allowlist) <= {"added_symbols", "removed_symbols", "signature_changes",
+                              "kind_changes", "unverified_symbols"}
+    for names in allowlist.values():
+        assert len(names) == len(set(names))
+
+
 def test_cli_fails_on_unallowlisted_wrapper_change(contracts, tmp_path):
     base, cand = contracts
     (tmp_path / "base.json").write_text(json.dumps(base), encoding="utf-8")

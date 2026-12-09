@@ -17,6 +17,13 @@ allow-list.
 Allow-listed changes still pass, but every one is printed with its baseline
 and candidate signatures, so a green check never hides that a signature
 changed.
+
+An allow-list entry that matches no raw change in its category is unused:
+it was written for an earlier baseline but would still exempt a later change
+to that name. Unused entries are counted and listed in a WARNING line, and
+the exit status is unchanged, so publishing a release does not turn every PR
+red; each release PR re-prunes the allow-list (RELEASING.md). Nothing is
+printed when every entry is used.
 """
 
 from __future__ import annotations
@@ -104,6 +111,32 @@ def apply_allowlist(diff: DiffResult, allowlist: Dict[str, Any]) -> DiffResult:
         kind_changes=diff.kind_changes - kind_ok,
         unverified_symbols=diff.unverified_symbols - unverified_ok,
     )
+
+
+ALLOWLIST_CATEGORIES = (
+    "added_symbols",
+    "removed_symbols",
+    "signature_changes",
+    "kind_changes",
+    "unverified_symbols",
+)
+
+
+def unused_allowlist_entries(raw_diff: DiffResult, allowlist: Dict[str, Any]) -> Dict[str, List[str]]:
+    """Allow-list entries that match no raw change in their own category.
+
+    An entry is only meaningful for the baseline it was written against; once
+    the baseline moves past it, it matches nothing but would still exempt any
+    later change to that name. Reported as a warning so the release PR can
+    prune the list (RELEASING.md), not as a failure.
+    """
+    unused: Dict[str, List[str]] = {}
+    for category in ALLOWLIST_CATEGORIES:
+        found = getattr(raw_diff, category)
+        stale = sorted(set(allowlist.get(category, [])) - found)
+        if stale:
+            unused[category] = stale
+    return unused
 
 
 def evaluate(diff: DiffResult, release_impact: str) -> tuple[bool, list[str]]:
@@ -263,6 +296,16 @@ def main() -> int:
         for name in sorted(filtered_diff.signature_changes):
             for line in describe_signature_change(name, baseline, candidate):
                 print(line)
+
+    # Unused entries warn but never change the exit status (see module docstring).
+    unused = unused_allowlist_entries(raw_diff, allowlist)
+    unused_count = sum(len(names) for names in unused.values())
+    if unused_count:
+        print(f"WARNING: {unused_count} allow-list entries matched no change against this "
+              "baseline; each would still exempt a later change to the same name. "
+              "Re-prune the allow-list in the release PR (RELEASING.md):")
+        for category, names in unused.items():
+            print(f"  {category}: {names}")
 
     if ok:
         print("API contract check: PASS")

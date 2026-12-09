@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparison now prints every change it finds, including allow-listed ones with
   their before and after signatures, and the Python version, platform and
   installed extras of each side. The old runtime comparison still applies, so
-  no change that failed the check before now passes (#2087).
+  no change that failed the check before now passes. The allow-list is pruned
+  from 113 to the 17 entries the 6.0.0 baseline still uses; the other 96
+  matched no change but would have exempted any later change to the same
+  names. Entries that match no change are now listed in a warning that does
+  not fail the check, and each release PR re-prunes the allow-list
+  (`RELEASING.md`) (#2087).
 
 ## [7.0.0] - 2026-12-01
 

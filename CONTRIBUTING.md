@@ -190,6 +190,8 @@ Signatures are compared both at runtime and from the source of lazily exported n
 
 Because lazily exported names are now compared from their source, a PR that changes the parameters or defaults of such a name fails the check even when CI has none of that name's extras installed. Before such a PR merges, list each changed name under `signature_changes` in `scripts/contracts/contract_allowlist.json` and show its before and after signatures in the PR body. To see what CI will report, generate both contracts in a venv without extras (baseline `pip install siege-utilities==<latest PyPI release>`, candidate `pip install -e .`) and run the comparison, as above.
 
+The comparison also lists allow-list entries that match no change against the current baseline, in a warning ("WARNING: N allow-list entries matched no change") that does not fail the check. Add only entries your change needs. Re-prune the allow-list in each release PR to the entries the new baseline still needs; the warning lists the ones to remove (see RELEASING.md).
+
 ### Lint Ratchet
 
 The lint ratchet is a one-way quality gate — the total violation count can only go **down**, never up. If you touch a file, clean up any existing lint violations in that file before submitting.
