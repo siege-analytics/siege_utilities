@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `PostGISEngine.read_spatial` recognises SQL by its statement shape instead
+  of a `SELECT` prefix. A `WITH` CTE, `VALUES`, `TABLE`, DML (for example
+  `INSERT ... RETURNING`), and a `SELECT` after a leading comment or
+  parenthesis now reach `query()`; before, they were handed to
+  `geopandas.read_file` as a file path. A file path that only starts with
+  the letters `select` (`selected_counties.geojson`), or any path that exists
+  on disk, is read as a file instead of being run as SQL (#1842).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
