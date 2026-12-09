@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- **`PowerPointGenerator` decks no longer contain placeholder slides (#1607).** `create_analytics_presentation` (charts), `create_performance_presentation` (trends) and `create_custom_presentation` (`chart`, `image` and `content` slides) now raise `ValueError`, naming the slide, where they used to write "Data visualization will be added here.", "Trend chart will be added here.", "Chart will be added here.", "Image will be added here." or "Content will be added here." into the deck.
+  - A chart, trend or image with no image that can be embedded raises. That covers no `image_path`, a file that does not exist, or a value that is not an image.
+  - A content slide with no `content` raises.
+  - No file is written when the deck raises.
+  - A table row with more values than headers raises; the extra values used to be dropped.
+  - **Migration:**
+    - Give each chart, and each `image` or `chart` slide, an `image_path` to an existing image file.
+    - Make each `trends` value the trend's chart: an image path, a mapping with `image_path`, or a chart engine image. A text value such as `"Upward"` was never shown on the slide; put such text in `overview` or `recommendations`.
+    - Give content slides `content`, and table rows no more values than headers.
+
+### Fixed
+
+- **`PowerPointGenerator` builds client decks with their content (#1607).**
+  - Chart, trend and image slides embed the image they are given, through the same embedder `generate_powerpoint_presentation` uses. Chart and image slides keep a `caption` beneath the image.
+  - The "Summary Statistics" slide of `create_presentation_from_dataframe` shows every numeric column; with one numeric column it used to be blank. With none it says so.
+  - Tables in analytics and custom decks show at most 12 rows per slide and continue on `"<title> (continued)"` slides, each with the header row, instead of running off the slide.
+  - `create_presentation_from_dataframe` accepts non-string column names; they used to raise `TypeError`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
