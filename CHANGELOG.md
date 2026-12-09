@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
 ### BREAKING
 
 - **Sorted tables without `headers` sort every row (#1602).** `ReportGenerator.add_table_section(..., sort_by=...)` and `PowerPointGenerator.add_table_slide(..., sort_by=...)` treated the first row of a list `table_data` as a header and kept it on top, even when no `headers` were given. That pinned the first data row unsorted. Now the first row is a header only when `headers` is given (or the data is a DataFrame, whose columns become the headers).
@@ -46,6 +47,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type; read non-Spark staged files with `geopandas.read_parquet` (geometry
   is no longer a WKT text column); custom engines must accept a `format`
   keyword in `load_polygons`; check membership against `block_group`.
+
+### Changed
+
+- Release tooling: `scripts/release_manager.py` no longer lists
+  `docs/conf.py`, which does not exist; it checks the four real version files
+  (`pyproject.toml`, `siege_utilities/__init__.py`, `docs/source/conf.py`,
+  `docs/source/conf_fast.py`). `--check`, and step 1 of `--release`, now fail
+  when a listed file is missing or has no version, and name it under a new
+  `problems` key. Through 7.0.0 such a file was printed as `FILE MISSING` or
+  `NOT FOUND` and then ignored, so the check could pass with a file missing
+  (#2088).
 
 ### Fixed
 
