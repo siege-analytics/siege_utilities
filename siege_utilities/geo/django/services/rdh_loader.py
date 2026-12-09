@@ -193,17 +193,7 @@ class RDHLoaderService:
             # One row per effective date, so a remap is a new plan (#1599).
             plan_name = f"{undated_name}_{effective_from:%Y%m%d}"
             defaults["effective_from"] = effective_from
-            has_dated_row = RedistrictingPlan.objects.filter(
-                state_fips=state_fips, chamber=chamber,
-                cycle_year=cycle_year, plan_name=plan_name,
-            ).exists()
-            if not has_dated_row:
-                # Adopt the undated row an earlier load created, rather than
-                # leaving it beside a dated copy of the same plan.
-                RedistrictingPlan.objects.filter(
-                    state_fips=state_fips, chamber=chamber, cycle_year=cycle_year,
-                    plan_name=undated_name, effective_from__isnull=True,
-                ).update(plan_name=plan_name)
+            # EVIDENCE MUTANT for PR #2096, not for merging: undated-row adoption removed.
 
         plan, _created = RedistrictingPlan.objects.update_or_create(
             state_fips=state_fips,
