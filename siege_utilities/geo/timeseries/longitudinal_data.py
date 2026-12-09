@@ -102,7 +102,13 @@ def get_longitudinal_data(
         target_year: Year to normalize boundaries to (default: 2020)
         normalize_boundaries: If True, apply crosswalks to normalize all years
             to target_year boundaries. Required for accurate comparisons.
-        include_moe: Include margin of error columns
+        include_moe: Include margin of error columns. With
+            normalize_boundaries=True, each ACS MOE is combined by
+            root-sum-of-squares of ``w * MOE`` over the source pieces of a
+            target, sqrt(sum((w * MOE)**2)) (Census ACS handbook, 2020,
+            chapter 8), assuming independent estimates and fixed allocation
+            shares. The MOE of an estimate listed in intensive_columns is
+            excluded with a warning (#1477; see CrosswalkProcessor.transform).
         include_geometry: If True, include geometry from target year
         dataset: Census dataset ('acs5', 'acs1')
         strict_years: If True (default), raise ValueError when any requested year
@@ -272,7 +278,7 @@ def _normalize_boundaries_multi_year(
             df.get('GEOID', ()), year, target_year, geography_level,
         )
 
-    from ..crosswalk.crosswalk_processor import apply_crosswalk
+    from ..crosswalk.crosswalk_processor import _acs_moe_columns, apply_crosswalk
 
     normalized = {}
 
@@ -299,8 +305,12 @@ def _normalize_boundaries_multi_year(
         )
 
         if intensive_columns is None:
+            # ACS margins of error are combined by root-sum-of-squares, not
+            # summed (#1477), so they are not listed as extensive.
+            moe_columns = set(_acs_moe_columns(df.columns))
             numeric = [
-                c for c in df.select_dtypes(include='number').columns if c != 'GEOID'
+                c for c in df.select_dtypes(include='number').columns
+                if c != 'GEOID' and c not in moe_columns
             ]
             if numeric:
                 log.warning(
@@ -823,9 +833,15 @@ class LongitudinalAligner:
         carried: List[str] = []
 
         if intensive_columns is None:
+            # ACS margins of error are combined by root-sum-of-squares, not
+            # disaggregated as counts (#1477), so they are not listed here.
+            from ..crosswalk.crosswalk_processor import _acs_moe_columns
+
+            moe_columns = set(_acs_moe_columns(df.columns))
             numeric = [
                 c for c in df.columns
-                if c != geoid_column and df[c].dtype.kind in ("i", "f")
+                if c != geoid_column and c not in moe_columns
+                and df[c].dtype.kind in ("i", "f")
             ]
             if numeric:
                 log.warning(
@@ -868,6 +884,9 @@ class LongitudinalAligner:
                         **carry_kwargs,
                     )
                     method = "areal"
+                    # Areal interpolation drops ACS MOE columns (#1477); carry
+                    # only coverage that is still present into a later step.
+                    carried = [c for c in carried if c in current_df.columns]
                     warnings.append(
                         f"Used areal interpolation for {src}→{tgt} (crosswalk unavailable)"
                     )
@@ -881,6 +900,14 @@ class LongitudinalAligner:
                         f"{src}→{tgt}: crosswalk unavailable ({exc}); "
                         f"areal interpolation failed ({areal_exc})"
                     ) from areal_exc
+
+        if method == "crosswalk" and len(chain) > 1:
+            # Step by step, pieces of one source that meet again in a later
+            # step look like distinct sources; recompute the MOEs over the
+            # whole chain so they add linearly (#1477).
+            current_df = self._recompute_chain_moes(
+                df, current_df, chain, geo, sfips, geoid_column,
+            )
 
         return AlignmentResult(
             data=current_df,
@@ -926,6 +953,73 @@ class LongitudinalAligner:
     # --------------------------------------------------------------------- #
     # Internal helpers
     # --------------------------------------------------------------------- #
+
+    @staticmethod
+    def _recompute_chain_moes(
+        source_df: pd.DataFrame,
+        aligned_df: pd.DataFrame,
+        chain: List[tuple],
+        geography_level: str,
+        state_fips: Optional[str],
+        geoid_column: str,
+    ) -> pd.DataFrame:
+        """Recompute ACS MOE columns over a whole crosswalk chain (#1477).
+
+        Each crosswalk step combines pieces of one source linearly and
+        distinct sources by root-sum-of-squares, but across steps a split
+        rejoined by a later step arrives as two sources, although both pieces
+        come from one original estimate. This composes the chain's
+        allocation weights into one coefficient per original row and final
+        target (unmatched GEOIDs keep themselves with weight 1, as in
+        ``CrosswalkProcessor.transform``), then applies the same rule once:
+        per original row linear, across original rows root-sum-of-squares.
+        A missing or unusable original MOE with a nonzero coefficient makes
+        that target's MOE missing. Coverage columns are left as computed by
+        the steps.
+        """
+        from ..crosswalk import crosswalk_processor as cp
+
+        moe_cols = [
+            c for c in cp._acs_moe_columns(source_df.columns)
+            if c in aligned_df.columns
+        ]
+        if not moe_cols:
+            return aligned_df
+
+        # One lineage row per (original row, current GEOID), starting at itself.
+        lineage = pd.DataFrame({
+            "orig": range(len(source_df)),
+            "geoid": source_df[geoid_column].to_numpy(),
+            "coef": 1.0,
+        })
+        for src, tgt in chain:
+            xwalk = cp.get_crosswalk(
+                source_year=src, target_year=tgt,
+                geography_level=geography_level, state_fips=state_fips,
+            )[["source_geoid", "target_geoid", "area_weight"]]
+            step = lineage.merge(xwalk, left_on="geoid", right_on="source_geoid", how="left")
+            unmatched = step["target_geoid"].isna()
+            step.loc[unmatched, "target_geoid"] = step.loc[unmatched, "geoid"]
+            step.loc[unmatched, "area_weight"] = 1.0
+            step["coef"] = step["coef"] * step["area_weight"].astype(float)
+            lineage = (
+                step.groupby(["orig", "target_geoid"], as_index=False, dropna=False)["coef"]
+                .sum()
+                .rename(columns={"target_geoid": "geoid"})
+            )
+
+        result = aligned_df.copy()
+        for col in moe_cols:
+            moe = cp._usable_moe(source_df[col]).to_numpy()
+            frame = lineage.assign(moe=moe[lineage["orig"].to_numpy()])
+            frame["contribution"] = frame["coef"] * frame["moe"]
+            combined = cp._rss_over_sources(frame, "contribution", "geoid", "orig")
+            missing_targets = frame.loc[
+                frame["moe"].isna() & frame["coef"].ne(0), "geoid"
+            ].unique()
+            combined[combined.index.isin(missing_targets)] = float("nan")
+            result[col] = result[geoid_column].map(combined)
+        return result
 
     @staticmethod
     def _transition_chain(
@@ -1017,6 +1111,9 @@ class LongitudinalAligner:
         crosswalk step; they are area-weighted averaged like intensive columns.
         An extensive target that overlaps a source with a missing value is
         NaN (see ``interpolate_areal``), as on the crosswalk path (#1945).
+        ACS margin-of-error columns (``..._NNNM``) and coverage carried for
+        them are excluded with a warning: the backend cannot propagate their
+        uncertainty (#1477).
         """
         try:
             from ..interpolation.areal import interpolate_areal
@@ -1056,9 +1153,28 @@ class LongitudinalAligner:
                 dropped, len(df), geoid_column, source_year,
             )
 
+        # The interpolation backend splits extensive columns like counts and has
+        # no uncertainty propagation, so ACS margins of error (and coverage
+        # carried for them) are excluded rather than split as counts (#1477).
+        from ..crosswalk.crosswalk_processor import _acs_moe_columns
+
+        moe_columns = set(_acs_moe_columns(df.columns))
+        moe_columns |= {
+            c for c in df.columns
+            if isinstance(c, str) and c.endswith("_coverage")
+            and c[: -len("_coverage")] in moe_columns
+        }
+        if moe_columns:
+            log.warning(
+                "Excluding ACS margin-of-error columns %s from areal "
+                "interpolation: it cannot propagate their uncertainty and "
+                "would split them as counts.",
+                sorted(moe_columns),
+            )
         numeric_cols = [
             c for c in df.columns
-            if c != geoid_column and df[c].dtype.kind in ("i", "f")
+            if c != geoid_column and c not in moe_columns
+            and df[c].dtype.kind in ("i", "f")
         ]
         intensive_set = set(intensive_columns or ())
         # Coverage carried from an earlier crosswalk step is a fraction, so it

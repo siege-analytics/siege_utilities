@@ -88,7 +88,15 @@ class TemporalTimeseriesBuilder:
             geography_type: Geography level name
             snapshots_df: Pre-loaded snapshots DataFrame with columns:
                 boundary_id, year, values (dict column), moe_values (dict column).
-                If None, loads from self.store.
+                If None, loads from self.store. Snapshots keep the Census API
+                names (see ``TemporalDemographicService.build_snapshots``), so
+                the MOE of an ACS estimate ``..._NNNE`` is looked up under
+                ``..._NNNM``; if that key is absent, under the variable's own
+                code, for snapshots that key MOEs by estimate. A stored MOE
+                that is not a usable margin (text such as ``"***"``, or a
+                negative Census jam value) is reported as ``None``, with one
+                warning per call naming the variables affected; a numeric
+                string is coerced.
 
         Returns:
             List of TimeseriesBuildResult (one per variable), with
@@ -132,7 +140,14 @@ class TemporalTimeseriesBuilder:
         # instead of filtering the whole frame per boundary per variable (#1891).
         boundary_ids = None
         boundary_positions: list[list[int]] = []
+        unusable_moe_count = 0
+        unusable_moe_variables: list[str] = []
         for variable in variables:
+            # build_snapshots keeps API names: an estimate ``..._NNNE`` has its
+            # MOE under ``..._NNNM`` (#1477). Other names keep their own key.
+            moe_keys = (
+                [variable[:-1] + "M", variable] if variable.endswith("E") else [variable]
+            )
             result = TimeseriesBuildResult(
                 variable_code=variable,
                 geography_type=geography_type,
@@ -165,8 +180,11 @@ class TemporalTimeseriesBuilder:
                         if val is not None:
                             values_by_year[yr] = val
                             moe_vals = row.get("moe_values", {})
-                            if isinstance(moe_vals, dict) and variable in moe_vals:
-                                moe_by_year[yr] = moe_vals[variable]
+                            if isinstance(moe_vals, dict):
+                                for key in moe_keys:
+                                    if key in moe_vals:
+                                        moe_by_year[yr] = moe_vals[key]
+                                        break
 
                 if len(values_by_year) < 2:
                     result.records_skipped += 1
@@ -174,7 +192,13 @@ class TemporalTimeseriesBuilder:
 
                 s_years = sorted(values_by_year.keys())
                 s_values = [values_by_year[y] for y in s_years]
-                s_moe = [moe_by_year.get(y) for y in s_years]
+                s_moe, unusable = self._usable_moe_list(
+                    [moe_by_year.get(y) for y in s_years]
+                )
+                if unusable:
+                    unusable_moe_count += unusable
+                    if variable not in unusable_moe_variables:
+                        unusable_moe_variables.append(variable)
 
                 mean_val = sum(s_values) / len(s_values)
                 std_dev = self._std_dev(s_values, mean_val)
@@ -207,7 +231,40 @@ class TemporalTimeseriesBuilder:
                 variable, result.records_created, result.records_skipped,
             )
 
+        if unusable_moe_count:
+            log.warning(
+                "%d MOE values were not usable margins (non-numeric, such as "
+                "the Census annotation '***', or a negative Census jam value) "
+                "and are reported as None in the series of: %s",
+                unusable_moe_count, ", ".join(unusable_moe_variables),
+            )
         return results
+
+    @staticmethod
+    def _usable_moe_list(raw: list[Any]) -> tuple[list[Any], int]:
+        """Apply the shared usable-MOE rule to one series' stored MOEs.
+
+        Uses the same rule as the crosswalk processor
+        (``siege_utilities.geo._acs_moe.usable_moe``): a numeric string is
+        coerced to a float; a non-numeric value or a negative Census jam value
+        becomes ``None``. A usable number keeps its stored value and type.
+        Returns the MOE list and how many stored values were unusable.
+        """
+        import pandas as _pd
+
+        from .._acs_moe import usable_moe
+
+        stored = _pd.Series(raw, dtype=object)
+        usable = usable_moe(stored)
+        moe: list[Any] = []
+        for original, number in zip(raw, usable.tolist()):
+            if math.isnan(number):
+                moe.append(None)
+            elif isinstance(original, (int, float)) and not isinstance(original, bool):
+                moe.append(original)
+            else:
+                moe.append(number)
+        return moe, int((stored.notna() & usable.isna()).sum())
 
     @staticmethod
     def _positions_by_boundary(
@@ -310,7 +367,9 @@ class TemporalDemographicService:
                 uses all columns except geoid_column and 'NAME'.
 
         Returns:
-            List of DemographicSnapshotSchema instances
+            List of DemographicSnapshotSchema instances. ``values`` and
+            ``moe_values`` keep the API column names: estimates under
+            ``..._NNNE`` and their MOEs under ``..._NNNM``.
         """
         if variable_columns is None:
             exclude = {geoid_column, "NAME", "name", "state", "county", "tract"}
