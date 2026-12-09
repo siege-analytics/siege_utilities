@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
-- `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`
-  resolve database, schema and table names the way Snowflake resolves
-  unquoted names (#1421). 3.23.0 sent these names unquoted; since 4.0.0 the
+- `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`,
+  and the top-level `upload_to_snowflake`, which forwards its `table_name`
+  to `upload_dataframe`, resolve database, schema and table names the way
+  Snowflake resolves unquoted names (#1421). 3.23.0 sent these names unquoted; since 4.0.0 the
   connector wrapped each name in double quotes with its case kept, so a
   lower-case name such as
   `database="analytics"` asked for a case-sensitive `"analytics"` and missed
@@ -21,7 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `ANALYTICS` both address `ANALYTICS`. A plain name in mixed case keeps
   its case (`MyTable`). A name passed with its own double quotes is used
   exactly: `'"events"'` addresses `events`, and a quoted name may contain
-  spaces (`'"My Table"'`) but no double quote or control character.
+  spaces (`'"My Table"'`) but no double quote and no character that is not
+  printable, such as a control character, a zero-width space or a no-break
+  space. A name of more than 255 characters, or a plain name with a trailing
+  newline, now raises `ValueError` before any SQL.
   Overwrite staging tables are named from the resolved name, so
   `table_name="events"` stages in `EVENTS_SU_STAGE_<12 hex>`. DataFrame
   column labels are unchanged: they keep their exact case, as `write_pandas`
@@ -32,8 +36,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Migration:** a table, schema or database whose stored name is all lower
   case, such as a table this connector created from 4.0.0 to 7.0.0 with
   `auto_create_table=True` and a lower-case `table_name`, is no longer
-  reached by its plain lower-case name. Pass it in double quotes
-  (`table_name='"events"'`), or rename the object to its upper-case form
+  reached by its plain lower-case name. With the default
+  `auto_create_table=True` the upload does not fail for such a table:
+  `upload_dataframe(df, "events")` creates and loads a new table `EVENTS`,
+  with `overwrite=True` as well, and the existing `"events"` table keeps its
+  old rows, so readers of it see stale data. With `auto_create_table=False`
+  it raises, because `EVENTS` does not exist. The connector now runs one
+  `INFORMATION_SCHEMA` query per upload of a plain lower-case table name
+  and logs a WARNING naming both tables when one is stored under the
+  lower-case spelling; it does not raise. After upgrading, check for both
+  spellings, then pass the name in double quotes (`table_name='"events"'`),
+  or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
 ## [7.0.0] - 2026-12-01
