@@ -225,6 +225,76 @@ def test_percent_moe_is_excluded_with_a_warning(caplog):
     assert any(pm in r.getMessage() for r in caplog.records)
 
 
+def test_percent_moe_is_excluded_even_when_its_estimate_is_not_intensive(caplog):
+    # Pins the percent rule on its own: nothing is listed as intensive, so only
+    # the "...PM" rule can exclude the MOE.
+    pe, pm = "DP05_0002PE", "DP05_0002PM"
+    with caplog.at_level(logging.WARNING, logger=PROC_LOG):
+        out = _transform(
+            [("A", "T", 1.0), ("B", "T", 1.0)],
+            pd.DataFrame({"GEOID": ["A", "B"], pe: [40.0, 60.0], pm: [3.0, 4.0]}),
+        )
+    assert pe in out.columns
+    assert pm not in out.columns and f"{pm}_coverage" not in out.columns
+    assert any(pm in r.getMessage() and "percent" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("moe", [
+    "B05001PR_001M",       # detailed, Puerto Rico
+    "B06004APR_001M",      # detailed, race iteration, Puerto Rico
+    "S0601PR_C01_001M",    # subject, Puerto Rico
+    "DP02PR_0001M",        # profile, Puerto Rico
+    "K200501PR_001M",      # supplemental, Puerto Rico
+])
+def test_puerto_rico_moe_codes_are_combined_by_root_sum_of_squares(moe):
+    out = _transform(
+        [("A", "T", 1.0), ("B", "T", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B"], moe[:-1] + "E": [1.0, 1.0], moe: [3.0, 4.0]}),
+    )
+    assert out.loc["T", moe] == pytest.approx(5.0)  # not 7
+
+
+@pytest.mark.parametrize("name", ["TOTPR", "POP_PR", "PRM", "AREAPR_M", "B01001PR_001MA"])
+def test_non_acs_names_ending_in_pr_or_m_keep_count_behavior(name):
+    out = _transform(
+        [("A", "T", 1.0), ("B", "T", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B"], name: [3.0, 4.0]}),
+    )
+    assert out.loc["T", name] == 7.0
+
+
+def test_a_non_numeric_moe_is_missing_with_reduced_coverage_and_a_warning(caplog):
+    # "***" is the Census annotation for an MOE that could not be computed.
+    data = pd.DataFrame({"GEOID": ["A", "B", "C"], E: [1.0, 2.0, 3.0],
+                         M: pd.Series(["***", 4.0, 5.0], dtype=object)})
+    with caplog.at_level(logging.WARNING, logger=PROC_LOG):
+        out = _transform(
+            [("A", "T", 1.0), ("B", "T", 1.0), ("C", "U", 1.0)],
+            data, value_columns=[E, M],
+        )
+    assert np.isnan(out.loc["T", M])
+    assert out.loc["T", f"{M}_coverage"] == pytest.approx(0.5)
+    assert out.loc["U", M] == pytest.approx(5.0)
+    assert any(M in r.getMessage() and "non-numeric or negative" in r.getMessage()
+               for r in caplog.records)
+
+
+@pytest.mark.parametrize("jam", [-555555555, -666666666, -222222222])
+def test_a_census_jam_moe_never_becomes_a_positive_margin(caplog, jam):
+    data = pd.DataFrame({"GEOID": ["A", "B", "C"], E: [1.0, 2.0, 3.0],
+                         M: [float(jam), 4.0, float(jam)]})
+    with caplog.at_level(logging.WARNING, logger=PROC_LOG):
+        out = _transform(
+            # T: a merge with a jam contributor; U: an unchanged tract.
+            [("A", "T", 1.0), ("B", "T", 1.0), ("C", "U", 1.0)],
+            data,
+        )
+    assert np.isnan(out.loc["T", M])
+    assert np.isnan(out.loc["U", M])
+    assert out.loc["U", f"{M}_coverage"] == pytest.approx(0.0)
+    assert any("non-numeric or negative" in r.getMessage() for r in caplog.records)
+
+
 # --- 2. longitudinal paths -------------------------------------------------------
 
 STEP_2010_2020 = pd.DataFrame({

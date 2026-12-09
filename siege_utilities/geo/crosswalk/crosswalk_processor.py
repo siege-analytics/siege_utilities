@@ -48,12 +48,13 @@ log = logging.getLogger(__name__)
 
 
 # A Census ACS margin-of-error variable code: a table id (detailed, collapsed,
-# subject, profile or comparison profile table, with an optional
-# race/iteration letter), optional middle segments such as a subject-table
-# column (``_C01``) or a comparison-profile year (``_2020``), and a cell
-# number, ending in ``M`` (or ``PM`` for a percent). Estimates end in
-# ``E``/``PE``. Annotation columns (``...MA``/``...EA``) do not match.
-_ACS_MOE_CODE = re.compile(r'[A-Z]+\d+[A-Z]?(?:_C?\d+)*_\d+P?M')
+# subject, profile, supplemental or comparison profile table, with an
+# optional race/iteration letter and an optional Puerto Rico ``PR`` suffix,
+# so ``B05001PR`` and ``B06004APR`` match), optional middle segments such as
+# a subject-table column (``_C01``) or a comparison-profile year (``_2020``),
+# and a cell number, ending in ``M`` (or ``PM`` for a percent). Estimates end
+# in ``E``/``PE``. Annotation columns (``...MA``/``...EA``) do not match.
+_ACS_MOE_CODE = re.compile(r'[A-Z]+\d+[A-Z]?(?:PR)?(?:_C?\d+)*_\d+P?M')
 
 
 def _acs_moe_columns(columns: Iterable) -> List[str]:
@@ -239,10 +240,20 @@ class CrosswalkProcessor:
         contributions, sqrt(sum((w * MOE)**2)) (U.S. Census Bureau,
         "Understanding and Using American Community Survey Data", 2020,
         chapter 8, formula (1) for a sum and formula (9) with a fixed share
-        ``w``). This approximation assumes independent source estimates and
+        ``w``). This approximation assumes independent contributions and
         fixed allocation shares; it ignores covariance and allocation
-        uncertainty. A missing contributing MOE makes the target MOE missing,
-        like an estimate (#1945). The MOE is excluded with a warning when the
+        uncertainty. Contributions that come from the same source estimate
+        are not independent: when two pieces of one source reach the same
+        target (two crosswalk rows from one source to one target, or a
+        source split by one step and rejoined by a later step of a chained
+        alignment), the exact MOE is the linear sum of ``w * MOE`` and this
+        formula understates it, by a factor of ``1/sqrt(k)`` for ``k``
+        equal pieces. A missing contributing MOE makes the target MOE
+        missing, like an estimate (#1945); a non-numeric MOE value (for
+        example the Census annotation ``"***"``) or a negative one (a
+        Census jam value such as ``-555555555``) counts as missing, with a
+        warning, so it never becomes a positive margin. The MOE is
+        excluded with a warning when the
         formula does not apply: any other aggregation_func, an MOE or its
         estimate listed in intensive_variables, or a percent MOE
         (``..._NNNPM``), whose uncertainty needs the proportion formula.
@@ -469,6 +480,27 @@ class CrosswalkProcessor:
                 return pd.to_numeric(merged[name], errors='coerce').fillna(0.0)
             return merged[col].notna().astype(float)
 
+        # An MOE value that is not a usable margin is missing (#1945), not
+        # skipped and not squared into a positive margin: a non-numeric entry
+        # such as the Census annotation "***", or a negative number such as a
+        # Census jam value (-555555555, -666666666, ...; a margin of error is
+        # never negative). Converting it to NaN here lets the missing-
+        # contributor rule and coverage below treat it like any missing value.
+        for col in extensive_cols:
+            if col not in rss_moes:
+                continue
+            raw = merged[col]
+            moe = pd.to_numeric(raw, errors='coerce').astype(float)
+            unusable = (raw.notna() & moe.isna()) | (moe < 0)
+            if unusable.any():
+                log.warning(
+                    "ACS margin-of-error column %s has %d non-numeric or negative "
+                    "value(s) (Census annotation codes); they are treated as "
+                    "missing, so the targets they contribute to have no MOE.",
+                    col, int(unusable.sum()),
+                )
+            merged[col] = moe.mask(unusable)
+
         # Apply weights to extensive value columns (for splits/merges). A
         # contributing row is a row with nonzero weight; a missing value on one
         # makes the target total missing (#1945), so mark those rows.
@@ -477,9 +509,9 @@ class CrosswalkProcessor:
                 # An ACS MOE contributes (w * MOE)**2; the target MOE is the
                 # square root of the summed contributions (root-sum-of-squares,
                 # Census ACS handbook 2020, ch. 8, formulas (1) and (9); see
-                # transform's docstring). Float first so large MOEs cannot
-                # overflow an integer square.
-                moe = pd.to_numeric(merged[col], errors='coerce').astype(float)
+                # transform's docstring). The column is already float above,
+                # so large MOEs cannot overflow an integer square.
+                moe = merged[col]
                 merged[f'{R}weighted_{col}'] = (moe * merged[c_weight].astype(float)) ** 2
             else:
                 merged[f'{R}weighted_{col}'] = merged[col] * merged[c_weight]

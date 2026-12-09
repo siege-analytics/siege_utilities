@@ -42,9 +42,25 @@ Review-Tier: C. Library behavior changes for callers (MOE values and, in unsuppo
 | Error-path coverage | flags `geo/_geographic_crs.py` and `reporting/_brand_colors.py`, unchanged from develop |
 | Notebook and example impact | none call the changed functions |
 
+## Review round (independent review of `f37d4038`)
+
+The independent review passed the code and raised findings, four of which are fixed in this additive commit and one documented:
+
+| Finding | Change | Evidence |
+|---|---|---|
+| S3-1 Puerto Rico table codes not recognised | Pattern allows an optional `PR` suffix after the table id and race letter (`B05001PR`, `B06004APR`, `S0601PR`, `DP02PR`, `K200501PR`) | 5 parametrized cases merge MOEs 3 and 4 to 5; on `f37d4038` all 5 give 7. Negatives `TOTPR`, `POP_PR`, `PRM`, `AREAPR_M`, `B01001PR_001MA` keep count behavior |
+| S3-3 non-numeric MOE ignored with coverage 1.0 | MOE columns are coerced to float before coverage and the missing flag; a non-numeric value is missing (#1945) with a WARNING | `"***"` in an explicitly listed MOE column: target MOE NaN, coverage 0.5, warning; fails on `f37d4038` |
+| S3-4 jam values lose their sign | A negative MOE (a margin is never negative) is missing with a WARNING, never squared into a positive margin | `-555555555`, `-666666666`, `-222222222` on a merge and on an unchanged tract: NaN, unchanged-tract coverage 0.0; each fails on `f37d4038` |
+| S3-5 percent rule not pinned | New test with the percent estimate not listed as intensive | With the percent rule removed (temporary mutant, reverted), the new test fails and the older percent test still passes |
+| S3-2 pieces of one source meeting again | Documented in the `transform` docstring and the CHANGELOG (understatement by `1/sqrt(k)`); follow-up issue drafted | Behavior unchanged |
+
+Also corrected: the CHANGELOG no longer says the builder "always" returned `None` (estimate-keyed snapshots returned MOEs before).
+
+Results of this round (local, Python 3.11): the regression file has 37 tests, 37 passed here and 9 failed on `f37d4038` (the 5 Puerto Rico, the non-numeric and the 3 jam cases); the 68 related files (the 67 above plus this file) give 1929 passed, 42 skipped, with the same 2 environmental failures and 5 uncollectable files as develop; exception contracts 0 unlisted, 0 stale; broad except 0 unreviewed; flake8 ratchet rules clean.
+
 ## Independent review
 
-Pending. The independent review of this head will be posted on the pull request.
+The independent review of `f37d4038` passed the code (no S1 or S2). A delta review of the head with these fixes follows.
 
 ## Lead review
 
