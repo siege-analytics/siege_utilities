@@ -261,10 +261,14 @@ def _normalize_boundaries_multi_year(
         Dictionary with normalized DataFrames
 
     Raises:
-        ValueError: CT county-equivalent or descendant data would cross the
+        ValueError: CT county-equivalent or descendant data (county
+            subdivision, tract, block group, block) would cross the
             unsupported 2022 planning-region recode to reach target_year.
             Recognized levels outside that recode, such as SLDU/SLDL, are
-            not checked.
+            not checked. Integer GEOIDs are zero-padded to the level's GEOID
+            length before the check; with an absent or unrecognized
+            geography_level they cannot be padded and raise when the data
+            crosses 2022.
     """
     # Check before decennial-vintage equality can bypass normalization.
     for year, df in yearly_data.items():
