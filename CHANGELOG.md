@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI gates now detect what they claim to check (#1612). These are
+  development tooling changes; no library behaviour changes.
+  - **Lint ratchet** (phases 2-4): fails when flake8 exits with a code other
+    than 0 or 1, writes to stderr, or cannot be run, instead of reading that as
+    "no violations". Phase 4 fingerprints carry a per-file occurrence number,
+    so a second copy of a baselined violation is new.
+  - **Lazy-import integrity:** a registry entry whose module cannot be
+    imported because an optional dependency is missing is now checked from
+    the module's source instead of skipped. That covers packages whose own
+    `__init__` needs an optional dependency, and packages that keep their
+    lazy map in `_LAZY`. In CI's no-extras job, 551 names that were skipped
+    are now verified, and a name the source does not define fails.
+  - **Unbounded-I/O scanner:** resolves import aliases (`import subprocess as
+    sp`, `from subprocess import run`) and flags `communicate()`/`wait()`
+    without a timeout on `subprocess.Popen` objects. A reviewed exception is
+    waived with `# unbounded-io: ok -- <reason>` on the call's line.
+  - **Extras coherence:** checks every package of each extra, not one per
+    extra, and reports third-party imports that no declared package
+    provides. Known exceptions are listed with a reason, and an entry that no
+    longer matches a finding fails.
+  - **Coverage:** settings moved from `pytest.ini`, which coverage.py does not
+    read, to `pyproject.toml`, so the `omit` list (the in-package test
+    modules) now takes effect.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

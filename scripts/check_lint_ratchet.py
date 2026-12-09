@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""Lint ratchet checks for phases 2-4."""
+"""Lint ratchet checks for phases 2-4.
+
+flake8 itself must succeed: an exit code other than 0 (clean) or 1
+(violations found), or any output on stderr, fails the phase instead of
+reading as "no violations". Fingerprints are ``path::code::text::N``, where
+N numbers the identical violations in that file, so a second copy of a
+baselined violation is a new fingerprint.
+"""
 
 from __future__ import annotations
 
 import argparse
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 PHASE1_RULES = "E722,F601,F403,F405"
@@ -44,7 +52,17 @@ def resolve_base_head(base_sha: str | None, head_sha: str | None, base_ref: str)
         return parent, head
 
 
+class Flake8Failed(RuntimeError):
+    """flake8 did not run cleanly, so its output cannot be trusted."""
+
+
 def flake8_fingerprints(paths: list[str], select_rules: str) -> tuple[int, list[str], str]:
+    """Return (returncode, fingerprints, stderr) for *paths*.
+
+    Raises:
+        Flake8Failed: flake8 could not be run, exited with a code other
+            than 0 or 1, or wrote to stderr.
+    """
     if not paths:
         return 0, [], ""
 
@@ -54,9 +72,24 @@ def flake8_fingerprints(paths: list[str], select_rules: str) -> tuple[int, list[
         "--format=%(path)s::%(code)s::%(text)s",
         *paths,
     ]
-    cp = run(cmd)
+    try:
+        cp = run(cmd)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Flake8Failed(f"flake8 could not be run: {exc}") from exc
+    stderr = cp.stderr.strip()
+    if cp.returncode not in (0, 1) or stderr:
+        raise Flake8Failed(
+            f"flake8 exited {cp.returncode}"
+            + (f" with stderr:\n{stderr}" if stderr else " with no stderr")
+        )
     lines = [line.strip() for line in cp.stdout.splitlines() if line.strip()]
-    return cp.returncode, sorted(set(lines)), cp.stderr.strip()
+    counts = Counter(lines)
+    fingerprints = [
+        f"{line}::{occurrence}"
+        for line, total in counts.items()
+        for occurrence in range(1, total + 1)
+    ]
+    return cp.returncode, sorted(fingerprints), stderr
 
 
 def check_phase2(base: str, head: str) -> int:
@@ -186,24 +219,29 @@ def main() -> int:
     parser.add_argument("--update-baseline", action="store_true")
     args = parser.parse_args()
 
-    if args.phase == "phase4":
-        return check_phase4(update_baseline=args.update_baseline)
+    try:
+        if args.phase == "phase4":
+            return check_phase4(update_baseline=args.update_baseline)
 
-    base, head = resolve_base_head(args.base_sha or None, args.head_sha or None, args.base_ref)
+        base, head = resolve_base_head(args.base_sha or None, args.head_sha or None, args.base_ref)
 
-    if args.phase == "phase2":
-        return check_phase2(base, head)
-    if args.phase == "phase3":
-        return check_phase3(base, head)
+        if args.phase == "phase2":
+            return check_phase2(base, head)
+        if args.phase == "phase3":
+            return check_phase3(base, head)
 
-    if args.phase == "all":
-        rc = check_phase2(base, head)
-        if rc != 0:
-            return rc
-        rc = check_phase3(base, head)
-        if rc != 0:
-            return rc
-        return check_phase4(update_baseline=args.update_baseline)
+        if args.phase == "all":
+            rc = check_phase2(base, head)
+            if rc != 0:
+                return rc
+            rc = check_phase3(base, head)
+            if rc != 0:
+                return rc
+            return check_phase4(update_baseline=args.update_baseline)
+    except Flake8Failed as exc:
+        print(f"Lint ratchet {args.phase}: FAIL")
+        print(f"- {exc}")
+        return 1
 
     print(f"Unknown phase: {args.phase}")
     return 2

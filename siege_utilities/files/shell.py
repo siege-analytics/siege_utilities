@@ -266,7 +266,7 @@ def run_subprocess(command_list: Union[str, List[str]],
             stdout, stderr = p.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             p.kill()
-            stdout, stderr = p.communicate()
+            stdout, stderr = p.communicate()  # unbounded-io: ok -- post-kill drain of a killed process
             log_error("Subprocess timed out (arguments and output omitted)")
             raise subprocess.TimeoutExpired(
                 '[REDACTED]', timeout,

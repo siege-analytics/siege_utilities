@@ -15,98 +15,156 @@ positives are preferred to false negatives -- a reviewer can dismiss a
 false positive with a one-line comment; a false negative ships a bug.
 
 Targeted surfaces:
-  - subprocess.run / Popen.communicate / Popen.wait
+  - subprocess.{run,call,check_call,check_output}
+  - Popen.communicate / Popen.wait, on objects bound from subprocess.Popen(...)
+    (by assignment, ``with ... as``, or called directly on the Popen call)
   - requests.{get,post,put,delete,head,patch,request}
   - httpx.{get,post,...}
   - urllib.request.urlopen
   - socket.create_connection
   - sqlite3.connect (param is also 'timeout')
+
+Import aliases are resolved per file: ``import subprocess as sp``,
+``from subprocess import run, Popen``, ``from urllib.request import
+urlopen`` and similar forms are matched like the dotted names above.
+A name that no import in the file binds is taken literally, as before.
+
+A timeout passed positionally counts (``p.wait(5)``, ``p.communicate(data,
+10)``). A reviewed exception is waived with a comment on the call's line:
+``# unbounded-io: ok -- <reason>``; the reason must not be empty.
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import re
 import sys
 from pathlib import Path
 from typing import Iterator
 
 
-# (module-prefix, attr_name) pairs we recognize. Module-prefix matches
-# the LEAF of the dotted attribute chain; we'll walk back to confirm.
-SUBPROCESS_FUNCS = {"run", "call", "check_call", "check_output", "communicate", "wait"}
+SUBPROCESS_FUNCS = {"run", "call", "check_call", "check_output"}
 REQUESTS_FUNCS = {"get", "post", "put", "delete", "head", "patch", "request"}
 HTTPX_FUNCS = REQUESTS_FUNCS
-URLLIB_FUNCS = {"urlopen"}
-SOCKET_FUNCS = {"create_connection"}
-SQLITE_FUNCS = {"connect"}
+
+# Canonical dotted call targets that must carry a timeout.
+TARGETS = (
+    {f"subprocess.{f}" for f in SUBPROCESS_FUNCS}
+    | {f"requests.{f}" for f in REQUESTS_FUNCS}
+    | {f"httpx.{f}" for f in HTTPX_FUNCS}
+    | {"urllib.request.urlopen", "socket.create_connection", "sqlite3.connect"}
+)
+POPEN = "subprocess.Popen"
+# Popen method -> number of positional arguments that reach ``timeout``.
+POPEN_METHODS = {"communicate": 2, "wait": 1}
+
+WAIVER = re.compile(r"#\s*unbounded-io:\s*ok\s*--\s*\S")
 
 
-def _leftmost_name(node: ast.AST) -> str | None:
-    """Return the leftmost Name in an attribute chain, or None."""
+def _attr_chain(node: ast.AST) -> str | None:
+    """Return a dotted chain for Name/Attribute nodes, or None."""
+    parts: list[str] = []
     while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
         node = node.value
     if isinstance(node, ast.Name):
-        return node.id
+        parts.append(node.id)
+        return ".".join(reversed(parts))
     return None
 
 
-def _attr_chain(node: ast.Attribute) -> str:
-    """Return the dotted attribute chain as a string."""
-    parts: list[str] = [node.attr]
-    cur: ast.AST = node.value
-    while isinstance(cur, ast.Attribute):
-        parts.append(cur.attr)
-        cur = cur.value
-    if isinstance(cur, ast.Name):
-        parts.append(cur.id)
-    return ".".join(reversed(parts))
+def _import_aliases(tree: ast.AST) -> dict[str, str]:
+    """Map each name bound by an import in *tree* to its dotted origin."""
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    aliases[alias.asname] = alias.name
+                else:
+                    top = alias.name.split(".")[0]
+                    aliases[top] = top
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                if alias.name != "*":
+                    aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return aliases
 
 
-def _check_call(call: ast.Call) -> str | None:
-    """Return the rule violation label, or None if call is fine."""
-    func = call.func
-    # Resolve the function name + likely module
-    if not isinstance(func, ast.Attribute):
-        return None
-    attr = func.attr
-    leftmost = _leftmost_name(func)
+def _canonical(func: ast.AST, aliases: dict[str, str]) -> str | None:
+    """Resolve a call's function to its dotted origin through import aliases."""
     chain = _attr_chain(func)
-
-    # Map to canonical rule label
-    label: str | None = None
-    if leftmost == "subprocess" and attr in SUBPROCESS_FUNCS:
-        label = f"subprocess.{attr}"
-    elif leftmost == "requests" and attr in REQUESTS_FUNCS:
-        label = f"requests.{attr}"
-    elif leftmost == "httpx" and attr in HTTPX_FUNCS:
-        label = f"httpx.{attr}"
-    elif chain.endswith("urllib.request.urlopen") or (leftmost == "urllib" and attr == "urlopen"):
-        label = "urllib.request.urlopen"
-    elif leftmost == "socket" and attr in SOCKET_FUNCS:
-        label = f"socket.{attr}"
-    elif leftmost == "sqlite3" and attr in SQLITE_FUNCS:
-        label = f"sqlite3.{attr}"
-
-    if label is None:
+    if chain is None:
         return None
+    head, _, rest = chain.partition(".")
+    origin = aliases.get(head, head)
+    return f"{origin}.{rest}" if rest else origin
 
-    # Does the call have a timeout kwarg?
-    for kw in call.keywords:
-        if kw.arg == "timeout":
-            return None  # explicit timeout present (incl. timeout=None)
-    return label
+
+def _has_timeout(call: ast.Call, positional_slot: int | None = None) -> bool:
+    if any(kw.arg == "timeout" for kw in call.keywords):
+        return True  # explicit timeout present (incl. timeout=None)
+    return positional_slot is not None and len(call.args) >= positional_slot
+
+
+def _popen_receivers(tree: ast.AST, aliases: dict[str, str]) -> set[str]:
+    """Return the dotted names bound to a ``subprocess.Popen(...)`` call."""
+    receivers: set[str] = set()
+
+    def is_popen(value: ast.AST | None) -> bool:
+        return isinstance(value, ast.Call) and _canonical(value.func, aliases) == POPEN
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and is_popen(node.value):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            receivers.update(c for c in map(_attr_chain, targets) if c)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if is_popen(item.context_expr) and item.optional_vars is not None:
+                    chain = _attr_chain(item.optional_vars)
+                    if chain:
+                        receivers.add(chain)
+    return receivers
+
+
+def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
+                popen_receivers: set[str] | None = None) -> str | None:
+    """Return the rule violation label, or None if call is fine."""
+    aliases = aliases or {}
+    func = call.func
+    canonical = _canonical(func, aliases)
+    if canonical in TARGETS:
+        return None if _has_timeout(call) else canonical
+
+    if isinstance(func, ast.Attribute) and func.attr in POPEN_METHODS:
+        receiver = func.value
+        on_popen = (
+            (isinstance(receiver, ast.Call) and _canonical(receiver.func, aliases) == POPEN)
+            or _attr_chain(receiver) in (popen_receivers or set())
+        )
+        if on_popen and not _has_timeout(call, POPEN_METHODS[func.attr]):
+            return f"Popen.{func.attr}"
+    return None
 
 
 def scan_file(path: Path) -> Iterator[tuple[int, str]]:
     try:
-        tree = ast.parse(path.read_text(), filename=str(path))
+        source = path.read_text()
+        tree = ast.parse(source, filename=str(path))
     except (SyntaxError, UnicodeDecodeError):
         return
+    lines = source.splitlines()
+    aliases = _import_aliases(tree)
+    receivers = _popen_receivers(tree, aliases)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
-            label = _check_call(node)
-            if label is not None:
-                yield node.lineno, label
+            label = _check_call(node, aliases, receivers)
+            if label is None:
+                continue
+            line = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+            if WAIVER.search(line):
+                continue
+            yield node.lineno, label
 
 
 def main(argv: list[str] | None = None) -> int:
