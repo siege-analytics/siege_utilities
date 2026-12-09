@@ -718,9 +718,12 @@ class ReportGenerator:
         Args:
             report_content: Existing report content
             title: Section title
-            charts: List of chart images, or one image (a path, figure,
-                PIL image, buffer or flowable), which is treated as a list
-                of one
+            charts: List of chart images, or one image (a ``str`` or
+                ``Path``, a matplotlib figure, a PIL image, an
+                ``io.BytesIO`` or a ReportLab flowable), which is treated as
+                a list of one. Anything else that is not a list or tuple,
+                such as a generator, a set or a pandas Series, raises
+                ``ValueError``; pass ``list(...)`` instead.
             description: Section description
             level: Section level
             layout: Deprecated and ignored: charts are always stacked
@@ -736,7 +739,7 @@ class ReportGenerator:
                 DeprecationWarning,
                 stacklevel=2,
             )
-        if charts is not None and not isinstance(charts, (list, tuple, dict)):
+        if self._is_single_chart_image(charts):
             charts = [charts]
         content = {
             'charts': charts,
@@ -796,7 +799,8 @@ class ReportGenerator:
             title: Appendix title
             content: Appendix content. Text (a string, or a mapping with a
                 ``text`` string) is drawn as text for ``'data'`` and
-                ``'text'``; with ``'charts'`` a string is an image path.
+                ``'text'``. With ``'charts'`` a string must name an existing
+                image file; other text raises ``ValueError``.
             appendix_type: How the content is drawn:
 
                 - ``'data'`` (default): text as text; a DataFrame, a list of
@@ -825,6 +829,13 @@ class ReportGenerator:
         is_text = isinstance(content, str) or (
             isinstance(content, dict) and isinstance(content.get('text'), str)
         )
+        if appendix_type == 'charts' and is_text and not (
+            isinstance(content, str) and self._names_existing_file(content)
+        ):
+            raise ValueError(
+                "appendix_type='charts' takes images, got text that is not an "
+                "existing image file; use appendix_type='text' for text"
+            )
         # Build into a scratch report so a rejected appendix leaves the
         # caller's report unchanged.
         scratch: Dict[str, Any] = {'sections': []}
@@ -1379,6 +1390,32 @@ class ReportGenerator:
             jpeg.seek(0)
             return jpeg
         return png
+
+    @staticmethod
+    def _is_single_chart_image(chart: Any) -> bool:
+        """Whether *chart* is one image that ``_process_chart_list`` draws.
+
+        Mirrors that method's single-item branches: a ReportLab flowable, a
+        ``str`` or ``Path``, a matplotlib figure, a PIL-like image or an
+        ``io.BytesIO``. Collections and anything unrecognised return False.
+        """
+        import io
+
+        return (
+            hasattr(chart, 'drawOn')
+            or isinstance(chart, (str, Path))
+            or hasattr(chart, 'savefig')
+            or (hasattr(chart, 'save') and hasattr(chart, 'mode'))
+            or isinstance(chart, io.BytesIO)
+        )
+
+    @staticmethod
+    def _names_existing_file(text: str) -> bool:
+        """Whether *text* is the path of an existing file."""
+        try:
+            return Path(text).is_file()
+        except OSError:  # e.g. a name too long for the file system: prose, not a path
+            return False
 
     @staticmethod
     def _check_section_shape(section: Dict[str, Any]) -> None:

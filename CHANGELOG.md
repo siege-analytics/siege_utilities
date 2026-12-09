@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that `generate_pdf_report` cannot draw, with the same `ValueError` message
   the PDF build would give, and leave the report unchanged (#2090). This covers
   `add_section` (an unknown type, or content of the wrong shape for its type),
-  `add_text_section` (for example `None`), `add_table_section`, `add_map_section`
-  and `add_appendix`. Through 7.0.0 the bad section was added and only
+  `add_text_section` (for example `None`), `add_table_section`, `add_map_section`,
+  `add_chart_section` (for example a generator, a set, a pandas Series or a
+  number in place of a list of charts) and `add_appendix`. Through 7.0.0 the
+  bad section was added and only
   `generate_pdf_report` raised. `generate_pdf_report` now also raises
   `ValueError` for a report with no sections and no title, and writes no file,
   where it used to write a 0-page PDF. `create_content_page` raises
@@ -23,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that section silently. **Migration:** catch `ValueError` at the builder call
   instead of at `generate_pdf_report`, give an empty report a title or a
   section, and use one of the five `create_content_page` types.
+- `add_appendix(..., appendix_type=...)` now accepts only `'data'` (the
+  default), `'text'` or `'charts'`, and raises `ValueError` for any other value
+  (#2090). Through 7.0.0 the argument was ignored, so calls such as
+  `appendix_type="tables"`, `"methodology"`, `"DATA"` or `None` built the
+  appendix and now raise. With `appendix_type="charts"`, text is no longer drawn
+  as text: a mapping with a `text` string, or a string that does not name an
+  existing file, now raises `ValueError`, and a string naming an existing file
+  is drawn as that image. **Migration:** omit `appendix_type`, or pass one of
+  the three values; pass text with `appendix_type="text"` (or the default).
 
 ### Deprecated
 
@@ -43,11 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `add_appendix` now uses `appendix_type`, which it used to ignore, and stores
   it on the section: `'data'` (the default) draws a DataFrame, a list of rows or
   a list of record dictionaries as a table and text as text; `'text'` accepts
-  text only; `'charts'` draws images as `add_chart_section` does. Any other
-  value raises `ValueError`. Through 7.0.0 an appendix holding a DataFrame or
-  images was built and then rejected by `generate_pdf_report` (#2090).
-- `add_chart_section` accepts one image (a path, figure, PIL image, buffer or
-  flowable) as well as a list (#2090).
+  text only; `'charts'` draws images as `add_chart_section` does. Through 7.0.0
+  an appendix holding a DataFrame or images was built and then rejected by
+  `generate_pdf_report` (#2090). The new restriction on the argument's values
+  is listed under BREAKING.
+- `add_chart_section` accepts one image as well as a list: a `str` or `Path`, a
+  matplotlib figure, a PIL image, an `io.BytesIO` or a ReportLab flowable,
+  the single items the PDF build can draw (#2090). Any other non-list value is
+  rejected at the builder (see BREAKING).
 
 ### Documentation
 
