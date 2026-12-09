@@ -82,6 +82,111 @@ def test_builder_keeps_the_same_key_for_a_variable_that_is_not_an_acs_estimate()
     assert series.moe_values == [0.5, 0.6]
 
 
+SERVICES_LOG = "siege_utilities.geo.temporal.services"
+E2, M2 = "B01001_002E", "B01001_002M"
+
+
+def _unusable_moe_warnings(caplog):
+    return [r for r in caplog.records
+            if r.name == SERVICES_LOG and r.levelno == logging.WARNING and "MOE" in r.getMessage()]
+
+
+def test_a_text_moe_is_none_and_the_build_warns_once(caplog):
+    # "***" is allowed by the snapshot schema and kept by build_snapshots; on
+    # develop the series came back with the MOE as None. It must not fail the
+    # build, change any estimate, or hide the other years' MOEs.
+    snaps = pd.DataFrame([
+        {"boundary_id": "1", "year": 2018, "values": {E: 100, E2: 50}, "moe_values": {M: "***", M2: "***"}},
+        {"boundary_id": "1", "year": 2019, "values": {E: 110, E2: 55}, "moe_values": {M: 11, M2: 6}},
+        {"boundary_id": "2", "year": 2018, "values": {E: 200, E2: 90}, "moe_values": {M: 20, M2: 9}},
+        {"boundary_id": "2", "year": 2019, "values": {E: 210, E2: 95}, "moe_values": {M: 21, M2: 10}},
+    ])
+    with caplog.at_level(logging.WARNING, logger=SERVICES_LOG):
+        results = TemporalTimeseriesBuilder().build([E, E2], [2018, 2019], "tract", snapshots_df=snaps)
+    by_variable = {r.variable_code: {s.boundary_id: s for s in r.series} for r in results}
+    assert by_variable[E]["1"].values == [100, 110]
+    assert by_variable[E]["1"].moe_values == [None, 11]
+    assert by_variable[E2]["1"].values == [50, 55]
+    assert by_variable[E2]["1"].moe_values == [None, 6]
+    assert by_variable[E]["2"].moe_values == [20, 21]
+    assert by_variable[E2]["2"].moe_values == [9, 10]
+    warnings = _unusable_moe_warnings(caplog)
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert "2 MOE values" in message
+    assert E in message and E2 in message
+
+
+def test_a_text_moe_through_build_snapshots_is_none():
+    snaps = _snapshot_frame({2018: (100, "***"), 2019: (110, "11")})
+    series = TemporalTimeseriesBuilder().build(
+        [E], [2018, 2019], "tract", snapshots_df=snaps,
+    )[0].series[0]
+    assert series.values == [100, 110]
+    assert series.moe_values == [None, 11.0]
+
+
+def test_numeric_string_moes_are_coerced_without_a_warning(caplog):
+    snaps = pd.DataFrame([
+        {"boundary_id": "1", "year": 2018, "values": {E: 100}, "moe_values": {M: "10"}},
+        {"boundary_id": "1", "year": 2019, "values": {E: 110}, "moe_values": {M: "11"}},
+    ])
+    with caplog.at_level(logging.WARNING, logger=SERVICES_LOG):
+        series = TemporalTimeseriesBuilder().build(
+            [E], [2018, 2019], "tract", snapshots_df=snaps,
+        )[0].series[0]
+    assert series.moe_values == [10.0, 11.0]
+    assert _unusable_moe_warnings(caplog) == []
+
+
+def test_a_build_with_only_usable_moes_does_not_warn(caplog):
+    snaps = _snapshot_frame({2018: (100, 10), 2019: (110, 11)})
+    with caplog.at_level(logging.WARNING, logger=SERVICES_LOG):
+        TemporalTimeseriesBuilder().build([E], [2018, 2019], "tract", snapshots_df=snaps)
+    assert _unusable_moe_warnings(caplog) == []
+
+
+def test_jam_moes_in_a_raw_frame_are_none_in_the_series(caplog):
+    snaps = _snapshot_frame({2018: (100, -555555555), 2019: (110, 11), 2020: (120, -222222222)})
+    with caplog.at_level(logging.WARNING, logger=SERVICES_LOG):
+        series = TemporalTimeseriesBuilder().build(
+            [E], [2018, 2019, 2020], "tract", snapshots_df=snaps,
+        )[0].series[0]
+    assert series.values == [100, 110, 120]
+    assert series.moe_values == [None, 11, None]
+    assert len(_unusable_moe_warnings(caplog)) == 1
+
+
+def test_jam_moes_of_a_profile_table_through_the_api_conversion_are_none():
+    # The API conversion masks jam values only in detailed B and C tables, so a
+    # profile table's jam values reach build_snapshots as numbers.
+    from siege_utilities.geo.census.api import CensusAPI
+
+    estimate, moe = "DP05_0001E", "DP05_0001M"
+    svc = TemporalDemographicService()
+    rows = []
+    for year, est, err in ((2018, "100", "-555555555"), (2019, "110", "11"), (2020, "120", "-666666666")):
+        raw = pd.DataFrame({"GEOID": ["48201000100"], "NAME": ["Tract 1"], estimate: [est], moe: [err]})
+        snap = svc.build_snapshots(CensusAPI._convert_numeric_columns(raw), "tract", year)[0]
+        rows.append({"boundary_id": snap.boundary_id, "year": year,
+                     "values": snap.values, "moe_values": snap.moe_values})
+    series = TemporalTimeseriesBuilder().build(
+        [estimate], [2018, 2019, 2020], "tract", snapshots_df=pd.DataFrame(rows),
+    )[0].series[0]
+    assert series.values == [100, 110, 120]
+    assert series.moe_values == [None, 11, None]
+
+
+def test_the_builder_and_the_crosswalk_use_one_usable_moe_rule():
+    # One shared rule, so the two paths cannot drift apart.
+    from siege_utilities.geo import _acs_moe
+
+    assert crosswalk_processor._usable_moe is _acs_moe.usable_moe
+    got = _acs_moe.usable_moe(pd.Series(["***", "10", -555555555, None, 0, 7.5], dtype=object))
+    assert got.isna().tolist() == [True, False, True, True, False, False]
+    assert got.dropna().tolist() == [10.0, 0.0, 7.5]
+
+
 # --- 2. crosswalk processor ------------------------------------------------------
 
 def test_two_to_one_merge_combines_moes_by_root_sum_of_squares():

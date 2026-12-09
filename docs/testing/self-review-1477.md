@@ -58,6 +58,17 @@ Also corrected: the CHANGELOG no longer says the builder "always" returned `None
 
 Results of this round (local, Python 3.11): the regression file has 42 tests, 42 passed here; 9 fail on `f37d4038` (the 5 Puerto Rico, the non-numeric and the 3 jam cases) and 3 fail on `868c57cc` (the three re-meeting cases); the 68 related files (the 67 above plus this file) give 1934 passed, 42 skipped, with the same 2 environmental failures and 5 uncollectable files as develop; exception contracts 0 unlisted, 0 stale; broad except 0 unreviewed; flake8 ratchet rules clean.
 
+## Review round 2 (addendum to the independent review of `f37d4038`)
+
+| Finding | Change | Evidence |
+|---|---|---|
+| S3-6 one text MOE made `TemporalTimeseriesBuilder.build` raise a `ValidationError` for every variable and boundary (develop returned the series with the MOE as `None`) | The builder passes each series' stored MOEs through the shared usable-MOE rule: a value that is not numeric becomes `None`, a numeric string is coerced; one WARNING per `build` call with the count and the variable codes; never raises | `"***"` for two variables in one year of one boundary: the build succeeds, those MOEs are `None`, every estimate and the other MOEs are unchanged, one warning naming "2 MOE values" and both codes. On `5d2f2276` this raises `ValidationError` |
+| S3-4, builder side: jam values from profile tables (`DP05_0001M`) and raw frames surfaced as the series MOE (`[-555555555, 11, -666666666]`; develop `[None, None, None]`) | Same rule as normalization: a negative MOE is `None`. The rule now lives in one place, `siege_utilities/geo/_acs_moe.py` (`usable_moe`), imported by the crosswalk processor (as `_usable_moe`, unchanged at its call sites) and by the builder, so the two cannot drift | `DP05_0001M` through `CensusAPI._convert_numeric_columns` and a raw `B01001_001M` frame: `[None, 11, None]`; on `5d2f2276` `[-555555555, 11, -666666666]` and `[-555555555, 11, -222222222]`. A test pins that the crosswalk name is the shared function |
+
+A usable number keeps its stored value and type in the series (`11` stays `11`); only a coerced string becomes a float. `-555555555` (the Census code for an estimate that is controlled, so no sampling error) is reported as `None` per the ruling, not 0; whether it should read as 0 is a separate question.
+
+Results (local, Python 3.11, against `5d2f2276` and this commit): 7 new tests; on `5d2f2276` 5 fail on the defect (the 2 text-MOE cases with `ValidationError`, the 2 jam cases with the jam values, the shared-rule pin with no `_acs_moe` module) and 2 pass (the numeric-string and no-warning guards); the regression file now has 49 tests, 49 passed. The 68 related files: 1941 passed, 42 skipped, the same 2 environmental failures and 5 uncollectable files. Every `scripts/check_*`: exception contracts 0 unlisted, 0 stale; broad except 0 unreviewed; error-path coverage flags only `geo/_geographic_crs.py` and `reporting/_brand_colors.py`, as on develop; phase-1 lint ratchet PASS; the rest pass, except the four that need arguments (lint ratchet `--phase`, test litter, unbounded IO, wheel contents), which CI runs. flake8 clean on the changed files. Public API contract against develop at `--release-impact patch`: `siege_utilities` (338) and `siege_utilities.geo` (354), no changes.
+
 ## Independent review
 
 The independent review of `f37d4038` passed the code (no S1 or S2). A delta review of the head with these fixes follows.

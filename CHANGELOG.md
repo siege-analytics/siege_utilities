@@ -14,7 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now finds an estimate's MOE: snapshots keep the Census API names, so the
   MOE of `B01001_001E` is read from `B01001_001M` (falling back to the
   estimate's own key), where 7.0.0 and earlier returned `moe_values` of
-  `None` for snapshots built by `build_snapshots`. Boundary normalization
+  `None` for snapshots built by `build_snapshots`. A stored MOE that is not
+  a usable margin, such as the annotation `***` or a negative Census jam
+  value (`-555555555`, including from profile tables such as `DP05`, which
+  the API conversion does not mask), is reported as `None`, with one
+  WARNING per `build` call naming the variables; a numeric string such as
+  `"10"` is coerced. The builder and boundary normalization apply the same
+  rule. Boundary normalization
   (`CrosswalkProcessor.transform`, `apply_crosswalk`, `normalize_to_year`,
   `get_longitudinal_data` with `normalize_boundaries=True`, and
   `LongitudinalAligner`) treats any column with an ACS MOE code

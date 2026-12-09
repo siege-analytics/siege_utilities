@@ -34,6 +34,8 @@ from .relationship_types import (
     GeographyChange,
 )
 from .crosswalk_client import get_crosswalk
+# The usable-MOE rule is shared with the temporal time-series builder (#1477).
+from .._acs_moe import usable_moe as _usable_moe
 
 __all__ = [
     'CrosswalkProcessor',
@@ -55,17 +57,6 @@ log = logging.getLogger(__name__)
 # and a cell number, ending in ``M`` (or ``PM`` for a percent). Estimates end
 # in ``E``/``PE``. Annotation columns (``...MA``/``...EA``) do not match.
 _ACS_MOE_CODE = re.compile(r'[A-Z]+\d+[A-Z]?(?:PR)?(?:_C?\d+)*_\d+P?M')
-
-
-def _usable_moe(values: pd.Series) -> pd.Series:
-    """Return MOE values as floats, with unusable entries as NaN.
-
-    A non-numeric entry (such as the Census annotation ``"***"``) or a
-    negative one (a Census jam value such as ``-555555555``; a margin of error
-    is never negative) is not a usable margin and is missing.
-    """
-    moe = pd.to_numeric(values, errors='coerce').astype(float)
-    return moe.mask(moe < 0)
 
 
 def _rss_over_sources(
