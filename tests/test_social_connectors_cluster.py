@@ -280,6 +280,16 @@ def test_instagram_defaults_use_current_metrics(kind, monkeypatch):
     assert sent == CURRENT_DEFAULTS[kind]
 
 
+def test_instagram_pinned_graph_version_records_its_expiry():
+    # #1474: the defaults note records when the pinned Graph version was
+    # reviewed and when Meta retires it. Changing API_VERSION without
+    # recording the new version's expiry fails here.
+    expiry = instagram._API_VERSION_EXPIRES.get(instagram.API_VERSION)
+    assert expiry is not None, f"record the expiry of {instagram.API_VERSION}"
+    assert instagram._DEFAULTS_REVIEWED < expiry
+    assert instagram._API_VERSION_EXPIRES["v22.0"].isoformat() == "2027-05-20"
+
+
 @pytest.mark.parametrize("kind", ["account", "post", "story"])
 def test_instagram_metrics_remain_overridable(kind, monkeypatch):
     responses = [response(body={"data": []})]
