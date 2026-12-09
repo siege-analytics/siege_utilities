@@ -30,11 +30,18 @@ Local checks on the fix (no database): flake8 with the ratchet rules clean; exce
 
 Dry run without a database (#1599 issue comment 7566752570): `_json_native` turns `numpy.int64` 700 into `int` 700 where `json.dumps` of the raw value raises `TypeError`; the plan names are `AL_congress_2020_enacted` without a date and `AL_congress_2020_enacted_20220101` with one; the new signature has keyword-only `effective_from` and `enacted_date`. Not materialized locally: plan-period linking, district cleanup, the status rule and migration 0021, which need ORM queries on GeoDjango models.
 
-Several keyword tests fail on the base only because `load_enacted_plan` rejects `effective_from`, so their assertions are not reached there. Red evidence per behaviour therefore also comes from tests without the keyword (an undated reload dropping a stale district, undated one-plan scope, CSV and spatial demographics on an undated plan), run on the base, and from CI runs of the fix with one behaviour removed (supersession linking; undated-row adoption). The per-behaviour table, with the run links, is in the pull request.
+Several keyword tests fail on the base only because `load_enacted_plan` rejects `effective_from`, so their assertions are not reached there. Red evidence per behaviour therefore also comes from tests without the keyword, run on the base (CI run 48417983598, develop `b81b876c` plus this test file: `test-postgis` 15 failed, 413 passed), and from CI runs of the fix with one behaviour removed. On the base:
+
+- `test_undated_reload_removes_districts_missing_from_the_new_file` fails on the defect: `['1', '2', '3'] == ['1', '2']`, the stale district is kept.
+- `test_csv_demographics_on_an_undated_plan_store_native_values` fails on the defect: `TypeError: Object of type int64 is not JSON serializable` from the real save path.
+- `test_spatial_demographics_on_an_undated_plan_store_native_values` **passes**. Correction to the plan above: develop's spatial path already stores native values, because it iterates `iterrows()` over a frame that includes the string `geoid` column, so every row is boxed as Python objects. The numpy defect is on the CSV path only (as the CHANGELOG states); `_json_native` on the spatial path is defensive, and this test is a regression pin, not red evidence.
+- `test_undated_reload_never_touches_another_plans_districts` fails at its first assertion (the reloaded plan's own stale district), because develop deletes nothing, so the one-plan scope is not reached on the base.
+
+Behaviours not reached on the base are evidenced by removal mutants of `70f48201`: supersession linking removed (remap and out-of-order tests), undated-row adoption removed, and the stale-district delete unscoped (scope tests). The per-behaviour table, with the run links, is in the pull request.
 
 Regression found on the fix: CI run 48414419272 (fix `835a2a45`), `test (3.14)`: 1 failed, 19509 passed. `tests/test_district_geoid_constraints.py::test_cd112_migration_is_single_leaf_and_matches_model` pins the `siege_geo` migration leaf and asserted `0020_seat_uniqueness`; with 0021 added the leaf is `0021_redistrictingplan_status_from_type`. Not caught locally because loading the migration graph needs GeoDjango, which cannot load GDAL here. The test now pins 0021 as the single leaf and asserts its only dependency is `0020_seat_uniqueness`, following the update made when 0020 was added; the rest of the chain is unchanged. `test-postgis` was green on that run.
 
-Green: recorded in the pull request once CI finishes on the fix commit.
+Green on `70f48201`: CI run 48418798001, every job successful; `test-postgis` 428 passed with all 20 database tests of this file passing.
 
 ## Independent review
 
