@@ -368,6 +368,56 @@ def test_folded_lowercase_name_does_not_warn_without_a_lowercase_table(writes, c
     assert writes[0]["table"] == "EVENTS"
 
 
+class _ProbeFailsCursor(RecordingCursor):
+    """A cursor whose bound INFORMATION_SCHEMA probe fails, as it does under
+    a qmark or numeric paramstyle."""
+
+    def execute(self, sql, params=None):
+        if "INFORMATION_SCHEMA.TABLES" in sql and params is not None:
+            from snowflake.connector.errors import ProgrammingError
+            self.statements.append(sql)
+            raise ProgrammingError("Bind variable %s not set")
+        return super().execute(sql, params)
+
+
+@pytest.mark.parametrize("auto_create", [True, False])
+def test_failed_lowercase_table_probe_never_breaks_the_upload(writes, caplog, auto_create):
+    cursor = _ProbeFailsCursor()
+    with caplog.at_level("DEBUG", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, "events", auto_create_table=auto_create)
+
+    assert writes[0]["table"] == "EVENTS"
+    assert [r for r in caplog.records if r.levelname == "WARNING"] == []
+    assert any(r.levelname == "DEBUG" and "ProgrammingError" in r.getMessage()
+               for r in caplog.records)
+
+
+class _NoFetchCursor:
+    """Only ``execute``, like the hardening test's bare cursor double."""
+
+    def __init__(self):
+        self.statements = []
+
+    def execute(self, sql, *args, **kwargs):
+        self.statements.append(sql)
+
+
+class _NoneFetchCursor(RecordingCursor):
+    def fetchone(self):
+        return None
+
+
+@pytest.mark.parametrize("cursor_type", [_NoFetchCursor, _NoneFetchCursor])
+def test_unreadable_lowercase_table_probe_means_no_warning(writes, caplog, cursor_type):
+    cursor = cursor_type()
+    with caplog.at_level("DEBUG", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, "events")
+
+    assert writes[0]["table"] == "EVENTS"
+    assert [r for r in caplog.records if r.levelname == "WARNING"] == []
+    assert any("no readable count" in r.getMessage() for r in caplog.records)
+
+
 @pytest.mark.parametrize("name", ["EVENTS", "E_1", "MyEvents", '"events"', "_1"])
 def test_names_that_are_not_folded_from_lower_case_are_not_probed(writes, caplog, name):
     cursor = RecordingCursor(existing={"events", "e_1", "myevents"})

@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it raises, because `EVENTS` does not exist. The connector now runs one
   `INFORMATION_SCHEMA` query per upload of a plain lower-case table name
   and logs a WARNING naming both tables when one is stored under the
-  lower-case spelling; it does not raise. After upgrading, check for both
+  lower-case spelling; it does not raise, and if that query fails or its
+  result cannot be read, the upload goes ahead without the warning. After upgrading, check for both
   spellings, then pass the name in double quotes (`table_name='"events"'`),
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
