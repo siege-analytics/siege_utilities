@@ -32,6 +32,9 @@ These scripts are part of the expected contributor workflow and are maintained.
   - Compares two manifests and enforces release-impact rules.
   - `--baseline` should come from a released package state (for example `siege-utilities==3.8.0`), and `--candidate` from the current branch output.
   - Use `--release-impact minor` when intentionally adding public symbols and update `scripts/contracts/contract_allowlist.json` in the same PR.
+  - Lazily exported names also carry a `static_signature` read from the source, so a changed parameter or default is reported even when a missing extra turns the runtime object into the `(*args, **kwargs)` optional-dependency wrapper (#2087).
+  - A name whose signature cannot be observed on a side (a wrapper or unresolved symbol with no static signature) is counted as unverified and fails the check unless listed under `unverified_symbols` in the allow-list.
+  - Each manifest records the Python version, platform and installed extras it was generated in; the comparison prints them, and prints every allow-listed change with its before and after signatures.
 
 ### Source guards
 

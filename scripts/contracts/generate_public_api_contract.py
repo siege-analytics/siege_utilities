@@ -1,16 +1,39 @@
 #!/usr/bin/env python3
 """
 Generate a deterministic public API contract manifest for a Python package.
+
+Every public top-level name is recorded with its runtime kind and signature.
+Names that the package exports lazily (its ``_LAZY_IMPORTS`` registry) also
+get a ``static_signature`` read from the source with ``ast``. The runtime
+object of a lazy name can be the package's optional-dependency wrapper, whose
+signature is always ``(*args, **kwargs)`` when an extra is not installed; the
+static signature does not depend on which extras are installed, so the
+comparison can still see a changed parameter or default (#2087).
+
+The manifest also records the environment it was generated in: the Python
+version and platform, which extras of the distribution are installed, and
+how many names resolved only to an optional-dependency wrapper.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import inspect
 import json
+import platform
+import re
+import sys
 from datetime import datetime, timezone
 from importlib import import_module
-from typing import Any, Dict
+from importlib import metadata as importlib_metadata
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+# Bound the re-export chain followed when resolving a lazy name statically.
+_MAX_STATIC_DEPTH = 8
+_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+_EXTRA_MARKER = re.compile(r"""extra\s*==\s*["']([^"']+)["']""")
 
 
 def _safe_signature(obj: Any) -> str | None:
@@ -35,31 +58,274 @@ def _symbol_kind(obj: Any) -> str:
     return type(obj).__name__
 
 
-def build_contract(package_name: str) -> Dict[str, Any]:
+def _is_dependency_wrapper(obj: Any) -> bool:
+    """True for the package's optional-dependency stand-in, not the real object."""
+    return bool(getattr(obj, "__siege_optional_dependency_wrapper__", False))
+
+
+# --- static (source) signatures ----------------------------------------------
+
+
+def _render_function(node: ast.AST, drop_first: bool = False) -> str:
+    args = node.args
+    if drop_first:
+        args = ast.arguments(
+            posonlyargs=list(args.posonlyargs),
+            args=list(args.args),
+            vararg=args.vararg,
+            kwonlyargs=list(args.kwonlyargs),
+            kw_defaults=list(args.kw_defaults),
+            kwarg=args.kwarg,
+            defaults=list(args.defaults),
+        )
+        if args.posonlyargs:
+            args.posonlyargs.pop(0)
+        elif args.args:
+            args.args.pop(0)
+    rendered = f"({ast.unparse(args)})"
+    if node.returns is not None:
+        rendered += f" -> {ast.unparse(node.returns)}"
+    return rendered
+
+
+def _render_class(node: ast.ClassDef) -> str:
+    for item in node.body:
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == "__init__":
+            return "class" + _render_function(item, drop_first=True)
+    # No explicit __init__: record the class fields and bases, which is what
+    # a dataclass, pydantic model or exception subclass is built from.
+    fields = [ast.unparse(item) for item in node.body if isinstance(item, ast.AnnAssign)]
+    bases = [ast.unparse(base) for base in node.bases] + [ast.unparse(k) for k in node.keywords]
+    return f"class[{', '.join(bases)}]{{{'; '.join(fields)}}}"
+
+
+def _top_level_statements(body: List[ast.stmt]):
+    """Yield module-level statements, including those inside if/try/with blocks."""
+    for statement in body:
+        yield statement
+        if isinstance(statement, ast.If):
+            yield from _top_level_statements(statement.body)
+            yield from _top_level_statements(statement.orelse)
+        elif isinstance(statement, ast.Try):
+            yield from _top_level_statements(statement.body)
+            for handler in statement.handlers:
+                yield from _top_level_statements(handler.body)
+            yield from _top_level_statements(statement.orelse)
+            yield from _top_level_statements(statement.finalbody)
+        elif isinstance(statement, ast.With):
+            yield from _top_level_statements(statement.body)
+
+
+def _module_file(package_dir: Path, module: str) -> Optional[Path]:
+    parts = [part for part in module.split(".") if part]
+    if not parts:
+        candidate = package_dir / "__init__.py"
+        return candidate if candidate.is_file() else None
+    as_module = package_dir.joinpath(*parts).with_suffix(".py")
+    if as_module.is_file():
+        return as_module
+    as_package = package_dir.joinpath(*parts, "__init__.py")
+    return as_package if as_package.is_file() else None
+
+
+def _resolve_import(current: str, level: int, target: Optional[str], package_name: str) -> Optional[str]:
+    """Return a module path relative to the package root, or None if outside it."""
+    if level == 0:
+        if target is None:
+            return None
+        if target == package_name:
+            return ""
+        prefix = package_name + "."
+        return target[len(prefix):] if target.startswith(prefix) else None
+    # ``current`` names a module, with a package's __init__ spelled
+    # ``<package>.__init__``; level 1 is the module's own package.
+    current_parts = [part for part in current.split(".") if part]
+    if level > len(current_parts):
+        return None
+    base = current_parts[: len(current_parts) - level]
+    if target:
+        base = base + target.split(".")
+    return ".".join(base)
+
+
+def static_signature(package_dir: Path, package_name: str, module: str, attr: str,
+                     depth: int = 0) -> Optional[str]:
+    """Return the source signature of ``module.attr``, following re-exports."""
+    if depth > _MAX_STATIC_DEPTH:
+        return None
+    path = _module_file(package_dir, module)
+    if path is None:
+        return None
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+        return None
+    # For a package __init__, relative imports resolve against the package itself.
+    if path.name == "__init__.py":
+        current = f"{module}.__init__" if module else "__init__"
+    else:
+        current = module
+
+    found: List[str] = []
+    for statement in _top_level_statements(tree.body):
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)) and statement.name == attr:
+            found.append(_render_function(statement))
+        elif isinstance(statement, ast.ClassDef) and statement.name == attr:
+            found.append(_render_class(statement))
+        elif isinstance(statement, ast.ImportFrom):
+            for alias in statement.names:
+                if (alias.asname or alias.name) != attr:
+                    continue
+                source = _resolve_import(current, statement.level, statement.module, package_name)
+                if source is None:
+                    continue
+                resolved = static_signature(package_dir, package_name, source, alias.name, depth + 1)
+                if resolved is not None:
+                    found.append(resolved)
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            if not any(isinstance(t, ast.Name) and t.id == attr for t in targets) or statement.value is None:
+                continue
+            if isinstance(statement.value, ast.Name):
+                resolved = static_signature(package_dir, package_name, module, statement.value.id, depth + 1)
+                if resolved is not None:
+                    found.append(resolved)
+            else:
+                # A module-level constant: record its kind, not its value,
+                # which the runtime contract never compared either.
+                found.append(f"constant[{type(statement.value).__name__}]")
+        elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+            # A subpackage's own lazy registry, e.g. ``_register(['Name'], '.module')``.
+            call = statement.value
+            if len(call.args) < 2:
+                continue
+            names, target = call.args[0], call.args[1]
+            if not (isinstance(names, (ast.List, ast.Tuple)) and isinstance(target, ast.Constant)
+                    and isinstance(target.value, str)):
+                continue
+            if not any(isinstance(e, ast.Constant) and e.value == attr for e in names.elts):
+                continue
+            level = len(target.value) - len(target.value.lstrip("."))
+            source = _resolve_import(current, level, target.value.lstrip(".") or None, package_name)
+            if source is None:
+                continue
+            resolved = static_signature(package_dir, package_name, source, attr, depth + 1)
+            if resolved is not None:
+                found.append(resolved)
+    if not found:
+        return None
+    # Conditional definitions (try/except fallbacks) are all recorded, in
+    # source order, so a change to any of them is visible.
+    unique: List[str] = []
+    for signature in found:
+        if signature not in unique:
+            unique.append(signature)
+    return " | ".join(unique)
+
+
+def _lazy_registry(pkg: Any) -> Dict[str, tuple]:
+    registry = getattr(pkg, "_LAZY_IMPORTS", None)
+    return dict(registry) if isinstance(registry, dict) else {}
+
+
+def _relative_module(module_path: str, package_name: str) -> Optional[str]:
+    if module_path.startswith("."):
+        return module_path.lstrip(".")
+    if module_path == package_name:
+        return ""
+    prefix = package_name + "."
+    return module_path[len(prefix):] if module_path.startswith(prefix) else None
+
+
+# --- environment --------------------------------------------------------------
+
+
+def _requirement_installed(requirement: str) -> bool:
+    match = _REQUIREMENT_NAME.match(requirement)
+    if not match:
+        return False
+    try:
+        importlib_metadata.distribution(match.group(1))
+        return True
+    except importlib_metadata.PackageNotFoundError:
+        return False
+
+
+def _extras_status(distribution: str) -> Dict[str, Any]:
+    """Which declared extras have every requirement installed."""
+    try:
+        dist = importlib_metadata.distribution(distribution)
+    except importlib_metadata.PackageNotFoundError:
+        return {"distribution": None, "installed": [], "missing": []}
+    by_extra: Dict[str, List[str]] = {}
+    for requirement in dist.requires or []:
+        marker = _EXTRA_MARKER.search(requirement)
+        if marker:
+            by_extra.setdefault(marker.group(1), []).append(requirement.split(";", 1)[0].strip())
+    installed = sorted(e for e, reqs in by_extra.items() if all(_requirement_installed(r) for r in reqs))
+    missing = sorted(e for e in by_extra if e not in installed)
+    return {"distribution": f"{dist.metadata['Name']}=={dist.version}",
+            "installed": installed, "missing": missing}
+
+
+def _environment(symbols: Dict[str, Dict[str, Any]], distribution: str) -> Dict[str, Any]:
+    missing = sorted({dep for entry in symbols.values() for dep in entry.get("missing_dependencies", [])})
+    lazy = [entry for entry in symbols.values() if entry.get("lazy")]
+    return {
+        "python": platform.python_version(),
+        "implementation": platform.python_implementation(),
+        "platform": sys.platform,
+        "extras": _extras_status(distribution),
+        "lazy_symbols": len(lazy),
+        "lazy_with_static_signature": sum(1 for e in lazy if e.get("static_signature") is not None),
+        "optional_dependency_wrappers": sum(1 for e in symbols.values() if e.get("optional_dependency_wrapper")),
+        "missing_optional_dependencies": missing,
+    }
+
+
+# --- contract -----------------------------------------------------------------
+
+
+def build_contract(package_name: str, distribution: Optional[str] = None) -> Dict[str, Any]:
     """Build an in-memory contract from the package's public symbols."""
     pkg = import_module(package_name)
     package_version = getattr(pkg, "__version__", "unknown")
+    package_dir = Path(pkg.__file__).resolve().parent
+    registry = _lazy_registry(pkg)
 
     symbols: Dict[str, Dict[str, Any]] = {}
     for name in sorted(n for n in dir(pkg) if not n.startswith("_")):
         try:
             obj = getattr(pkg, name)
         except (ImportError, AttributeError, RuntimeError, OSError, TypeError, ValueError) as exc:  # pragma: no cover - defensive
-            symbols[name] = {
+            entry: Dict[str, Any] = {
                 "kind": "unresolved",
                 "signature": None,
                 "module": None,
                 "qualname": None,
                 "error": f"{type(exc).__name__}: {exc}",
             }
-            continue
+        else:
+            entry = {
+                "kind": _symbol_kind(obj),
+                "signature": _safe_signature(obj) if callable(obj) else None,
+                "module": getattr(obj, "__module__", None),
+                "qualname": getattr(obj, "__qualname__", None),
+            }
+            if _is_dependency_wrapper(obj):
+                entry["optional_dependency_wrapper"] = True
+                entry["missing_dependencies"] = sorted(getattr(obj, "__siege_missing_dependencies__", ()) or ())
 
-        symbols[name] = {
-            "kind": _symbol_kind(obj),
-            "signature": _safe_signature(obj) if callable(obj) else None,
-            "module": getattr(obj, "__module__", None),
-            "qualname": getattr(obj, "__qualname__", None),
-        }
+        if name in registry:
+            module_path, attr_name = registry[name][0], registry[name][1]
+            relative = _relative_module(module_path, package_name)
+            entry["lazy"] = True
+            entry["static_source"] = f"{module_path}:{attr_name}"
+            entry["static_signature"] = (
+                static_signature(package_dir, package_name, relative, attr_name)
+                if relative is not None else None
+            )
+        symbols[name] = entry
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -67,26 +333,45 @@ def build_contract(package_name: str) -> Dict[str, Any]:
         "package_version": package_version,
         "symbol_count": len(symbols),
         "callable_count": sum(1 for v in symbols.values() if v.get("signature") is not None),
+        "environment": _environment(symbols, distribution or package_name.replace("_", "-")),
         "symbols": symbols,
     }
+
+
+def describe_environment(contract: Dict[str, Any]) -> str:
+    """One line naming the environment and extras a contract was generated in."""
+    env = contract.get("environment")
+    if not env:
+        return "environment: not recorded"
+    extras = env.get("extras", {})
+    return (
+        f"Python {env.get('python')} ({env.get('implementation')}, {env.get('platform')}); "
+        f"{extras.get('distribution')}; extras installed: {extras.get('installed') or 'none'}; "
+        f"extras missing: {extras.get('missing') or 'none'}; "
+        f"optional-dependency wrappers: {env.get('optional_dependency_wrappers')}; "
+        f"lazy names with a static signature: {env.get('lazy_with_static_signature')}/{env.get('lazy_symbols')}"
+    )
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate public API contract manifest.")
     parser.add_argument("--package", default="siege_utilities", help="Package import name.")
+    parser.add_argument("--distribution", default=None,
+                        help="Distribution name for the extras report (default: package name with '-').")
     parser.add_argument("--output", required=True, help="Output JSON file path.")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    contract = build_contract(args.package)
+    contract = build_contract(args.package, args.distribution)
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(contract, f, indent=2, sort_keys=True)
     print(
         f"Wrote contract for {contract['package']}@{contract['package_version']} "
         f"with {contract['symbol_count']} symbols -> {args.output}"
     )
+    print(f"Contract environment: {describe_environment(contract)}")
     return 0
 
 
