@@ -204,16 +204,19 @@ def _reattach_target_labels(labels: Any, totals: Any, out_col: str) -> Any:
 
     ``labels`` holds the target attribute columns in target order; ``totals``
     is indexed by target position. Targets without a total (no overlap) get
-    no row. Rows are sorted by the attribute columns, nulls last, ties in
-    target order, matching the order the former groupby produced (#1527).
+    no row. Rows are ordered as the former ``groupby`` ordered its groups,
+    using pandas' own group ordering, so mixed int/str labels sort as before
+    (numbers first) instead of raising; nulls come last and ties keep target
+    order (#1527).
     """
+    import numpy as np
+
     result = labels.iloc[totals.index.to_numpy()].reset_index(drop=True)
     result[out_col] = totals.to_numpy()
     label_cols = [c for c in result.columns if c != out_col]
     if label_cols:
-        result = result.sort_values(
-            label_cols, kind="mergesort", na_position="last",
-        ).reset_index(drop=True)
+        rank = result.groupby(label_cols, sort=True, dropna=False, observed=True).ngroup()
+        result = result.iloc[np.argsort(rank.to_numpy(), kind="stable")].reset_index(drop=True)
     return result
 
 
@@ -766,17 +769,16 @@ class DataFrameEngine(ABC):
         ``apportioned_<weight_col>``. Targets are identified by position, so
         targets with identical attributes stay separate, and column names
         shared with the source (such as ``GEOID`` or ``weight_col``) are kept
-        as target labels. Targets with no overlap are omitted. Rows are sorted
-        by the target attributes, nulls last.
+        as target labels. Targets with no overlap are omitted; with categorical
+        target columns this includes unused categories and combinations, which
+        the former groupby returned as zero-valued rows. Rows are ordered by the
+        target attributes as the former groupby ordered them, nulls last.
 
-        Two totals are checked, each logging a warning with both values on a
-        mismatch beyond float tolerance. First, the returned total must equal
-        the total of the overlay pieces before aggregation; a mismatch means
-        weight was lost or duplicated while aggregating or re-attaching target
-        labels (it does not check the apportioning formula). Second, it must
-        equal the source weight covered by the union of the targets; targets
-        that overlap one another make it larger, because their shared area is
-        apportioned once per target. A target column already
+        The returned total is checked against the total of the overlay pieces
+        before aggregation, and a mismatch beyond float tolerance logs a
+        warning with both values. It catches weight lost or duplicated while
+        aggregating or re-attaching target labels; it does not check the
+        apportioning formula. A target column already
         named ``apportioned_<weight_col>`` raises ``ValueError``.
         """
         import geopandas as gpd
@@ -842,23 +844,6 @@ class DataFrameEngine(ABC):
                 out_col, returned_total, pieces_total,
             )
 
-        # Reconcile against the covered source weight computed independently
-        # of the overlay: each source's weight times the share of its area
-        # inside the union of all targets. They differ when targets overlap
-        # one another, because the shared area is apportioned once per target.
-        target_union = (
-            tgt_slim.geometry.union_all() if hasattr(tgt_slim.geometry, "union_all")
-            else tgt_slim.geometry.unary_union
-        )
-        covered_share = src_slim.geometry.intersection(target_union).area / src_slim["_src_area"]
-        covered = float((src_slim["_src_weight"] * covered_share).sum())
-        apportioned = float(result[out_col].sum())
-        if not np.isclose(apportioned, covered, rtol=1e-9, atol=1e-9):
-            _log.warning(
-                "apportion: apportioned %s total %r differs from the covered source "
-                "weight %r; overlapping targets count their shared area once per target.",
-                weight_col, apportioned, covered,
-            )
         return result
 
     def nearest(

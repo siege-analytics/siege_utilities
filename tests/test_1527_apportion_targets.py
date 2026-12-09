@@ -131,29 +131,15 @@ def _warnings(caplog):
             if r.name == ENGINE_LOGGER and r.levelno >= logging.WARNING]
 
 
-def test_overlapping_targets_warn_that_the_total_exceeds_the_covered_weight(caplog):
-    # The second target covers the left half of the first, so the left half
-    # of the source is apportioned twice: 150 apportioned of 100 covered.
-    targets = gpd.GeoDataFrame(
-        {"tid": ["whole", "left"]}, geometry=[box(0, 0, 2, 1), box(0, 0, 1, 1)], crs=CRS,
-    )
-    with caplog.at_level(logging.WARNING, logger=ENGINE_LOGGER):
-        result = PandasEngine().apportion(_source(), targets, "pop")
-
-    assert result.set_index("tid")["apportioned_pop"].to_dict() == pytest.approx(
-        {"whole": 100.0, "left": 50.0}
-    )
-    warnings = _warnings(caplog)
-    assert len(warnings) == 1
-    assert "150.0" in warnings[0] and "100.0" in warnings[0]
-
-
 @pytest.mark.parametrize("targets", [
     _halves(tid=[1, 2]),
     gpd.GeoDataFrame({"tid": [1]}, geometry=[box(0, 0, 1, 1)], crs=CRS),
     gpd.GeoDataFrame({"tid": [1, 2]}, geometry=[box(0, 0, 1, 2), box(1, 0, 2, 2)], crs=CRS),
-], ids=["partition", "partial-coverage", "taller-targets"])
-def test_targets_that_do_not_overlap_each_other_do_not_warn(caplog, targets):
+    # Overlapping targets apportion the shared area once each (150 of 100);
+    # that is the apportioning formula, which the integrity check does not judge.
+    gpd.GeoDataFrame({"tid": [1, 2]}, geometry=[box(0, 0, 2, 1), box(0, 0, 1, 1)], crs=CRS),
+], ids=["partition", "partial-coverage", "taller-targets", "overlapping-targets"])
+def test_unmodified_apportion_never_warns(caplog, targets):
     sources = gpd.GeoDataFrame(
         {"pop": [100.0, 40.0]}, geometry=[box(0, 0, 2, 1), box(0, 1, 2, 2)], crs=CRS,
     )
@@ -180,6 +166,36 @@ def test_weight_lost_while_reattaching_labels_is_reported(caplog, monkeypatch):
     assert len(integrity) == 1
     assert "50.0" in integrity[0] and "100.0" in integrity[0]
     assert "apportioned_pop" in integrity[0]
+
+
+def test_mixed_int_and_str_labels_match_develop_output():
+    # Develop b81b876c's groupby returned these exact rows for this input
+    # (numbers before strings); the positional key must not make it raise.
+    targets = gpd.GeoDataFrame(
+        {"tid": ["b", 2, "a", 1]}, geometry=[box(i, 0, i + 1, 1) for i in range(4)], crs=CRS,
+    )
+    source = gpd.GeoDataFrame({"pop": [100.0]}, geometry=[box(0, 0, 4, 1)], crs=CRS)
+
+    result = PandasEngine().apportion(source, targets, "pop")
+
+    assert result.to_dict("list") == {"tid": [1, 2, "a", "b"], "apportioned_pop": [25.0, 25.0, 25.0, 25.0]}
+
+
+def test_categorical_labels_give_no_phantom_combinations():
+    # Develop's groupby returned one zero-valued row per unused category
+    # combination (6 rows here); only the two real targets are returned now.
+    targets = gpd.GeoDataFrame(
+        {"party": pd.Categorical(["D", "R"], categories=["D", "R", "I"]),
+         "region": pd.Categorical(["north", "south"], categories=["north", "south"])},
+        geometry=[box(0, 0, 1, 1), box(1, 0, 2, 1)], crs=CRS,
+    )
+
+    result = PandasEngine().apportion(_source(), targets, "pop")
+
+    assert result["party"].astype(str).tolist() == ["D", "R"]
+    assert result["region"].astype(str).tolist() == ["north", "south"]
+    assert result["apportioned_pop"].tolist() == pytest.approx([50.0, 50.0])
+    assert isinstance(result["party"].dtype, pd.CategoricalDtype)
 
 
 def test_target_column_named_like_the_output_raises():
