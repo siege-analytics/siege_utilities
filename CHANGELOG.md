@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The `ReportGenerator` section builders now reject, at build time, a section
+  that `generate_pdf_report` cannot draw, with the same `ValueError` message
+  the PDF build would give, and leave the report unchanged (#2090). This covers
+  `add_section` (an unknown type, or content of the wrong shape for its type),
+  `add_text_section` (for example `None`), `add_table_section`, `add_map_section`,
+  `add_chart_section` (for example a generator, a set, a pandas Series or a
+  number in place of a list of charts) and `add_appendix`. Through 7.0.0 the
+  bad section was added and only
+  `generate_pdf_report` raised. `generate_pdf_report` now also raises
+  `ValueError` for a report with no sections and no title, and writes no file,
+  where it used to write a 0-page PDF. `create_content_page` raises
+  `ValueError` for a content section `type` other than `title`, `paragraph`,
+  `table`, `bullets` or `spacing`, before drawing anything; it used to skip
+  that section silently. **Migration:** catch `ValueError` at the builder call
+  instead of at `generate_pdf_report`, give an empty report a title or a
+  section, and use one of the five `create_content_page` types.
+- `add_appendix(..., appendix_type=...)` now accepts only `'data'` (the
+  default), `'text'` or `'charts'`, and raises `ValueError` for any other value
+  (#2090). Through 7.0.0 the argument was ignored, so calls such as
+  `appendix_type="tables"`, `"methodology"`, `"DATA"` or `None` built the
+  appendix and now raise. With `appendix_type="charts"`, text is no longer drawn
+  as text: a mapping with a `text` string, or a string that does not name an
+  existing file, now raises `ValueError`, and a string naming an existing file
+  is drawn as that image. **Migration:** omit `appendix_type`, or pass one of
+  the three values; pass text with `appendix_type="text"` (or the default).
+
+### Deprecated
+
+- `add_chart_section(layout=...)` and `add_map_section(map_type=...)` never
+  changed the PDF. Any value other than the defaults (`'vertical'`,
+  `'choropleth'`) now raises a `DeprecationWarning`, and both arguments will be
+  removed (#2090).
+
+### Fixed
+
+- `create_analytics_report(..., charts=None)` builds a report with no chart
+  section instead of raising `TypeError` (#2090).
+- `ReportGenerator(output_dir=...)` accepts a `str` as well as a `Path`; a
+  string used to raise `AttributeError` (#2090).
+- `add_table_section` with no rows and explicit `headers` draws the header row,
+  as an empty DataFrame already did, instead of only the section heading
+  (#2090).
+- `add_appendix` now uses `appendix_type`, which it used to ignore, and stores
+  it on the section: `'data'` (the default) draws a DataFrame, a list of rows or
+  a list of record dictionaries as a table and text as text; `'text'` accepts
+  text only; `'charts'` draws images as `add_chart_section` does. Through 7.0.0
+  an appendix holding a DataFrame or images was built and then rejected by
+  `generate_pdf_report` (#2090). The new restriction on the argument's values
+  is listed under BREAKING.
+- `add_chart_section` accepts one image as well as a list: a `str` or `Path`, a
+  matplotlib figure, a PIL image, an `io.BytesIO` or a ReportLab flowable,
+  the single items the PDF build can draw (#2090). Any other non-list value is
+  rejected at the builder (see BREAKING).
+
+### Documentation
+
+- Correction to the `generate_pdf_report` note under `[5.0.0]` → `BREAKING`,
+  which says that non-string content in a `text`, `executive_summary`,
+  `methodology`, `data_summary` or `appendix` section raises `ValueError`. A
+  mapping whose `text` value is a string is also accepted; the section raises
+  only when neither holds, for example for `None`, a DataFrame, or a mapping
+  without a string `text`. The supported section types are `text`,
+  `executive_summary`, `methodology`, `data_summary`, `appendix`, `insights`,
+  `recommendations`, `title_page`, `table_of_contents`, `appendix_header`,
+  `table`, `chart`, `charts`, `map` and `maps`. The released note is left as
+  released (#2090).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

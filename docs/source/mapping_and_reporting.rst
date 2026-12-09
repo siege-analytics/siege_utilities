@@ -121,7 +121,6 @@ Creating Professional PDF Reports
         report_content,
         "Regional Analysis",
         [bivariate_map],
-        map_type="bivariate_choropleth"
     )
 
     # Generate PDF
