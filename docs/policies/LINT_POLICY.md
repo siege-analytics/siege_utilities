@@ -134,6 +134,14 @@ git commit -m "chore(lint): regenerate phase4 baseline after debt cleanup"
 Include the PR title `chore(lint): phase4 baseline refresh — <brief reason>` so it is
 easy to identify in git history.
 
+Each fingerprint is `path::code::text::N`, where `N` numbers the identical
+violations in that file. A second copy of a baselined violation in the same
+file is therefore a new fingerprint and fails phase 4 (#1612).
+
+Phases 2-4 also fail when flake8 itself does not run cleanly: an exit code
+other than 0 (clean) or 1 (violations found), or any output on stderr, such as
+a configuration or plugin error. Such a run is never read as "no violations".
+
 ---
 
 ## Rule Reference

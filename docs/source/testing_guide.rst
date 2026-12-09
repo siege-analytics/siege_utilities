@@ -315,23 +315,28 @@ The package includes `pytest.ini` with optimized settings:
 Coverage Configuration
 ~~~~~~~~~~~~~~~~~~~~~
 
-Coverage settings in `pytest.ini`:
+Coverage settings live in `pyproject.toml`. coverage.py does not read
+`pytest.ini`, so `[coverage:*]` sections there have no effect:
 
-.. code-block:: ini
+.. code-block:: toml
 
-   [coverage:run]
-   source = siege_utilities
-   omit =
-       */tests/*
-       */test_*
+   [tool.coverage.run]
+   source = ["siege_utilities"]
+   omit = ["*/tests/*", "*/test_*"]
 
-   [coverage:report]
-   exclude_lines =
-       pragma: no cover
-       def __repr__
-       if self.debug:
-       raise AssertionError
-       raise NotImplementedError
+   [tool.coverage.report]
+   fail_under = 20
+   exclude_lines = [
+       "pragma: no cover",
+       "def __repr__",
+       "if self.debug:",
+       "raise AssertionError",
+       "raise NotImplementedError",
+       # ...
+   ]
+
+The `--cov-fail-under` value passed on the command line (in `pytest.ini`
+and in CI) overrides `fail_under`.
 
 Continuous Integration
 ---------------------
