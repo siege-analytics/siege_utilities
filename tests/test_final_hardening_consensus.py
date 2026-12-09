@@ -372,11 +372,7 @@ def test_snowflake_create_table_quotes_identifiers(monkeypatch):
     monkeypatch.setattr(sc, "write_pandas", _fake_write_pandas)
     conn = sc.SnowflakeConnector(account="a", user="u")
     conn.connection = object()
-    # fetchone answers the probe for a lower-case "events" table: none (#1421).
-    conn.cursor = type("Cur", (), {
-        "execute": lambda self, sql, *a, **k: executed.append(sql),
-        "fetchone": lambda self: (0,),
-    })()
+    conn.cursor = type("Cur", (), {"execute": lambda self, sql, *a, **k: executed.append(sql)})()
     conn.upload_dataframe(pd.DataFrame({"amount": [1]}), "events", auto_create_table=True)
 
     create = [s for s in executed if "CREATE TABLE" in s]

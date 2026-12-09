@@ -369,7 +369,9 @@ class SnowflakeConnector:
                 does not exist. When a plain lower-case name is resolved this
                 way, the connector runs one ``INFORMATION_SCHEMA`` query for a
                 table stored under the lower-case spelling and, if there is
-                one, logs a warning naming both tables; it does not raise. A
+                one, logs a warning naming both tables; it does not raise. If
+                that query fails or its result cannot be read, the upload
+                goes ahead without the warning (logged at DEBUG). A
                 quoted name is used exactly and may contain spaces, but no
                 double quote or character that is not printable. Either kind
                 of name may be at most 255 characters. DataFrame column labels
@@ -635,12 +637,17 @@ class SnowflakeConnector:
 
         *table_name* is the caller's plain lower-case name and *table* the
         upper-case name it now resolves to (#1421). One ``INFORMATION_SCHEMA``
-        probe (see :meth:`_table_exists`) checks the current database and
-        schema. Nothing is raised for an existing table: the upload goes on to
-        *table*. A failed probe raises like any other statement of the upload,
-        before any data is written.
+        query, run after ``USE DATABASE``/``USE SCHEMA``, checks the current
+        database and schema for a table stored under the lower-case spelling.
+
+        The check is advisory and never changes whether the upload runs:
+        nothing is raised for an existing table (the upload goes on to
+        *table*), and if the query fails with a Snowflake query error (for
+        example under a ``qmark`` or ``numeric`` parameter style, see
+        :meth:`_table_exists`) or its result cannot be read, the failure is
+        logged at DEBUG and no warning is given.
         """
-        if self._table_exists(table_name):
+        if self._lowercase_twin_exists(table_name):
             log.warning(
                 "Table name %r resolves to %s (#1421); a table stored in lower "
                 "case as %s also exists in this schema and is not written by this "
@@ -648,6 +655,37 @@ class SnowflakeConnector:
                 table_name, _quote_object_name(table),
                 _quote_object_name(table_name), f'"{table_name}"', table,
             )
+
+    def _lowercase_twin_exists(self, table_name: str) -> bool:
+        """Return True only if the probe shows a table stored as *table_name*.
+
+        Returns False when there is no such table and when the answer is
+        unknown: the query raised a Snowflake query error, or the cursor gave
+        no readable count. Both unknown cases are logged at DEBUG.
+        """
+        try:
+            self.cursor.execute(
+                """
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_NAME = %s
+                  AND TABLE_SCHEMA = CURRENT_SCHEMA()
+                  AND TABLE_CATALOG = CURRENT_DATABASE()
+                """,
+                (table_name,),
+            )
+            fetchone = getattr(self.cursor, "fetchone", None)
+            row = fetchone() if callable(fetchone) else None
+        except _SF_QUERY_ERRORS as exc:
+            log.debug(
+                "Lower-case table check for %r skipped: %s", table_name, type(exc).__name__,
+            )
+            return False
+        count = row[0] if isinstance(row, (tuple, list)) and row else None
+        if isinstance(count, bool) or not isinstance(count, int):
+            log.debug("Lower-case table check for %r skipped: no readable count", table_name)
+            return False
+        return count > 0
 
     def _table_exists(self, table_name: str) -> bool:
         """Return whether ``table_name`` exists in the current database and
