@@ -23,16 +23,240 @@ Exits 0 on clean tree, 1 on any unresolvable name.
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
 import importlib.util
 import sys
 from pathlib import Path
 
 
-def _check_package(pkg_name: str, quiet: bool) -> tuple[list[str], list[str]]:
-    """Return (failures, optional-skip messages) for *pkg_name*."""
+def _module_source(resolved_modpath: str) -> Path | None:
+    """Return the source file of a module under an importable top package.
+
+    The module itself may not be importable (an optional dependency is
+    missing), but its top-level package is, so its file can be located
+    without importing it.
+    """
+    parts = resolved_modpath.split(".")
+    top = sys.modules.get(parts[0])
+    top_file = getattr(top, "__file__", None)
+    if not top_file:
+        return None
+    base = Path(top_file).parent.joinpath(*parts[1:])
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _top_level_statements(body: list[ast.stmt]):
+    """Yield module-level statements, descending into if/try/with blocks."""
+    for node in body:
+        yield node
+        if isinstance(node, ast.If):
+            yield from _top_level_statements(node.body)
+            yield from _top_level_statements(node.orelse)
+        elif isinstance(node, ast.Try):
+            for block in (node.body, node.orelse, node.finalbody,
+                          *(handler.body for handler in node.handlers)):
+                yield from _top_level_statements(block)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            yield from _top_level_statements(node.body)
+
+
+def _target_names(target: ast.expr):
+    if isinstance(target, ast.Name):
+        yield target.id
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for element in target.elts:
+            yield from _target_names(element)
+
+
+def _string_list(node: ast.expr) -> list[str]:
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return [e.value for e in node.elts
+                if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+    return []
+
+
+def _static_defines(source: Path, attr_name: str) -> bool | None:
+    """Return whether *source* binds *attr_name* at module level.
+
+    True: defined, assigned or imported at module level, or registered in
+    the module's own lazy registry (a ``_LAZY_IMPORTS`` literal or a
+    ``_register([...])`` / ``_register_lazy([...])`` call). False: none of
+    these. None: undecidable, because the module star-imports or answers
+    names dynamically through ``__getattr__`` without a static registry
+    entry for the name.
+    """
+    try:
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return None
+    star_import = False
+    dynamic_getattr = False
+    for node in _top_level_statements(tree.body):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == attr_name:
+                return True
+            if node.name == "__getattr__":
+                dynamic_getattr = True
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if attr_name in _target_names(target):
+                    return True
+                if (isinstance(target, ast.Name) and target.id == "_LAZY_IMPORTS"
+                        and isinstance(node.value, ast.Dict)
+                        and any(isinstance(k, ast.Constant) and k.value == attr_name
+                                for k in node.value.keys)):
+                    return True
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            if attr_name in _target_names(node.target):
+                return True
+            if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                    and node.target.id == "_LAZY_IMPORTS" and isinstance(node.value, ast.Dict)
+                    and any(isinstance(k, ast.Constant) and k.value == attr_name
+                            for k in node.value.keys)):
+                return True
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name == "*":
+                    star_import = True
+                    continue
+                bound = alias.asname or alias.name.split(".")[0]
+                if bound == attr_name:
+                    return True
+        elif (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+              and isinstance(node.value.func, ast.Name)
+              and node.value.func.id in {"_register", "_register_lazy"}
+              and node.value.args
+              and attr_name in _string_list(node.value.args[0])):
+            return True
+    if star_import or dynamic_getattr:
+        return None
+    return False
+
+
+def _check_statically(pkg_name: str, name: str, modpath: str, resolved_modpath: str,
+                      attr_name: str, reason: str,
+                      failures: list[str], optional_skips: list[str],
+                      static_checks: list[str]) -> None:
+    """Check a registry entry whose module cannot be imported here.
+
+    The module needs an optional dependency, so its attribute is checked
+    from its source instead of being skipped: a name the source does not
+    define is registry drift whatever is installed.
+    """
+    source = _module_source(resolved_modpath)
+    verdict = _static_defines(source, attr_name) if source is not None else None
+    if verdict is True:
+        static_checks.append(f"{pkg_name}: {name!r} verified from source ({reason})")
+    elif verdict is False:
+        failures.append(
+            f"{pkg_name}: registry maps {name!r} -> {modpath!r}, but "
+            f"{source} defines no {attr_name!r} (checked from source; "
+            f"importing it needs an optional dependency: {reason})"
+        )
+    else:
+        optional_skips.append(
+            f"{pkg_name}: {name!r} skipped; {reason}; not decidable from source"
+        )
+
+
+def _static_registry(source: Path) -> tuple[list[str], list[tuple[str, str, str]]]:
+    """Return a package ``__init__``'s ``__all__`` and lazy registry, read from source.
+
+    The registry is returned as ``(name, module, attribute)`` triples, from a
+    ``_LAZY_IMPORTS`` literal (``name: module`` or ``name: (module, attr, ...)``)
+    and from ``_register([...], module)`` / ``_register_lazy([...], module)``
+    calls.
+    """
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    public_all: list[str] = []
+    registry: list[tuple[str, str, str]] = []
+    for node in _top_level_statements(tree.body):
+        value = getattr(node, "value", None)
+        targets = (node.targets if isinstance(node, ast.Assign)
+                   else [node.target] if isinstance(node, ast.AnnAssign) else [])
+        names = {t.id for t in targets if isinstance(t, ast.Name)}
+        if "__all__" in names:
+            public_all.extend(_string_list(value))
+        if "_LAZY_IMPORTS" in names and isinstance(value, ast.Dict):
+            for key, item in zip(value.keys, value.values):
+                if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                    continue
+                if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                    registry.append((key.value, item.value, key.value))
+                elif isinstance(item, ast.Tuple) and item.elts:
+                    parts = [e.value for e in item.elts[:2]
+                             if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+                    if parts:
+                        registry.append((key.value, parts[0], parts[1] if len(parts) > 1 else key.value))
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name)
+                and node.value.func.id in {"_register", "_register_lazy"}
+                and len(node.value.args) >= 2
+                and isinstance(node.value.args[1], ast.Constant)
+                and isinstance(node.value.args[1].value, str)):
+            module = node.value.args[1].value
+            for name in _string_list(node.value.args[0]):
+                registry.append((name, module, name))
+    return public_all, registry
+
+
+def _check_package_statically(pkg_name: str, reason: str, failures: list[str],
+                              optional_skips: list[str], static_checks: list[str]) -> None:
+    """Check a package whose ``__init__`` cannot be imported here, from source."""
+    source = _module_source(pkg_name)
+    if source is None:
+        optional_skips.append(f"{pkg_name}: package import skipped; {reason}; source not found")
+        return
+    try:
+        public_all, registry = _static_registry(source)
+    except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+        optional_skips.append(f"{pkg_name}: package import skipped; {reason}; source unreadable: {exc}")
+        return
+    registered = set()
+    for name, modpath, attr_name in registry:
+        registered.add(name)
+        resolved = importlib.util.resolve_name(modpath, pkg_name)
+        if _module_source(resolved) is None:
+            failures.append(
+                f"{pkg_name}: registry maps {name!r} -> {modpath!r}, but no source "
+                f"exists for {resolved} (checked from source; {reason})"
+            )
+            continue
+        _check_statically(pkg_name, name, modpath, resolved, attr_name, reason,
+                          failures, optional_skips, static_checks)
+    for name in public_all:
+        if name in registered:
+            continue
+        verdict = _static_defines(source, name)
+        if verdict is True:
+            static_checks.append(f"{pkg_name}: __all__ {name!r} verified from source ({reason})")
+        elif verdict is False:
+            failures.append(
+                f"{pkg_name}: __all__ contains {name!r} but {source} neither defines "
+                f"nor registers it (checked from source; {reason})"
+            )
+        else:
+            optional_skips.append(
+                f"{pkg_name}: __all__ {name!r} skipped; {reason}; not decidable from source"
+            )
+
+
+def _check_package(pkg_name: str, quiet: bool,
+                   static_checks: list[str] | None = None) -> tuple[list[str], list[str]]:
+    """Return (failures, optional-skip messages) for *pkg_name*.
+
+    Entries whose module cannot be imported because an optional
+    dependency is missing are checked from source; their messages are
+    appended to *static_checks* when given.
+    """
     failures: list[str] = []
     optional_skips: list[str] = []
+    if static_checks is None:
+        static_checks = []
     try:
         pkg = importlib.import_module(pkg_name)
     except ModuleNotFoundError as exc:
@@ -44,7 +268,8 @@ def _check_package(pkg_name: str, quiet: bool) -> tuple[list[str], list[str]]:
         if exc.name == pkg_name or exc.name.startswith(pkg_name + "."):
             failures.append(f"{pkg_name}: package import failed; missing local module: {exc.name}")
         else:
-            optional_skips.append(f"{pkg_name}: package import skipped; optional dependency missing: {exc.name}")
+            _check_package_statically(pkg_name, f"optional dependency missing: {exc.name}",
+                                      failures, optional_skips, static_checks)
         return failures, optional_skips
     except (ImportError, AttributeError, RuntimeError, OSError) as exc:
         failures.append(f"{pkg_name}: package import failed: {exc!r}")
@@ -94,20 +319,25 @@ def _check_package(pkg_name: str, quiet: bool) -> tuple[list[str], list[str]]:
                         f"but module {modpath} cannot be imported "
                         f"(ModuleNotFoundError: {exc.name})"
                     )
-                optional_skips.append(
-                    f"{pkg_name}: {name!r} skipped; optional dependency missing: {exc.name}"
-                )
+                    continue
+                _check_statically(pkg_name, name, modpath, resolved_modpath, attr_name,
+                                  f"optional dependency missing: {exc.name}",
+                                  failures, optional_skips, static_checks)
                 continue
             except ImportError as exc:
                 # Partial-module ImportError ("cannot import name X from
                 # optdep") — env, not drift.
-                optional_skips.append(f"{pkg_name}: {name!r} skipped; optional import failed: {exc}")
+                _check_statically(pkg_name, name, modpath, resolved_modpath, attr_name,
+                                  f"optional import failed: {exc}",
+                                  failures, optional_skips, static_checks)
                 continue
             except AttributeError as exc:
                 # `gpd = None; GeoDataFrame = gpd.GeoDataFrame` at module
                 # load raises AttributeError when the optional dep is
                 # missing. Env, not drift.
-                optional_skips.append(f"{pkg_name}: {name!r} skipped; optional attribute unavailable: {exc}")
+                _check_statically(pkg_name, name, modpath, resolved_modpath, attr_name,
+                                  f"optional attribute unavailable: {exc}",
+                                  failures, optional_skips, static_checks)
                 continue
             except (ImportError, AttributeError, RuntimeError, OSError, TypeError) as exc:
                 failures.append(
@@ -119,12 +349,14 @@ def _check_package(pkg_name: str, quiet: bool) -> tuple[list[str], list[str]]:
             try:
                 resolved = hasattr(mod, attr_name)
             except ModuleNotFoundError as exc:
-                optional_skips.append(
-                    f"{pkg_name}: {name!r} hasattr skipped; optional dependency missing: {exc.name}"
-                )
+                _check_statically(pkg_name, name, modpath, resolved_modpath, attr_name,
+                                  f"attribute lookup needs optional dependency: {exc.name}",
+                                  failures, optional_skips, static_checks)
                 continue
             except ImportError as exc:
-                optional_skips.append(f"{pkg_name}: {name!r} hasattr skipped; optional import failed: {exc}")
+                _check_statically(pkg_name, name, modpath, resolved_modpath, attr_name,
+                                  f"attribute lookup failed on an optional import: {exc}",
+                                  failures, optional_skips, static_checks)
                 continue
             if not resolved:
                 failures.append(
@@ -139,15 +371,37 @@ def _check_package(pkg_name: str, quiet: bool) -> tuple[list[str], list[str]]:
     # ModuleNotFoundError — same reasoning as Check 1.
     if public_all is not None:
         for name in public_all:
+            # Lazy names are already checked, statically if need be, by
+            # Check 1, so they are not looked up again here.
+            if lazy and name in lazy:
+                continue
             try:
                 if hasattr(pkg, name):
                     continue
             except ModuleNotFoundError as exc:
-                optional_skips.append(
-                    f"{pkg_name}: __all__ {name!r} skipped; optional dependency missing: {exc.name}"
-                )
-                continue
-            if lazy and name in lazy:
+                reason = f"optional dependency missing: {exc.name}"
+                # Packages that keep their lazy map in ``_LAZY`` (name ->
+                # relative module) are checked against the target's source.
+                lazy_map = getattr(pkg, "_LAZY", None)
+                if isinstance(lazy_map, dict) and isinstance(lazy_map.get(name), str):
+                    target = lazy_map[name]
+                    _check_statically(pkg_name, name, target,
+                                      importlib.util.resolve_name(target, pkg_name), name,
+                                      reason, failures, optional_skips, static_checks)
+                    continue
+                source = _module_source(pkg_name)
+                verdict = _static_defines(source, name) if source is not None else None
+                if verdict is True:
+                    static_checks.append(f"{pkg_name}: __all__ {name!r} verified from source ({reason})")
+                elif verdict is False:
+                    failures.append(
+                        f"{pkg_name}: __all__ contains {name!r} but {source} neither "
+                        f"defines nor registers it (checked from source; {reason})"
+                    )
+                else:
+                    optional_skips.append(
+                        f"{pkg_name}: __all__ {name!r} skipped; {reason}; not decidable from source"
+                    )
                 continue
             failures.append(
                 f"{pkg_name}: __all__ contains {name!r} but it's neither "
@@ -193,8 +447,11 @@ def main() -> int:
             continue
         packages.append(".".join(rel.parts))
 
+    all_static_checks: list[str] = []
     for name in sorted(packages):
-        failures, optional_skips = _check_package(name, quiet=args.quiet)
+        failures, optional_skips = _check_package(
+            name, quiet=args.quiet, static_checks=all_static_checks,
+        )
         all_failures.extend(failures)
         all_optional_skips.extend(optional_skips)
 
@@ -207,6 +464,7 @@ def main() -> int:
     if not args.quiet:
         print(
             f"OK — checked {len(packages)} package(s), structural lazy registries resolve; "
+            f"verified from source (optional dependency missing)={len(all_static_checks)}; "
             f"optional dependency skips={len(all_optional_skips)}"
         )
         for skip in all_optional_skips[:20]:

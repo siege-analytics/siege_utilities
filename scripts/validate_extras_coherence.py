@@ -2,33 +2,37 @@
 """Validate that pyproject.toml extras are internally coherent.
 
 Coherence checks:
-  1. Every extra's advertised package has at least one consumer inside
-     siege_utilities/*.py (via `import X` or `from X`).
-     Meta-extras (`all`, `dev`) and native-binding extras (`gdal`) are
-     exempt; consumers can also live in scripts/, notebooks/, or
-     conftest.py, but the runtime library MUST have a use of the
-     package for the extra to deliver capability.
+  1. Every package of every non-exempt extra has at least one consumer
+     inside siege_utilities/*.py: an `import` or `from ... import` of it,
+     found by parsing every module (deferred imports inside functions and
+     try blocks count). Meta-extras (`all`, `dev`), infra extras
+     (`notebooks`) and native-binding extras (`gdal`) are exempt.
+     Packages with no direct import that are still needed (runtime
+     engines, version pins, and known findings tracked in an issue) are
+     listed in UNCONSUMED_ALLOWED with a reason.
 
   2. Cross-extra version consistency: when the same package appears in
      multiple extras, all specs must be identical (avoids one extra
      pulling pandas>=1.0 while another pulls pandas>=2.0).
 
-  3. Extra name uniqueness: no `[X]` extra advertises a capability
-     that a different extra already delivers.
+  3. Undeclared imports: every third-party top-level module the library
+     imports belongs to a package declared in `[project.dependencies]` or
+     an extra. Modules provided by a declared package under another name,
+     and known findings, are listed in UNDECLARED_ALLOWED with a reason.
+
+An allow-list entry that no longer matches a finding is itself a
+violation, so the lists cannot go stale.
 
 Exit code:
   0  All checks pass.
   1  Coherence violations found; details printed to stdout.
 
-CI usage: run as a required check on every PR. The check is fast
-(one file to parse, `grep -rn` on the tree, ~5s total).
-
-Extension: to add a new "must have consumer" check for a new extra,
-add its canonical package name to `EXTRA_CANONICAL_PACKAGES` below.
+CI usage: run as a required check on every PR. The check only parses
+pyproject.toml and the library's Python files (standard library only).
 """
 from __future__ import annotations
 
-import subprocess
+import ast
 import sys
 import tomllib
 from collections import defaultdict
@@ -52,36 +56,50 @@ EXEMPT_EXTRAS: Set[str] = {
     "credentials",
 }
 
-# For each extra, the canonical package whose consumer we require to
-# exist inside siege_utilities/. If not listed, the first declared
-# dependency is used as the canonical.
-EXTRA_CANONICAL_PACKAGES: Dict[str, str] = {
-    "3d": "pydeck",
-    "analytics": "google-analytics-data",
-    "config-extras": "hydra-core",
-    "credentials": "keyring",
-    "data": "pandas",
-    "database": "sqlalchemy",
-    "databricks": "databricks-sdk",
-    "distributed": "pyspark",
-    "etter": "etter",
-    "geo": "geopandas",
-    "geodjango": "django",
-    "h3": "h3",
-    "performance": "duckdb",
-    "reporting": "matplotlib",
-    "s2": "s2sphere",
-    "s3": "boto3",
-    "schema": "psycopg",
-    "survey": "weightipy",
-    "web": "beautifulsoup4",
-    "wkls": "wkls",
+# Packages in non-exempt extras that the library does not import directly,
+# with the reason each is still declared. Keep each reason specific.
+UNCONSUMED_ALLOWED: Dict[str, str] = {
+    "fiona": "I/O engine geopandas uses for shapefiles and GeoPackages",
+    "rtree": "spatial index engine geopandas uses for sjoin and sindex",
+    "branca": "folium's rendering dependency, declared for its version floor",
+    "openpyxl": "engine pandas uses for read_excel/to_excel on .xlsx",
+    "lxml": "parser engine for beautifulsoup4 and pandas.read_html",
+    "soupsieve": "security floor for beautifulsoup4's CSS selector engine (#1895)",
+    "google-auth-httplib2": "auth transport googleapiclient uses with google-auth credentials",
+    "numba": "version floor forced by pysal's transitive chain; removed with pysal (#1618)",
+    "pysal": "no consumer; removal tracked in #1618",
+    "osmnx": "no consumer; removal tracked in #1618",
+    "pypdf2": "no consumer; removal tracked in #1618",
+    "fonttools": "no consumer; removal tracked in #1618",
+    "hydra-zen": "no consumer; removal tracked in #1618",
+    "google-analytics-admin": "no consumer; to be removed or used (follow-up to #1612)",
+}
+
+# Top-level modules the library imports that no declared package provides
+# under that name, with the reason each is allowed.
+UNDECLARED_ALLOWED: Dict[str, str] = {
+    "py4j": "provided by pyspark ([distributed])",
+    "botocore": "provided by boto3 ([s3])",
+    "certifi": "provided by requests (core)",
+    "urllib3": "provided by requests (core)",
+    "typing_extensions": "provided by the core dependencies (pydantic)",
+    "mpl_toolkits": "part of matplotlib ([reporting])",
+    "IPython": "notebook/Databricks runtime only; every import is guarded",
+    "tabulate": "undeclared optional import; declare or remove (follow-up to #1612)",
+    "langchain": "undeclared optional import; declare or remove (follow-up to #1612)",
+    "geodatasets": "undeclared optional import in an example; declare or remove (follow-up to #1612)",
+    "cairosvg": "undeclared optional import in an example; declare or remove (follow-up to #1612)",
+    "simpleidml": "undeclared optional import; declare or remove (follow-up to #1612)",
 }
 
 # Package name → import name mapping (for cases where they differ)
 IMPORT_NAME: Dict[str, str] = {
     "beautifulsoup4": "bs4",
-    "google-analytics-data": "google.analytics.data",
+    "pillow": "PIL",
+    "pyyaml": "yaml",
+    "google-auth": "google.auth",
+    "google-analytics-data": "google.analytics.data_v1beta",
+    "google-analytics-admin": "google.analytics.admin_v1alpha",
     "databricks-sdk": "databricks.sdk",
     "hydra-core": "hydra",
     "memory-profiler": "memory_profiler",
@@ -109,26 +127,32 @@ def canonical_import(pkg: str) -> str:
     return IMPORT_NAME.get(pkg, pkg.replace("-", "_"))
 
 
-def grep_consumer(import_name: str) -> bool:
-    """Return True if some file in siege_utilities/ imports the package.
+def library_imports(package_dir: Path) -> Set[str]:
+    """Return every absolute module name imported anywhere under *package_dir*.
 
-    Matches both top-level (`import X`, `from X import Y`) and indented
-    imports (inside try/except blocks, functions, conditionals) since
-    optional-dep imports are often deferred to first use.
+    Parses each file, so imports inside functions, try blocks and
+    conditionals are included. ``from a.b import c`` records ``a.b`` and
+    ``a.b.c``.
     """
-    top = import_name.split(".", 1)[0]
-    for candidate in (import_name, top):
-        result = subprocess.run(
-            ["grep", "-rlE",
-             f"(^|[[:space:]])import {candidate}([[:space:]]|\\.|,|$)|"
-             f"(^|[[:space:]])from {candidate}([[:space:]]|\\.)",
-             "siege_utilities/",
-             "--include=*.py"],
-            capture_output=True, text=True, timeout=30,  # writing-code:15
-        )
-        if result.stdout.strip():
-            return True
-    return False
+    imported: Set[str] = set()
+    for path in sorted(package_dir.rglob("*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                imported.add(node.module)
+                imported.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return imported
+
+
+def is_consumed(import_name: str, imported: Set[str]) -> bool:
+    """True when *import_name* or a submodule of it is imported."""
+    return any(name == import_name or name.startswith(import_name + ".")
+               for name in imported)
 
 
 def parse_extras(pyproject_path: Path) -> Dict[str, List[str]]:
@@ -144,25 +168,57 @@ def pkg_name(spec: str) -> str:
     return m.group(1).lower() if m else spec.lower()
 
 
-def check_consumer_present(extras: Dict[str, List[str]]) -> List[str]:
-    """Check 1: every non-exempt extra has a library consumer."""
+def check_consumer_present(extras: Dict[str, List[str]], imported: Set[str],
+                           allowed: Dict[str, str] = UNCONSUMED_ALLOWED) -> List[str]:
+    """Check 1: every package of every non-exempt extra has a library consumer."""
     violations = []
+    unconsumed: Set[str] = set()
     for extra, deps in extras.items():
         if extra in EXEMPT_EXTRAS:
             continue
-        # Determine canonical package for this extra
-        canonical = EXTRA_CANONICAL_PACKAGES.get(extra)
-        if canonical is None:
-            # Fall back to first declared dep
-            canonical = pkg_name(deps[0]) if deps else None
-        if canonical is None:
-            continue
-        import_name = canonical_import(canonical)
-        if not grep_consumer(import_name):
-            violations.append(
-                f"  [{extra}]: canonical package '{canonical}' (import '{import_name}') "
-                f"has 0 consumers in siege_utilities/. The extra promises capability "
-                f"the library does not deliver.")
+        for spec in deps:
+            name = pkg_name(spec)
+            import_name = canonical_import(name)
+            if is_consumed(import_name, imported):
+                continue
+            unconsumed.add(name)
+            if name not in allowed:
+                violations.append(
+                    f"  [{extra}]: package '{name}' (import '{import_name}') has 0 "
+                    f"consumers in siege_utilities/. The extra promises capability "
+                    f"the library does not deliver.")
+    for name in sorted(set(allowed) - unconsumed):
+        violations.append(
+            f"  UNCONSUMED_ALLOWED['{name}'] is stale: the package is now imported "
+            f"or no longer declared in a checked extra; remove the entry.")
+    return violations
+
+
+def check_undeclared_imports(core: List[str], extras: Dict[str, List[str]],
+                             imported: Set[str],
+                             allowed: Dict[str, str] = UNDECLARED_ALLOWED) -> List[str]:
+    """Check 3: every third-party module imported is provided by a declared package."""
+    declared = {pkg_name(spec) for spec in core}
+    declared.update(pkg_name(spec) for deps in extras.values() for spec in deps)
+    provided = {canonical_import(name).split(".")[0] for name in declared}
+    tops = {name.split(".")[0] for name in imported}
+    undeclared = {
+        top for top in tops
+        if top not in sys.stdlib_module_names
+        and top != "siege_utilities"
+        and not top.startswith("_")
+        and top not in provided
+    }
+    violations = [
+        f"  import '{top}' is not provided by any package in [project.dependencies] "
+        f"or an extra. Declare it, or add it to UNDECLARED_ALLOWED with a reason."
+        for top in sorted(undeclared - set(allowed))
+    ]
+    violations.extend(
+        f"  UNDECLARED_ALLOWED['{top}'] is stale: the module is no longer imported "
+        f"or is now declared; remove the entry."
+        for top in sorted(set(allowed) - undeclared)
+    )
     return violations
 
 
@@ -191,13 +247,17 @@ def main() -> int:
         return 1
 
     extras = parse_extras(pyproject)
-    print(f"validate_extras_coherence: scanning {len(extras)} extras")
+    core = tomllib.loads(pyproject.read_bytes().decode()).get("project", {}).get("dependencies", [])
+    imported = library_imports(root / "siege_utilities")
+    print(f"validate_extras_coherence: scanning {len(extras)} extras, "
+          f"{len(imported)} imported module names")
 
-    consumer_violations = check_consumer_present(extras)
+    consumer_violations = check_consumer_present(extras, imported)
     version_violations = check_version_consistency(extras)
+    undeclared_violations = check_undeclared_imports(core, extras, imported)
 
     if consumer_violations:
-        print(f"\nUnconsumed extras ({len(consumer_violations)}):")
+        print(f"\nUnconsumed extra packages ({len(consumer_violations)}):")
         for v in consumer_violations:
             print(v)
 
@@ -206,14 +266,22 @@ def main() -> int:
         for v in version_violations:
             print(v)
 
-    total = len(consumer_violations) + len(version_violations)
+    if undeclared_violations:
+        print(f"\nUndeclared imports ({len(undeclared_violations)}):")
+        for v in undeclared_violations:
+            print(v)
+
+    total = len(consumer_violations) + len(version_violations) + len(undeclared_violations)
     if total > 0:
-        print(f"\nFAIL: {total} coherence violation(s). "
-              f"Fix or add to EXEMPT_EXTRAS with justification.")
+        print(f"\nFAIL: {total} coherence violation(s). Fix them, or add the "
+              f"package to UNCONSUMED_ALLOWED / UNDECLARED_ALLOWED with a reason.")
         return 1
 
-    print(f"\nOK: all {len(extras)} extras coherent — each non-exempt "
-          f"extra has at least one library consumer; no version conflicts.")
+    print(f"\nOK: all {len(extras)} extras coherent — every package of each "
+          f"non-exempt extra has a library consumer or a listed reason; no "
+          f"version conflicts; every third-party import is declared or listed "
+          f"({len(UNCONSUMED_ALLOWED)} unconsumed and {len(UNDECLARED_ALLOWED)} "
+          f"undeclared entries allowed).")
     return 0
 
 
