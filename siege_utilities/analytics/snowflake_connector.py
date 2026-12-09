@@ -73,7 +73,15 @@ _DELIMITED_NAME_RE = re.compile(r'"([^"]+)"')
 
 
 def _is_unprintable(text: str) -> bool:
-    return any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in text)
+    """Whether *text* has a character other than a printable one or a space.
+
+    ``str.isprintable`` rejects control characters and invisible or format
+    characters such as a zero-width space, a direction override, a line
+    separator, a no-break space or a byte-order mark, which would let two
+    names that look the same address different objects. The ordinary space
+    is printable.
+    """
+    return not text.isprintable()
 
 
 def _stored_object_name(name: Any, label: str) -> str:
@@ -90,7 +98,10 @@ def _stored_object_name(name: Any, label: str) -> str:
       ``'"events"'`` -> ``events``, ``'"My Table"'`` -> ``My Table``. This
       reaches objects created as quoted lower-case names, such as tables the
       connector created from 4.0.0 to 7.0.0. It must not contain a double
-      quote, a control character or more than 255 characters.
+      quote or a character that is not printable (a control, invisible or
+      format character; the ordinary space is allowed).
+
+    Either kind of name may be at most 255 characters.
 
     The result is passed to :func:`_quote_object_name` for SQL, and used as
     is for ``write_pandas`` and ``INFORMATION_SCHEMA`` lookups.
@@ -106,10 +117,25 @@ def _stored_object_name(name: Any, label: str) -> str:
             if len(stored) > _MAX_IDENTIFIER_LENGTH or _is_unprintable(stored):
                 raise ValueError(
                     f"Invalid SQL {label} {name!r}: longer than "
-                    f"{_MAX_IDENTIFIER_LENGTH} characters or contains a control character"
+                    f"{_MAX_IDENTIFIER_LENGTH} characters or contains a character "
+                    f"that is not printable"
                 )
             return stored
+        if name.startswith('"') or name.endswith('"'):
+            raise ValueError(
+                f"Invalid SQL {label} {name!r}: a quoted name must be one pair of "
+                f"double quotes around 1 to {_MAX_IDENTIFIER_LENGTH} printable "
+                f"characters, with no double quote inside"
+            )
     validate_identifier(name, label=label)
+    # validate_sql_identifier's pattern ends in "$", which also matches before
+    # a trailing newline, and it sets no length limit.
+    if len(name) > _MAX_IDENTIFIER_LENGTH or _is_unprintable(name):
+        raise ValueError(
+            f"Invalid SQL {label} {name!r}: longer than "
+            f"{_MAX_IDENTIFIER_LENGTH} characters or contains a character "
+            f"that is not printable"
+        )
     if name == name.lower() or name == name.upper():
         return name.upper()
     return name
@@ -123,7 +149,7 @@ def _quote_object_name(stored: str) -> str:
 
     Raises:
         ValueError: The name is empty, longer than 255 characters, or
-            contains a double quote or a control character.
+            contains a double quote or a character that is not printable.
     """
     if (not stored or len(stored) > _MAX_IDENTIFIER_LENGTH or '"' in stored
             or _is_unprintable(stored)):
@@ -329,10 +355,21 @@ class SnowflakeConnector:
                 plain name in mixed case keeps its case (``"MyTable"``). To
                 address an object whose stored name is lower case, such as a
                 table this connector created from 4.0.0 to 7.0.0, pass the name
-                in double quotes: ``'"events"'``. A quoted name is used
-                exactly and may contain spaces, but no double quote or
-                control character. DataFrame column labels are not resolved
-                this way; they keep their exact case (see ``overwrite``).
+                in double quotes: ``'"events"'``. With the default
+                ``auto_create_table=True`` a plain name does not fail for such
+                a table: ``upload_dataframe(df, "events")`` creates and loads
+                a new table ``EVENTS`` (with ``overwrite=True`` as well), and
+                the existing ``"events"`` table keeps its old rows. With
+                ``auto_create_table=False`` it raises, because ``EVENTS``
+                does not exist. When a plain lower-case name is resolved this
+                way, the connector runs one ``INFORMATION_SCHEMA`` query for a
+                table stored under the lower-case spelling and, if there is
+                one, logs a warning naming both tables; it does not raise. A
+                quoted name is used exactly and may contain spaces, but no
+                double quote or character that is not printable. Either kind
+                of name may be at most 255 characters. DataFrame column labels
+                are not resolved this way; they keep their exact case (see
+                ``overwrite``).
             database: Target database (uses default if not specified),
                 resolved like ``table_name``.
             schema: Target schema (uses default if not specified), resolved
@@ -452,6 +489,12 @@ class SnowflakeConnector:
                 stored_schema = _stored_object_name(schema, "schema name")
                 self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
 
+            if table != table_name and table == table_name.upper():
+                # A plain lower-case name was folded to upper case (#1421). A
+                # table stored in lower case, as 4.0.0 to 7.0.0 created one
+                # from this name, is not written by this call; say so.
+                self._warn_if_lowercase_table_exists(table_name, table)
+
             if overwrite:
                 # Never drop or truncate the caller's table before the new
                 # rows are loaded (#1837): load a staging table first.
@@ -564,6 +607,25 @@ class SnowflakeConnector:
         create_statement = f'{create} {table_sql} ({", ".join(columns)})'
         self.cursor.execute(create_statement)
         log.info(f"Created table {table_name} with {len(columns)} columns")
+
+    def _warn_if_lowercase_table_exists(self, table_name: str, table: str) -> None:
+        """Log a warning if a table is stored under the lower-case spelling.
+
+        *table_name* is the caller's plain lower-case name and *table* the
+        upper-case name it now resolves to (#1421). One ``INFORMATION_SCHEMA``
+        probe (see :meth:`_table_exists`) checks the current database and
+        schema. Nothing is raised for an existing table: the upload goes on to
+        *table*. A failed probe raises like any other statement of the upload,
+        before any data is written.
+        """
+        if self._table_exists(table_name):
+            log.warning(
+                "Table name %r resolves to %s (#1421); a table stored in lower "
+                "case as %s also exists in this schema and is not written by this "
+                "call. Pass %r to write to that table, or rename it to %s.",
+                table_name, _quote_object_name(table),
+                _quote_object_name(table_name), f'"{table_name}"', table,
+            )
 
     def _table_exists(self, table_name: str) -> bool:
         """Return whether ``table_name`` exists in the current database and
@@ -1019,7 +1081,11 @@ def upload_to_snowflake(df: 'pd.DataFrame',
 
     Args:
         df: Pandas DataFrame to upload.
-        table_name: Target table name.
+        table_name: Target table name, resolved as in
+            :meth:`SnowflakeConnector.upload_dataframe` (#1421): a plain
+            lower-case or upper-case name addresses the upper-case stored
+            name, and a table stored in lower case is reached only by passing
+            the name in double quotes, such as ``'"events"'``.
         config_file: Path to configuration file (optional).
         **kwargs: Forwarded to SnowflakeConnector.upload_dataframe().
             See that method for accepted parameters.

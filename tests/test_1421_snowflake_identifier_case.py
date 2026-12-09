@@ -87,7 +87,11 @@ def test_upload_auto_create_uses_the_stored_table_name_and_keeps_column_case(wri
     cursor = RecordingCursor()
     _connector(cursor).upload_dataframe(DF, "events")
 
-    assert cursor.statements == [
+    # The first statement probes for a lower-case "events" table, to warn
+    # about it; then the table is created under its stored name.
+    assert "INFORMATION_SCHEMA.TABLES" in cursor.statements[0]
+    assert cursor.params[0] == ("events",)
+    assert cursor.statements[1:] == [
         'CREATE TABLE IF NOT EXISTS "EVENTS" ("amount" NUMBER(38,0))']
     assert writes[0]["table"] == "EVENTS"
     assert writes[0]["columns"] == ["amount"]
@@ -120,12 +124,14 @@ def test_overwrite_resolves_the_target_and_names_staging_from_it(writes, auto_cr
 
     [staging] = {call["table"] for call in writes}
     assert staging.startswith("EVENTS_SU_STAGE_")
+    # params[0] is the probe for a lower-case "events" table (it warns only).
+    assert cursor.params[0] == ("events",)
     if auto_create:
         # The existence probe and the swap both use the stored name.
-        assert cursor.params[0] == ("EVENTS",)
+        assert cursor.params[1] == ("EVENTS",)
         assert f'ALTER TABLE "{staging}" SWAP WITH "EVENTS"' in cursor.statements
     else:
-        assert cursor.params[0] == (staging,)
+        assert cursor.params[1] == (staging,)
         assert (f'INSERT OVERWRITE INTO "EVENTS" ("amount") SELECT "amount" '
                 f'FROM "{staging}"') in cursor.statements
 
@@ -198,3 +204,167 @@ def test_invalid_database_names_raise_before_use(writes, name):
     with pytest.raises(RuntimeError):
         _connector(cursor).upload_dataframe(DF, "events", database=name)
     assert cursor.statements == [] and writes == []
+
+
+# --- Plain names: the documented "ValueError before any SQL" contract ---
+# validate_sql_identifier's pattern ends in "$", which also matches before a
+# trailing newline, and it sets no length limit.
+
+
+@pytest.mark.parametrize("name", ["x" * 256, "X" * 300])
+@pytest.mark.parametrize("auto_create", [True, False])
+@pytest.mark.parametrize("overwrite", [True, False])
+def test_overlong_plain_name_raises_before_any_sql(writes, name, auto_create, overwrite):
+    cursor = RecordingCursor()
+    with pytest.raises(ValueError):
+        _connector(cursor).upload_dataframe(
+            DF, name, database="analytics", auto_create_table=auto_create, overwrite=overwrite)
+    assert cursor.statements == [] and writes == []
+
+
+def test_plain_name_of_255_characters_is_still_accepted(writes):
+    cursor = RecordingCursor()
+    _connector(cursor).upload_dataframe(DF, "x" * 255, auto_create_table=False)
+    assert writes[0]["table"] == "X" * 255
+
+
+@pytest.mark.parametrize("name", ["events\n", "EVENTS\n", "Events\n"])
+@pytest.mark.parametrize("auto_create", [True, False])
+def test_plain_name_with_a_trailing_newline_raises_before_any_sql(writes, name, auto_create):
+    cursor = RecordingCursor()
+    with pytest.raises(ValueError):
+        _connector(cursor).upload_dataframe(
+            DF, name, database="analytics", auto_create_table=auto_create)
+    assert cursor.statements == [] and writes == []
+
+
+def test_table_info_for_a_name_with_a_trailing_newline_raises_before_any_sql():
+    cursor = RecordingCursor()
+    with pytest.raises(ValueError):
+        _connector(cursor).get_table_info("events\n", database="analytics")
+    assert cursor.statements == []
+
+
+@pytest.mark.parametrize("field", ["database", "schema"])
+def test_database_or_schema_with_a_trailing_newline_is_never_sent(writes, field):
+    cursor = RecordingCursor()
+    with pytest.raises(RuntimeError):
+        _connector(cursor).upload_dataframe(DF, "events", **{field: "analytics\n"})
+    assert not any("\n" in statement for statement in cursor.statements) and writes == []
+
+
+# --- Quoted names: printable characters only, and an accurate message ---
+
+
+@pytest.mark.parametrize("char", [
+    "​",  # zero-width space
+    "‮",  # right-to-left override
+    " ",  # line separator
+    " ",  # no-break space
+    "﻿",  # byte-order mark
+    "­",  # soft hyphen
+])
+def test_quoted_name_with_an_invisible_or_format_character_raises_before_any_sql(writes, char):
+    cursor = RecordingCursor()
+    with pytest.raises(ValueError, match="printable"):
+        _connector(cursor).upload_dataframe(DF, f'"events{char}"')
+    assert cursor.statements == [] and writes == []
+
+
+def test_quoted_name_keeps_an_ordinary_space(writes):
+    cursor = RecordingCursor()
+    _connector(cursor).upload_dataframe(DF, '"my events"', auto_create_table=False)
+    assert writes[0]["table"] == "my events"
+
+
+@pytest.mark.parametrize("name", ['"a""b"', '""', '"a"b"', '"events', 'events"'])
+def test_malformed_quoted_name_gets_a_quoted_name_message(writes, name):
+    cursor = RecordingCursor()
+    with pytest.raises(ValueError, match="double quotes") as raised:
+        _connector(cursor).upload_dataframe(DF, name)
+    assert "must match" not in str(raised.value)
+    assert cursor.statements == [] and writes == []
+
+
+@pytest.mark.parametrize("stored", ['a"b', "", "a​b", "x" * 256])
+def test_quote_object_name_rejects_what_it_cannot_quote(stored):
+    with pytest.raises(ValueError):
+        sc._quote_object_name(stored)
+
+
+# --- Upgrade path: a table created as a quoted lower-case name ---
+
+
+def test_plain_lowercase_name_does_not_reach_a_quoted_lowercase_table(monkeypatch, caplog):
+    """BREAKING: with the default auto_create_table=True the upload succeeds
+    into a new upper-case table, and the old quoted lower-case table keeps its
+    rows. The connector warns, naming both tables."""
+    from tests.test_1837_snowflake_atomic_replace import FakeSnowflake, Table
+
+    old_rows = [{"amount": 1}, {"amount": 2}]
+    original = Table(old_rows)
+    fake = FakeSnowflake({"events": original})
+    monkeypatch.setattr(sc, "write_pandas", fake.write_pandas)
+    conn = sc.SnowflakeConnector(account="acct", user="user")
+    conn.connection = object()
+    conn.cursor = fake
+
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        conn.upload_dataframe(pd.DataFrame({"amount": [10]}), "events")
+
+    assert sorted(fake.tables) == ["EVENTS", "events"]
+    assert fake.tables["events"] is original and original.rows == old_rows
+    assert fake.tables["EVENTS"].rows == [{"amount": 10}]
+    assert len(caplog.records) == 1
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+@pytest.mark.parametrize("auto_create", [True, False])
+def test_folded_lowercase_name_warns_when_the_lowercase_table_exists(
+        writes, caplog, overwrite, auto_create):
+    cursor = RecordingCursor(existing={"events", "EVENTS"})
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(
+            DF, "events", database="analytics", overwrite=overwrite,
+            auto_create_table=auto_create)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    message = warnings[0]
+    # Names both objects and the two ways out.
+    assert "'events'" in message and '"EVENTS"' in message
+    assert '\'"events"\'' in message and "rename" in message
+    # One probe, bound to the exact lower-case spelling, after USE DATABASE.
+    probes = [i for i, s in enumerate(cursor.statements)
+              if "INFORMATION_SCHEMA.TABLES" in s and cursor.params[i] == ("events",)]
+    assert len(probes) == 1
+    assert cursor.statements[0] == 'USE DATABASE "ANALYTICS"' and probes[0] == 1
+
+
+def test_folded_lowercase_name_does_not_warn_without_a_lowercase_table(writes, caplog):
+    cursor = RecordingCursor()
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, "events", auto_create_table=False)
+
+    assert [r for r in caplog.records if r.levelname == "WARNING"] == []
+    assert sum("INFORMATION_SCHEMA.TABLES" in s for s in cursor.statements) == 1
+    assert writes[0]["table"] == "EVENTS"
+
+
+@pytest.mark.parametrize("name", ["EVENTS", "E_1", "MyEvents", '"events"', "_1"])
+def test_names_that_are_not_folded_from_lower_case_are_not_probed(writes, caplog, name):
+    cursor = RecordingCursor(existing={"events", "e_1", "myevents"})
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, name, auto_create_table=False)
+
+    assert [r for r in caplog.records if r.levelname == "WARNING"] == []
+    assert not any("INFORMATION_SCHEMA.TABLES" in s for s in cursor.statements)
+
+
+def test_lowercase_name_with_digits_and_underscores_is_probed(writes, caplog):
+    cursor = RecordingCursor(existing={"e_1"})
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, "e_1", auto_create_table=False)
+
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+    assert writes[0]["table"] == "E_1"
