@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`
+  resolve database, schema and table names the way Snowflake resolves
+  unquoted names (#1421). 3.23.0 sent these names unquoted; since 4.0.0 the
+  connector wrapped each name in double quotes with its case kept, so a
+  lower-case name such as
+  `database="analytics"` asked for a case-sensitive `"analytics"` and missed
+  an object created unquoted, which Snowflake stores as `ANALYTICS`. Now a
+  plain name (letters, digits and underscores) written all in lower case or
+  all in upper case is sent as its upper-case stored form, so `analytics`
+  and `ANALYTICS` both address `ANALYTICS`. A plain name in mixed case keeps
+  its case (`MyTable`). A name passed with its own double quotes is used
+  exactly: `'"events"'` addresses `events`, and a quoted name may contain
+  spaces (`'"My Table"'`) but no double quote or control character.
+  Overwrite staging tables are named from the resolved name, so
+  `table_name="events"` stages in `EVENTS_SU_STAGE_<12 hex>`. DataFrame
+  column labels are unchanged: they keep their exact case, as `write_pandas`
+  quotes them (#2052). Raw SQL passed to `execute_query`, `execute_ddl` and
+  `download_dataframe`, and the warehouse, database, schema and role given
+  to `connect`, are unchanged. Not run against a live Snowflake account; the
+  tests check the SQL and `write_pandas` table names the connector sends.
+  **Migration:** a table, schema or database whose stored name is all lower
+  case, such as a table this connector created from 4.0.0 to 7.0.0 with
+  `auto_create_table=True` and a lower-case `table_name`, is no longer
+  reached by its plain lower-case name. Pass it in double quotes
+  (`table_name='"events"'`), or rename the object to its upper-case form
+  (`ALTER TABLE "events" RENAME TO EVENTS`).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
