@@ -182,6 +182,64 @@ def test_district_cleanup_never_touches_another_plans_districts(loader):
     assert _districts(senate) == ["1", "2", "3"]
 
 
+# Without effective_from, so these reach their assertions on a tree without
+# the new keyword and fail there for the defect itself.
+
+@pytest.mark.postgis
+@pytest.mark.django_db
+def test_undated_reload_removes_districts_missing_from_the_new_file(loader):
+    loader(1, 2, 3)
+    plan = loader(1, 2)
+    assert RedistrictingPlan.objects.count() == 1
+    assert _districts(plan) == ["1", "2"]
+
+
+@pytest.mark.postgis
+@pytest.mark.django_db
+def test_undated_reload_never_touches_another_plans_districts(loader):
+    senate = loader(1, 2, 3, chamber="state_senate")
+    loader(1, 2, 3)
+    congress = loader(1)
+    assert _districts(congress) == ["1"]
+    assert _districts(senate) == ["1", "2", "3"]
+
+
+@pytest.mark.postgis
+@pytest.mark.django_db
+def test_csv_demographics_on_an_undated_plan_store_native_values(loader, monkeypatch):
+    plan = loader(1, 2)
+    census = pd.DataFrame({"GEOID": ["0101", "0102"], "TOTPOP": [700, 650],
+                           "NAME": ["one", "two"]})
+    monkeypatch.setattr(rdh, "fetch_demographic_summary", lambda *a, **k: census)
+
+    result = RDHLoaderService(client=MagicMock()).load_demographics_for_plan(plan, acs_year=2022)
+
+    assert result.success, result.errors
+    stored = DistrictDemographics.objects.get(district__geoid="0101", year=2022)
+    assert stored.values == {"TOTPOP": 700, "NAME": "one"}
+
+
+@pytest.mark.postgis
+@pytest.mark.django_db
+def test_spatial_demographics_on_an_undated_plan_store_native_values(loader, monkeypatch):
+    plan = loader(1, 2)
+    profile = pd.DataFrame({
+        "geoid": ["0101", "0102"],
+        "TOTPOP": np.array([700, 650], dtype="int64"),
+        "SHARE": np.array([0.25, 0.5], dtype="float64"),
+    })
+    monkeypatch.setattr(rdh, "demographic_profile", lambda *a, **k: profile)
+    census = gpd.GeoDataFrame({"TOTPOP": [1]}, geometry=[box(0, 0, 1, 1)], crs="EPSG:4326")
+
+    result = RDHLoaderService(client=MagicMock()).load_demographics_for_plan(
+        plan, acs_year=2022, census_gdf=census,
+    )
+
+    assert result.success, result.errors
+    stored = DistrictDemographics.objects.get(district__geoid="0102", year=2022)
+    assert stored.values == {"TOTPOP": 650, "SHARE": 0.5}
+
+
 @pytest.mark.postgis
 @pytest.mark.django_db
 def test_first_dated_load_adopts_the_undated_row(loader):

@@ -30,6 +30,8 @@ Local checks on the fix (no database): flake8 with the ratchet rules clean; exce
 
 Dry run without a database (#1599 issue comment 7566752570): `_json_native` turns `numpy.int64` 700 into `int` 700 where `json.dumps` of the raw value raises `TypeError`; the plan names are `AL_congress_2020_enacted` without a date and `AL_congress_2020_enacted_20220101` with one; the new signature has keyword-only `effective_from` and `enacted_date`. Not materialized locally: plan-period linking, district cleanup, the status rule and migration 0021, which need ORM queries on GeoDjango models.
 
+Several keyword tests fail on the base only because `load_enacted_plan` rejects `effective_from`, so their assertions are not reached there. Red evidence per behaviour therefore also comes from tests without the keyword (an undated reload dropping a stale district, undated one-plan scope, CSV and spatial demographics on an undated plan), run on the base, and from CI runs of the fix with one behaviour removed (supersession linking; undated-row adoption). The per-behaviour table, with the run links, is in the pull request.
+
 Green: recorded in the pull request once CI finishes on the fix commit.
 
 ## Independent review
