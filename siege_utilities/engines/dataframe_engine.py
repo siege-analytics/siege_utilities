@@ -2706,14 +2706,44 @@ class PostGISEngine(DataFrameEngine):
 
     # -- Spatial -----------------------------------------------------------
 
+    # First words of the SQL statement shapes read_spatial sends to query().
+    _SQL_LEADING_WORDS = frozenset({
+        "SELECT", "WITH", "VALUES", "TABLE", "INSERT", "UPDATE", "DELETE", "MERGE",
+    })
+
+    @classmethod
+    def _is_sql(cls, path: str) -> bool:
+        """Classify *path* as SQL by its statement shape (#1842).
+
+        The first word lexeme, after whitespace, comments and parentheses, must
+        start a SQL statement (``SELECT``, a ``WITH`` CTE, ``VALUES``,
+        ``TABLE`` or DML). A path that exists on disk is always a file, and a
+        file name that merely starts with those letters (``selected.geojson``)
+        is a file, because its first lexeme is the whole name.
+        """
+        import os
+
+        from siege_utilities.geo.spatial_transformations import _leading_word
+
+        if os.path.exists(path):
+            return False
+        return _leading_word(path) in cls._SQL_LEADING_WORDS
+
     def read_spatial(self, path: str, *, crs: Optional[str] = None, **kwargs: Any) -> Any:
         """Read a spatial file or execute a spatial SQL query.
 
-        **kwargs: Forwarded to :func:`geopandas.read_file`.
+        SQL is recognised by its statement shape: a ``SELECT``, a ``WITH``
+        CTE, ``VALUES``, ``TABLE`` or a DML statement, after any leading
+        whitespace, comments or parentheses, goes to :meth:`query` with
+        ``**kwargs``. Anything else, or a path that exists on disk, is read
+        with :func:`geopandas.read_file`.
+
+        **kwargs: Forwarded to :meth:`query` for SQL, otherwise to
+            :func:`geopandas.read_file`.
         """
         import geopandas as gpd
         from siege_utilities.geo.crs import get_default_crs, reproject_if_needed
-        if path.upper().startswith("SELECT"):
+        if self._is_sql(path):
             return self.query(path, **kwargs)
         gdf = gpd.read_file(path, **kwargs)
         return reproject_if_needed(gdf, crs or get_default_crs())
