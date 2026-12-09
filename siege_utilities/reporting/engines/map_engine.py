@@ -13,15 +13,22 @@ from typing import Dict, Any, Union
 
 from .._markup import _build_popup_html
 from .._range_labels import format_range_edges
+from .base_engine import _missing_modules
 
-# Core plotting libraries
+# Core plotting libraries. seaborn is optional and guarded separately so a
+# missing seaborn never disables matplotlib (#2041).
 try:
     import matplotlib.pyplot as plt
-    import seaborn as sns
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
     plt = None
+
+try:
+    import seaborn as sns
+    SEABORN_AVAILABLE = True
+except ImportError:
+    SEABORN_AVAILABLE = False
     sns = None
 
 # Interactive plotting
@@ -143,7 +150,7 @@ class MapChartMixin:
             ReportLab Image object (placeholder — HTML saved to output_dir)
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
 
         if geo_data is None:
             raise ValueError("geo_data is required for choropleth map")
@@ -232,7 +239,10 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not MATPLOTLIB_AVAILABLE or not GEOPANDAS_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Matplotlib or GeoPandas not available")
+            return self._create_placeholder_chart(
+                width, height,
+                missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE, geopandas=GEOPANDAS_AVAILABLE),
+            )
 
         try:
             # Convert data to DataFrame if needed
@@ -443,7 +453,10 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not MATPLOTLIB_AVAILABLE or not GEOPANDAS_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Matplotlib or GeoPandas not available")
+            return self._create_placeholder_chart(
+                width, height,
+                missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE, geopandas=GEOPANDAS_AVAILABLE),
+            )
 
         try:
             # Convert data to DataFrame if needed
@@ -488,12 +501,11 @@ class MapChartMixin:
                 # pandas 2.0 refuses a float conversion of NA without na_value.
                 values = merged[value_column].to_numpy(dtype=float, na_value=np.nan)
                 result = classify_series(values, "natural_breaks", k=bins)
-                # The backends report interior breaks differently (mapclassify:
-                # each class's upper bound; numpy: the next class's lower
-                # bound), but each assigns classes consistently with its own
-                # breaks. Keep the backend's classes and show every range
-                # upper-inclusively, ending at its class's largest value, so a
-                # value on a boundary is in the range the legend shows it in.
+                # Both backends report interior breaks as class maxima and
+                # assign classes consistently with their own breaks. Keep the
+                # backend's classes and show every range upper-inclusively,
+                # ending at its class's largest value, so a value on a
+                # boundary is in the range the legend shows it in.
                 valid = (result.bins >= 0) & ~np.isnan(values)
                 class_count = len(result.breaks) - 1
                 uppers = [
@@ -501,7 +513,9 @@ class MapChartMixin:
                     if (valid & (result.bins == i)).any() else result.breaks[i + 1]
                     for i in range(class_count)
                 ]
-                bin_edges = np.asarray([np.nanmin(values)] + uppers, dtype=float)
+                # Start the legend at the smallest classified value; non-finite
+                # inputs (bin -1, e.g. -inf) are not drawn and must not set it.
+                bin_edges = np.asarray([values[valid].min()] + uppers, dtype=float)
                 classified = pd.Series(
                     np.where(valid, result.bins, np.nan).astype(float), index=merged.index
                 )
@@ -603,7 +617,7 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
 
         try:
             # Convert data to DataFrame if needed
@@ -699,7 +713,7 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not MATPLOTLIB_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Matplotlib not available")
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
 
         try:
             # Convert data to DataFrame if needed
@@ -779,7 +793,7 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
 
         try:
             # Convert data to DataFrame if needed
@@ -852,7 +866,7 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
 
         try:
             # Convert data to DataFrame if needed
@@ -946,7 +960,7 @@ class MapChartMixin:
             ReportLab Image object
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
 
         try:
             # Convert data to DataFrame if needed
@@ -1057,9 +1071,9 @@ class MapChartMixin:
             ReportLab Image object (placeholder — HTML saved to output_dir)
         """
         if not FOLIUM_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Folium not available")
+            return self._create_placeholder_chart(width, height, missing="folium")
         if not GEOPANDAS_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "GeoPandas not available")
+            return self._create_placeholder_chart(width, height, missing="geopandas")
 
         try:
             # Convert data to DataFrame / GeoDataFrame

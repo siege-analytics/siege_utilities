@@ -26,6 +26,7 @@ Example usage:
 """
 
 import logging
+import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -54,6 +55,7 @@ __all__ = [
     'COUNTY_COLUMNS_2010_2020',
     'COLUMN_MAPPINGS',
     'CrosswalkClient',
+    'CrosswalkUnavailable',
     'get_crosswalk_client',
     'get_crosswalk',
     'get_crosswalk_metadata',
@@ -61,6 +63,31 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
+
+
+class CrosswalkUnavailable(ValueError):
+    """No crosswalk is configured for the requested years or geography.
+
+    Remains a ValueError for existing callers, while allowing alignment to
+    distinguish missing crosswalk coverage from corrupt data or processing bugs.
+    Download and parsing errors are not availability signals.
+    """
+
+
+def _cache_read_errors() -> tuple:
+    """Errors that make a cached crosswalk unreadable rather than wrong.
+
+    pyarrow is optional, so it is not imported here. pyarrow raises its base
+    ``ArrowException`` (neither ``OSError`` nor ``ValueError``) for some
+    corrupt files, for example invalid UTF-8 in a string column; when it has
+    raised anything, ``pyarrow.lib`` is already imported, so its class is
+    taken from ``sys.modules``.
+    """
+    errors: tuple = (ImportError, OSError, ValueError)
+    arrow_exception = getattr(sys.modules.get("pyarrow.lib"), "ArrowException", None)
+    if arrow_exception is not None:
+        errors += (arrow_exception,)
+    return errors
 
 
 # =============================================================================
@@ -186,7 +213,8 @@ class CrosswalkClient:
             - Additional metadata columns
 
         Raises:
-            ValueError: If year combination is not supported
+            CrosswalkUnavailable: If years or geography are unsupported, or no
+                crosswalk file is configured
             requests.RequestException: If download fails
         """
         # Normalize geography level
@@ -197,13 +225,15 @@ class CrosswalkClient:
         # Validate year combination
         year_pair = (source_year, target_year)
         if year_pair not in SUPPORTED_CROSSWALK_YEARS:
-            raise ValueError(
+            raise CrosswalkUnavailable(
                 f"Crosswalk not supported for {source_year}->{target_year}. "
                 f"Supported: {list(SUPPORTED_CROSSWALK_YEARS.keys())}"
             )
 
-        if geo_level not in SUPPORTED_CROSSWALK_YEARS[year_pair]:
-            raise ValueError(
+        # A geography may be listed with False (no published file), so test
+        # the flag, not only membership.
+        if not SUPPORTED_CROSSWALK_YEARS[year_pair].get(geo_level, False):
+            raise CrosswalkUnavailable(
                 f"Geography level '{geo_level}' not supported for {source_year}->{target_year}"
             )
 
@@ -213,8 +243,9 @@ class CrosswalkClient:
 
         # Check cache
         if not force_refresh and self._is_cache_valid(cache_file):
-            log.info(f"Loading crosswalk from cache: {cache_file.name}")
-            return pd.read_parquet(cache_file)
+            cached = self._load_from_cache(cache_file)
+            if cached is not None:
+                return cached
 
         # Download and process
         log.info(f"Downloading {geo_level} crosswalk for {source_year}->{target_year}")
@@ -372,7 +403,7 @@ class CrosswalkClient:
         file_path = file_patterns.get((source_year, target_year))
 
         if file_path is None:
-            raise ValueError(
+            raise CrosswalkUnavailable(
                 f"No crosswalk file available for {geography_level} "
                 f"{source_year}->{target_year}"
             )
@@ -444,12 +475,43 @@ class CrosswalkClient:
 
         return df
 
+    def _load_from_cache(self, cache_file: Path) -> Optional[pd.DataFrame]:
+        """Read a cached crosswalk; return None (a cache miss) when it cannot be read.
+
+        The cache is optional, derived data: the caller downloads the
+        crosswalk instead. A read fails with ``ImportError`` when no parquet
+        engine is installed (the ``[geo]`` extra does not install pyarrow or
+        fastparquet), and with ``OSError``, ``ValueError`` (pyarrow's
+        ``ArrowInvalid`` is a ``ValueError``) or pyarrow's base
+        ``ArrowException`` when the file is unreadable or corrupt.
+        """
+        log.info(f"Loading crosswalk from cache: {cache_file.name}")
+        try:
+            return pd.read_parquet(cache_file)
+        except _cache_read_errors() as e:
+            log.warning(
+                "Cannot read crosswalk cache %s (%s: %s); downloading instead. "
+                "If no parquet engine is installed, install pyarrow to use the "
+                "crosswalk cache.", cache_file.name, type(e).__name__, e,
+            )
+            return None
+
     def _save_to_cache(self, df: pd.DataFrame, cache_file: Path) -> None:
-        """Save DataFrame to cache as parquet."""
+        """Save DataFrame to cache as parquet.
+
+        A failed cache write is logged and skipped, so the computed crosswalk
+        is still returned. That includes a missing parquet engine: the
+        ``[geo]`` extra does not install pyarrow or fastparquet.
+        """
         try:
             with atomic_write_path(cache_file) as tmp:
                 df.to_parquet(tmp, index=False)
             log.debug(f"Cached crosswalk to: {cache_file}")
+        except ImportError as e:
+            log.warning(
+                "Crosswalk not cached because no parquet engine is installed "
+                "(%s). Install pyarrow to enable the crosswalk cache.", e,
+            )
         except (OSError, ValueError, TypeError) as e:
             log.warning(f"Failed to cache crosswalk: {e}")
 

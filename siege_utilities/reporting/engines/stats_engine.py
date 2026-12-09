@@ -9,15 +9,23 @@ from typing import Dict, Any, Union
 
 from .._markup import _escape_paragraph
 
-# Core plotting libraries
+# Core plotting libraries. seaborn is optional: heatmaps use it when installed
+# and fall back to plain matplotlib otherwise (#2041).
 try:
     import matplotlib.pyplot as plt
-    import seaborn as sns
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
     plt = None
+
+try:
+    import seaborn as sns
+    SEABORN_AVAILABLE = True
+except ImportError:
+    SEABORN_AVAILABLE = False
     sns = None
+
+from .._heatmap import matplotlib_heatmap
 
 # Data processing
 try:
@@ -64,8 +72,8 @@ class StatsChartMixin:
         Returns:
             ReportLab Image object
         """
-        if not MATPLOTLIB_AVAILABLE or not sns:
-            return self._create_placeholder_chart(width, height, "Matplotlib/Seaborn not available")
+        if not MATPLOTLIB_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
 
         try:
             # Convert data to DataFrame if needed
@@ -91,9 +99,14 @@ class StatsChartMixin:
 
             # Create heatmap. YlOrRd is sequential: span the data range rather
             # than centring at 0, which would leave half the ramp unused for
-            # all-positive values (counts, shares).
-            sns.heatmap(pivot_data, annot=True, cmap='YlOrRd',
-                        square=True, linewidths=0.5, cbar_kws={"shrink": 0.8})
+            # all-positive values (counts, shares). seaborn is optional; the
+            # matplotlib fallback draws the same layout (#2041).
+            if SEABORN_AVAILABLE:
+                sns.heatmap(pivot_data, annot=True, cmap='YlOrRd',
+                            square=True, linewidths=0.5, cbar_kws={"shrink": 0.8})
+            else:
+                matplotlib_heatmap(ax, pivot_data, annot=True, cmap='YlOrRd',
+                                   square=True, linewidths=0.5, cbar_kws={"shrink": 0.8})
 
             # Customize chart
             ax.set_title(title or "Data Heatmap")
@@ -132,7 +145,7 @@ class StatsChartMixin:
             ReportLab Image object
         """
         if not MATPLOTLIB_AVAILABLE:
-            return self._create_placeholder_chart(width, height, "Matplotlib not available")
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
 
         try:
             # Convert data to DataFrame if needed
@@ -184,7 +197,11 @@ class StatsChartMixin:
                                 max_height: int = 10,
                                 heat_chars: str = " \u2591\u2592\u2593\u2588") -> str:
         """
-        Create a text-based heatmap visualization
+        Create a text-based heatmap with two-character cells and headers.
+
+        Missing/non-finite cells use ``··`` and do not affect intensity scaling.
+        Longer column labels are abbreviated to two characters and listed in
+        full below the grid, in column order.
 
         Args:
             data: DataFrame containing the data
@@ -208,40 +225,55 @@ class StatsChartMixin:
                 values=value_column,
                 index=y_column,
                 columns=x_column,
-                fill_value=0
+                dropna=False,
+                observed=True,
             )
 
+            # One float array for the whole grid: pandas nullable dtypes
+            # (Int64, Float64) give object arrays with pd.NA otherwise.
+            grid = pivot_data.to_numpy(dtype=float, na_value=np.nan)
+
             # Normalize values to heat character indices
-            max_value = pivot_data.values.max()
-            min_value = pivot_data.values.min()
+            finite_values = grid[np.isfinite(grid)]
+            max_value = finite_values.max() if finite_values.size else 0
+            min_value = finite_values.min() if finite_values.size else 0
             value_range = max_value - min_value if max_value > min_value else 1
 
             # Create heatmap
             chart_lines = [f"<b>{_escape_paragraph(title)}</b>", "=" * len(title), ""]
 
             # Add column headers
-            col_headers = [f"{col:<8}" for col in pivot_data.columns]
-            chart_lines.append(_escape_paragraph(" " * 12 + "".join(col_headers)))
-            chart_lines.append(" " * 12 + "-" * len("".join(col_headers)))
+            cell_width = 2
+            row_label_width = max(10, max((len(str(idx)) for idx in pivot_data.index), default=0))
+            indent = " " * (row_label_width + 1)
+            col_headers = [str(col)[:cell_width].ljust(cell_width) for col in pivot_data.columns]
+            chart_lines.append(_escape_paragraph(indent + "".join(col_headers)))
+            chart_lines.append(indent + "-" * (cell_width * len(col_headers)))
 
             # Add rows
-            for idx, row in pivot_data.iterrows():
-                row_label = f"{str(idx):<10}"
+            for idx, row in zip(pivot_data.index, grid):
+                row_label = str(idx).ljust(row_label_width)
                 heat_row = ""
 
                 for value in row:
+                    if not np.isfinite(value):
+                        heat_row += '··'
+                        continue
                     # Normalize value to heat character index
                     normalized = (value - min_value) / value_range
                     char_index = int(normalized * (len(heat_chars) - 1))
                     char_index = max(0, min(char_index, len(heat_chars) - 1))
-                    heat_row += heat_chars[char_index] * 2
+                    heat_row += heat_chars[char_index] * cell_width
 
                 chart_lines.append(_escape_paragraph(f"{row_label} {heat_row}"))
 
             # Add legend
             chart_lines.append("")
+            if any(len(str(col)) > cell_width for col in pivot_data.columns):
+                chart_lines.append("Columns (left to right): " + _escape_paragraph(
+                    ", ".join(str(col) for col in pivot_data.columns)))
             legend = " ".join(f"{char} {i/(len(heat_chars)-1)*100:.0f}%" for i, char in enumerate(heat_chars))
-            chart_lines.append("Legend: " + _escape_paragraph(legend))
+            chart_lines.append("Legend: " + _escape_paragraph(legend + " ·· missing"))
 
             return "<br/>".join(chart_lines)
 

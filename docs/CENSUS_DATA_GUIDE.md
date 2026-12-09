@@ -785,6 +785,17 @@ vtds = source.get_vtds(state_fips='06', year=2020)
 
 Census tract boundaries change between decennials. Use crosswalks to normalize data:
 
+Available crosswalks are 2010->2020 for `tract`, `block_group`, and `county`.
+`list_available_crosswalks()` lists only transitions with configured file patterns.
+`normalize_to_year` applies a forward crosswalk; backward requests raise
+`ValueError("Backward normalization is not supported: <data_year>-><target_year>")`
+before crosswalk lookup. Equal years return a copy. `LongitudinalAligner`
+rejects backward alignment (newer vintage to older) before alignment. Forward
+alignment steps one decade at a time: a step with a published crosswalk uses
+it, and a step without one (2000->2010, or `block` and `place` geographies)
+uses areal interpolation, reported as `method="areal"` with a warning. These
+are documented behavior changes from 6.0.0.
+
 ```python
 from siege_utilities.geo import (
     get_crosswalk,
@@ -792,6 +803,7 @@ from siege_utilities.geo import (
     normalize_to_year,
     identify_boundary_changes
 )
+from siege_utilities.geo.crosswalk import WeightMethod
 
 # Get crosswalk table
 crosswalk = get_crosswalk(
@@ -806,13 +818,14 @@ df_2020 = apply_crosswalk(
     df=df_2010,
     source_year=2010,
     target_year=2020,
-    weight_method='area'  # or 'population', 'housing'
+    weight_method=WeightMethod.AREA,
+    intensive_variables=['median_income'],  # if present in df_2010
 )
 
-# Normalize multiple years to common boundaries
+# Normalize data from one boundary year to 2020
 df_normalized = normalize_to_year(
-    df=df,
-    year_column='year',
+    df=df_2010,
+    data_year=2010,
     target_year=2020
 )
 
@@ -822,6 +835,47 @@ changes = identify_boundary_changes(
     include_unchanged=False
 )
 ```
+
+`WeightMethod.AREA`, `WeightMethod.POPULATION` and `WeightMethod.HOUSING` use
+`area_weight`, `population_weight` and `housing_weight`, respectively, and raise
+`ValueError` naming the source and target for any missing weight on a matched
+row; POPULATION and HOUSING also require their column to be present. Sources
+absent from the crosswalk keep their values. The Census crosswalk client
+currently supplies area weights; use `WeightMethod.AREA` with that client. To use population or housing
+weights, supply an enriched crosswalk to `CrosswalkProcessor`. Valid strings
+such as `"population"` are converted through `WeightMethod`; unknown values raise
+an error.
+
+List rates, ratios, medians, and densities in `intensive_variables` to average
+them; unlisted numeric columns are allocated and summed. For
+`get_longitudinal_data`, pass the same names in `intensive_columns`. Transformed
+crosswalk outputs include `<col>_coverage`, the fraction of a target's
+contribution weight with non-missing values for that column. Coverage uses the
+selected allocation weights for extensive columns and overlap areas for
+intensive columns. All-missing targets and targets with no contribution weight
+have coverage `0.0`. With `aggregation_func='weighted_mean'`, rows whose value is
+missing are excluded from both the numerator and the denominator, so an
+all-missing target is NaN with coverage `0.0`.
+
+Missing values in extensive totals propagate. With the default
+`aggregation_func='sum'`, a target is NaN when any source contributing to it (a
+matched row with a nonzero weight) has a missing value; the total is not
+computed from the remaining sources. Areal interpolation follows the same rule
+for extensive variables, so both paths return NaN for the same target. The
+target's `<col>_coverage` still reports the share of contribution weight that
+had data, for example `0.5` when one of two equal sources is missing.
+Intensive columns are still averaged over the sources with data.
+
+`LongitudinalAligner` carries `<col>_coverage` from one step to the next: a
+second crosswalk step folds it into its own coverage instead of summing it as a
+count, and the areal fallback averages it by area instead of splitting it.
+When you chain calls yourself, for example `transform` with your own 2000 to
+2010 crosswalk table and then `normalize_to_year` from 2010 to 2020, pass the
+first call's `<col>_coverage`
+columns to the second as `carried_coverage`; a renamed coverage column would
+be summed as a count. A data column of your own already named
+`<col>_coverage` for a value column `<col>` is rejected with `ValueError`;
+rename it before transforming or aligning.
 
 ---
 
@@ -880,7 +934,7 @@ from siege_utilities.geo.census.dual_source import (
 
 client = DualSourceCensusClient(
     ApiSource(CensusAPI()),
-    BulkFileSource(cache_dir=".cache/acs-summary", timeout=15),
+    BulkFileSource(cache_dir=".cache/acs-summary", timeout=15, total_timeout=300),
 )
 frame, provenance = client.fetch(
     variables=["B01003_001E", "B19013_001E"],
@@ -910,14 +964,47 @@ fallback without changing the API's transport retries.
 The bulk source also works directly with the same request keywords. Every
 failure raises; a missing table, missing column, malformed table or absent
 requested geography is never returned as an empty success. Provenance records
-`source="bulk"`, the first requested table's URL, and one source-level attempt;
-the client adds prior attempts and sets `degraded=True` when fallback succeeds.
+`source`, every origin URL in `location`, and one source-level attempt. API
+URLs in `location` are built without the API key and end in `&key=[REDACTED]`
+when a key was sent, so the key, well-formed or not, is never added to
+provenance or a saved frame. `cache_hit=True` means at least one input was cached;
+`cache_paths` identifies cached tables, parquet files, or Django cache keys.
+For a mixed bulk request, `location` still lists all origin URLs while
+`cache_paths` lists only cached inputs. The 6.0.0 `url_or_path` field remains
+available and reports the first served URL or cache path. The client adds
+prior attempts and sets `degraded=True` when fallback succeeds.
+`CensusAPI.fetch_data` exposes the same per-return metadata in
+`frame.attrs["census_source"]`; it does not keep shared last-request state.
 
 Only ACS detailed-table estimates and margins are supported (`acs1` and
 `acs5`, API variables such as `B01003_001E` and `B01003_001M`). Variable aliases
 resolve through the same `VariableRegistry` as the API. Each table is downloaded
-once per year/period into the cache, with a bounded HTTP connect/read timeout;
-partial downloads are removed on failure. Files have no expiry: remove them
+once per year/period into the cache. Downloads use `requests`, so
+`REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` apply and HTTP failures keep their
+requests types (an `HTTPError` carries its `response`). As a documented
+behavior change from 6.0.0, `total_timeout` defaults to 300 seconds per table;
+`timeout` still bounds connecting and each read. The call raises
+`requests.exceptions.Timeout` no later than `total_timeout + timeout`, even if
+the transfer is stalled or trickling, so the client's fallback still applies.
+An interrupt (Ctrl-C, or interrupting a notebook kernel) is not held by a
+running download. An abandoned transfer runs on a daemon thread, so it never
+delays the process from exiting and never publishes a cache file.
+A partial `.part` file is removed on failure, except where the platform
+refuses to delete a file that is still open (Windows, when an abandoned
+transfer holds it), in which case it may remain in the cache directory.
+Every reuse verifies a SHA-256
+sidecar; a missing, unreadable or invalid sidecar causes a fresh download, and
+an unreadable one is logged as a warning naming the sidecar. If
+the new sidecar cannot be written, the downloaded table is still returned and
+is downloaded again next time. That fresh download needs a writable cache
+directory. If the directory cannot be written, a table whose sidecar is
+missing or invalid raises `OSError`: `PermissionError` (a subclass of
+`OSError`) when write permission is denied, and plain `OSError` (for example
+`EROFS`) on a read-only filesystem. Cache files
+written by 6.0.0 and earlier therefore download once to acquire a checksum;
+writing a table's hex SHA-256 digest to `<file>.sha256` beside it keeps a
+table you know is intact. This detects local
+corruption, not server-side revisions. Files still have no expiry: remove them
 to refresh. Without `cache_dir`, a temporary cache lasts for the source's lifetime.
 Parsing reads only `GEO_ID` and requested columns in chunks; tables align by GEOID,
 with missing table/geography combinations represented as NaN in the outer join.
@@ -933,6 +1020,8 @@ GEOIDs, and places `GEOID`, `NAME` first. Supported geographies are nation,
 state, county, tract, block group and place. State/county FIPS filters operate
 on the FIPS tail. Whole states use `0400000US` and counties use `0500000US`;
 component rows such as `04000A0US06` are excluded. Nation's FIPS tail is empty.
+The API source now supports `geography="nation"` via `for=us:1`, matching the
+bulk result's empty GEOID. Both reject state/county filters for national data.
 County filters are supported only for counties, tracts and block groups.
 Tracts and block groups require a state, as they do in `CensusAPI`.
 

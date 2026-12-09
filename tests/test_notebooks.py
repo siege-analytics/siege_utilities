@@ -25,6 +25,8 @@ Adding a notebook: put it under the appropriate subdirectory and add
 its path (relative to ``notebooks/``) to the matching group below. New
 groups (e.g., ``advocacy`` for Parsons wrappers) go in
 ``NOTEBOOK_GROUPS`` with the mark set that captures its prereqs.
+Markdown-only schematics go in ``SCHEMATIC_MARKDOWN_ONLY`` instead and
+remain covered by structural hygiene and documentation contract tests.
 """
 
 from __future__ import annotations
@@ -64,6 +66,8 @@ _NOTEBOOK_ENV_KEYS = [
 # helper resolves the absolute path at test time.
 
 NOTEBOOK_GROUPS: dict[str, list[str]] = {
+    # Offline installed-wheel release seam acceptance: explicit provenance, both lanes.
+    "release_acceptance": ["acceptance/release_seams.ipynb"],
     # Pure Python — no system libs, no external services. Always runnable.
     "pure": [
         "foundations/01_configuration.ipynb",
@@ -94,9 +98,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
         "spatial/07_natural_language_to_geometry.ipynb",
     ],
     # Django/PostGIS — require Django DB + GDAL.
-    "django": [
-        "spatial/06_geodjango.ipynb",
-    ],
+    "django": [],
     # Analytics with credentials — external service tokens required.
     "analytics_integration": [],
     # Spark / distributed — require pyspark + JVM.
@@ -117,6 +119,33 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
     # Empty until N-4..N-9 tickets populate.
     "advocacy": [],
 }
+
+
+# Documented schematics with no code cells; these are not execution targets.
+SCHEMATIC_MARKDOWN_ONLY: list[str] = [
+    "spatial/06_geodjango.ipynb",
+]
+
+
+@pytest.mark.parametrize(
+    "nb_rel",
+    [rel for notebooks in NOTEBOOK_GROUPS.values() for rel in notebooks],
+)
+def test_execution_notebook_has_code_cells(nb_rel: str) -> None:
+    notebook = json.loads((NOTEBOOKS_DIR / nb_rel).read_text(encoding="utf-8"))
+    assert any(cell["cell_type"] == "code" for cell in notebook["cells"]), (
+        f"{nb_rel}: execution groups require a code cell; move markdown-only "
+        "schematics to SCHEMATIC_MARKDOWN_ONLY"
+    )
+
+
+@pytest.mark.parametrize("nb_rel", SCHEMATIC_MARKDOWN_ONLY)
+def test_schematic_notebook_is_markdown_only(nb_rel: str) -> None:
+    notebook = json.loads((NOTEBOOKS_DIR / nb_rel).read_text(encoding="utf-8"))
+    assert notebook["cells"], f"{nb_rel}: schematic notebook is empty"
+    assert all(cell["cell_type"] == "markdown" for cell in notebook["cells"]), (
+        f"{nb_rel}: add executable notebooks to NOTEBOOK_GROUPS"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -428,10 +457,8 @@ def test_geo_notebook(nb_rel: str) -> None:
 @pytest.mark.requires_gdal
 @pytest.mark.parametrize("nb_rel", NOTEBOOK_GROUPS["django"], ids=_ids("django"))
 def test_django_notebook(nb_rel: str) -> None:
-    # The current GeoDjango notebook is conceptual/docs-only. Do not let
-    # pytest-django create a local Postgres database before notebook execution;
-    # a future operational PostGIS notebook should add its own explicit fixture
-    # or environment-gated integration test.
+    # Operational PostGIS notebooks should supply a database fixture or an
+    # environment-gated integration test before executing database operations.
     _run_notebook(_resolve(nb_rel))
 
 
@@ -532,3 +559,51 @@ class TestNotebookOutputValidation:
         all_text = "\n".join(outputs)
         assert any(term in all_text.lower() for term in ("polsby", "reock", "compactness")), \
             "spatial/04_redistricting should show compactness scores"
+
+
+# ---------------------------------------------------------------------------
+# Offline release acceptance: explicit source/wheel/environment provenance.
+# This integration group is a REQUIRED separate release lane, not a credential
+# or optional-GDAL skip. Run it explicitly with -m integration in BOTH envs.
+# ---------------------------------------------------------------------------
+
+
+def _release_acceptance_command(nb_path: Path, env: dict) -> list[str]:
+    import sys
+
+    keys = ("SU_RELEASE_ACCEPTANCE_REPO", "SU_RELEASE_ACCEPTANCE_SHA",
+            "SU_RELEASE_ACCEPTANCE_WHEEL", "SU_RELEASE_ACCEPTANCE_RUNS",
+            "SU_RELEASE_ACCEPTANCE_LANE")
+    missing = [key for key in keys if not env.get(key)]
+    assert not missing, "Release acceptance requires explicit provenance: " + ", ".join(missing)
+    assert env["SU_RELEASE_ACCEPTANCE_LANE"] in ("shapely-only", "tobler")
+    command = [sys.executable, "-I", str(REPO_ROOT / "scripts" / "run_release_seams.py"),
+               "--repo", env[keys[0]], "--expected-sha", env[keys[1]],
+               "--wheel", env[keys[2]], "--runs", env[keys[3]],
+               "--lane", env[keys[4]], "--notebook", str(nb_path)]
+    archive = env.get("SU_RELEASE_ACCEPTANCE_SOURCE_PROVENANCE")
+    composition = env.get("SU_RELEASE_ACCEPTANCE_COMPOSITION_PROVENANCE")
+    assert not (archive and composition), "Source modes are mutually exclusive"
+    if archive:
+        command += ["--source-provenance", archive]
+    if composition:
+        tree = env.get("SU_RELEASE_ACCEPTANCE_COMPOSITION_TREE")
+        assert tree, "Component diagnostics require their explicit content tree"
+        command += ["--composition-provenance", composition, "--expected-composition-tree", tree]
+    return command
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("nb_rel", NOTEBOOK_GROUPS["release_acceptance"], ids=_ids("release_acceptance"))
+def test_release_acceptance_notebook(nb_rel: str) -> None:
+    import subprocess
+
+    # Missing provenance fails, never skips. The standalone runner verifies all
+    # installed wheel members, source identity, both lane requirements and ANY
+    # failed/unexecuted cell; successful evidence is retained too.
+    notebook = NOTEBOOKS_DIR / nb_rel
+    assert notebook.is_file(), "Registered release notebook is missing"
+    command = _release_acceptance_command(notebook, os.environ)
+    result = subprocess.run(command, text=True, capture_output=True, timeout=900)
+    print(result.stdout)
+    assert result.returncode == 0, result.stdout + "\n" + result.stderr

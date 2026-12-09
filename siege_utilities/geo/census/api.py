@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Union, Any
+from urllib.parse import urlsplit
 
 import pandas as pd
 import requests
@@ -23,6 +24,7 @@ from siege_utilities.config import (
     CENSUS_RETRY_ATTEMPTS,
 )
 from siege_utilities.config.user_config import get_user_config
+from siege_utilities.config._home import _home_directory
 from siege_utilities.core._http import redact_url_secrets
 from .variable_registry import (  # noqa: F401 -- the sentinel sets are re-exported here
     ACS_SENTINELS, ACS_SENTINEL_STRINGS, VariableRegistry, _mask_acs_sentinels,
@@ -79,6 +81,40 @@ def _is_census_variable_column(col: Any) -> bool:
     return _ANNOTATION_VARIABLE.fullmatch(name) is None
 
 
+# The Census API redirects a data request with no key, or a rejected key, to an
+# HTML page under /data/ instead of answering with JSON (#1996).
+_KEY_REDIRECT_MESSAGES = {
+    "missing_key": (
+        "Census API key required: the Census API redirected this request to "
+        "its missing-key page. Set the CENSUS_API_KEY environment variable or "
+        "configure a 'census' API key in your siege_utilities user profile."
+    ),
+    "invalid_key": (
+        "Census API key rejected: the Census API redirected this request to "
+        "its invalid-key page. Check the CENSUS_API_KEY value or the 'census' "
+        "API key in your siege_utilities user profile."
+    ),
+}
+
+
+def _key_redirect_message(response: requests.Response) -> Optional[str]:
+    """Return the key error for a response redirected to a key page, else None.
+
+    Looks at the path of the final URL and of each redirect's ``Location``
+    (only string values are considered). The query string is ignored, so a
+    request whose parameters mention a page name is not mistaken for one.
+    """
+    candidates = [getattr(response, "url", None)]
+    history = getattr(response, "history", None)
+    if isinstance(history, (list, tuple)):
+        candidates += [getattr(hop, "headers", {}).get("Location") for hop in history]
+    paths = [urlsplit(candidate).path for candidate in candidates if isinstance(candidate, str)]
+    for page, message in _KEY_REDIRECT_MESSAGES.items():
+        if any(path.endswith(f"/{page}.html") for path in paths):
+            return message
+    return None
+
+
 class CensusAPI:
     """
     HTTP transport layer for Census Bureau API.
@@ -98,9 +134,11 @@ class CensusAPI:
         self.api_key = self._resolve_api_key(api_key)
         if self.api_key is None:
             log.warning(
-                "No Census API key configured. The Census Bureau API will "
-                "still work but enforces much lower rate limits "
-                "(500 requests/day vs 50,000 with a key). "
+                "No Census API key configured. Census Bureau data requests, "
+                "including ACS tables, now need a key: without one the API "
+                "redirects them to a missing-key page and the request fails "
+                "with CensusAPIKeyError. A key's rate limit is 50,000 "
+                "requests a day. "
                 "Set the CENSUS_API_KEY environment variable or configure "
                 "a 'census' API key in your siege_utilities user profile."
             )
@@ -115,7 +153,7 @@ class CensusAPI:
             if cache_dir:
                 self.cache_dir = Path(cache_dir)
             else:
-                self.cache_dir = Path.home() / '.siege_utilities' / 'cache' / 'census_api'
+                self.cache_dir = _home_directory() / '.siege_utilities' / 'cache' / 'census_api'
             self.cache_dir.mkdir(parents=True, exist_ok=True)
         else:
             self.cache_dir = None
@@ -178,11 +216,17 @@ class CensusAPI:
             variables: Variable name(s) to fetch (resolved via VariableRegistry).
             year: Census data year.
             dataset: Census dataset identifier (e.g., 'acs5', 'dec/sf1').
-            geography: Geographic level (e.g., 'county', 'tract', 'zcta').
+            geography: Geographic level (e.g., 'nation', 'county', 'tract', 'zcta').
             state_fips: State FIPS filter (required for sub-state geographies).
             county_fips: County FIPS filter.
             include_moe: If True and dataset is ACS, append margin-of-error
                 variables. Silently ignored for non-ACS datasets.
+
+        Returns:
+            DataFrame with per-return retrieval metadata in
+            ``attrs['census_source']``: origin URLs in ``location``, built
+            without the API key (``&key=[REDACTED]`` marks that one was sent),
+            a ``cache_hit`` boolean, and served cache paths/keys in ``cache_paths``.
         """
         # Resolve variables via registry
         var_list = self._registry.resolve_variables(variables)
@@ -198,13 +242,25 @@ class CensusAPI:
 
         # Check cache
         cache_key = self._generate_cache_key(var_list, year, dataset, geography, state_fips, county_fips)
+        url = self._build_url(var_list, year, dataset, geography, state_fips, county_fips)
+        # Provenance is built from a URL that never contained the key: a
+        # malformed key (quotes, spaces, a "Bearer " prefix) can slip past
+        # redact_url_secrets, so redacting the keyed URL is not enough.
+        origin = self._build_url(
+            var_list, year, dataset, geography, state_fips, county_fips, with_key=False,
+        ) + ("&key=[REDACTED]" if self.api_key else "")
         cached_df = self._get_from_cache(cache_key)
         if cached_df is not None:
+            cache_location = (
+                f"django:census_api:{cache_key}" if self.cache_backend == 'django'
+                else str(self.cache_dir / f"{cache_key}.parquet")
+            )
+            cached_df.attrs['census_source'] = {
+                'location': (origin,),
+                'cache_hit': True, 'cache_paths': (cache_location,),
+            }
             log.info(f"Returning cached data for {geography} ({len(cached_df)} rows)")
             return cached_df
-
-        # Build URL
-        url = self._build_url(var_list, year, dataset, geography, state_fips, county_fips)
 
         # Request with retry
         df = self._make_request_with_retry(url)
@@ -214,6 +270,12 @@ class CensusAPI:
 
         # Cache
         self._save_to_cache(cache_key, df)
+        # Metadata belongs to this return, not to mutable client-wide state or
+        # the cached frame. A later cache hit supplies its own retrieval origin.
+        df.attrs['census_source'] = {
+            'location': (origin,),
+            'cache_hit': False, 'cache_paths': (),
+        }
 
         log.info(f"Fetched {len(df)} rows of {geography}-level data for year {year}")
         return df
@@ -230,6 +292,8 @@ class CensusAPI:
         geography: str,
         state_fips: Optional[str],
         county_fips: Optional[str],
+        *,
+        with_key: bool = True,
     ) -> str:
         dataset_path = DatasetSelector.get_dataset_path(year, dataset)
         var_str = ','.join(['NAME'] + variables)
@@ -237,7 +301,7 @@ class CensusAPI:
 
         url = f"{self.base_url}/{dataset_path}?get={var_str}&{geo_clause}"
 
-        if self.api_key:
+        if with_key and self.api_key:
             url += f"&key={self.api_key}"
 
         return url
@@ -249,7 +313,7 @@ class CensusAPI:
     def _make_request_with_retry(self, url: str) -> pd.DataFrame:
         # Import here to avoid a cycle with the CensusAPIClient facade.
         from siege_utilities.geo.census_api_client import (
-            CensusRateLimitError, CensusAPIError, CensusServerError,
+            CensusRateLimitError, CensusAPIError, CensusServerError, CensusAPIKeyError,
         )
         last_exception = None
 
@@ -263,7 +327,30 @@ class CensusAPI:
 
                 response.raise_for_status()
 
-                data = response.json()
+                # A missing or rejected key is redirected to an HTML page;
+                # retrying cannot change that answer.
+                key_problem = _key_redirect_message(response)
+                if key_problem:
+                    # Only the URL without its query string: a malformed key
+                    # (quotes, spaces, a "Bearer " prefix) can slip past
+                    # redact_url_secrets, and the query is where the key is.
+                    raise CensusAPIKeyError(f"{key_problem} Request: {url.split('?', 1)[0]}")
+
+                # requests' JSONDecodeError is also a RequestException, so it
+                # would be retried; a body that is not JSON will not parse on
+                # another attempt. The error is raised after the except block so
+                # the unredacted parse error is not kept as its __context__.
+                parse_error = None
+                try:
+                    data = response.json()
+                except ValueError as e:
+                    content_type = response.headers.get("Content-Type", "unknown")
+                    log.error(redact_url_secrets(f"Failed to parse API response: {e}"))
+                    parse_error = redact_url_secrets(
+                        f"Invalid API response (content type {content_type!r}): {e}"
+                    )
+                if parse_error is not None:
+                    raise CensusAPIError(parse_error)
 
                 if not data or len(data) < 2:
                     raise CensusAPIError("Census API returned empty response (< 2 rows)")
@@ -342,7 +429,10 @@ class CensusAPI:
     @staticmethod
     def _construct_geoid(df: pd.DataFrame, geography: str) -> pd.DataFrame:
         df = df.copy()
-        if geography == 'state':
+        if geography == 'nation':
+            # Match the empty FIPS tail of Summary File 0100000US records.
+            df['GEOID'] = ''
+        elif geography == 'state':
             df['GEOID'] = df['state']
         elif geography == 'county':
             df['GEOID'] = df['state'] + df['county']
@@ -366,7 +456,7 @@ class CensusAPI:
                     f"'zip' or 'zcta' found in response columns {list(df.columns)}"
                 )
 
-        cols_to_drop = ['state', 'county', 'tract', 'block group', 'place']
+        cols_to_drop = ['us', 'state', 'county', 'tract', 'block group', 'place']
         cols_to_drop = [c for c in cols_to_drop if c in df.columns]
         df = df.drop(columns=cols_to_drop, errors='ignore')
 
@@ -442,13 +532,14 @@ class CensusAPI:
 
     def _parquet_cache_get(self, cache_key: str) -> Optional[pd.DataFrame]:
         cache_file = self.cache_dir / f"{cache_key}.parquet"
-        if not cache_file.exists():
-            return None
-
-        file_mtime = datetime.fromtimestamp(cache_file.stat().st_mtime)
-        if datetime.now() - file_mtime > timedelta(seconds=self.cache_ttl):
-            log.debug(f"Cache expired for {cache_key}")
-            cache_file.unlink()
+        try:
+            file_mtime = datetime.fromtimestamp(cache_file.stat().st_mtime)
+            if datetime.now() - file_mtime > timedelta(seconds=self.cache_ttl):
+                log.debug(f"Cache expired for {cache_key}")
+                cache_file.unlink(missing_ok=True)
+                return None
+        except FileNotFoundError:
+            # Another worker may remove the key before stat or during expiry.
             return None
 
         try:

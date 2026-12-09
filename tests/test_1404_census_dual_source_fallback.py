@@ -1,5 +1,6 @@
 """Exercise the real Census transport and Summary File fallback for #1404."""
 
+import hashlib
 import json
 import socket
 import threading
@@ -7,6 +8,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import httpx
 import pandas as pd
 import pytest
 import requests
@@ -55,6 +57,16 @@ def no_network(monkeypatch):
         "requests.sessions.Session.request",
         Mock(side_effect=AssertionError("Live network is forbidden")),
     )
+    # Summary File downloads use httpx (#1406), so block it too; otherwise a
+    # bulk re-download in these tests reaches the live Census server.
+    monkeypatch.setattr(
+        httpx.Client, "send", Mock(side_effect=AssertionError("Live network is forbidden")),
+    )
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("Live network is forbidden")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", forbidden)
 
 
 @pytest.fixture
@@ -78,8 +90,11 @@ def client(tmp_path, settings):
     api = CensusAPI(api_key="test-key", cache_backend="django")
     bulk_dir = tmp_path / "bulk"
     bulk_dir.mkdir()
-    (bulk_dir / "acsdt5y2022-b01001.dat").write_text(
-        "GEO_ID|B01001_E001\n0500000US06037|100\n", encoding="utf-8",
+    cached = "GEO_ID|B01001_E001\n0500000US06037|100\n".encode("utf-8")
+    (bulk_dir / "acsdt5y2022-b01001.dat").write_bytes(cached)
+    # The matching sidecar marks this table as a trusted cache (#1406).
+    (bulk_dir / "acsdt5y2022-b01001.dat.sha256").write_text(
+        hashlib.sha256(cached).hexdigest() + "\n", encoding="ascii",
     )
     bulk = BulkFileSource(cache_dir=bulk_dir)
     bulk.fetch = Mock(wraps=bulk.fetch)

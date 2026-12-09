@@ -1,5 +1,5 @@
 """
-siege_utilities — lazy-loaded package for data engineering, analytics, and distributed computing.
+siege_utilities — composable, lazy-loaded tools for geospatial, data engineering, analytics, and reporting workflows.
 
 Only core logging, settings, and string utilities are loaded eagerly.
 All other modules are loaded on first access via PEP 562 __getattr__.
@@ -30,9 +30,9 @@ try:
     from importlib.metadata import version as _meta_version
     __version__ = _meta_version("siege-utilities")
 except (ImportError, ValueError, ModuleNotFoundError):
-    __version__ = "6.0.0"  # fallback for editable installs without metadata
+    __version__ = "7.0.0"  # fallback for editable installs without metadata
 __author__ = "Siege Analytics"
-__description__ = "Comprehensive utilities for data engineering, analytics, and distributed computing"
+__description__ = "Composable Python tools for geospatial, data engineering, analytics, and reporting workflows."
 
 # ── Dependency wrapper for graceful failures ─────────────────────────
 
@@ -390,7 +390,7 @@ _register_lazy([
     'create_heatmap', 'create_choropleth_map', 'create_bivariate_choropleth',
     'create_marker_map', 'create_flow_map', 'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
-], '.reporting.chart_generator', deps=['matplotlib', 'seaborn'])
+], '.reporting.chart_generator', deps=['matplotlib'])  # seaborn is optional (#2041)
 
 # ── Runtime guard (stdlib-only, always importable) ────────────────
 
