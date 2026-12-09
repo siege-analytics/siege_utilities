@@ -5,8 +5,10 @@ Pure data + lookup logic — no I/O except optional API calls for unknown variab
 """
 
 import logging
+import numbers
 import re
 import warnings
+from decimal import Decimal
 from typing import Dict, List, Optional, Union, Any
 
 import pandas as pd
@@ -30,6 +32,8 @@ ACS_SENTINEL_STRINGS = frozenset(str(value) for value in ACS_SENTINELS)
 # jam value, and every jam value in an estimate column, is missing.
 _ACS_CONTROLLED_MOE = -555555555
 _ACS_MOE_COLUMN = re.compile(r'[BC][0-9]{5}[A-Z]*_[0-9]{3}M')
+# A decimal or scientific number with optional surrounding whitespace.
+_NUMERIC_TEXT = re.compile(r"\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*\Z")
 
 
 def _is_acs_moe_column(column: Any) -> bool:
@@ -58,6 +62,41 @@ def _mask_acs_sentinels(values: pd.Series, column: Any = None) -> pd.Series:
     return masked
 
 
+def _jam_number(value: Any) -> Optional[float]:
+    """Return *value* as a float when it is an ACS jam value, else None.
+
+    Accepts an int, a float or a numeric string in any encoding that parses to
+    a jam value (``-666666666``, ``'-666666666.0'``, ``' -6.66666666e+08 '``).
+    ``None``, booleans and non-numeric values are never jam values.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        if not _NUMERIC_TEXT.match(value):
+            return None
+        number = float(value)
+    elif isinstance(value, (numbers.Real, Decimal)):
+        number = float(value)
+    else:
+        return None
+    return number if number in ACS_SENTINELS else None
+
+
+def _is_acs_sentinel(value: Any) -> bool:
+    """Return True when one scalar value is an ACS jam value (any code).
+
+    The shared scalar test for code outside the two Census sources, which
+    reads stored values one at a time (#1403).
+    """
+    return _jam_number(value) is not None
+
+
+def _is_controlled_moe(value: Any) -> bool:
+    """Return True when one scalar MOE value is ``-555555555``, a controlled
+    estimate: its margin of error is 0, not missing (#1403)."""
+    return _jam_number(value) == _ACS_CONTROLLED_MOE
+
+
 def _acs_scalar(value: Any, *, moe: bool = False) -> Any:
     """Resolve one stored ACS value: a jam value becomes None (or 0.0 for a
     controlled MOE when ``moe`` is True); any other value is returned unchanged.
@@ -66,15 +105,9 @@ def _acs_scalar(value: Any, *, moe: bool = False) -> Any:
     JSON (``values`` / ``moe_values``), where a jam value may be an int, a
     float or a numeric string.
     """
-    if value is None or isinstance(value, bool):
+    if not _is_acs_sentinel(value):
         return value
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return value
-    if number not in ACS_SENTINELS:
-        return value
-    if moe and number == _ACS_CONTROLLED_MOE:
+    if moe and _is_controlled_moe(value):
         return 0.0
     return None
 

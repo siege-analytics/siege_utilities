@@ -12,7 +12,9 @@ import pandas as pd
 import pytest
 
 from siege_utilities.geo.census.api import CensusAPI
-from siege_utilities.geo.census.variable_registry import ACS_SENTINELS, _acs_scalar
+from siege_utilities.geo.census.variable_registry import (
+    ACS_SENTINELS, _acs_scalar, _is_acs_sentinel, _is_controlled_moe,
+)
 from siege_utilities.geo.django.services.timeseries_service import _resolve_observation
 from siege_utilities.geo.schemas.demographics import DemographicSnapshotSchema
 from siege_utilities.geo.schemas.redistricting import DistrictDemographicsSchema
@@ -79,6 +81,22 @@ def test_acs_scalar_resolves_jam_values(encoding):
     for value in JAM_VALUES:
         assert _acs_scalar(encoding(value)) is None
         assert _acs_scalar(encoding(value), moe=True) == (0.0 if value == CONTROLLED else None)
+
+
+@pytest.mark.parametrize("encoding", [str, int, float, lambda v: f" {v}.0 ", lambda v: format(v, ".8e")],
+                         ids=["string", "int", "float", "padded-decimal", "scientific"])
+def test_shared_scalar_predicates_recognise_every_jam_encoding(encoding):
+    for value in JAM_VALUES:
+        assert _is_acs_sentinel(encoding(value))
+        assert _is_controlled_moe(encoding(value)) is (value == CONTROLLED)
+
+
+@pytest.mark.parametrize("value", [
+    1234, 0, -42, -555555554, -666666666.5, 12.5, "1234", "(X)", "null", "", None, True, False,
+])
+def test_shared_scalar_predicates_reject_other_values(value):
+    assert not _is_acs_sentinel(value)
+    assert not _is_controlled_moe(value)
 
 
 @pytest.mark.parametrize("value", [1234, 0, -42, 12.5, "1234", "(X)", "null", None, True])
