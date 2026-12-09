@@ -286,6 +286,8 @@ def test_boundary_staging_returns_actual_path(tmp_path, monkeypatch, caplog, spa
         Path(path).write_bytes(b"PAR1")
 
     monkeypatch.setattr(pd.DataFrame, "to_parquet", write_parquet)
+    # Non-Spark staging writes the GeoDataFrame itself as GeoParquet (#1569).
+    gdf.to_parquet.side_effect = lambda path: (written.append((path, gdf)), Path(path).write_bytes(b"PAR1"))
     engine = MagicMock() if spark else object()
     caplog.set_level("INFO", logger=mod.__name__)
     result = mod.stage_census_boundaries(engine, "county")
@@ -298,7 +300,7 @@ def test_boundary_staging_returns_actual_path(tmp_path, monkeypatch, caplog, spa
         assert path.parent.name.startswith("siege_boundaries_")
         assert path.parent.stat().st_mode & 0o777 == 0o700
         assert written[0][0] == path
-        assert written[0][1]["geometry"].tolist() == ["POINT (0 0)"]
+        assert written[0][1] is gdf  # GeoParquet of the GeoDataFrame, CRS included
         assert "s3a://" not in caplog.text
     assert result in caplog.text
 
@@ -325,11 +327,12 @@ def test_boundary_staging_write_failure_cleans_directory(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "siege_utilities.geo.providers.boundary_providers", provider)
     monkeypatch.setattr(mod.tempfile, "tempdir", str(tmp_path))
 
-    def fail_write(frame, path):
+    def fail_write(path):
         Path(path).write_bytes(b"partial")
         raise OSError("disk full")
 
-    monkeypatch.setattr(pd.DataFrame, "to_parquet", fail_write)
+    # Non-Spark staging writes the GeoDataFrame itself as GeoParquet (#1569).
+    gdf.to_parquet.side_effect = fail_write
     with pytest.raises(OSError, match="disk full"):
         mod.stage_census_boundaries(object(), "county")
     assert list(tmp_path.iterdir()) == []
