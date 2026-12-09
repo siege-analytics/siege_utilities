@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- **`ChartTypeRegistry` built-in types (#1608).** `time_series`, `comparison_chart` and `sales_pipeline` are no longer registered by default. No method in the package draws them, so `create_chart` always raised `ChartCreationError` for them. `list_chart_types()` no longer returns them, `get_chart_help()` returns `{}` for them, and the `temporal` and `comparative` categories are now empty. **Migration:** to keep using one of these names, register your own `ChartType` with a `create_function`.
+- **Built-in chart help lists only implemented options (#1608).** The `custom_options` of every built-in type are now empty; none was implemented. Optional parameters that no engine method takes are gone: `bar_chart` `color`; `line_chart` `line_style` and `markers`; `scatter_plot` `size_column`; `bivariate_choropleth` `classification` and `bins`. `width` and `height` are listed where the engine takes them. The `bivariate_choropleth` default `color_scheme` is now `'default'`; the engine never knew `'custom'` and drew `'default'` for it. `bivariate_choropleth` no longer claims `supports_interactive`: it draws a static map. **Migration:** passing one of the removed parameters to `create_chart` now raises `ChartCreationError` (cause `TypeError`); drop it. A creator you register with `add_chart_creator` no longer receives `color='steelblue'` or the other removed defaults.
+
+### Fixed
+
+- **`ChartTypeRegistry.create_chart` works for every built-in type it lists (#1608).** Before, none of the twelve listed types had a create function, so `create_chart` raised `ChartCreationError` for all of them. Each of the nine remaining types now calls its `ChartGenerator` method and returns a ReportLab `Image`:
+  - `bar_chart`: `orientation` `'vertical'` or `'horizontal'` selects the bar chart type;
+  - `line_chart`: `y_column` is the single series;
+  - `scatter_plot`, `3d_map`;
+  - `bivariate_choropleth`: the static matplotlib map. `geodata` may be omitted when `data` is a GeoDataFrame;
+  - `marker_map`, `heatmap_map`, `cluster_map`, `flow_map`: Folium maps, saved as HTML under the generator's output directory, with an Image noting the path.
+
+  A creator registered with `add_chart_creator` still replaces the built-in one.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
