@@ -56,12 +56,13 @@ grep '^version' pyproject.toml
 
 ### 5. Bypassing the canonical release script
 
-`scripts/release_manager.py` atomically updates all six version-bearing files
-(`pyproject.toml`, `setup.py`, `siege_utilities/__init__.py`, `docs/conf.py`,
-`docs/source/conf.py`, `docs/source/conf_fast.py`) in a single `--set-version` or
-`--bump` call. When version bumps are done file-by-file across multiple PRs instead,
-at least one file is always missed. CI's "Verify version consistency" step then fails
-every release attempt until all six are aligned.
+`scripts/release_manager.py` atomically updates all four version-bearing files
+(`pyproject.toml`, `siege_utilities/__init__.py`, `docs/source/conf.py`,
+`docs/source/conf_fast.py`) in a single `--set-version` or `--bump` call. When
+version bumps are done file-by-file across multiple PRs instead, at least one file
+is always missed. CI's "Verify version consistency" step then fails every release
+attempt until all four are aligned; a listed file that is missing, or that has no
+version, fails it too (#2088).
 
 **Fix:** always use the release script for version management:
 
@@ -69,7 +70,7 @@ every release attempt until all six are aligned.
 # Check current consistency
 python scripts/release_manager.py --check
 
-# Bump (updates all 6 files at once)
+# Bump (updates all 4 files at once)
 python scripts/release_manager.py --bump patch
 
 # Or set an explicit version
