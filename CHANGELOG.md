@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `SOQLQuery.where(...)` and `SalesforceConnector.get_objects(filters=...)`
+  now render dates and datetimes as unquoted SOQL literals (#1430).
+  7.0.0 sent `str(value)` in quotes (`'2024-01-01 00:00:00+00:00'`), which
+  Salesforce rejects, so date and modified-since filters could not be
+  expressed.
+  - A timezone-aware `datetime` (including a pandas `Timestamp`) becomes
+    `YYYY-MM-DDThh:mm:ssZ` in UTC. Fractional seconds are dropped, because
+    the documented formats carry whole seconds.
+  - A `date` becomes `YYYY-MM-DD`, also inside `in_`/`not_in` and filter
+    lists.
+  - A naive `datetime` (or `NaT`) and a NaN or infinite number now raise
+    `ValueError` before any request. In 7.0.0 they produced a query that
+    Salesforce rejected with a `ConnectorError`.
+
+  Strings, including date-like strings, are still quoted.
+
+  **Migration:**
+  - Pass timezone-aware datetimes (for example `tzinfo=timezone.utc`) and
+    finite numbers.
+  - Code that caught the `ConnectorError` from such a query should catch
+    `ValueError`.
+  - Remove any `where_raw` workaround for date filters.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

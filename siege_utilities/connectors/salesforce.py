@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Mapping
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -260,14 +261,51 @@ class SOQLQuery:
         return self.build()
 
 
+def _soql_temporal(value: Any) -> Optional[str]:
+    """Render a date or datetime as an unquoted SOQL literal (#1430).
+
+    SOQL date and dateTime literals are not quoted. A ``datetime`` becomes
+    ``YYYY-MM-DDThh:mm:ssZ`` in UTC; fractional seconds are dropped, since
+    the documented dateTime formats carry whole seconds, so a ``>`` filter
+    may also match records earlier in the same second. A naive ``datetime``
+    raises ``ValueError``: SOQL compares in UTC, and a naive value has no
+    stated zone. A ``date`` becomes ``YYYY-MM-DD``. Returns ``None`` for any
+    other value.
+    """
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(
+                f"SOQL dateTime value {value!r} is naive; pass a timezone-aware "
+                "datetime (for example with tzinfo=timezone.utc)"
+            )
+        return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if isinstance(value, date):
+        return value.strftime("%Y-%m-%d")
+    return None
+
+
+def _soql_number(value: Any) -> str:
+    """Render an int or float; non-finite floats raise (#1430)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"SOQL has no literal for the non-finite number {value!r}")
+    return str(value)
+
+
 def _soql_literal(value: Any) -> str:
-    """Convert a Python value to a SOQL literal."""
+    """Convert a Python value to a SOQL literal.
+
+    Dates and datetimes are unquoted (see :func:`_soql_temporal`); NaN and
+    infinity raise ``ValueError``.
+    """
     if value is None:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
-        return str(value)
+        return _soql_number(value)
+    temporal = _soql_temporal(value)
+    if temporal is not None:
+        return temporal
     escaped = str(value).replace("\\", "\\\\").replace("'", "\\'")
     return f"'{escaped}'"
 
@@ -1135,20 +1173,34 @@ class SalesforceConnector(_SecretRedactionMixin):
 
     @staticmethod
     def _soql_condition(field: str, value: Any) -> str:
-        """Translate a single key-value filter into a SOQL condition."""
+        """Translate a single key-value filter into a SOQL condition.
+
+        Dates and datetimes are unquoted SOQL literals, also inside a list
+        (see :func:`_soql_temporal`); NaN and infinity raise ``ValueError``.
+        """
         _validate_identifier(field, allow_dotted=True)
         if value is None:
             return f"{field} = null"
         if isinstance(value, bool):
             return f"{field} = {'true' if value else 'false'}"
         if isinstance(value, (int, float)):
-            return f"{field} = {value}"
+            return f"{field} = {_soql_number(value)}"
         if isinstance(value, list):
             if not value:
                 return f"{field} = null"
-            escaped = [SalesforceConnector._soql_escape(str(v)) for v in value]
-            in_clause = ", ".join(f"'{e}'" for e in escaped)
-            return f"{field} IN ({in_clause})"
+            items = []
+            for v in value:
+                if isinstance(v, float):
+                    _soql_number(v)  # reject NaN and infinity
+                temporal = _soql_temporal(v)
+                items.append(
+                    temporal if temporal is not None
+                    else f"'{SalesforceConnector._soql_escape(str(v))}'"
+                )
+            return f"{field} IN ({', '.join(items)})"
+        temporal = _soql_temporal(value)
+        if temporal is not None:
+            return f"{field} = {temporal}"
         escaped_str = SalesforceConnector._soql_escape(str(value))
         return f"{field} = '{escaped_str}'"
 
