@@ -13,33 +13,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `version.txt`, `setup.py`, `pyproject.toml`, `package.json`) and returns
   them as `committed_files`. Through 7.0.0 it ran `git add .`, so every
   untracked file that `.gitignore` did not exclude (for example `.env` or
-  scratch output) and every change the caller had already staged went into
-  the release commit and, with the default `auto_push=True`, was pushed to
-  `origin/release/<version>`. When no version file changes, no release commit
-  is made and a warning is logged; the release branch is still created and
-  pushed. **Migration:** commit any other changes the release needs before
-  calling `release_workflow`, and read `committed_files` instead of assuming a
-  release commit exists (#1554).
+  scratch output) and every change the caller had already staged in other
+  files went into the release commit and, with the default `auto_push=True`,
+  was pushed to `origin/release/<version>`. A changed version file that
+  `.gitignore` excludes is rewritten but not committed, with a warning. The
+  call returns `status: failed`, with no release commit and no push, when no
+  committable version file changes, when a version file cannot be read or
+  written (through 7.0.0 a write failure was only logged), or when
+  `pyproject.toml` is not valid TOML or its version cannot be rewritten
+  exactly (see Fixed). The local `release/<version>` branch is still created
+  before the version files are updated, so after such a failure it must be
+  deleted before a retry. **Migration:** commit any other changes the release
+  needs before calling `release_workflow`, and read `committed_files` (#1554).
 
 - `complete_feature_workflow` reports `status: success` when the merge and push
   succeed but `git branch -d` refuses to delete the local feature branch (for
   example after a squash merge, which `branch -d` does not count as merged).
-  The result has a new `branch_deleted` key, and the refusal is logged as a
-  warning. Through 7.0.0 the call returned `status: failed` although the
-  target branch had already been pushed, so a retry repeated the merge.
-  **Migration:** check `branch_deleted` and delete the branch yourself when it
-  is `False` (#1554).
+  The result has new `branch_deleted` and `remote_branch_deleted` keys. When
+  the local delete is refused, `origin/<feature_branch>` is **not** deleted,
+  because it may hold commits the merge did not include; both refusals are
+  logged as warnings. Through 7.0.0 the call returned `status: failed`
+  although the target branch had already been pushed, and a retry could never
+  succeed. **Migration:** check `branch_deleted` and `remote_branch_deleted`,
+  and delete the branches yourself, once their commits are merged, when they
+  are `False` (#1554).
 
 ### Fixed
 
-- `release_workflow` (through `_update_version_files`) rewrites only the
-  `version` key in the `[project]` and `[tool.poetry]` tables of
-  `pyproject.toml`, keeping its quote style and any trailing comment. Through
-  7.0.0 an unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
-  `target-version` (ruff and black) and `version` keys in any other table. A
-  project whose version is `dynamic` is left unchanged. In `setup.py`, keywords
-  that end in `version=` (such as `python_version=`) are no longer rewritten
-  (#1554).
+- `release_workflow` (through `_update_version_files`) changes only
+  `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
+  rewritten in place on the line that assigns it, keeping its quote style and
+  any trailing comment, and the result is checked with `tomllib`: the rewrite
+  is used only if those keys, and nothing else, changed. Through 7.0.0 an
+  unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
+  `target-version` (ruff and black), and `version` keys in any other table,
+  including `[[array]]` tables and text inside multi-line strings. A version
+  that is `dynamic`, absent, or declared inside an inline table is not
+  rewritten (the last fails the release). In `setup.py`, keywords that end in
+  `version=` (such as `python_version=`) are no longer rewritten (#1554).
+
+### Security
+
+- Through 7.0.0, `release_workflow` committed and, by default, pushed every
+  untracked file that `.gitignore` did not exclude (see BREAKING). If it was
+  run with secrets or other private files present in the working tree, check
+  the `release/*` branches it created on the remote, and rotate any credential
+  found there (#1554).
 
 ## [7.0.0] - 2026-12-01
 
