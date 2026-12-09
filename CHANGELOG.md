@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The public `spatial_data.download_dataset` wrapper (also exported as
+  `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
+  It called a `CensusDataSource.download_dataset` method that does not exist,
+  so every call raised `AttributeError`. It now delegates to
+  `fetch_geographic_boundaries`, so `state_fips` accepts a FIPS code,
+  abbreviation or name and the result is in the requested `crs`; on a
+  retrieval failure it logs the failed stage and message and returns `None`,
+  like `get_geographic_boundaries` (#1493).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
