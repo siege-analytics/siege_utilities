@@ -297,13 +297,14 @@ def geocode_single(
         # match dicts, not a nested {"result": {"addressMatches": [...]}}
         # structure.
         result = cg.onelineaddress(input_addr, returntype="geographies")
+        # Log lines never carry the input or matched address (#1697).
         if not result or len(result) == 0:
-            log_info(f"No match for: {input_addr}")
+            log_info("Census single-address lookup: no match")
             return CensusGeocodeResult(input_address=input_addr)
 
         parsed = _parse_single_result(result[0])
         parsed.input_address = input_addr
-        log_debug(f"Matched: {input_addr} -> {parsed.matched_address}")
+        log_debug("Census single-address lookup: matched")
         return parsed
 
     except Exception as e:

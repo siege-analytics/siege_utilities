@@ -304,10 +304,11 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
             ``__cause__``.
     """
     max_retries = _validate_max_retries(max_retries)
-    log_debug(f'Geocoding address: {query_address}')
+    # Log lines never carry the address, coordinates or exception text, which
+    # can include the request URL and so the address (#1697).
     if not query_address:
         raise ValueError('query_address must be a non-empty string')
-    log_info(f'Geocoding {query_address}')
+    log_info('Geocoding one address with Nominatim')
     if not country_codes:
         country_codes = GEOCODER_CONFIG.get('country_codes')
     # Build geocoder — use custom server domain if provided
@@ -336,26 +337,25 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
                     output['id'] = id
                 output['nominatim_lat'] = result.latitude
                 output['nominatim_lng'] = result.longitude
-                message = f'Successfully geocoded: {query_address}'
-                log_debug(message)
+                log_debug('Nominatim matched the address')
                 return json.dumps(output)
             else:
-                message = f'No results found for: {query_address}'
-                log_warning(message)
+                log_warning('Nominatim found no match for the address')
                 return None
         except (GeocoderTimedOut, GeocoderServiceError) as e:
-            message = f'Geocoding attempt {attempt + 1} failed: {str(e)}'
-            log_warning(message)
+            log_warning(
+                f'Geocoding attempt {attempt + 1} of {max_retries} failed: '
+                f'{type(e).__name__}'
+            )
             if attempt == max_retries - 1:
-                message = f'All geocoding attempts failed for: {query_address}'
-                log_error(message)
+                log_error(f'All {max_retries} geocoding attempts failed')
                 raise GeocodingError(
                     f'Nominatim geocoding failed for {query_address!r} '
                     f'after {max_retries} attempts'
                 ) from e
             time.sleep(2 ** attempt)
         except Exception as e:
-            log_error(f'Unexpected error during geocoding: {e}')
+            log_error(f'Unexpected error during geocoding: {type(e).__name__}')
             raise GeocodingError(
                 f'Unexpected error geocoding {query_address!r}'
             ) from e
@@ -408,14 +408,19 @@ def geocode_addresses_with_nominatim(addresses, country_codes=None,
         logged and included with ``None`` coordinates.
     """
     results = []
-    for addr in addresses:
+    for position, addr in enumerate(addresses):
         try:
             coords = get_coordinates(
                 addr, country_codes=country_codes,
                 max_retries=max_retries, server_url=server_url,
             )
         except GeocodingError as exc:
-            log_warning(f"Geocoding failed for {addr!r}: {exc}")
+            # The exception text names the address; log its position instead
+            # (#1697).
+            log_warning(
+                f"Geocoding failed for address at position {position}: "
+                f"{type(exc).__name__}"
+            )
             coords = None
         if coords is not None:
             results.append({"address": addr, "lat": coords[0], "lon": coords[1]})
