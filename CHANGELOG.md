@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_user_config()` and `UserConfigManager` no longer raise `TypeError`
+  when `user_config.yaml` has a key this version does not know, such as one
+  written by a newer or older version, or when the document is not a mapping.
+  An unknown key is logged by name (never its value) and kept: the next save
+  writes it back unchanged, and this version's fields take precedence. It is
+  not included in `export_config` output. A list or scalar document logs a
+  warning and the default profile is used, as for a file that fails to parse.
+  Census API key resolution and the spatial download helpers, which read this
+  file through `get_user_config()`, no longer fail because of it (#1564).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
