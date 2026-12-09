@@ -654,11 +654,62 @@ def _address_hash(address: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _normalize_country_codes(country_codes) -> Optional[str]:
+    """Return country codes as a sorted, lower-case, comma-joined string.
+
+    Accepts a comma- or space-separated string or an iterable of codes, so
+    ``"US,ca"``, ``"ca us"`` and ``["us", "CA"]`` all give ``"ca,us"``.
+    ``None`` or no codes gives ``None``.
+    """
+    if country_codes is None:
+        return None
+    if isinstance(country_codes, str):
+        parts = country_codes.replace(",", " ").split()
+    else:
+        parts = [str(code) for code in country_codes]
+    codes = sorted({part.strip().lower() for part in parts if part.strip()})
+    return ",".join(codes) or None
+
+
+def _normalize_server(server_url: Optional[str]) -> Optional[str]:
+    """Return a server identity: lower-case host (and port) plus path.
+
+    The scheme and a trailing slash are ignored, so
+    ``"https://Nominatim.example.org/"`` and ``"http://nominatim.example.org"``
+    are the same server. ``None`` or an empty URL gives ``None``.
+    """
+    if not server_url:
+        return None
+    from urllib.parse import urlparse
+
+    parsed = urlparse(server_url if "://" in server_url else f"//{server_url}")
+    identity = (parsed.netloc or "").lower() + parsed.path.rstrip("/")
+    return identity or None
+
+
+def _geocode_cache_key(address: str, country_codes=None, server_url=None) -> str:
+    """Cache key for a geocode lookup in a given scope (#1553).
+
+    With no country codes and no server, the key is :func:`_address_hash`, as
+    before, so entries written without a scope keep their keys. With either,
+    the key also covers the normalized scope, so the same address fetched for
+    different countries or from different servers is stored separately.
+    """
+    codes = _normalize_country_codes(country_codes)
+    server = _normalize_server(server_url)
+    if codes is None and server is None:
+        return _address_hash(address)
+    normalized = " ".join(address.lower().split())
+    scoped = "\x1f".join((normalized, codes or "", server or ""))
+    return hashlib.sha256(scoped.encode("utf-8")).hexdigest()
+
+
 class SpatiaLiteCache:
     """SpatiaLite-backed local cache for geocoding results and boundary lookups.
 
     Stores:
-    - geocode results: address_hash → (lat, lon, WKT point, source, timestamp)
+    - geocode results: key of (address, country codes, server) → (lat, lon,
+      WKT point, source, timestamp, scope); see :meth:`put_geocode`
     - boundary lookups: geoid → (point WKT, boundary WKT, vintage_year)
     - crosswalk mappings: (source_geoid, target_geoid) → weight
 
@@ -717,9 +768,17 @@ class SpatiaLiteCache:
                     source TEXT NOT NULL DEFAULT 'nominatim',
                     raw_response TEXT,
                     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    country_codes TEXT,
+                    server TEXT
                 )
             """)
+            # Cache files created before #1553 lack the scope columns.
+            columns = {row[1] for row in cur.execute("PRAGMA table_info(geocode_cache)")}
+            if "country_codes" not in columns:
+                cur.execute("ALTER TABLE geocode_cache ADD COLUMN country_codes TEXT")
+            if "server" not in columns:
+                cur.execute("ALTER TABLE geocode_cache ADD COLUMN server TEXT")
 
             # Boundary lookup table
             cur.execute("""
@@ -775,12 +834,22 @@ class SpatiaLiteCache:
         longitude: float,
         source: str = "nominatim",
         raw_response: Optional[str] = None,
+        *,
+        country_codes=None,
+        server_url: Optional[str] = None,
     ) -> str:
-        """Store a WGS84 geocoding result. Returns the address hash."""
+        """Store a WGS84 geocoding result. Returns the cache key.
+
+        *country_codes* and *server_url* are the scope the result was
+        fetched in (#1553). They are stored, and an entry is found again only
+        with the same scope: after normalization (case, order and separators
+        of the country codes; scheme and trailing slash of the server URL).
+        With neither given, the key is the address hash, as before.
+        """
         latitude, longitude = _validate_wgs84_coordinates(
             latitude, longitude, context=f"cache entry for {address!r}"
         )
-        addr_hash = _address_hash(address)
+        addr_hash = _geocode_cache_key(address, country_codes, server_url)
         point_wkt = f"POINT({longitude} {latitude})"
         now = datetime.now(timezone.utc).isoformat()
 
@@ -789,23 +858,37 @@ class SpatiaLiteCache:
             """
             INSERT OR REPLACE INTO geocode_cache
                 (address_hash, address_raw, latitude, longitude, point_wkt,
-                 source, raw_response, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 source, raw_response, created_at, updated_at,
+                 country_codes, server)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (addr_hash, address, latitude, longitude, point_wkt,
-             source, raw_response, now, now),
+             source, raw_response, now, now,
+             _normalize_country_codes(country_codes), _normalize_server(server_url)),
         )
         conn.commit()
         return addr_hash
 
-    def get_geocode(self, address: str) -> Optional[Dict]:
-        """Look up a cached geocoding result by address string."""
-        addr_hash = _address_hash(address)
+    def get_geocode(
+        self,
+        address: str,
+        *,
+        country_codes=None,
+        server_url: Optional[str] = None,
+    ) -> Optional[Dict]:
+        """Look up a cached geocoding result by address string and scope.
+
+        Finds only an entry stored with the same *country_codes* and
+        *server_url* (see :meth:`put_geocode`); with neither given, it finds
+        entries stored without a scope. The result includes the stored
+        ``country_codes`` and ``server``.
+        """
+        addr_hash = _geocode_cache_key(address, country_codes, server_url)
         conn = self._get_conn()
         row = conn.execute(
             """
             SELECT address_raw, latitude, longitude, point_wkt, source,
-                   raw_response, created_at, updated_at
+                   raw_response, created_at, updated_at, country_codes, server
             FROM geocode_cache WHERE address_hash = ?
             """,
             (addr_hash,),
@@ -823,6 +906,8 @@ class SpatiaLiteCache:
             "raw_response": row[5],
             "created_at": row[6],
             "updated_at": row[7],
+            "country_codes": row[8],
+            "server": row[9],
         }
 
     def get_geocode_or_fetch(
@@ -833,13 +918,20 @@ class SpatiaLiteCache:
     ) -> Optional[Dict]:
         """Look up cache, falling back to Nominatim if not cached.
 
+        The cache is read and written in the scope of *country_codes* and
+        *server_url* (#1553), so the same address asked for with different
+        country codes or a different server is fetched and stored
+        separately. With neither given, it uses entries stored without a
+        scope, as before.
+
         Returns ``None`` when the cache misses AND Nominatim has no match
         for the address. Raises :class:`GeocodingError` when Nominatim
         fails (network/service/parse) — callers that want fail-open
         behavior must catch it explicitly. Raises :class:`ValueError`
         for an empty/None ``address``.
         """
-        cached = self.get_geocode(address)
+        scope = {"country_codes": country_codes, "server_url": server_url}
+        cached = self.get_geocode(address, **scope)
         if cached is not None:
             return cached
 
@@ -871,9 +963,9 @@ class SpatiaLiteCache:
 
         self.put_geocode(
             address, lat, lon,
-            source="nominatim", raw_response=result_json,
+            source="nominatim", raw_response=result_json, **scope,
         )
-        return self.get_geocode(address)
+        return self.get_geocode(address, **scope)
 
     def get_geocodes_in_bbox(
         self,
