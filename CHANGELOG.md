@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `DataFrameEngine.apportion` (every engine) identifies targets by position
+  and keeps their attributes as pass-through labels. It grouped by every
+  target attribute instead, which dropped the whole apportioned weight of any
+  target with a null attribute, raised `KeyError` when the source and target
+  shared a column name such as `GEOID` (or the target carried `weight_col`),
+  and raised when the target had no attribute columns. Now every overlapping
+  target gets one row with its attributes, nulls included, and the
+  apportioned values sum to the covered source weight. Rows are still sorted
+  by the target attributes, and targets with no overlap are still omitted. A
+  target column already named `apportioned_<weight_col>` raises `ValueError`
+  (#1527). **Migration:** targets with identical attributes, for example
+  several polygons sharing one `GEOID`, were merged into one row and now get
+  one row each; to restore one row per id, aggregate the result, for example
+  `result.groupby("GEOID", as_index=False)["apportioned_pop"].sum()`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
