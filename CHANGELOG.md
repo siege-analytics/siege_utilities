@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- CRM report adapters no longer lose records or crash on mixed UTC offsets
+  (#1445).
+  - **`pipeline_adapter`, no-stage deals:** deals with no stage are kept
+    under `"(no stage)"` (`NO_STAGE_LABEL`); 7.0.0 dropped them and their
+    value.
+  - **`pipeline_adapter` with `stage_order`:** every listed stage gets a row
+    in that order, with `count` 0 and `total_value` 0 when it has no deals.
+    Stages in the data but not listed follow under their own labels;
+    7.0.0 relabelled them NaN.
+  - **`stage` column:** it holds plain strings rather than an ordered
+    categorical.
+  - **`timeseries_adapter`:** it parses timestamps as UTC, so offsets that
+    differ across a daylight-saving change, or between CRMs, no longer
+    raise (pandas 3) or produce an object column that fails to resample
+    (pandas 2). Naive timestamps are taken as UTC, periods are UTC
+    periods, and `date` is UTC-aware.
+
+  **Migration:**
+  - Expect a `"(no stage)"` row and zero rows in funnels.
+  - Compare `date` against UTC-aware timestamps, or convert with
+    `.dt.tz_convert(...)` / `.dt.tz_localize(None)`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
