@@ -394,21 +394,30 @@ def verify_connection_profile(
         elif connection_type == 'database':
             # Test database connection
             try:
-                from sqlalchemy import create_engine
-                conn_string = profile['connection_params'].get('connection_string')
-                if conn_string:
-                    engine = create_engine(conn_string)
-                    with engine.connect() as conn:
-                        result = conn.execute("SELECT 1")
-                        result.fetchone()
-                    test_result['success'] = True
-                    engine.dispose()
-                else:
-                    test_result['error'] = 'No connection string provided'
+                from sqlalchemy import create_engine, text
+                from sqlalchemy.exc import SQLAlchemyError
             except ImportError:
                 test_result['error'] = 'SQLAlchemy not available'
-            except (RuntimeError, ValueError, OSError) as e:
-                test_result['error'] = str(e)
+            else:
+                conn_string = profile['connection_params'].get('connection_string')
+                if not conn_string:
+                    test_result['error'] = 'No connection string provided'
+                else:
+                    # A connection failure is a result, not an exception, and
+                    # the engine is disposed on every path (#1470).
+                    try:
+                        engine = create_engine(conn_string)
+                        try:
+                            with engine.connect() as conn:
+                                conn.execute(text("SELECT 1")).fetchone()
+                        finally:
+                            engine.dispose()
+                        test_result['success'] = True
+                    except ImportError as e:
+                        # create_engine imports the dialect's driver.
+                        test_result['error'] = f'Database driver not available: {e}'
+                    except (SQLAlchemyError, RuntimeError, ValueError, OSError) as e:
+                        test_result['error'] = str(e)
 
         else:
             test_result['error'] = f'Connection testing not implemented for {connection_type}'

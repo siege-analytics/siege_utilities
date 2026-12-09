@@ -10,7 +10,7 @@ import pathlib
 import logging
 import re
 from typing import Dict, Any
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote
 
 from siege_utilities.files.secure_write import secure_write_text
 
@@ -427,42 +427,52 @@ def test_database_connection(db_name: str, config_directory: str = "config") -> 
     config = load_database_config(db_name, config_directory)
 
     try:
-        # Try basic connection test with SQLAlchemy if available
-        try:
-            from sqlalchemy import create_engine, text
+        from sqlalchemy import create_engine, text
+        from sqlalchemy.engine import URL
+        from sqlalchemy.exc import SQLAlchemyError
+    except ImportError:
+        log_warning("SQLAlchemy not available for connection testing")
+        log_info("Install with: pip install sqlalchemy")
+        return False
 
-            connection_type = config['connection_type'].lower()
-            host = config['host']
-            port = config['port']
-            database = config['database']
-            username = quote_plus(str(config['username']))
-            password = quote_plus(str(config['password']))
-
-            from urllib.parse import quote_plus
-
-            if connection_type == 'postgres':
-                conn_string = f"postgresql://{quote_plus(username)}:{quote_plus(password)}@{host}:{port}/{database}"
-            elif connection_type == 'mysql':
-                conn_string = f"mysql+pymysql://{quote_plus(username)}:{quote_plus(password)}@{host}:{port}/{database}"
-            else:
-                log_warning(f"Connection test not implemented for {connection_type}")
-                return False
-
-            engine = create_engine(conn_string)
-            with engine.connect() as conn:
-                # Simple test query
-                result = conn.execute(text("SELECT 1"))
-                result.fetchone()
-
-            log_info(f"Database connection test successful: {db_name}")
-            return True
-
-        except ImportError:
-            log_warning("SQLAlchemy not available for connection testing")
-            log_info("Install with: pip install sqlalchemy")
+    drivernames = {'postgres': 'postgresql', 'mysql': 'mysql+pymysql'}
+    try:
+        connection_type = config['connection_type'].lower()
+        drivername = drivernames.get(connection_type)
+        if drivername is None:
+            log_warning(f"Connection test not implemented for {connection_type}")
             return False
 
-    except (OSError, KeyError, TypeError) as e:
+        # URL.create encodes each credential exactly once (#1470).
+        host = str(config['host'])
+        if host.startswith('[') and host.endswith(']'):
+            host = host[1:-1]
+        url = URL.create(
+            drivername,
+            username=str(config['username']),
+            password=str(config['password']),
+            host=host,
+            port=int(config['port']),
+            database=str(config['database']),
+        )
+        engine = create_engine(url)
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1")).fetchone()
+        finally:
+            engine.dispose()
+
+        log_info(f"Database connection test successful: {db_name}")
+        return True
+
+    except ImportError as e:
+        # create_engine imports the dialect's driver (e.g. psycopg2, pymysql).
+        log_warning(f"Database driver not available for {db_name}: {e}")
+        return False
+    except SQLAlchemyError as e:
+        log_error(f"Database connection test failed for {db_name}: {e}")
+        return False
+    except (OSError, KeyError, TypeError, ValueError) as e:
         log_error(f"Database connection test failed for {db_name}: {e}")
         return False
 
