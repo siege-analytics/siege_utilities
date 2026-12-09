@@ -2,11 +2,14 @@
 Google Analytics Integration Module
 
 This module provides comprehensive Google Analytics integration capabilities:
-- Connect to GA accounts via OAuth2
-- Retrieve data from GA4 and Universal Analytics
+- Connect to GA accounts via OAuth2 or a service account
+- Retrieve data from GA4 properties
 - Save data as Pandas or Spark dataframes
 - Associate GA accounts with client profiles
 - Batch data retrieval and processing
+
+Universal Analytics is not supported: Google shut down the Universal Analytics
+API in July 2024, so UA requests can no longer return data.
 """
 
 import json
@@ -14,6 +17,7 @@ import logging
 import pathlib
 import re
 import subprocess
+import warnings
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 import pandas as pd
@@ -30,11 +34,36 @@ logger = logging.getLogger(__name__)
 # run.
 _GA_RELATIVE_DATE_RE = re.compile(r"^(today|yesterday|\d+daysAgo)$")
 
+_GA_SCOPES = ['https://www.googleapis.com/auth/analytics.readonly']
+
+# Google shut down the Universal Analytics API in July 2024 (standard UA
+# properties stopped processing data in July 2023). There is no replacement
+# API for UA data, so UA requests are rejected here with an explanation
+# instead of failing at Google (#1472).
+_UA_SUNSET_MESSAGE = (
+    "Universal Analytics is not supported: Google shut down the Universal "
+    "Analytics API in July 2024 (standard UA properties stopped processing "
+    "data in July 2023), so UA requests can no longer return data. Use a GA4 "
+    "property ID instead. See "
+    "https://support.google.com/analytics/answer/11583528."
+)
+
+# The OAuth out-of-band redirect is retired; desktop authorization uses
+# InstalledAppFlow.run_local_server, which supplies its own loopback URI.
+_OOB_REDIRECT_URIS = frozenset({
+    "urn:ietf:wg:oauth:2.0:oob",
+    "urn:ietf:wg:oauth:2.0:oob:auto",
+    "oob",
+})
+_LOOPBACK_REDIRECT_URI = "http://localhost"
+
+_CREDENTIAL_KINDS = ("oauth-token", "service-account")
+_ACCOUNT_TYPES = ("ga4", "both", "ua")
+
 try:
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
     from google.auth.transport.requests import Request
-    from googleapiclient.discovery import build
     from google.analytics.data_v1beta import BetaAnalyticsDataClient
     from google.analytics.data_v1beta.types import (
         RunReportRequest, DateRange, Metric, Dimension
@@ -69,6 +98,76 @@ except ImportError:
     def log_error(message): pass
     def log_debug(message): pass
 
+
+def _drop_oob_redirect_uri(redirect_uri: Optional[str]) -> Optional[str]:
+    """Ignore the retired OAuth out-of-band redirect URI, with a warning."""
+    if redirect_uri in _OOB_REDIRECT_URIS:
+        warnings.warn(
+            f"redirect_uri={redirect_uri!r} is the retired OAuth out-of-band "
+            "redirect and is ignored; desktop authorization uses a localhost "
+            "loopback redirect. Omit redirect_uri.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return None
+    return redirect_uri
+
+
+def _both_is_ga4_message(ga_property_id: str) -> str:
+    return (
+        f"GA account {ga_property_id}: account_type 'both' is treated as GA4 "
+        "only. Universal Analytics data is no longer available because Google "
+        "shut down the Universal Analytics API in July 2024."
+    )
+
+
+def _check_credential_kind(credential_kind: Optional[str]) -> None:
+    if credential_kind is None or credential_kind in _CREDENTIAL_KINDS:
+        return
+    raise ValueError(
+        f"credential_kind must be one of {_CREDENTIAL_KINDS} or None; "
+        f"got {credential_kind!r}"
+    )
+
+
+def _resolve_credential_kind(account: Dict[str, Any],
+                             credential_data: Any) -> str:
+    """Return the profile's credential kind, inferring it when unset (#1472).
+
+    A JSON object with ``"type": "service_account"`` is a service-account
+    key; anything else is treated as an OAuth authorized-user token.
+    """
+    credential_kind = account.get('credential_kind')
+    _check_credential_kind(credential_kind)
+    if credential_kind is not None:
+        return credential_kind
+    if not isinstance(credential_data, dict):
+        return 'oauth-token'
+    if credential_data.get('type') == 'service_account':
+        return 'service-account'
+    return 'oauth-token'
+
+
+def _connector_for_account(
+    account: Dict[str, Any], creds_path: pathlib.Path,
+) -> "GoogleAnalyticsConnector":
+    """Build an authenticated connector for the profile's credential kind."""
+    with open(creds_path, 'r', encoding='utf-8') as creds_f:
+        credential_data = json.load(creds_f)
+
+    if _resolve_credential_kind(account, credential_data) == 'service-account':
+        return GoogleAnalyticsConnector(
+            auth_method="service_account",
+            service_account_data=credential_data,
+        )
+
+    connector = GoogleAnalyticsConnector(auth_method="oauth2")
+    # The file exists (checked by the caller), so this loads and, if needed,
+    # refreshes the saved token; it never starts an interactive flow.
+    connector.authenticate(token_file=str(creds_path))
+    return connector
+
+
 __all__ = [
     "GoogleAnalyticsConnector",
     "batch_retrieve_ga_data",
@@ -86,7 +185,7 @@ class GoogleAnalyticsConnector:
     """Google Analytics connection and data retrieval manager."""
 
     def __init__(self, client_id: str = None, client_secret: str = None,
-                 redirect_uri: str = "urn:ietf:wg:oauth:2.0:oob",
+                 redirect_uri: Optional[str] = None,
                  auth_method: str = "oauth2",
                  service_account_data: Dict[str, Any] = None):
         """
@@ -95,7 +194,10 @@ class GoogleAnalyticsConnector:
         Args:
             client_id: OAuth2 client ID from Google Cloud Console (for OAuth2)
             client_secret: OAuth2 client secret from Google Cloud Console (for OAuth2)
-            redirect_uri: OAuth2 redirect URI (for OAuth2)
+            redirect_uri: OAuth2 redirect URI (for OAuth2). Leave as ``None``:
+                desktop authorization uses a localhost loopback redirect. The
+                retired out-of-band URI ``urn:ietf:wg:oauth:2.0:oob`` is
+                ignored with a ``DeprecationWarning``.
             auth_method: Authentication method ("oauth2" or "service_account")
             service_account_data: Service account credentials dict (for service account auth)
         """
@@ -105,7 +207,7 @@ class GoogleAnalyticsConnector:
         self.auth_method = auth_method
         self.client_id = client_id
         self.client_secret = client_secret
-        self.redirect_uri = redirect_uri
+        self.redirect_uri = _drop_oob_redirect_uri(redirect_uri)
         self.service_account_data = service_account_data
         self.credentials = None
         self.analytics_service = None
@@ -149,8 +251,7 @@ class GoogleAnalyticsConnector:
 
         if token_path.exists():
             self.credentials = Credentials.from_authorized_user_file(
-                str(token_path),
-                ['https://www.googleapis.com/auth/analytics.readonly']
+                str(token_path), _GA_SCOPES
             )
 
             if self.credentials.expired and self.credentials.refresh_token:
@@ -160,24 +261,26 @@ class GoogleAnalyticsConnector:
             else:
                 log_info("Loaded existing Google Analytics credentials")
         else:
+            redirect_uri = self.redirect_uri or _LOOPBACK_REDIRECT_URI
             flow = InstalledAppFlow.from_client_config(
                 {
                     "installed": {
                         "client_id": self.client_id,
                         "client_secret": self.client_secret,
-                        "redirect_uris": [self.redirect_uri],
+                        "redirect_uris": [redirect_uri],
                         "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                         "token_uri": "https://oauth2.googleapis.com/token"
                     }
                 },
-                ['https://www.googleapis.com/auth/analytics.readonly']
+                _GA_SCOPES
             )
 
             self.credentials = flow.run_local_server(port=0)
             self._save_credentials(token_path)
             log_info("Completed new Google Analytics authentication")
 
-        self.analytics_service = build('analytics', 'v3', credentials=self.credentials)
+        # The Universal Analytics (Analytics v3) client is no longer built:
+        # Google shut that API down in July 2024 (#1472).
         self.ga4_client = BetaAnalyticsDataClient(credentials=self.credentials)
 
     def _save_credentials(self, token_path: pathlib.Path):
@@ -204,10 +307,9 @@ class GoogleAnalyticsConnector:
         with create_temporary_service_account_file(self.service_account_data) as temp_file:
             self.credentials = service_account.Credentials.from_service_account_file(
                 temp_file,
-                scopes=['https://www.googleapis.com/auth/analytics.readonly']
+                scopes=_GA_SCOPES
             )
 
-            self.analytics_service = build('analytics', 'v3', credentials=self.credentials)
             self.ga4_client = BetaAnalyticsDataClient(credentials=self.credentials)
 
             log_info(f"Service account authentication successful: {self.service_account_data['client_email']}")
@@ -326,55 +428,26 @@ class GoogleAnalyticsConnector:
                     metrics: List[str], dimensions: List[str] = None,
                     max_results: int = 100000) -> pd.DataFrame:
         """
-        Retrieve data from Universal Analytics.
+        Universal Analytics retrieval is no longer supported.
+
+        Google shut down the Universal Analytics API in July 2024, so there is
+        no API left to query. The method is kept so existing callers get a
+        clear error instead of an ``AttributeError`` or a Google API failure.
 
         Args:
-            view_id: UA view ID
-            start_date: Start date (YYYY-MM-DD)
-            end_date: End date (YYYY-MM-DD)
-            metrics: List of metrics to retrieve
-            dimensions: List of dimensions to retrieve
-            max_results: Maximum results to retrieve
-
-        Returns:
-            Pandas DataFrame with UA data
+            view_id: UA view ID (unused)
+            start_date: Start date (unused)
+            end_date: End date (unused)
+            metrics: Metrics (unused)
+            dimensions: Dimensions (unused)
+            max_results: Maximum results (unused)
 
         Raises:
-            ValueError: If ``start_date`` / ``end_date`` is not a valid
-                ``YYYY-MM-DD`` date or recognized GA relative keyword.
+            NotImplementedError: Always, naming the UA API shutdown. Query a
+                GA4 property with :meth:`get_ga4_data` instead.
         """
-        self._validate_ga_date(start_date, "start_date")
-        self._validate_ga_date(end_date, "end_date")
-        try:
-            if not self.analytics_service:
-                raise ValueError("Not authenticated. Call authenticate() first.")
-
-            # Build query
-            query = self.analytics_service.data().ga().get(
-                ids=f'ga:{view_id}',
-                start_date=start_date,
-                end_date=end_date,
-                metrics=','.join(metrics),
-                dimensions=','.join(dimensions) if dimensions else None,
-                max_results=max_results
-            )
-
-            # Execute query
-            response = query.execute()
-
-            # Convert to DataFrame
-            if 'rows' in response:
-                columns = [header['name'] for header in response['columnHeaders']]
-                df = pd.DataFrame(response['rows'], columns=columns)
-                log_info(f"Retrieved {len(df)} rows from UA view {view_id}")
-                return df
-            else:
-                log_warning(f"No data returned from UA view {view_id}")
-                return pd.DataFrame()
-
-        except Exception as e:
-            logger.error("Failed to retrieve UA data: %s", e, exc_info=True)
-            raise
+        # Deliberate: the UA API no longer exists (#1472).
+        raise NotImplementedError(_UA_SUNSET_MESSAGE)
 
     def save_as_pandas(self, df: pd.DataFrame, output_path: str,
                        format: str = 'parquet') -> None:
@@ -439,25 +512,53 @@ class GoogleAnalyticsConnector:
 
 def create_ga_account_profile(client_id: str, ga_property_id: str,
                              account_type: str = 'ga4',
-                             credentials_file: str = None) -> Dict[str, Any]:
+                             credentials_file: str = None,
+                             credential_kind: Optional[str] = None) -> Dict[str, Any]:
     """
     Create a Google Analytics account profile linked to a client.
 
     Args:
         client_id: Client ID from client management system
-        ga_property_id: Google Analytics property ID
-        account_type: Type of GA account (ga4, ua, or both)
-        credentials_file: Path to OAuth credentials file
+        ga_property_id: GA4 property ID
+        account_type: ``'ga4'``. ``'both'`` is accepted and treated as GA4,
+            with a warning, because Universal Analytics no longer exists.
+        credentials_file: Path to the credential JSON: either an OAuth
+            authorized-user token (as written by
+            :meth:`GoogleAnalyticsConnector.authenticate`) or a service-account
+            key file.
+        credential_kind: ``'oauth-token'``, ``'service-account'`` or ``None``.
+            With ``None`` the kind is inferred when the batch runs: a JSON file
+            with ``"type": "service_account"`` is a service-account key, and
+            anything else is treated as an OAuth authorized-user token.
 
     Returns:
         GA account profile dictionary
+
+    Raises:
+        NotImplementedError: If ``account_type`` is ``'ua'``; Google shut down
+            the Universal Analytics API in July 2024.
+        ValueError: If ``account_type`` or ``credential_kind`` is not one of
+            the values above.
     """
+    if account_type == 'ua':
+        # Deliberate: the UA API no longer exists (#1472).
+        raise NotImplementedError(_UA_SUNSET_MESSAGE)
+    if account_type not in _ACCOUNT_TYPES:
+        raise ValueError(
+            "account_type must be 'ga4' (or 'both', treated as GA4); "
+            f"got {account_type!r}"
+        )
+    if account_type == 'both':
+        logger.warning(_both_is_ga4_message(ga_property_id))
+    _check_credential_kind(credential_kind)
+
     profile = {
         'ga_account_id': f"ga_{ga_property_id}",
         'client_id': client_id,
         'ga_property_id': ga_property_id,
         'account_type': account_type,
         'credentials_file': credentials_file,
+        'credential_kind': credential_kind,
         'created_date': datetime.now().isoformat(),
         'last_accessed': None,
         'status': 'active',
@@ -565,9 +666,15 @@ def list_ga_accounts_for_client(client_id: str,
 def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
                           metrics: List[str], dimensions: List[str] = None,
                           output_format: str = 'pandas',
-                          output_directory: str = "output/ga_data") -> Dict[str, Any]:
+                          output_directory: str = "output/ga_data",
+                          config_directory: str | None = None) -> Dict[str, Any]:
     """
     Batch retrieve GA data for all accounts associated with a client.
+
+    Each account authenticates with the credential kind its profile records,
+    or the kind inferred from its credential file. A failure for one account,
+    including an authentication error, is recorded in ``errors`` and the batch
+    moves on to the next account.
 
     Args:
         client_id: Client ID to retrieve data for
@@ -577,13 +684,16 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
         dimensions: List of dimensions to retrieve
         output_format: Output format (pandas, spark, or both)
         output_directory: Directory to save output files
+        config_directory: Config root the profiles were saved under; defaults
+            to ~/.siege_utilities, as in :func:`save_ga_account_profile`
 
     Returns:
-        Dictionary with retrieval results
+        Dictionary with retrieval results. ``success`` is False when any
+        account failed; ``errors`` names each failed account.
     """
     try:
         # Get client's GA accounts
-        accounts = list_ga_accounts_for_client(client_id)
+        accounts = list_ga_accounts_for_client(client_id, config_directory=config_directory)
 
         if not accounts:
             return {
@@ -611,6 +721,26 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
         # Process each account
         for account in accounts:
             try:
+                account_id = account['ga_account_id']
+                account_type = account.get('account_type', 'ga4')
+                # Universal Analytics has no API left; report it without
+                # spending an authentication on it (#1472).
+                if account_type == 'ua':
+                    results['errors'].append(
+                        f"Error processing account {account_id}: "
+                        f"{_UA_SUNSET_MESSAGE}"
+                    )
+                    continue
+                if account_type not in _ACCOUNT_TYPES:
+                    results['errors'].append(
+                        f"Error processing account {account_id}: "
+                        f"unknown account_type {account_type!r}"
+                    )
+                    continue
+                if account_type == 'both':
+                    property_id = account['ga_property_id']
+                    logger.warning(_both_is_ga4_message(property_id))
+
                 # Load credentials and authenticate
                 if not account.get('credentials_file'):
                     results['errors'].append(f"No credentials for account: {account['ga_account_id']}")
@@ -620,21 +750,11 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
                 if not creds_path.exists():
                     results['errors'].append(f"Credentials file not found: {creds_path}")
                     continue
-                with open(creds_path, 'r', encoding='utf-8') as creds_f:
-                    service_account_data = json.load(creds_f)
-                connector = GoogleAnalyticsConnector(
-                    auth_method="service_account",
-                    service_account_data=service_account_data,
-                )
+                connector = _connector_for_account(account, creds_path)
 
-                if account['account_type'] in ['ga4', 'both']:
-                    df = connector.get_ga4_data(
-                        account['ga_property_id'], start_date, end_date, metrics, dimensions
-                    )
-                else:
-                    df = connector.get_ua_data(
-                        account['ga_property_id'], start_date, end_date, metrics, dimensions
-                    )
+                df = connector.get_ga4_data(
+                    account['ga_property_id'], start_date, end_date, metrics, dimensions
+                )
 
                 if not df.empty:
                     # Save data
@@ -654,7 +774,10 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
 
                     log_info(f"Processed GA account: {account['ga_account_id']} - {len(df)} rows")
 
-            except (*_GA_API_ERRORS, OSError, json.JSONDecodeError) as e:
+            # _GA_AUTH_ERRORS includes GoogleAuthError (and RefreshError),
+            # so one rejected credential no longer aborts the batch (#1472).
+            except (*_GA_API_ERRORS, *_GA_AUTH_ERRORS, OSError,
+                    json.JSONDecodeError) as e:
                 error_msg = f"Error processing account {account['ga_account_id']}: {e}"
                 results['errors'].append(error_msg)
                 logger.error("Error processing account %s", account['ga_account_id'], exc_info=True)
@@ -730,14 +853,16 @@ def create_ga_connector_from_1password(item_title: str = "Google Analytics Servi
 
 
 def create_ga_connector_with_oauth2(client_id: str, client_secret: str,
-                                   redirect_uri: str = "urn:ietf:wg:oauth:2.0:oob") -> GoogleAnalyticsConnector:
+                                   redirect_uri: Optional[str] = None) -> GoogleAnalyticsConnector:
     """
     Create a GoogleAnalyticsConnector using OAuth2 authentication.
 
     Args:
         client_id: OAuth2 client ID from Google Cloud Console
         client_secret: OAuth2 client secret from Google Cloud Console
-        redirect_uri: OAuth2 redirect URI
+        redirect_uri: OAuth2 redirect URI. Leave as ``None`` to use the
+            localhost loopback redirect; the retired out-of-band URI is ignored
+            with a ``DeprecationWarning``.
 
     Returns:
         GoogleAnalyticsConnector instance configured for OAuth2 auth
