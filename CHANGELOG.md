@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spaces (`'"My Table"'`) but no double quote and no character that is not
   printable, such as a control character, a zero-width space or a no-break
   space. A name of more than 255 characters, or a plain name with a trailing
-  newline, now raises `ValueError` before any SQL.
+  newline, is now rejected before any SQL: a table name raises `ValueError`,
+  and a database or schema name raises `RuntimeError` (wrapping the
+  `ValueError`).
   Overwrite staging tables are named from the resolved name, so
   `table_name="events"` stages in `EVENTS_SU_STAGE_<12 hex>`. DataFrame
   column labels are unchanged: they keep their exact case, as `write_pandas`
@@ -47,8 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it raises, because `EVENTS` does not exist. The connector now runs one
   `INFORMATION_SCHEMA` query per upload of a plain lower-case table name
   and logs a WARNING naming both tables when one is stored under the
-  lower-case spelling; it does not raise, and if that query fails or its
-  result cannot be read, the upload goes ahead without the warning. After upgrading, check for both
+  lower-case spelling; it does not raise, and if that query fails with a
+  Snowflake connector error (including a closed cursor) or its result cannot
+  be read, the upload goes ahead without the warning. After upgrading, check for both
   spellings, then pass the name in double quotes (`table_name='"events"'`),
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).

@@ -370,8 +370,10 @@ class SnowflakeConnector:
                 way, the connector runs one ``INFORMATION_SCHEMA`` query for a
                 table stored under the lower-case spelling and, if there is
                 one, logs a warning naming both tables; it does not raise. If
-                that query fails or its result cannot be read, the upload
-                goes ahead without the warning (logged at DEBUG). A
+                that query fails with a Snowflake connector error (including
+                ``InterfaceError`` for a closed cursor) or its result cannot
+                be read, the upload goes ahead without the warning (logged at
+                DEBUG). A
                 quoted name is used exactly and may contain spaces, but no
                 double quote or character that is not printable. Either kind
                 of name may be at most 255 characters. DataFrame column labels
@@ -642,26 +644,29 @@ class SnowflakeConnector:
 
         The check is advisory and never changes whether the upload runs:
         nothing is raised for an existing table (the upload goes on to
-        *table*), and if the query fails with a Snowflake query error (for
-        example under a ``qmark`` or ``numeric`` parameter style, see
-        :meth:`_table_exists`) or its result cannot be read, the failure is
-        logged at DEBUG and no warning is given.
+        *table*), and if the query raises a Snowflake connector error (for
+        example a query error under a ``qmark`` or ``numeric`` parameter
+        style, see :meth:`_table_exists`, or ``InterfaceError`` for a closed
+        cursor) or its result cannot be read, the failure is logged at DEBUG
+        and no warning is given.
         """
         if self._lowercase_twin_exists(table_name):
             log.warning(
-                "Table name %r resolves to %s (#1421); a table stored in lower "
-                "case as %s also exists in this schema and is not written by this "
-                "call. Pass %r to write to that table, or rename it to %s.",
-                table_name, _quote_object_name(table),
-                _quote_object_name(table_name), f'"{table_name}"', table,
+                "Table name %r resolves to %s (#1421). A lower-case table %s "
+                "exists in this schema; this upload targets %s and does not "
+                "write to it. Pass %r to write to the lower-case table, or "
+                "rename it to %s.",
+                table_name, _quote_object_name(table), _quote_object_name(table_name),
+                _quote_object_name(table), f'"{table_name}"', table,
             )
 
     def _lowercase_twin_exists(self, table_name: str) -> bool:
         """Return True only if the probe shows a table stored as *table_name*.
 
         Returns False when there is no such table and when the answer is
-        unknown: the query raised a Snowflake query error, or the cursor gave
-        no readable count. Both unknown cases are logged at DEBUG.
+        unknown: the query raised a Snowflake connector error (the module's
+        ``_SF_ANY_ERRORS``, which includes ``InterfaceError``), or the cursor
+        gave no readable count. Both unknown cases are logged at DEBUG.
         """
         try:
             self.cursor.execute(
@@ -676,7 +681,7 @@ class SnowflakeConnector:
             )
             fetchone = getattr(self.cursor, "fetchone", None)
             row = fetchone() if callable(fetchone) else None
-        except _SF_QUERY_ERRORS as exc:
+        except _SF_ANY_ERRORS as exc:
             log.debug(
                 "Lower-case table check for %r skipped: %s", table_name, type(exc).__name__,
             )
@@ -737,8 +742,9 @@ class SnowflakeConnector:
             ValueError: The name would exceed Snowflake's 255-character
                 identifier limit (``table_name`` longer than 233 characters),
                 or is not a valid stored name. Raised before any staging or
-                data SQL runs (``USE DATABASE``/``USE SCHEMA`` may already have
-                run).
+                data SQL runs. ``USE DATABASE``/``USE SCHEMA`` may already have
+                run, and so may the lower-case table lookup on
+                ``INFORMATION_SCHEMA`` (for a plain lower-case table name).
         """
         suffix = f'{_STAGING_MARKER}{uuid.uuid4().hex[:12].upper()}'
         staging_name = f'{table_name}{suffix}'

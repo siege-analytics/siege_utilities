@@ -351,6 +351,8 @@ def test_folded_lowercase_name_warns_when_the_lowercase_table_exists(
     # Names both objects and the two ways out.
     assert "'events'" in message and '"EVENTS"' in message
     assert '\'"events"\'' in message and "rename" in message
+    # True whether or not EVENTS exists yet: it is the target, not a twin.
+    assert "this upload targets" in message and "also exists" not in message
     # One probe, bound to the exact lower-case spelling, after USE DATABASE.
     probes = [i for i, s in enumerate(cursor.statements)
               if "INFORMATION_SCHEMA.TABLES" in s and cursor.params[i] == ("events",)]
@@ -380,16 +382,45 @@ class _ProbeFailsCursor(RecordingCursor):
         return super().execute(sql, params)
 
 
+class _ProbeCursorClosedCursor(RecordingCursor):
+    """A cursor whose INFORMATION_SCHEMA probe raises the SDK's
+    ``InterfaceError``, as a closed cursor does."""
+
+    def execute(self, sql, params=None):
+        if "INFORMATION_SCHEMA.TABLES" in sql and params is not None:
+            from snowflake.connector.errors import InterfaceError
+            self.statements.append(sql)
+            raise InterfaceError("Cursor is closed in execute.")
+        return super().execute(sql, params)
+
+
+@pytest.mark.parametrize("cursor_type, error_name", [
+    (_ProbeFailsCursor, "ProgrammingError"),
+    (_ProbeCursorClosedCursor, "InterfaceError"),
+])
 @pytest.mark.parametrize("auto_create", [True, False])
-def test_failed_lowercase_table_probe_never_breaks_the_upload(writes, caplog, auto_create):
-    cursor = _ProbeFailsCursor()
+def test_failed_lowercase_table_probe_never_breaks_the_upload(
+        writes, caplog, auto_create, cursor_type, error_name):
+    cursor = cursor_type()
     with caplog.at_level("DEBUG", logger=sc.__name__):
         _connector(cursor).upload_dataframe(DF, "events", auto_create_table=auto_create)
 
     assert writes[0]["table"] == "EVENTS"
     assert [r for r in caplog.records if r.levelname == "WARNING"] == []
-    assert any(r.levelname == "DEBUG" and "ProgrammingError" in r.getMessage()
+    assert any(r.levelname == "DEBUG" and error_name in r.getMessage()
                for r in caplog.records)
+
+
+def test_lowercase_table_warning_reads_true_before_the_target_exists(writes, caplog):
+    cursor = RecordingCursor(existing={"events"})
+    with caplog.at_level("WARNING", logger=sc.__name__):
+        _connector(cursor).upload_dataframe(DF, "events")
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert 'A lower-case table "events" exists' in warnings[0]
+    assert 'this upload targets "EVENTS"' in warnings[0]
+    assert writes[0]["table"] == "EVENTS"
 
 
 class _NoFetchCursor:
