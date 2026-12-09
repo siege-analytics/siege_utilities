@@ -40,7 +40,7 @@ class TestNominatimBatchGeocoder:
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
     def test_geocode_single_match(self, mock_request, mock_sleep):
-        mock_request.return_value = (41.8781, -87.6298)
+        mock_request.return_value = (41.8781, -87.6298, MatchQuality.EXACT.value)
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["123 Main St, Chicago, IL"])
 
@@ -64,9 +64,9 @@ class TestNominatimBatchGeocoder:
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
     def test_geocode_multiple(self, mock_request, mock_sleep):
         mock_request.side_effect = [
-            (41.8781, -87.6298),
+            (41.8781, -87.6298, MatchQuality.EXACT.value),
             None,
-            (42.3601, -71.0589),
+            (42.3601, -71.0589, MatchQuality.CENTROID.value),
         ]
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["addr1", "addr2", "addr3"])
@@ -83,19 +83,28 @@ class TestNominatimBatchGeocoder:
 
         assert result.total == 1
         assert not result.results[0].matched
+        assert result.results[0].match_quality == MatchQuality.ERROR.value
+        assert len(result.errors) == 1
 
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_match_quality_is_approximate(self, mock_request, mock_sleep):
-        mock_request.return_value = (41.0, -87.0)
+    def test_match_quality_comes_from_the_hit_not_a_constant(self, mock_request, mock_sleep):
+        # Not every hit is "approximate" (#1411): a city centroid is "centroid"
+        # and a mapped address point is "exact".
+        mock_request.side_effect = [
+            (41.0, -87.0, MatchQuality.CENTROID.value),
+            (41.0, -87.0, MatchQuality.EXACT.value),
+        ]
         g = NominatimBatchGeocoder(rate_limit=0.0)
-        result = g.geocode(["test"])
-        assert result.results[0].match_quality == MatchQuality.APPROXIMATE.value
+        result = g.geocode(["Austin, TX", "1 Main St"])
+        assert [r.match_quality for r in result.results] == [
+            MatchQuality.CENTROID.value, MatchQuality.EXACT.value,
+        ]
 
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
     def test_no_block_geoid(self, mock_request, mock_sleep):
-        mock_request.return_value = (41.0, -87.0)
+        mock_request.return_value = (41.0, -87.0, MatchQuality.EXACT.value)
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["test"])
         assert result.results[0].block_geoid == ""
@@ -136,7 +145,10 @@ class TestNominatimRequest:
     @patch("siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen")
     def test_successful_response(self, mock_urlopen):
         import json
-        resp_data = json.dumps([{"lat": "41.8781", "lon": "-87.6298"}]).encode()
+        resp_data = json.dumps([{
+            "lat": "41.8781", "lon": "-87.6298", "place_rank": 30,
+            "category": "building", "type": "yes", "osm_type": "way",
+        }]).encode()
         mock_resp = MagicMock()
         mock_resp.read.return_value = resp_data
         mock_resp.__enter__ = lambda s: s
@@ -145,7 +157,8 @@ class TestNominatimRequest:
 
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g._nominatim_request("123 Main St, Chicago, IL")
-        assert result == (41.8781, -87.6298)
+        assert result == (41.8781, -87.6298, MatchQuality.EXACT.value)
+        assert "format=jsonv2" in mock_urlopen.call_args[0][0].full_url
 
     @patch("siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen")
     def test_empty_response(self, mock_urlopen):
@@ -177,7 +190,8 @@ class TestNominatimRequest:
         ]
         g = NominatimBatchGeocoder(rate_limit=0.0, max_retries=2)
         result = g._nominatim_request("test")
-        assert result == (41.0, -87.0)
+        # No place_rank in the hit: the lowest positive tier (#1411).
+        assert result == (41.0, -87.0, MatchQuality.CENTROID.value)
         assert mock_urlopen.call_count == 2
 
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")

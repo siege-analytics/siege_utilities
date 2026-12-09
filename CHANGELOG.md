@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `NominatimBatchGeocoder` and `TAMUBatchGeocoder` now give a row
+  `match_quality="error"` (`MatchQuality.ERROR`) when its request or response
+  still fails after the provider's retries; 7.0.0 reported these rows as
+  `"no_match"`, the same as an address the service does not know. The message
+  in `BatchGeocodingResult.errors` (input ID and exception type) is unchanged,
+  and an empty service response is still `"no_match"`. Through
+  `CompositeBatchGeocoder` such a row is retried on the next backend as
+  before; when no backend matches, the final row is now `"error"` rather
+  than `"no_match"`, and when another backend's result is kept, `errors`
+  also notes that the failed backend returned an error row.
+  `TAMUBatchGeocoder` now returns a tract GEOID only when it is 11 digits and
+  a block GEOID only when it is 15 digits; a malformed one (and a block whose
+  tract is malformed) is left empty and reported in `errors` by input ID,
+  while the point, match quality and the state and county GEOIDs are kept.
+  **Migration:** treat `"error"` rows as retryable failures rather than
+  confirmed non-matches, and read `errors` for the cause; code that counted
+  `"no_match"` rows as "address not found" should exclude `"error"` rows
+  from that count. Expect an empty `tract_geoid` or `block_geoid`, with an
+  entry in `errors`, where TAMU returned a malformed census field (#1411).
+
+- `NominatimBatchGeocoder` now asks Nominatim for `format=jsonv2` and
+  derives each hit's `match_quality` from what was matched, instead of
+  labelling every hit `"approximate"` (7.0.0): a building, or a mapped
+  address point (a `place=house` node), is `"exact"`; an interpolated house
+  number (`place=house` on a way, from an OSM interpolation line or a US
+  TIGER range) or a rank-28 result is `"interpolated"`; a street, another
+  point of interest or an interpolation line without a house number is
+  `"approximate"`; a locality, postcode, city or region, or a hit without a
+  usable `place_rank`, is `"centroid"`. Through `CompositeBatchGeocoder` with
+  the default `min_quality="approximate"`, a Nominatim city or postcode
+  centroid no longer stops the composite from trying the next backend.
+  **Migration:** a caller that treated every Nominatim hit as
+  `"approximate"` will now see all five tiers; code that dropped
+  `"centroid"` rows will drop Nominatim city and postcode matches it used to
+  keep (#1411).
+
+- `CensusBatchGeocoder` no longer labels any Census match `"exact"`: the
+  Census Geocoder places every match by interpolating along a TIGER address
+  range, never at a rooftop or parcel. A Census `Exact` row is now
+  `"interpolated"` (7.0.0: `"exact"`) and a `Non_Exact` row is now
+  `"approximate"` (7.0.0: `"interpolated"`). `geocode_single` now returns
+  `match_type="Matched"` for a match (7.0.0: `"Exact"`), because the
+  one-line address response has no match-type field; `"Matched"` maps to
+  `"interpolated"`. Through `CompositeBatchGeocoder` with the default
+  `min_quality="approximate"`, Census rows are still accepted without
+  fallback; with `min_quality="exact"`, Census rows now always fall through
+  to the next backend. **Migration:** a caller that required `"exact"` to
+  trust a Census point should accept `"interpolated"` for Census `Exact`
+  matches, knowing they were never rooftop or parcel matches; code reading
+  `CensusGeocodeResult.match_type == "Exact"` from `geocode_single` should
+  test `matched` or `match_type == "Matched"` instead (#1411).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
