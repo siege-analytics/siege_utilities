@@ -8,6 +8,7 @@ redistricting Django models.
 
 from __future__ import annotations
 
+import datetime
 import logging
 import re
 import warnings
@@ -38,6 +39,20 @@ __all__ = [
     'RDHLoadResult',
     'RDHLoaderService',
 ]
+
+
+def _json_native(value):
+    """Return *value* as a native Python type for a JSONField (#1599).
+
+    A pandas row yields numpy scalars (``numpy.int64``, ``numpy.float64``,
+    ``numpy.bool_``), which ``json`` cannot serialize; ``.item()`` returns
+    the equivalent Python int, float or bool. Other values pass through.
+    """
+    import numpy as np  # the demographics paths already require pandas
+
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
 
 
 @dataclass
@@ -91,6 +106,9 @@ class RDHLoaderService:
         chamber: str,
         cycle_year: int,
         year: Optional[str] = None,
+        *,
+        effective_from: Optional[datetime.date] = None,
+        enacted_date: Optional[datetime.date] = None,
     ):
         """Fetch and load an enacted redistricting plan with all districts.
 
@@ -104,6 +122,30 @@ class RDHLoaderService:
             Redistricting cycle (e.g. 2020).
         year : str, optional
             Year filter for the RDH query.
+        effective_from : datetime.date, optional
+            Date the plan took legal effect. RDH data does not carry it, so
+            the caller supplies it (#1599). Without it the plan has no start
+            date and ``RedistrictingPlan.objects.for_date`` cannot return it;
+            a WARNING is logged.
+        enacted_date : datetime.date, optional
+            Date the plan was enacted, stored when given.
+
+        With ``effective_from``, each dated load is its own plan row, so a
+        court-ordered remap no longer overwrites the plan it replaces:
+
+        - A later ``effective_from`` creates a new row. Every earlier plan for
+          the same state and chamber that is still open (no
+          ``effective_to``) is closed the day before, with
+          ``superseded_by`` pointing at the new plan. Its status is kept, so
+          ``for_date`` still finds it for dates in its own period.
+        - Loading a date earlier than an existing plan closes the new row the
+          day before the next plan starts.
+        - Reloading the same date updates that row.
+        - The first dated load adopts an existing undated row of the same
+          state, chamber and cycle instead of duplicating it.
+
+        Every load removes the plan's districts that are not in the new
+        file, so a reload cannot leave districts from an earlier file.
 
         Returns
         -------
@@ -127,21 +169,51 @@ class RDHLoaderService:
         # Find or resolve state FK
         state_obj = State.objects.filter(state_fips=state_fips).first()
 
-        plan_name = f"{state}_{chamber}_{cycle_year}_enacted"
+        undated_name = f"{state}_{chamber}_{cycle_year}_enacted"
+        defaults = {
+            "state": state_obj,
+            "plan_type": "enacted",
+            "source": "rdh",
+            "num_districts": len(gdf),
+            "data_source": "rdh",
+        }
+        if enacted_date is not None:
+            defaults["enacted_date"] = enacted_date
+
+        if effective_from is None:
+            logger.warning(
+                "Loading %s without effective_from: the plan has no start date, "
+                "so RedistrictingPlan.objects.for_date() cannot return it and a "
+                "later remap will update this row in place. Pass "
+                "effective_from=<date the plan took effect>.",
+                undated_name,
+            )
+            plan_name = undated_name
+        else:
+            # One row per effective date, so a remap is a new plan (#1599).
+            plan_name = f"{undated_name}_{effective_from:%Y%m%d}"
+            defaults["effective_from"] = effective_from
+            has_dated_row = RedistrictingPlan.objects.filter(
+                state_fips=state_fips, chamber=chamber,
+                cycle_year=cycle_year, plan_name=plan_name,
+            ).exists()
+            if not has_dated_row:
+                # Adopt the undated row an earlier load created, rather than
+                # leaving it beside a dated copy of the same plan.
+                RedistrictingPlan.objects.filter(
+                    state_fips=state_fips, chamber=chamber, cycle_year=cycle_year,
+                    plan_name=undated_name, effective_from__isnull=True,
+                ).update(plan_name=plan_name)
 
         plan, _created = RedistrictingPlan.objects.update_or_create(
             state_fips=state_fips,
             chamber=chamber,
             cycle_year=cycle_year,
             plan_name=plan_name,
-            defaults={
-                "state": state_obj,
-                "plan_type": "enacted",
-                "source": "rdh",
-                "num_districts": len(gdf),
-                "data_source": "rdh",
-            },
+            defaults=defaults,
         )
+        if effective_from is not None:
+            self._link_plan_periods(plan, RedistrictingPlan)
 
         # Determine GEOID and district number columns
         geoid_col = self._find_column(gdf, ["GEOID", "GEOID20", "GEOID10", "geoid"])
@@ -150,9 +222,13 @@ class RDHLoaderService:
         )
 
         created_count = 0
+        # Every district in the new file, including rows skipped below for bad
+        # geometry: only districts absent from the file are removed.
+        file_districts = set()
         for _, row in gdf.iterrows():
             geoid = str(row[geoid_col]) if geoid_col else ""
             district_number = str(row[district_col]) if district_col else str(_ + 1)
+            file_districts.add(district_number)
 
             geom = row.geometry
             if geom is None or geom.is_empty:
@@ -192,11 +268,56 @@ class RDHLoaderService:
             if dist_created:
                 created_count += 1
 
+        # A reload replaces the plan's districts: drop those the new file no
+        # longer has, so districts from two files never mix (#1599).
+        stale = plan.districts.exclude(district_number__in=file_districts)
+        stale_count = stale.count()
+        if stale_count:
+            logger.warning(
+                "Removing %d districts of plan %s that are not in the new file",
+                stale_count, plan_name,
+            )
+            stale.delete()
+
         logger.info(
-            "Loaded plan %s with %d districts (%d new)",
-            plan_name, len(gdf), created_count,
+            "Loaded plan %s with %d districts (%d new, %d removed)",
+            plan_name, len(gdf), created_count, stale_count,
         )
         return plan
+
+    @staticmethod
+    def _link_plan_periods(plan, plan_model) -> None:
+        """Close the plans a dated plan replaces, and close it if it is replaced.
+
+        Within one state and chamber, every earlier plan with no
+        ``effective_to`` ends the day before *plan* starts and points at it
+        through ``superseded_by``. If a later plan already exists (an older
+        plan loaded after a remap), *plan* ends the day before it.
+        """
+        one_day = datetime.timedelta(days=1)
+        same_seat = plan_model.objects.filter(
+            state_fips=plan.state_fips, chamber=plan.chamber,
+        ).exclude(pk=plan.pk)
+
+        replaced = same_seat.filter(
+            effective_from__lt=plan.effective_from, effective_to__isnull=True,
+        )
+        replaced_count = replaced.update(
+            effective_to=plan.effective_from - one_day, superseded_by=plan,
+        )
+        if replaced_count:
+            logger.info(
+                "Plan %s supersedes %d earlier plan(s) from %s",
+                plan.plan_name, replaced_count, plan.effective_from,
+            )
+
+        successor = same_seat.filter(
+            effective_from__gt=plan.effective_from,
+        ).order_by("effective_from").first()
+        if successor is not None:
+            plan.effective_to = successor.effective_from - one_day
+            plan.superseded_by = successor
+            plan.save(update_fields=["effective_to", "superseded_by", "updated_at"])
 
     @transaction.atomic
     def load_precinct_results(
@@ -560,7 +681,7 @@ class RDHLoaderService:
                         continue
                     row = row.iloc[0]
                     values = {
-                        col: row[col]
+                        col: _json_native(row[col])
                         for col in census_gdf.columns
                         if col != geoid_col and str(row[col]) != "nan"
                     }
@@ -612,7 +733,7 @@ class RDHLoaderService:
                 continue
 
             values = {
-                col: row[col]
+                col: _json_native(row[col])
                 for col in profile_df.columns
                 if col != district_id_col
             }

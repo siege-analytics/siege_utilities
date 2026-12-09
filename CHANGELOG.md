@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- Redistricting plans loaded from RDH now resolve by date (#1599).
+  `RDHLoaderService.load_enacted_plan` takes keyword-only `effective_from`
+  and `enacted_date` and stores them; RDH data carries no effective date,
+  so the caller supplies it. Without `effective_from` the plan keeps no
+  start date, a WARNING says `RedistrictingPlan.objects.for_date()` cannot
+  return it, and `for_date` documents that undated plans are never returned.
+  With it, each effective date is its own plan row
+  (`<state>_<chamber>_<cycle>_enacted_<YYYYMMDD>`): a court-ordered remap
+  no longer overwrites the plan it replaces, which is closed the day before
+  (`effective_to`) with `superseded_by` set and keeps its status, so
+  `for_date` still returns it for its own period; loading an older plan
+  after its remap closes the older plan; the first dated load adopts an
+  existing undated row instead of duplicating it. Every load now deletes the
+  plan's districts that are not in the new file, where 7.0.0 kept them. A
+  new `RedistrictingPlan` with `plan_type` "proposed" or "alternative" and
+  no other status now saves with `plan_status="proposed"` instead of
+  "enacted", and data migration `0021_redistrictingplan_status_from_type`
+  sets "proposed" on existing rows of those types that 0009's default left
+  "enacted" (no schema change; other statuses and adopted plan types are
+  untouched; the reverse is a no-op). Demographic `values` from
+  `load_demographics_for_plan` are converted from numpy scalars to Python
+  types, so the CSV path no longer fails with `TypeError` on integer
+  columns. **Migration:** pass `effective_from` (and `enacted_date` when
+  known) to `load_enacted_plan`, and set `effective_from` on existing plans
+  you query with `for_date`; run migrations to apply 0021; expect reloads to
+  remove districts that the new file drops, and proposed or alternative plans
+  to stop appearing in `active()` and `for_date()`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
