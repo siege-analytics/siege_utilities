@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `test_database_connection` returns `True` or `False` as documented instead
+  of always raising `UnboundLocalError` when SQLAlchemy is installed. It
+  builds the URL with `sqlalchemy.engine.URL.create`, so the username and
+  password are encoded exactly once (a password such as `p@ss` was
+  previously encoded twice). Connection failures, including any
+  `SQLAlchemyError`, and a missing database driver return `False`, and the
+  engine is disposed on every path (#1470).
+- `verify_connection_profile` for a `database` profile executes
+  `text("SELECT 1")`, so it works under SQLAlchemy 2. Any `SQLAlchemyError`,
+  such as a refused connection, is returned as `success=False` with the
+  error message instead of propagating; a missing database driver is
+  reported as such rather than as "SQLAlchemy not available". The engine is
+  disposed on every path (#1470).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
