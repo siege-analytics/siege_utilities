@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI public-API contract check (`scripts/contracts/`): lazily exported names
+  now also carry a signature read from their source, so a changed parameter or
+  default is reported even when a missing optional dependency makes the runtime
+  object the `(*args, **kwargs)` dependency wrapper on both sides. A name whose
+  signature cannot be observed at all is counted as unverified and fails the
+  check unless allow-listed under the new `unverified_symbols` key. The
+  comparison now prints every change it finds, including allow-listed ones with
+  their before and after signatures, and the Python version, platform and
+  installed extras of each side. The old runtime comparison still applies, so
+  no change that failed the check before now passes (#2087).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
