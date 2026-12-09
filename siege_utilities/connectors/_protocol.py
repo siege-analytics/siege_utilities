@@ -972,6 +972,21 @@ class ConnectorProtocol(Protocol):
     ) -> UpsertResult:
         """Bulk create-or-update from a DataFrame.
 
+        Missing values: every connector sanitizes each row before sending it
+        (see :func:`sanitize_record`). A top-level ``None``, NaN, NaT or
+        ``pd.NA`` is omitted from that record, so the upsert does not send the
+        field and does not clear it. To send a top-level null, use
+        ``update_record(object_type, record_id, {"Field": None})``; whether
+        that clears the field depends on the provider and field. Pandas dtype
+        coercion can turn a ``None`` into NaN before sanitizing. Inside a
+        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
+        Missing list items are sent as null in place. Dates and timestamps are
+        sent as ISO 8601 strings and numpy scalars as native Python values. A
+        scalar that strict JSON cannot encode, such as infinity or a
+        ``Decimal``, is sent as its string form (``"inf"``, ``"1.50"``) rather
+        than raising.
+
         Args:
             object_type: Target CRM object.
             records: DataFrame whose columns map to CRM fields.
@@ -982,7 +997,14 @@ class ConnectorProtocol(Protocol):
             :class:`UpsertResult` with per-record outcome.
 
         Raises:
-            ConnectorAuthError: session expired.
-            ConnectorRateLimitError: API rate limit hit.
+            ConnectorAuthError: session expired; raised for the whole call.
+            ConnectorRateLimitError: API rate limit hit; raised for the whole
+                call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Whether any other failed request
+                raises or is reported per record in the returned
+                :class:`UpsertResult` depends on the connector.
         """
         ...
