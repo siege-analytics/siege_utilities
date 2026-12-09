@@ -150,6 +150,8 @@ def stage_census_boundaries(
     boundary_type: str,
     year: int = 2020,
     s3_base: str = "s3a://boundaries/tiger",
+    *,
+    overwrite: bool = False,
 ) -> str:
     """Stage Census TIGER boundaries for fast loading.
 
@@ -162,6 +164,12 @@ def stage_census_boundaries(
     boundary_type : str
     year : int
     s3_base : str
+    overwrite : bool, keyword-only
+        Spark engines write to ``{s3_base}/{boundary_type}/{year}/data.parquet``.
+        By default an existing dataset there is not replaced: the write fails
+        (Spark mode ``errorifexists``). Pass ``overwrite=True`` to replace it
+        (#1841). Other engines always write a new temporary file, so nothing is
+        overwritten and this flag has no effect.
 
     Returns
     -------
@@ -189,7 +197,8 @@ def stage_census_boundaries(
     if hasattr(engine, "_session"):
         # Spark engine — write via Spark for S3 support
         sdf = engine._session.createDataFrame(pdf)
-        sdf.write.mode("overwrite").parquet(s3_path)
+        # Non-destructive by default: replacing staged boundaries is opt-in (#1841).
+        sdf.write.mode("overwrite" if overwrite else "errorifexists").parquet(s3_path)
     else:
         local_dir = Path(tempfile.mkdtemp(prefix="siege_boundaries_"))
         local_path = local_dir / "data.parquet"
