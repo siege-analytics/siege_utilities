@@ -9,6 +9,7 @@ from typing import Optional, Dict, List, Any, Union
 from pathlib import Path
 import json
 import os
+import re
 import uuid
 
 try:
@@ -38,6 +39,7 @@ except ImportError:
 # Overwrite stages rows in "<table>_SU_STAGE_<12 hex>" (#1837).
 _STAGING_MARKER = "_SU_STAGE_"
 _STAGING_NAME_EXTRA = len(_STAGING_MARKER) + 12
+_STAGING_SUFFIX_RE = re.compile(re.escape(_STAGING_MARKER) + r"[0-9A-F]{12}")
 # https://docs.snowflake.com/en/sql-reference/identifiers-syntax
 _MAX_IDENTIFIER_LENGTH = 255
 
@@ -64,6 +66,70 @@ def _quote_column_identifier(name: Any) -> str:
             f"{_MAX_IDENTIFIER_LENGTH} characters, or contains a control character"
         )
     return '"' + text.replace('"', '""') + '"'
+
+
+# A whole name in double quotes, with no double quote inside it (#1421).
+_DELIMITED_NAME_RE = re.compile(r'"([^"]+)"')
+
+
+def _is_unprintable(text: str) -> bool:
+    return any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in text)
+
+
+def _stored_object_name(name: Any, label: str) -> str:
+    """Return the name Snowflake stores for a database, schema or table name.
+
+    Snowflake stores an unquoted identifier in upper case and resolves it
+    case-insensitively, and stores a double-quoted one exactly (#1421):
+
+    * a plain name (letters, digits and underscores, not starting with a
+      digit) written all in lower case or all in upper case resolves as an
+      unquoted name: ``analytics`` -> ``ANALYTICS``;
+    * a plain name in mixed case keeps its case: ``MyTable`` -> ``MyTable``;
+    * a name passed with its own double quotes is used exactly:
+      ``'"events"'`` -> ``events``, ``'"My Table"'`` -> ``My Table``. This
+      reaches objects created as quoted lower-case names, such as tables the
+      connector created from 4.0.0 to 7.0.0. It must not contain a double
+      quote, a control character or more than 255 characters.
+
+    The result is passed to :func:`_quote_object_name` for SQL, and used as
+    is for ``write_pandas`` and ``INFORMATION_SCHEMA`` lookups.
+
+    Raises:
+        ValueError: The name is neither a plain name nor a valid quoted name.
+    """
+    from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
+    if isinstance(name, str):
+        delimited = _DELIMITED_NAME_RE.fullmatch(name)
+        if delimited:
+            stored = delimited[1]
+            if len(stored) > _MAX_IDENTIFIER_LENGTH or _is_unprintable(stored):
+                raise ValueError(
+                    f"Invalid SQL {label} {name!r}: longer than "
+                    f"{_MAX_IDENTIFIER_LENGTH} characters or contains a control character"
+                )
+            return stored
+    validate_identifier(name, label=label)
+    if name == name.lower() or name == name.upper():
+        return name.upper()
+    return name
+
+
+def _quote_object_name(stored: str) -> str:
+    """Quote a stored object name (see :func:`_stored_object_name`) for SQL.
+
+    A double-quoted upper-case name resolves exactly like the unquoted name,
+    and stays valid for reserved words such as ``ORDER``.
+
+    Raises:
+        ValueError: The name is empty, longer than 255 characters, or
+            contains a double quote or a control character.
+    """
+    if (not stored or len(stored) > _MAX_IDENTIFIER_LENGTH or '"' in stored
+            or _is_unprintable(stored)):
+        raise ValueError(f"Invalid stored Snowflake object name {stored!r}")
+    return f'"{stored}"'
+
 
 try:
     import pandas as pd
@@ -255,9 +321,22 @@ class SnowflakeConnector:
 
         Args:
             df: Pandas DataFrame to upload
-            table_name: Target table name
-            database: Target database (uses default if not specified)
-            schema: Target schema (uses default if not specified)
+            table_name: Target table name. Snowflake stores an unquoted name
+                in upper case and resolves it case-insensitively (#1421). A
+                plain name (letters, digits and underscores) written all in
+                lower case or all in upper case is resolved that way:
+                ``"events"`` and ``"EVENTS"`` both address ``EVENTS``. A
+                plain name in mixed case keeps its case (``"MyTable"``). To
+                address an object whose stored name is lower case, such as a
+                table this connector created from 4.0.0 to 7.0.0, pass the name
+                in double quotes: ``'"events"'``. A quoted name is used
+                exactly and may contain spaces, but no double quote or
+                control character. DataFrame column labels are not resolved
+                this way; they keep their exact case (see ``overwrite``).
+            database: Target database (uses default if not specified),
+                resolved like ``table_name``.
+            schema: Target schema (uses default if not specified), resolved
+                like ``table_name``.
             auto_create_table: Whether to automatically create table if it doesn't exist
             overwrite: Replace the table's rows with ``df``. The existing
                 table is never dropped or truncated before the new rows are
@@ -340,6 +419,9 @@ class SnowflakeConnector:
         Raises:
             ImportError: If pandas is not available.
             ConnectionError: If not connected and connection fails.
+            ValueError: If ``table_name`` is not a valid name, before any SQL.
+                An invalid ``database`` or ``schema`` name raises
+                ``RuntimeError``, as any other upload failure does.
             RuntimeError: If the upload fails, wrapping the SDK's
                 ``DatabaseError`` family (including ``ProgrammingError`` and
                 ``OperationalError``) and ``ValueError``. With
@@ -359,38 +441,41 @@ class SnowflakeConnector:
         if not self.connection:
             self.connect()
 
-        from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
-        validate_identifier(table_name, label="table name")
+        # Resolve the table, database and schema names as Snowflake stores
+        # them (#1421); every statement and write_pandas use that form.
+        table = _stored_object_name(table_name, "table name")
         try:
             if database:
-                validate_identifier(database, label="database name")
-                self.cursor.execute(f'USE DATABASE "{database}"')
+                stored_database = _stored_object_name(database, "database name")
+                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
             if schema:
-                validate_identifier(schema, label="schema name")
-                self.cursor.execute(f'USE SCHEMA "{schema}"')
+                stored_schema = _stored_object_name(schema, "schema name")
+                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
 
             if overwrite:
                 # Never drop or truncate the caller's table before the new
                 # rows are loaded (#1837): load a staging table first.
                 if auto_create_table:
-                    nrows = self._swap_in_dataframe(df, table_name)
+                    nrows = self._swap_in_dataframe(df, table)
                 else:
-                    nrows = self._overwrite_rows_from_dataframe(df, table_name)
-                log.info(f"Successfully uploaded {nrows} rows to table {table_name}")
+                    nrows = self._overwrite_rows_from_dataframe(df, table)
+                log.info(f"Successfully uploaded {nrows} rows to table {table}")
                 return
 
             if auto_create_table:
-                self._create_table_from_dataframe(df, table_name)
+                self._create_table_from_dataframe(df, table)
 
-            # write_pandas quotes identifiers by default (case-sensitive, exact
-            # DataFrame column case). _create_table_from_dataframe quotes to
-            # match, so the created columns line up with what write_pandas
-            # targets -- and an existing case-sensitive table (auto_create off)
-            # is still addressed correctly.
+            # write_pandas quotes identifiers by default: the table name it is
+            # given (the stored name, so it addresses the same object as the
+            # SQL above) and the exact DataFrame column labels.
+            # _create_table_from_dataframe quotes columns to match, so the
+            # created columns line up with what write_pandas targets -- and an
+            # existing case-sensitive table (auto_create off) is still
+            # addressed correctly.
             success, nchunks, nrows, _ = write_pandas(
                 self.connection,
                 df,
-                table_name,
+                table,
                 auto_create_table=False,
                 overwrite=False,
             )
@@ -451,9 +536,12 @@ class SnowflakeConnector:
         :meth:`_swap_in_dataframe` or :meth:`_overwrite_rows_from_dataframe`,
         which keep the original until the new rows are in place (#1837).
 
+        ``table_name`` is the stored name (see :func:`_stored_object_name`),
+        as ``upload_dataframe`` resolves it (#1421).
+
         Raises:
-            ValueError: ``overwrite`` is True, or a table or column name is
-                not a safe SQL identifier.
+            ValueError: ``overwrite`` is True, the stored table name is not
+                valid, or a column name is not a safe SQL identifier.
         """
         from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
         if overwrite:
@@ -461,11 +549,11 @@ class SnowflakeConnector:
                 "_create_table_from_dataframe no longer drops tables; use "
                 "upload_dataframe(overwrite=True) to replace a table atomically"
             )
-        validate_identifier(table_name, label="table name")
-        # Quote identifiers so CREATE matches write_pandas (which quotes by
-        # default, preserving the DataFrame's exact column case). Unquoted
-        # identifiers are uppercased by Snowflake and would not match the
-        # quoted columns write_pandas writes, breaking read-back.
+        table_sql = _quote_object_name(table_name)
+        # Quote column identifiers so CREATE matches write_pandas (which
+        # quotes by default, preserving the DataFrame's exact column case).
+        # Unquoted identifiers are uppercased by Snowflake and would not match
+        # the quoted columns write_pandas writes, breaking read-back.
         columns = []
         for col_name, dtype in df.dtypes.items():
             validate_identifier(str(col_name), label="column name", allow_dotted=False)
@@ -473,13 +561,14 @@ class SnowflakeConnector:
             columns.append(f'"{col_name}" {snowflake_type}')
 
         create = 'CREATE TABLE IF NOT EXISTS' if if_not_exists else 'CREATE TABLE'
-        create_statement = f'{create} "{table_name}" ({", ".join(columns)})'
+        create_statement = f'{create} {table_sql} ({", ".join(columns)})'
         self.cursor.execute(create_statement)
         log.info(f"Created table {table_name} with {len(columns)} columns")
 
     def _table_exists(self, table_name: str) -> bool:
-        """Return whether ``table_name`` (exact, quoted spelling) exists in the
-        current database and schema. ``table_name`` must already be validated.
+        """Return whether ``table_name`` exists in the current database and
+        schema. ``table_name`` is the stored name (see
+        :func:`_stored_object_name`), which ``INFORMATION_SCHEMA`` lists.
 
         The probe binds the name with a ``%s`` placeholder, so it relies on the
         connector's default ``pyformat`` parameter style, as ``get_table_info``
@@ -508,7 +597,7 @@ class SnowflakeConnector:
         never replaces the primary error. The leftover table name is logged.
         """
         try:
-            self.cursor.execute(f'DROP TABLE IF EXISTS "{staging_name}"')
+            self.cursor.execute(f'DROP TABLE IF EXISTS {_quote_object_name(staging_name)}')
         except _SF_ANY_ERRORS as e:
             log.error(
                 f"Could not drop staging table {staging_name} holding {contents}; "
@@ -518,14 +607,19 @@ class SnowflakeConnector:
     def _new_staging_name(self, table_name: str) -> str:
         """Return a unique, validated staging table name for ``table_name``.
 
+        ``table_name`` is the stored name (see :func:`_stored_object_name`);
+        the staging name is built from it, so it sits beside the target in the
+        same case.
+
         Raises:
             ValueError: The name would exceed Snowflake's 255-character
                 identifier limit (``table_name`` longer than 233 characters),
-                or is not a safe identifier. Raised before any staging or data
-                SQL runs (``USE DATABASE``/``USE SCHEMA`` may already have run).
+                or is not a valid stored name. Raised before any staging or
+                data SQL runs (``USE DATABASE``/``USE SCHEMA`` may already have
+                run).
         """
-        from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
-        staging_name = f'{table_name}{_STAGING_MARKER}{uuid.uuid4().hex[:12].upper()}'
+        suffix = f'{_STAGING_MARKER}{uuid.uuid4().hex[:12].upper()}'
+        staging_name = f'{table_name}{suffix}'
         if len(staging_name) > _MAX_IDENTIFIER_LENGTH:
             raise ValueError(
                 f"Table name is too long to overwrite: the staging table name would "
@@ -533,7 +627,12 @@ class SnowflakeConnector:
                 f"table names of up to {_MAX_IDENTIFIER_LENGTH - _STAGING_NAME_EXTRA} "
                 f"characters are supported"
             )
-        validate_identifier(staging_name, label="staging table name")
+        # The table part is an already validated stored name, which may hold
+        # spaces when the caller quoted it; the generated part must be exactly
+        # the marker and 12 upper-case hex digits.
+        if not _STAGING_SUFFIX_RE.fullmatch(suffix):
+            raise ValueError(f"Invalid SQL staging table name: {staging_name!r}")
+        _quote_object_name(staging_name)
         return staging_name
 
     def _load_staging_table(self, df: 'pd.DataFrame', staging_name: str, table_name: str,
@@ -612,9 +711,13 @@ class SnowflakeConnector:
             created = True
             nrows = self._load_staging_table(df, staging_name, table_name)
             if target_exists:
-                self.cursor.execute(f'ALTER TABLE "{staging_name}" SWAP WITH "{table_name}"')
+                self.cursor.execute(
+                    f'ALTER TABLE {_quote_object_name(staging_name)} '
+                    f'SWAP WITH {_quote_object_name(table_name)}')
             else:
-                self.cursor.execute(f'ALTER TABLE "{staging_name}" RENAME TO "{table_name}"')
+                self.cursor.execute(
+                    f'ALTER TABLE {_quote_object_name(staging_name)} '
+                    f'RENAME TO {_quote_object_name(table_name)}')
         except BaseException as error:
             self._clean_up_failed_staging(staging_name, table_name, created, error)
             raise
@@ -720,8 +823,8 @@ class SnowflakeConnector:
             log.info(f"Creating staging table {staging_name} to overwrite {table_name}")
             nrows = self._load_staging_table(df, staging_name, table_name, table_type="temporary")
             self.cursor.execute(
-                f'INSERT OVERWRITE INTO "{table_name}" ({column_list}) '
-                f'SELECT {column_list} FROM "{staging_name}"'
+                f'INSERT OVERWRITE INTO {_quote_object_name(table_name)} ({column_list}) '
+                f'SELECT {column_list} FROM {_quote_object_name(staging_name)}'
             )
         except BaseException as error:
             # The name was free before the load, so whatever is there now was
@@ -779,38 +882,45 @@ class SnowflakeConnector:
         Get information about a Snowflake table.
 
         Args:
-            table_name: Name of the table
-            database: Database name (uses default if not specified)
-            schema: Schema name (uses default if not specified)
+            table_name: Name of the table. Resolved as in ``upload_dataframe``:
+                a plain lower- or upper-case name as an unquoted name, a
+                mixed-case name with its case, and a name in double quotes
+                exactly (#1421).
+            database: Database name (uses default if not specified),
+                resolved the same way.
+            schema: Schema name (uses default if not specified), resolved
+                the same way.
 
         Returns:
-            Dictionary with table information
+            Dictionary with table information. ``name`` is ``table_name`` as
+            given.
 
         Raises:
             ConnectionError: If not connected and connection fails.
-            RuntimeError: If the query fails.
+            ValueError: If ``table_name`` is not a valid name, before any SQL.
+            RuntimeError: If the query fails, or ``database`` or ``schema`` is
+                not a valid name.
         """
         if not self.connection:
             self.connect()
 
-        from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
-        validate_identifier(table_name, label="table name")
+        table = _stored_object_name(table_name, "table name")
         try:
             if database:
-                validate_identifier(database, label="database name")
-                self.cursor.execute(f'USE DATABASE "{database}"')
+                stored_database = _stored_object_name(database, "database name")
+                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
             if schema:
-                validate_identifier(schema, label="schema name")
-                self.cursor.execute(f'USE SCHEMA "{schema}"')
+                stored_schema = _stored_object_name(schema, "schema name")
+                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
 
-            # Quote the identifier so a table CREATEd with quotes (case-sensitive,
-            # the write_pandas / _create_table_from_dataframe convention) is
-            # addressable here. Unquoted DESCRIBE/SELECT would uppercase the name
-            # and miss a mixed-case table.
-            self.cursor.execute(f'DESCRIBE TABLE "{table_name}"')
+            # The stored name, quoted: a plain lower-case name reaches the
+            # object an unquoted name would (#1421), and a mixed-case or
+            # quoted name reaches the object with exactly that case.
+            table_sql = _quote_object_name(table)
+            self.cursor.execute(f'DESCRIBE TABLE {table_sql}')
             columns = self.cursor.fetchall()
 
-            self.cursor.execute(f'SELECT COUNT(*) FROM "{table_name}"')
+            self.cursor.execute(f'SELECT COUNT(*) FROM {table_sql}')
             row_count = self.cursor.fetchone()[0]
 
             self.cursor.execute(
@@ -821,7 +931,7 @@ class SnowflakeConnector:
                   AND TABLE_SCHEMA = CURRENT_SCHEMA()
                   AND TABLE_CATALOG = CURRENT_DATABASE()
                 """,
-                (table_name,),
+                (table,),
             )
             size_info = self.cursor.fetchone()
 
@@ -843,27 +953,29 @@ class SnowflakeConnector:
         List all tables in a database/schema.
 
         Args:
-            database: Database name (uses default if not specified)
-            schema: Schema name (uses default if not specified)
+            database: Database name (uses default if not specified),
+                resolved as in ``upload_dataframe`` (#1421).
+            schema: Schema name (uses default if not specified), resolved
+                the same way.
 
         Returns:
             List of table names
 
         Raises:
             ConnectionError: If not connected and connection fails.
-            RuntimeError: If the query fails.
+            RuntimeError: If the query fails, or ``database`` or ``schema`` is
+                not a valid name.
         """
         if not self.connection:
             self.connect()
 
-        from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
         try:
             if database:
-                validate_identifier(database, label="database name")
-                self.cursor.execute(f'USE DATABASE "{database}"')
+                stored_database = _stored_object_name(database, "database name")
+                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
             if schema:
-                validate_identifier(schema, label="schema name")
-                self.cursor.execute(f'USE SCHEMA "{schema}"')
+                stored_schema = _stored_object_name(schema, "schema name")
+                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
 
             self.cursor.execute("SHOW TABLES")
             tables = [row[1] for row in self.cursor.fetchall()]
