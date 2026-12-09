@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The GA4 report example (`fetch_real_ga4_data` and its outputs) no longer
+  shows an invented 0.0% bounce rate for a period with no sessions. A
+  session-weighted bounce rate over zero sessions is 0/0, so
+  `totals['avg_bounce_rate']` (and `prior_period['avg_bounce_rate']` for a
+  zero-session prior period) is now `None` instead of `0.0`.
+  - The PDF KPI card, summary sentence and tables, the design-kit CSV and
+    markdown files, and the IDML KPI text now render it as `N/A`, and the
+    design-kit metadata stores `null`.
+  - No bounce-rate insight or recommendation is generated from it; the
+    0.0% value previously produced an "excellent" bounce-rate insight.
+  - Callers that read `avg_bounce_rate` as a number should treat `None` as
+    "no sessions to rate" (#1579).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
