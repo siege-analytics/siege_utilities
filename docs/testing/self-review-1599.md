@@ -32,6 +32,8 @@ Dry run without a database (#1599 issue comment 7566752570): `_json_native` turn
 
 Several keyword tests fail on the base only because `load_enacted_plan` rejects `effective_from`, so their assertions are not reached there. Red evidence per behaviour therefore also comes from tests without the keyword (an undated reload dropping a stale district, undated one-plan scope, CSV and spatial demographics on an undated plan), run on the base, and from CI runs of the fix with one behaviour removed (supersession linking; undated-row adoption). The per-behaviour table, with the run links, is in the pull request.
 
+Regression found on the fix: CI run 48414419272 (fix `835a2a45`), `test (3.14)`: 1 failed, 19509 passed. `tests/test_district_geoid_constraints.py::test_cd112_migration_is_single_leaf_and_matches_model` pins the `siege_geo` migration leaf and asserted `0020_seat_uniqueness`; with 0021 added the leaf is `0021_redistrictingplan_status_from_type`. Not caught locally because loading the migration graph needs GeoDjango, which cannot load GDAL here. The test now pins 0021 as the single leaf and asserts its only dependency is `0020_seat_uniqueness`, following the update made when 0020 was added; the rest of the chain is unchanged. `test-postgis` was green on that run.
+
 Green: recorded in the pull request once CI finishes on the fix commit.
 
 ## Independent review
