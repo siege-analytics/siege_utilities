@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Instagram and X `get_posts` now build their date windows from
+  timezone-aware UTC datetimes and document them as the UTC calendar days
+  `start_date` through `end_date`, matching the UTC dates their account
+  insights use. Instagram `get_posts` previously dropped a post timestamp's
+  UTC offset without converting it, so a timestamp written in any offset
+  other than `+0000` was compared in that offset's local time. A post at
+  `2026-01-31T20:00:00-0600` (02:00 UTC on February 1) was counted in
+  January, for example. Timestamps are now converted to UTC first, and a
+  timestamp without an offset is read as UTC. Timestamps Graph writes as
+  `+0000` select the same posts as before. The X request window was already
+  the UTC day and is unchanged. Instagram `published_at` now parses each
+  timestamp on its own: parsing the column at once gave an offset-less
+  timestamp the offset of the timestamp before it, so its `published_at`
+  disagreed with the window (#1444).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

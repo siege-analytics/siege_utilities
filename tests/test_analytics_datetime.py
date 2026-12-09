@@ -282,3 +282,77 @@ def test_x_snapshot_is_labelled_with_utc_date(host_tz, monkeypatch, tz):
     frame = conn.get_account_insights(date(2026, 1, 1), date(2026, 1, 2), ["followers_count"])
     after = datetime.now(timezone.utc).date()
     assert frame.loc[0, "date"] in {str(before), str(after)}
+
+
+# --- #1444: get_posts windows are aware, documented UTC calendar days -------
+
+# Each post's UTC instant decides membership of the January 2026 window,
+# whatever offset the timestamp is written in and whatever the host TZ is.
+_JANUARY_POSTS = [
+    ("before", "2025-12-31T23:59:59+0000", False),
+    ("first-instant", "2026-01-01T00:00:00+0000", True),
+    ("mid", "2026-01-15T12:00:00+0000", True),
+    # 20:00 at UTC-6 on Jan 31 is 02:00 UTC on Feb 1: outside.
+    ("west-offset-after", "2026-01-31T20:00:00-0600", False),
+    # 05:00 at UTC+8 on Feb 1 is 21:00 UTC on Jan 31: inside.
+    ("east-offset-inside", "2026-02-01T05:00:00+0800", True),
+    # No offset: read as UTC.
+    ("no-offset", "2026-01-31T23:59:59", True),
+    ("after", "2026-02-01T00:00:00+0000", False),
+]
+
+
+def test_instagram_posts_window_is_utc_calendar_days(instagram, host_timezone):
+    connector, request, response = instagram
+    response.json.return_value = {"data": [
+        {"id": post_id, "timestamp": stamp} for post_id, stamp, _ in _JANUARY_POSTS
+    ]}
+
+    frame = connector.get_posts(date(2026, 1, 1), date(2026, 1, 31))
+
+    expected = [post_id for post_id, _, inside in _JANUARY_POSTS if inside]
+    assert sorted(frame["id"]) == sorted(expected)
+
+
+def test_instagram_published_at_matches_the_window_rule(instagram):
+    # pandas parsing a mixed column gives an offset-less value its neighbour's
+    # offset; each timestamp must instead be read on its own, as UTC when it
+    # has no offset, the same rule the window applies.
+    connector, _, response = instagram
+    response.json.return_value = {"data": [
+        {"id": "east", "timestamp": "2026-02-01T05:00:00+0800"},
+        {"id": "no-offset", "timestamp": "2026-01-31T23:59:59"},
+        {"id": "utc", "timestamp": "2026-01-15T12:00:00+0000"},
+    ]}
+
+    frame = connector.get_posts(date(2026, 1, 1), date(2026, 1, 31))
+
+    published = dict(zip(frame["id"], frame["published_at"]))
+    assert published["east"] == datetime(2026, 1, 31, 21, tzinfo=timezone.utc)
+    assert published["no-offset"] == datetime(2026, 1, 31, 23, 59, 59, tzinfo=timezone.utc)
+    assert published["utc"] == datetime(2026, 1, 15, 12, tzinfo=timezone.utc)
+    assert str(frame["published_at"].dtype) == "datetime64[ns, UTC]"
+
+
+@pytest.mark.parametrize("tz", ["Etc/GMT-14", "Etc/GMT+12"])
+def test_x_posts_window_is_utc_calendar_days(host_tz, monkeypatch, tz):
+    host_tz(tz)
+    conn = XTwitterConnector("token", user_id="1")
+    monkeypatch.setattr(conn, "_ensure_connected", lambda: None)
+    seen = []
+
+    def fake_request(method, path, params=None, **kwargs):
+        seen.append(dict(params))
+        return {"data": []}
+
+    monkeypatch.setattr(conn, "_request", fake_request)
+    conn.get_posts(date(2026, 1, 1), date(2026, 1, 31))
+
+    assert seen[0]["start_time"] == "2026-01-01T00:00:00Z"
+    assert seen[0]["end_time"] == "2026-01-31T23:59:59Z"
+
+
+@pytest.mark.parametrize("connector_class", [InstagramConnector, XTwitterConnector])
+def test_get_posts_documents_its_utc_window(connector_class):
+    doc = " ".join(connector_class.get_posts.__doc__.split())
+    assert "UTC calendar days" in doc
