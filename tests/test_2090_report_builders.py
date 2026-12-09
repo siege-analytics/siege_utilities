@@ -2,7 +2,8 @@
 
 Each builder either produces a section the PDF renderer accepts or rejects
 the input itself, with the renderer's message; ignored arguments are either
-implemented or deprecated with a warning; and nothing builds an empty PDF.
+implemented or deprecated with a warning; and a report with no sections and
+no title raises instead of building an empty PDF.
 """
 
 import warnings
@@ -113,9 +114,18 @@ def test_charts_appendix_renders_images(generator, chart_path, tmp_path):
     assert image_count(PdfReader(build(generator, report, tmp_path))) == 1
 
 
+def test_charts_appendix_takes_an_existing_image_path_string(generator, chart_path, tmp_path):
+    report = generator.add_appendix({"title": "Report"}, "Figure", str(chart_path),
+                                    appendix_type="charts")
+    assert image_count(PdfReader(build(generator, report, tmp_path))) == 1
+
+
 @pytest.mark.parametrize("content, appendix_type, message", [
     (pd.DataFrame({"a": [1]}), "text", "'appendix' section: expected a string"),
-    ({"text": "words"}, "charts", "'charts' section: expected a list, tuple or None under 'charts'"),
+    ({"text": "words"}, "charts", "appendix_type='charts' takes images, got text"),
+    ("Some prose for the appendix", "charts", "appendix_type='charts' takes images, got text"),
+    ("missing-figure.png", "charts", "appendix_type='charts' takes images, got text"),
+    (pd.DataFrame({"a": [1]}), "charts", "'charts' section: expected a list, tuple or None under 'charts'"),
     (["a", "b"], "data", "'table' section: expected a list of rows or a DataFrame"),
     ("words", "table", "appendix_type must be one of"),
 ])
@@ -154,12 +164,42 @@ def test_text_section_rejects_none_at_the_builder(generator):
     assert report["sections"] == []
 
 
-@pytest.mark.parametrize("as_type", [str, lambda path: path, PILImage.open],
-                         ids=["str", "path", "pil"])
+def _as_buffer(path):
+    import io
+    return io.BytesIO(path.read_bytes())
+
+
+def _as_figure(path):
+    pyplot = pytest.importorskip("matplotlib.pyplot")
+    figure, axes = pyplot.subplots(figsize=(2, 1))
+    axes.plot([0, 1], [1, 0])
+    return figure
+
+
+@pytest.mark.parametrize("as_type", [str, lambda path: path, PILImage.open, _as_buffer, _as_figure],
+                         ids=["str", "path", "pil", "bytesio", "figure"])
 def test_chart_section_accepts_one_image(generator, chart_path, tmp_path, as_type):
     report = generator.add_chart_section({"title": "Report"}, "One chart",
                                          as_type(chart_path))
+    assert len(report["sections"][-1]["content"]["charts"]) == 1
     assert image_count(PdfReader(build(generator, report, tmp_path))) == 1
+
+
+@pytest.mark.parametrize("make_charts", [
+    lambda path: (p for p in [path, path]),
+    lambda path: {path},
+    lambda path: pd.Series([str(path), str(path)]),
+    lambda path: {"a": path, "b": path}.values(),
+    lambda path: 5,
+], ids=["generator", "set", "series", "dict-values", "int"])
+def test_chart_section_rejects_a_collection_or_non_image_at_the_builder(generator, chart_path,
+                                                                        make_charts):
+    # Before this check a non-list was wrapped as one "image" and the PDF
+    # silently built without it; develop raised at the PDF build instead.
+    report = {"sections": []}
+    with pytest.raises(ValueError, match="expected a list, tuple or None under 'charts'"):
+        generator.add_chart_section(report, "Charts", make_charts(chart_path))
+    assert report["sections"] == []
 
 
 @pytest.mark.parametrize("section_type, content, message", [
@@ -216,6 +256,46 @@ def test_builder_and_renderer_reject_the_same_shapes(generator, tmp_path, sectio
 def test_builder_accepts_what_the_renderer_accepts(generator, tmp_path, section):
     generator._check_section_shape(dict(section))
     build(generator, {"title": "Report", "sections": [dict(section)]}, tmp_path)
+
+
+# One shape the renderer draws and one it rejects, for every supported type.
+SHAPES_BY_TYPE = {
+    "text": ({"content": "body"}, {"content": None}),
+    "executive_summary": ({"content": "body"}, {"content": 3}),
+    "methodology": ({"content": {"text": "body"}}, {"content": ["body"]}),
+    "data_summary": ({"content": "body"}, {"content": None}),
+    "appendix": ({"content": "body"}, {"content": {"text": None}}),
+    "insights": ({"content": ["a"]}, {"content": "a"}),
+    "recommendations": ({"content": ["a"]}, {"content": [""]}),
+    "title_page": ({"title": "Cover"}, {"title": "Cover", "content": "x"}),
+    "table_of_contents": ({}, {"content": "x"}),
+    "appendix_header": ({"title": "Appendices"}, {"title": "Appendices", "content": "x"}),
+    "table": ({"content": {"data": [["a", 1]]}}, {"content": {"data": "rows"}}),
+    "chart": ({"content": []}, {"content": 5}),
+    "charts": ({"content": {"charts": []}}, {"content": {"charts": 5}}),
+    "map": ({"content": {"maps": []}}, {"content": []}),
+    "maps": ({"content": {"maps": None}}, {"content": {"maps": "x"}}),
+}
+
+
+def test_every_supported_type_has_a_parity_shape():
+    from siege_utilities.reporting.report_generator import _SECTION_TYPES
+    assert set(SHAPES_BY_TYPE) == set(_SECTION_TYPES)
+
+
+@pytest.mark.parametrize("section_type", sorted(SHAPES_BY_TYPE))
+def test_builder_and_renderer_agree_for_every_type(generator, tmp_path, section_type):
+    good, bad = SHAPES_BY_TYPE[section_type]
+    good = {"type": section_type, "title": "T", **good}
+    generator._check_section_shape(dict(good))
+    build(generator, {"title": "Report", "sections": [dict(good)]}, tmp_path)
+
+    bad = {"type": section_type, "title": "T", **bad}
+    with pytest.raises(ValueError) as rendered:
+        build(generator, {"title": "Report", "sections": [dict(bad)]}, tmp_path, "bad.pdf")
+    with pytest.raises(ValueError) as built:
+        generator._check_section_shape(dict(bad))
+    assert str(built.value) == str(rendered.value)
 
 
 # --- create_content_page and empty reports --------------------------------------
