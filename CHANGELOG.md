@@ -24,11 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `w * MOE` and a target's MOE is `sqrt(sum((w * MOE)**2))`, the Census
   Bureau's root-sum-of-squares approximation (U.S. Census Bureau,
   "Understanding and Using American Community Survey Data", 2020, chapter 8,
-  formulas (1) and (9)), which assumes independent contributions and fixed
-  allocation shares. When pieces of the same source meet again in one target
-  (two crosswalk rows from one source to one target, or a split rejoined by
-  a later step of a chained alignment) they are not independent, and the
-  result understates the exact MOE, by `1/sqrt(k)` for `k` equal pieces.
+  formulas (1) and (9)), which assumes independent estimates and fixed
+  allocation shares. Pieces of the same source are added linearly before
+  the root-sum-of-squares across distinct sources, within one call (two
+  crosswalk rows from one source to one target) and, in
+  `LongitudinalAligner`, over the whole chain (a split rejoined by a later
+  step keeps its MOE). Known limitation: two separate `transform` or
+  `apply_crosswalk` calls chained by the caller cannot see that their
+  inputs share a source, so a split rejoined that way understates the MOE
+  by `1/sqrt(k)` for `k` equal pieces; use `LongitudinalAligner`.
   7.0.0 summed `w * MOE` linearly, so a merge of MOEs 3 and 4 gave 7 instead
   of 5. A missing contributing MOE makes the target MOE missing, as for
   estimates; a non-numeric MOE value (such as the Census annotation `***`)

@@ -57,6 +57,33 @@ log = logging.getLogger(__name__)
 _ACS_MOE_CODE = re.compile(r'[A-Z]+\d+[A-Z]?(?:PR)?(?:_C?\d+)*_\d+P?M')
 
 
+def _usable_moe(values: pd.Series) -> pd.Series:
+    """Return MOE values as floats, with unusable entries as NaN.
+
+    A non-numeric entry (such as the Census annotation ``"***"``) or a
+    negative one (a Census jam value such as ``-555555555``; a margin of error
+    is never negative) is not a usable margin and is missing.
+    """
+    moe = pd.to_numeric(values, errors='coerce').astype(float)
+    return moe.mask(moe < 0)
+
+
+def _rss_over_sources(
+    frame: pd.DataFrame, contribution: str, target: str, source: str,
+) -> pd.Series:
+    """Combine ``w * MOE`` contributions into one MOE per target.
+
+    Contributions of the same source to one target come from one estimate and
+    are perfectly correlated, so they are summed linearly first. Distinct
+    sources are then combined by root-sum-of-squares, the Census ACS
+    handbook's formula for a sum of independent estimates. Missing
+    contributions are skipped here; the caller applies the missing-contributor
+    rule.
+    """
+    per_source = frame.groupby([target, source], dropna=False)[contribution].sum(min_count=1)
+    return (per_source ** 2).groupby(level=0).sum(min_count=1) ** 0.5
+
+
 def _acs_moe_columns(columns: Iterable) -> List[str]:
     """Return the ACS margin-of-error columns among *columns*, in order.
 
@@ -240,15 +267,19 @@ class CrosswalkProcessor:
         contributions, sqrt(sum((w * MOE)**2)) (U.S. Census Bureau,
         "Understanding and Using American Community Survey Data", 2020,
         chapter 8, formula (1) for a sum and formula (9) with a fixed share
-        ``w``). This approximation assumes independent contributions and
-        fixed allocation shares; it ignores covariance and allocation
-        uncertainty. Contributions that come from the same source estimate
-        are not independent: when two pieces of one source reach the same
-        target (two crosswalk rows from one source to one target, or a
-        source split by one step and rejoined by a later step of a chained
-        alignment), the exact MOE is the linear sum of ``w * MOE`` and this
-        formula understates it, by a factor of ``1/sqrt(k)`` for ``k``
-        equal pieces. A missing contributing MOE makes the target MOE
+        ``w``). The approximation assumes independent estimates and fixed
+        allocation shares; it ignores covariance between distinct sources and
+        allocation uncertainty. Pieces of the same source are not
+        independent, so they are added linearly before the
+        root-sum-of-squares across distinct sources: two crosswalk rows from
+        one source to one target give ``(w1 + w2) * MOE``.
+        ``LongitudinalAligner`` applies the same rule over a whole chain, so a
+        source split by one step and rejoined by a later step keeps its MOE.
+        Separate ``transform`` calls cannot know that their inputs share a
+        source: chaining two calls yourself treats rejoined pieces as
+        independent and understates the MOE by ``1/sqrt(k)`` for ``k`` equal
+        pieces; use ``LongitudinalAligner`` for multi-step alignment. A
+        missing contributing MOE makes the target MOE
         missing, like an estimate (#1945); a non-numeric MOE value (for
         example the Census annotation ``"***"``) or a negative one (a
         Census jam value such as ``-555555555``) counts as missing, with a
@@ -490,8 +521,8 @@ class CrosswalkProcessor:
             if col not in rss_moes:
                 continue
             raw = merged[col]
-            moe = pd.to_numeric(raw, errors='coerce').astype(float)
-            unusable = (raw.notna() & moe.isna()) | (moe < 0)
+            moe = _usable_moe(raw)
+            unusable = raw.notna() & moe.isna()
             if unusable.any():
                 log.warning(
                     "ACS margin-of-error column %s has %d non-numeric or negative "
@@ -499,22 +530,24 @@ class CrosswalkProcessor:
                     "missing, so the targets they contribute to have no MOE.",
                     col, int(unusable.sum()),
                 )
-            merged[col] = moe.mask(unusable)
+            merged[col] = moe
 
         # Apply weights to extensive value columns (for splits/merges). A
         # contributing row is a row with nonzero weight; a missing value on one
         # makes the target total missing (#1945), so mark those rows.
+        rss_moe_by_target = {}
         for col in extensive_cols:
+            merged[f'{R}weighted_{col}'] = merged[col] * merged[c_weight]
             if col in rss_moes:
-                # An ACS MOE contributes (w * MOE)**2; the target MOE is the
-                # square root of the summed contributions (root-sum-of-squares,
-                # Census ACS handbook 2020, ch. 8, formulas (1) and (9); see
-                # transform's docstring). The column is already float above,
-                # so large MOEs cannot overflow an integer square.
-                moe = merged[col]
-                merged[f'{R}weighted_{col}'] = (moe * merged[c_weight].astype(float)) ** 2
-            else:
-                merged[f'{R}weighted_{col}'] = merged[col] * merged[c_weight]
+                # Each row contributes w * MOE (the column is already float, so
+                # large MOEs cannot overflow when squared). Pieces of the same
+                # source reaching one target are perfectly correlated, so they
+                # add linearly; distinct sources combine by root-sum-of-squares
+                # (Census ACS handbook 2020, ch. 8, formulas (1) and (9); see
+                # transform's docstring).
+                rss_moe_by_target[col] = _rss_over_sources(
+                    merged, f'{R}weighted_{col}', c_tgt, c_src,
+                )
             merged[f'{R}covered_{col}'] = merged[c_weight] * _coverage_factor(col)
             # weighted_mean denominator: the weight of the rows whose value is
             # present. Carried coverage says how complete a value is, not how
@@ -652,7 +685,7 @@ class CrosswalkProcessor:
         if aggregation_func == 'sum':
             for col in extensive_cols:
                 if col in rss_moes:
-                    result[col] = np.sqrt(result[col])
+                    result[col] = result[geoid_column].map(rss_moe_by_target[col])
                 result.loc[result[f'{R}missing_{col}'].astype(bool), col] = np.nan
 
         # Coverage is the non-missing contribution weight / total target weight.

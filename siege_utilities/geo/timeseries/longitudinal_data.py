@@ -901,6 +901,14 @@ class LongitudinalAligner:
                         f"areal interpolation failed ({areal_exc})"
                     ) from areal_exc
 
+        if method == "crosswalk" and len(chain) > 1:
+            # Step by step, pieces of one source that meet again in a later
+            # step look like distinct sources; recompute the MOEs over the
+            # whole chain so they add linearly (#1477).
+            current_df = self._recompute_chain_moes(
+                df, current_df, chain, geo, sfips, geoid_column,
+            )
+
         return AlignmentResult(
             data=current_df,
             source_vintage=source_vintage,
@@ -945,6 +953,73 @@ class LongitudinalAligner:
     # --------------------------------------------------------------------- #
     # Internal helpers
     # --------------------------------------------------------------------- #
+
+    @staticmethod
+    def _recompute_chain_moes(
+        source_df: pd.DataFrame,
+        aligned_df: pd.DataFrame,
+        chain: List[tuple],
+        geography_level: str,
+        state_fips: Optional[str],
+        geoid_column: str,
+    ) -> pd.DataFrame:
+        """Recompute ACS MOE columns over a whole crosswalk chain (#1477).
+
+        Each crosswalk step combines pieces of one source linearly and
+        distinct sources by root-sum-of-squares, but across steps a split
+        rejoined by a later step arrives as two sources, although both pieces
+        come from one original estimate. This composes the chain's
+        allocation weights into one coefficient per original row and final
+        target (unmatched GEOIDs keep themselves with weight 1, as in
+        ``CrosswalkProcessor.transform``), then applies the same rule once:
+        per original row linear, across original rows root-sum-of-squares.
+        A missing or unusable original MOE with a nonzero coefficient makes
+        that target's MOE missing. Coverage columns are left as computed by
+        the steps.
+        """
+        from ..crosswalk import crosswalk_processor as cp
+
+        moe_cols = [
+            c for c in cp._acs_moe_columns(source_df.columns)
+            if c in aligned_df.columns
+        ]
+        if not moe_cols:
+            return aligned_df
+
+        # One lineage row per (original row, current GEOID), starting at itself.
+        lineage = pd.DataFrame({
+            "orig": range(len(source_df)),
+            "geoid": source_df[geoid_column].to_numpy(),
+            "coef": 1.0,
+        })
+        for src, tgt in chain:
+            xwalk = cp.get_crosswalk(
+                source_year=src, target_year=tgt,
+                geography_level=geography_level, state_fips=state_fips,
+            )[["source_geoid", "target_geoid", "area_weight"]]
+            step = lineage.merge(xwalk, left_on="geoid", right_on="source_geoid", how="left")
+            unmatched = step["target_geoid"].isna()
+            step.loc[unmatched, "target_geoid"] = step.loc[unmatched, "geoid"]
+            step.loc[unmatched, "area_weight"] = 1.0
+            step["coef"] = step["coef"] * step["area_weight"].astype(float)
+            lineage = (
+                step.groupby(["orig", "target_geoid"], as_index=False, dropna=False)["coef"]
+                .sum()
+                .rename(columns={"target_geoid": "geoid"})
+            )
+
+        result = aligned_df.copy()
+        for col in moe_cols:
+            moe = cp._usable_moe(source_df[col]).to_numpy()
+            frame = lineage.assign(moe=moe[lineage["orig"].to_numpy()])
+            frame["contribution"] = frame["coef"] * frame["moe"]
+            combined = cp._rss_over_sources(frame, "contribution", "geoid", "orig")
+            missing_targets = frame.loc[
+                frame["moe"].isna() & frame["coef"].ne(0), "geoid"
+            ].unique()
+            combined[combined.index.isin(missing_targets)] = float("nan")
+            result[col] = result[geoid_column].map(combined)
+        return result
 
     @staticmethod
     def _transition_chain(

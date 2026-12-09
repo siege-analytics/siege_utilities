@@ -295,6 +295,85 @@ def test_a_census_jam_moe_never_becomes_a_positive_margin(caplog, jam):
     assert any("non-numeric or negative" in r.getMessage() for r in caplog.records)
 
 
+def test_pieces_of_one_source_in_one_target_add_linearly_within_a_transform():
+    # One source reaching one target through two rows is one estimate split and
+    # rejoined: its pieces are perfectly correlated, so the MOE is 10, not 7.071.
+    out = _transform(
+        [("A", "T", 0.5), ("A", "T", 0.5), ("B", "U", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B"], E: [100.0, 50.0], M: [10.0, 3.0]}),
+    )
+    assert out.loc["T", E] == pytest.approx(100.0)
+    assert out.loc["T", M] == pytest.approx(10.0)
+    assert out.loc["U", M] == pytest.approx(3.0)
+
+
+# --- S3-2: chained alignment where pieces of one source meet again ------------------
+
+def _steps(step1, step2):
+    tables = {
+        (2000, 2010): pd.DataFrame(step1, columns=["source_geoid", "target_geoid", "area_weight"]),
+        (2010, 2020): pd.DataFrame(step2, columns=["source_geoid", "target_geoid", "area_weight"]),
+    }
+
+    def get_crosswalk(source_year, target_year, geography_level="tract", state_fips=None):
+        return tables[(source_year, target_year)].copy()
+    return get_crosswalk
+
+
+def _align_chain(monkeypatch, step1, step2, data):
+    monkeypatch.setattr(crosswalk_processor, "get_crosswalk", _steps(step1, step2))
+    result = LongitudinalAligner(target_vintage=2020).align(data, source_vintage=2000)
+    assert result.method == "crosswalk"
+    return result.data.set_index("GEOID")
+
+
+def test_a_split_rejoined_by_a_later_step_keeps_its_moe(monkeypatch):
+    # 2000 tract A (MOE 10) splits 50/50 in 2010 and is one tract again in
+    # 2020: the exact MOE is 10. Step by step it would be sqrt(5**2 + 5**2).
+    out = _align_chain(
+        monkeypatch,
+        [("A", "X1", 0.5), ("A", "X2", 0.5)],
+        [("X1", "P", 1.0), ("X2", "P", 1.0)],
+        pd.DataFrame({"GEOID": ["A"], E: [100.0], M: [10.0]}),
+    )
+    assert out.loc["P", E] == pytest.approx(100.0)
+    assert out.loc["P", M] == pytest.approx(10.0)
+
+
+def test_independent_sources_merged_over_two_steps_use_root_sum_of_squares(monkeypatch):
+    out = _align_chain(
+        monkeypatch,
+        [("A", "X", 1.0), ("B", "Y", 1.0)],
+        [("X", "P", 1.0), ("Y", "P", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B"], E: [10.0, 20.0], M: [3.0, 4.0]}),
+    )
+    assert out.loc["P", M] == pytest.approx(5.0)
+
+
+def test_a_rejoined_source_and_an_independent_source_in_one_target(monkeypatch):
+    # P = (A split and rejoined) + B: sqrt(10**2 + 4**2), not sqrt(5**2 + 5**2 + 4**2).
+    out = _align_chain(
+        monkeypatch,
+        [("A", "X1", 0.5), ("A", "X2", 0.5), ("B", "Y", 1.0)],
+        [("X1", "P", 1.0), ("X2", "P", 1.0), ("Y", "P", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B"], E: [100.0, 20.0], M: [10.0, 4.0]}),
+    )
+    assert out.loc["P", M] == pytest.approx(math.sqrt(10.0 ** 2 + 4.0 ** 2))
+
+
+def test_an_unusable_piece_in_a_chain_makes_only_its_target_missing(monkeypatch):
+    # B's MOE is a Census jam value: P, which B reaches, has no MOE; Q does.
+    out = _align_chain(
+        monkeypatch,
+        [("A", "X1", 0.5), ("A", "X2", 0.5), ("B", "Y", 1.0), ("C", "Z", 1.0)],
+        [("X1", "P", 1.0), ("X2", "P", 1.0), ("Y", "P", 1.0), ("Z", "Q", 1.0)],
+        pd.DataFrame({"GEOID": ["A", "B", "C"], E: [100.0, 20.0, 7.0],
+                      M: [10.0, -555555555.0, 2.0]}),
+    )
+    assert np.isnan(out.loc["P", M])
+    assert out.loc["Q", M] == pytest.approx(2.0)
+
+
 # --- 2. longitudinal paths -------------------------------------------------------
 
 STEP_2010_2020 = pd.DataFrame({
