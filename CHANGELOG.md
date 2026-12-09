@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
+  alone, so a result fetched with `country_codes="us"`, or from one server,
+  was returned for a later `country_codes="ca"` call or for a different
+  server (#1553). The cache is now scoped: `put_geocode` and `get_geocode`
+  take keyword-only `country_codes` and `server_url`, store them (new
+  nullable `country_codes` and `server` columns, added automatically to an
+  existing cache file), and find an entry only in the same scope.
+  - Country codes are compared case-, order- and separator-insensitively.
+  - Server URLs are compared without scheme or trailing slash.
+  - With neither given, the key is the address hash as before, so
+    unscoped `put_geocode`/`get_geocode` calls and the default
+    `get_geocode_or_fetch` call find the same entries as in 7.0.0.
+
+  An entry cached by 7.0.0 through `get_geocode_or_fetch` with explicit
+  `country_codes` or `server_url` was stored without its scope; such a call
+  now misses it once and fetches again.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
