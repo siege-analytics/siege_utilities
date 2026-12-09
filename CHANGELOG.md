@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The Connecticut 2022 planning-region guard in `place_history` and
+  longitudinal boundary normalization (`get_longitudinal_data`) now also
+  covers county subdivisions and integer GEOIDs. In 7.0.0 both passed through
+  a 2022 crossing unchanged:
+  - **County subdivisions.** 10-digit CT county-subdivision GEOIDs (and
+    normalization at `cousub` / `county_subdivision`) embed the recoded county
+    code and now raise the same `ValueError` naming the CT 2020->2022
+    crosswalk. `place_history("0900100100", 2020, 2023)` used to report
+    unchanged lineage.
+  - **Integer GEOIDs.** Integer GEOIDs, including integer-valued floats from
+    an integer column with missing values, used to skip the check because
+    their leading zero is lost. Normalization at a recognized level now
+    zero-pads them to that level's GEOID length and checks them. Without a
+    recognized level they cannot be padded, so they raise `ValueError` when
+    the data crosses 2022. This applies to every state, because the state of
+    an unpadded integer cannot be read reliably. `place_history` takes no
+    level, so an integer GEOID queried across 2022 always raises.
+
+  **Migration:** pass GEOIDs as zero-padded strings (for example
+  `pd.read_csv(..., dtype={"GEOID": str})`), and pass a recognized geography
+  level to normalization. Keep CT county-subdivision queries on one side of
+  2022 until the CT 2020->2022 crosswalk is supported; that work is tracked in
+  #1795 (#1437).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
