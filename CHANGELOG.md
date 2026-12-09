@@ -7,6 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- Google Analytics no longer offers Universal Analytics (UA). Google shut
+  down the UA API in July 2024 (standard UA properties stopped processing
+  data in July 2023), and there is no replacement API for UA data.
+  `GoogleAnalyticsConnector.get_ua_data` and
+  `create_ga_account_profile(account_type='ua')` now raise
+  `NotImplementedError` naming the shutdown. `batch_retrieve_ga_data` reports
+  a saved `'ua'` profile as an error for that account before authenticating,
+  and neither authentication path builds the Analytics v3 client any more.
+  The method name is kept so callers get a clear error rather than an
+  `AttributeError`.
+  **Migration:** UA calls already fail at Google since July 2024; move to GA4
+  property IDs and `get_ga4_data`. Data exported to BigQuery before the
+  shutdown stays available there (#1472).
+- `create_ga_account_profile` raises `ValueError` for an `account_type` other
+  than `'ga4'`, `'both'` or `'ua'` (the check is case-sensitive, so `'GA4'`
+  is rejected); 7.0.0 accepted any string and saved the profile.
+  `batch_retrieve_ga_data` reports a saved profile with such an
+  `account_type` as an error for that account, where it was previously sent
+  down the Universal Analytics path (#1472).
+  **Migration:** pass `account_type='ga4'` (lower case) and correct saved
+  profiles to one of the three values.
+- `batch_retrieve_ga_data` infers a profile's credential kind from its
+  credential file when `credential_kind` is not set. A service-account key
+  file without `"type": "service_account"` is therefore treated as an OAuth
+  authorized-user token and fails for that account, where 7.0.0
+  authenticated it as a service account. Google-issued keys always carry
+  that field (#1472).
+  **Migration:** for a hand-edited or third-party key file without the
+  `type` field, set `credential_kind='service-account'` on the profile or
+  add `"type": "service_account"` to the file.
+
+### Fixed
+
+- `batch_retrieve_ga_data` now authenticates each account with the kind of
+  credential its profile holds. `create_ga_account_profile` takes an optional
+  `credential_kind` (`'oauth-token'` or `'service-account'`); when it is not
+  set, the kind is inferred from the credential file, where
+  `"type": "service_account"` means a service-account key and any other JSON
+  object an OAuth authorized-user token. An OAuth token saved by
+  `GoogleAnalyticsConnector.authenticate()`, as the profile docstring
+  describes, was previously loaded as a service-account key and failed with
+  "missing fields client_email". Existing service-account profiles whose key
+  file has `"type": "service_account"` (every Google-issued key) keep working
+  unchanged; see BREAKING for key files without it. An invalid `credential_kind` raises `ValueError` at
+  creation, and in a saved profile becomes an error for that account (#1472).
+- `account_type='both'` is retrieved as GA4, with a logged warning that
+  Universal Analytics data is no longer available. It never fetched UA
+  before either; it now says so instead of silently returning GA4 only
+  (#1472).
+- An authentication error for one account (`GoogleAuthError`, including
+  `RefreshError`) no longer aborts `batch_retrieve_ga_data`. It is recorded in
+  `errors` with the account ID, and earlier and later accounts are still
+  processed and returned. A credential file that is malformed JSON, or valid
+  JSON that is not an object (such as `[]` or `null`), is likewise an error
+  for that account only. Other failures are not isolated: in particular the
+  `RuntimeError` for an incomplete GA4 report still stops the batch (#1472).
+- `batch_retrieve_ga_data` accepts `config_directory` and forwards it to
+  account discovery, so profiles saved with a non-default `config_directory`
+  are found (#1472).
+- The `redirect_uri` default of `GoogleAnalyticsConnector` and
+  `create_ga_connector_with_oauth2` is now `None` instead of the retired OAuth
+  out-of-band URI `urn:ietf:wg:oauth:2.0:oob`. Desktop authorization uses a
+  localhost loopback redirect, as it already did in practice. Passing the
+  out-of-band URI explicitly issues a `DeprecationWarning` and it is ignored;
+  other values are passed through as before (#1472).
+- Public signatures changed by the entries above; each change only appends
+  an optional parameter or changes a default:
+  `create_ga_account_profile` gains `credential_kind=None`;
+  `batch_retrieve_ga_data` gains `config_directory=None`; and
+  `GoogleAnalyticsConnector` and `create_ga_connector_with_oauth2` change the
+  `redirect_uri` default from the out-of-band URI to `None` (#1472).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
