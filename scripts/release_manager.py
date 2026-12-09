@@ -2,7 +2,7 @@
 """
 Release Manager for Siege Utilities
 
-Updates version across all five locations (pyproject.toml, __init__.py, docs/conf.py, docs/source/conf.py, docs/source/conf_fast.py),
+Updates version across all four locations (pyproject.toml, __init__.py, docs/source/conf.py, docs/source/conf_fast.py),
 runs tests, builds the package, validates with twine, merges develop → main (gitflow),
 tags the release and creates GitHub releases.
 
@@ -61,10 +61,6 @@ VERSION_FILES = {
     '__init__.py __version__': {
         'path': PROJECT_ROOT / 'siege_utilities' / '__init__.py',
         'pattern': r'(__version__\s*=\s*")[^"]+(")',
-    },
-    'docs/conf.py': {
-        'path': PROJECT_ROOT / 'docs' / 'conf.py',
-        'pattern': r"(release\s*=\s*')[^']+(')",
     },
     'docs/source/conf.py': {
         'path': PROJECT_ROOT / 'docs' / 'source' / 'conf.py',
@@ -156,13 +152,23 @@ def check_ci_status() -> bool:
 
 
 def check_consistency() -> Dict:
-    """Check version consistency across all files."""
+    """Check version consistency across all files.
+
+    Every file in VERSION_FILES must exist and contain a version. A missing
+    file or an unmatched version pattern is a problem, not a file to skip, so
+    the check fails instead of hiding it.
+    """
     versions = read_versions()
+    problems = [
+        f"{name}: {value}" for name, value in versions.items()
+        if value in ('NOT FOUND', 'FILE MISSING')
+    ]
     unique = set(versions.values()) - {'NOT FOUND', 'FILE MISSING'}
     return {
         'versions': versions,
-        'consistent': len(unique) <= 1,
+        'consistent': not problems and len(unique) <= 1,
         'canonical': get_current_version(),
+        'problems': problems,
     }
 
 
@@ -814,7 +820,9 @@ def main():
         logger.info("Step 1/12: Checking version consistency...")
         status = check_consistency()
         if not status['consistent']:
-            logger.error(f"Version inconsistency: {status['versions']}")
+            logger.error(
+                f"Version inconsistency: {status['versions']}; problems: {status['problems']}"
+            )
             sys.exit(1)
 
         # 1b. Validate target version (if provided)
