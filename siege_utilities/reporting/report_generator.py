@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import uuid
+import warnings
 from dataclasses import dataclass
 from numbers import Number
 from pathlib import Path
@@ -69,6 +70,17 @@ __all__ = [
     "ReportGenerator",
     "TableRowTooTallError",
 ]
+
+# Section types generate_pdf_report renders. The builders check against the
+# same sets, so a section they accept is one the renderer accepts.
+_TEXT_SECTION_TYPES = frozenset({
+    'text', 'executive_summary', 'methodology', 'data_summary', 'appendix',
+})
+_SECTION_TYPES = _TEXT_SECTION_TYPES | {
+    'insights', 'recommendations', 'title_page', 'table_of_contents',
+    'appendix_header', 'table', 'chart', 'charts', 'map', 'maps',
+}
+_APPENDIX_TYPES = ('data', 'text', 'charts')
 
 
 class TableRowTooTallError(ValueError):
@@ -340,7 +352,8 @@ class ReportGenerator:
 
         Args:
             client_name: Name of the client for branding
-            output_dir: Directory for output reports
+            output_dir: Directory for output reports, as a ``str`` or
+                ``Path``. Defaults to ``./reports``.
             branding_config: Optional branding dictionary in the shape
                 ``ClientBrandingManager`` stores (``colors``, ``fonts``,
                 ``header``, ``footer``, ``page_margins``, ``logo``). It is
@@ -364,7 +377,7 @@ class ReportGenerator:
         """
         self.client_name = client_name
         self.fetch_remote_assets = fetch_remote_assets
-        self.output_dir = output_dir or Path.cwd() / "reports"
+        self.output_dir = Path(output_dir) if output_dir else Path.cwd() / "reports"
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self.branding_manager = ClientBrandingManager()
@@ -391,7 +404,7 @@ class ReportGenerator:
             max_chart_width=6.0, max_chart_height=8.5,
         )
 
-    def create_analytics_report(self, title: str, charts: List[ImageType], 
+    def create_analytics_report(self, title: str, charts: Optional[List[ImageType]],
                                data_summary: str = "", insights: List[str] = None,
                                recommendations: List[str] = None, 
                                executive_summary: str = None,
@@ -401,7 +414,8 @@ class ReportGenerator:
         
         Args:
             title: Report title
-            charts: List of chart images
+            charts: List of chart images; ``None`` or an empty list adds no
+                chart section
             data_summary: Summary of the data analyzed
             insights: List of key insights
             recommendations: List of actionable recommendations
@@ -411,9 +425,10 @@ class ReportGenerator:
         Returns:
             Dictionary containing report content structure
         """
+        charts = [] if charts is None else charts
         insights = insights or []
         recommendations = recommendations or []
-        
+
         report_content = {
             'title': title,
             'type': 'analytics_report',
@@ -580,9 +595,14 @@ class ReportGenerator:
             level: Section level (0=main, 1=section, 2=subsection)
             page_break_before: Add page break before section
             page_break_after: Add page break after section
-            
+
         Returns:
             Updated report content
+
+        Raises:
+            ValueError: If ``generate_pdf_report`` would reject the section
+                (an unknown type or a content shape it cannot render), with
+                the same message. The report is left unchanged.
         """
         new_section = {
             'type': section_type,
@@ -592,7 +612,8 @@ class ReportGenerator:
             'page_break_before': page_break_before,
             'page_break_after': page_break_after
         }
-        
+        self._check_section_shape(new_section)
+
         if 'sections' not in report_content:
             report_content['sections'] = []
         
@@ -647,8 +668,9 @@ class ReportGenerator:
             if headers is None:
                 headers = table_data.columns.tolist()
             table_data = [headers] + table_data.values.tolist()
-        elif headers and table_data:
-            table_data = [headers] + table_data
+        elif headers and isinstance(table_data, (list, tuple)):
+            # An empty table keeps its header row, as an empty DataFrame does.
+            table_data = [headers] + list(table_data)
 
         if sort_by is not None:
             table_data = sort_table_data(
@@ -696,14 +718,26 @@ class ReportGenerator:
         Args:
             report_content: Existing report content
             title: Section title
-            charts: List of chart images
+            charts: List of chart images, or one image (a path, figure,
+                PIL image, buffer or flowable), which is treated as a list
+                of one
             description: Section description
             level: Section level
-            layout: Chart layout ('vertical', 'horizontal', 'grid')
-            
+            layout: Deprecated and ignored: charts are always stacked
+                vertically. Any value other than ``'vertical'`` warns.
+
         Returns:
             Updated report content
         """
+        if layout != "vertical":
+            warnings.warn(
+                "add_chart_section(layout=...) is deprecated and ignored: charts "
+                "are always stacked vertically. The argument will be removed.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        if charts is not None and not isinstance(charts, (list, tuple, dict)):
+            charts = [charts]
         content = {
             'charts': charts,
             'description': description,
@@ -724,7 +758,8 @@ class ReportGenerator:
             report_content: Existing report content
             title: Section title
             maps: List of map images
-            map_type: Type of maps
+            map_type: Deprecated and ignored: it does not change how the maps
+                are drawn. Any value other than ``'choropleth'`` warns.
             description: Section description
             level: Section level
             page_break_before: Start the section on a new page
@@ -733,6 +768,13 @@ class ReportGenerator:
         Returns:
             Updated report content
         """
+        if map_type != "choropleth":
+            warnings.warn(
+                "add_map_section(map_type=...) is deprecated and ignored: it does "
+                "not change how the maps are drawn. The argument will be removed.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         content = {
             'maps': maps,
             'map_type': map_type,
@@ -748,18 +790,54 @@ class ReportGenerator:
                      level: int = 1) -> Dict[str, Any]:
         """
         Add an appendix to the report.
-        
+
         Args:
             report_content: Existing report content
             title: Appendix title
-            content: Appendix content
-            appendix_type: Type of appendix
+            content: Appendix content. Text (a string, or a mapping with a
+                ``text`` string) is drawn as text for ``'data'`` and
+                ``'text'``; with ``'charts'`` a string is an image path.
+            appendix_type: How the content is drawn:
+
+                - ``'data'`` (default): text as text; a DataFrame, a list of
+                  rows or a list of record dictionaries as a table, the same
+                  as ``add_table_section``.
+                - ``'text'``: text only.
+                - ``'charts'``: a list of images, or one image, the same as
+                  ``add_chart_section``.
+
+                The type is stored on the section as ``appendix_type``.
             level: Section level
-            
+
         Returns:
             Updated report content
+
+        Raises:
+            ValueError: If ``appendix_type`` is not one of the values above,
+                or the content cannot be drawn as that type. The report is
+                left unchanged.
         """
-        return self.add_section(report_content, 'appendix', title, content, level)
+        if appendix_type not in _APPENDIX_TYPES:
+            raise ValueError(
+                f"appendix_type must be one of {', '.join(map(repr, _APPENDIX_TYPES))}, "
+                f"got {appendix_type!r}"
+            )
+        is_text = isinstance(content, str) or (
+            isinstance(content, dict) and isinstance(content.get('text'), str)
+        )
+        # Build into a scratch report so a rejected appendix leaves the
+        # caller's report unchanged.
+        scratch: Dict[str, Any] = {'sections': []}
+        if appendix_type == 'charts':
+            self.add_chart_section(scratch, title, content, level=level)
+        elif is_text or appendix_type == 'text':
+            self.add_section(scratch, 'appendix', title, content, level)
+        else:
+            self.add_table_section(scratch, title, content, level=level)
+        section = scratch['sections'][0]
+        section['appendix_type'] = appendix_type
+        report_content.setdefault('sections', []).append(section)
+        return report_content
 
     def _get_template(self, output_path: str, template_config: Optional[str] = None) -> 'BaseReportTemplate':
         """
@@ -1000,9 +1078,20 @@ class ReportGenerator:
             template_config: Template configuration file path
 
         Raises:
+            ValueError: If the report has nothing to draw (no sections and no
+                title), or a section cannot be rendered. No file is written.
             OSError: If the output directory cannot be created or is not writable,
                 or if the final rename fails.
         """
+        metadata = report_content.get('metadata', {})
+        sections = report_content.get('sections', [])
+        title = metadata.get('title') or report_content.get('title')
+        if not sections and not title:
+            raise ValueError(
+                "generate_pdf_report: the report has nothing to draw (no sections "
+                "and no title); add a section or a title"
+            )
+
         final = Path(output_path)
         parent = final.parent if str(final.parent) else Path(".")
         parent.mkdir(parents=True, exist_ok=True)
@@ -1018,9 +1107,6 @@ class ReportGenerator:
 
             story = []
 
-            metadata = report_content.get('metadata', {})
-            sections = report_content.get('sections', [])
-            title = metadata.get('title') or report_content.get('title')
             if title and not any(section.get('type') == 'title_page' for section in sections):
                 title_flowables = template.add_title_page(
                     title=title,
@@ -1294,6 +1380,72 @@ class ReportGenerator:
             return jpeg
         return png
 
+    @staticmethod
+    def _check_section_shape(section: Dict[str, Any]) -> None:
+        """Raise the ``ValueError`` ``generate_pdf_report`` would raise for *section*.
+
+        Checks the section type and the shape of its content, with the same
+        messages as ``_build_section_content``, so the builders reject input
+        the renderer cannot draw. Image files are not opened: a missing chart
+        path still only warns when the PDF is built.
+        """
+        section_type = section.get('type', 'text')
+        content = section.get('content')
+        if section_type not in _SECTION_TYPES:
+            raise ValueError(f"Unknown report section type: {section_type!r}")
+
+        def invalid_content(expected):
+            raise ValueError(f"Invalid content for {section_type!r} section: expected {expected}")
+
+        if section_type == 'title_page':
+            fields = ('title', 'subtitle', 'author', 'client', 'date')
+            if content is not None or any(
+                section.get(field) is not None and not isinstance(section[field], str)
+                for field in fields
+            ):
+                invalid_content('title, subtitle, author, client and date strings on the section')
+            if not (section.get('title') or '').strip():
+                invalid_content('a nonempty title')
+        elif section_type in _TEXT_SECTION_TYPES:
+            text = content.get('text') if isinstance(content, dict) else content
+            if not isinstance(text, str):
+                invalid_content('a string or a mapping with a text string')
+        elif section_type in {'insights', 'recommendations'}:
+            if not isinstance(content, list) or not all(isinstance(item, str) and item.strip() for item in content):
+                invalid_content('a list of nonempty strings')
+        elif section_type == 'table_of_contents':
+            if content is not None:
+                invalid_content('automatically generated entries, without explicit content')
+        elif section_type == 'appendix_header':
+            if content is not None:
+                invalid_content('an appendix divider without content')
+            if not section.get('title', ''):
+                invalid_content('an appendix divider title')
+        elif section_type == 'table':
+            if not isinstance(content, dict):
+                invalid_content('a mapping with table data')
+            headers = content.get('headers')
+            if headers is not None and not isinstance(headers, (list, tuple)):
+                invalid_content('a list or tuple of column headers')
+            table_data = content.get('data')
+            if not isinstance(table_data, pd.DataFrame) and (
+                not isinstance(table_data, list)
+                or not all(isinstance(row, (list, tuple)) for row in table_data)
+            ):
+                invalid_content('a list of rows or a DataFrame')
+        else:  # chart, charts, map, maps
+            key = 'maps' if section_type in {'map', 'maps'} else 'charts'
+            if key == 'charts' and isinstance(content, (list, tuple)):
+                return
+            if not isinstance(content, dict):
+                invalid_content('a chart list or an image mapping' if key == 'charts' else 'a maps mapping')
+            images = content.get(key, [])
+            if images is not None and not isinstance(images, (list, tuple)):
+                invalid_content(f'a list, tuple or None under {key!r}')
+            description = content.get('description')
+            if description is not None and not isinstance(description, str):
+                invalid_content('a string description')
+
     def _build_section_content(self, section: Dict[str, Any],
                               template) -> List:
         """
@@ -1316,12 +1468,8 @@ class ReportGenerator:
         section_type = section.get('type', 'text')
         styles = template.styles
         content = section.get('content')
-        text_types = {'text', 'executive_summary', 'methodology', 'data_summary', 'appendix'}
-        supported_types = text_types | {
-            'insights', 'recommendations', 'title_page', 'table_of_contents',
-            'appendix_header', 'table', 'chart', 'charts', 'map', 'maps',
-        }
-        if section_type not in supported_types:
+        text_types = _TEXT_SECTION_TYPES
+        if section_type not in _SECTION_TYPES:
             raise ValueError(f"Unknown report section type: {section_type!r}")
 
         def invalid_content(expected):

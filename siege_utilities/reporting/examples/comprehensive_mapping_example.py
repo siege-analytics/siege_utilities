@@ -318,7 +318,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "Regional Population and Income Analysis",
         [maps_dict['bivariate_map']],
-        map_type="bivariate_choropleth",
         description="This bivariate choropleth map shows the relationship between population size and median income across US regions.",
         level=1,
         page_break_after=True
@@ -329,7 +328,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "City Population Distribution",
         [maps_dict['marker_map']],
-        map_type="marker",
         description="Marker map showing population distribution across major US cities with interactive popups.",
         level=1
     )
@@ -339,7 +337,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "3D Elevation Analysis",
         [maps_dict['elevation_map']],
-        map_type="3d",
         description="Three-dimensional visualization of city elevations across the United States.",
         level=1,
         page_break_after=True
@@ -350,7 +347,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "Population Density Heatmap",
         [maps_dict['heatmap']],
-        map_type="heatmap",
         description="Heatmap visualization of population density across major metropolitan areas.",
         level=1
     )
@@ -360,7 +356,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "Regional City Clusters",
         [maps_dict['cluster_map']],
-        map_type="cluster",
         description="Cluster analysis showing geographic grouping of cities by region.",
         level=1,
         page_break_after=True
@@ -371,7 +366,6 @@ def create_comprehensive_pdf_report(maps_dict):
         report_content,
         "Migration Flow Patterns",
         [maps_dict['flow_map']],
-        map_type="flow",
         description="Flow map showing migration patterns and connections between major cities.",
         level=1
     )
