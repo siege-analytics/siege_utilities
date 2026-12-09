@@ -120,10 +120,18 @@ def _ga4_percentage(value: SupportsFloat | str) -> float:
     return ratio * 100
 
 
-def _session_weighted_rate(rates: Sequence[float], sessions: Sequence[float]) -> float:
-    """Aggregate daily percentages using their session counts."""
+def _session_weighted_rate(
+    rates: Sequence[float], sessions: Sequence[float],
+) -> float | None:
+    """Aggregate daily percentages using their session counts.
+
+    Returns ``None`` when the period has no sessions: a rate over zero
+    sessions is 0/0, so it is unavailable rather than 0.0% (#1579).
+    """
     total = sum(sessions)
-    return sum(rate * count for rate, count in zip(rates, sessions)) / total if total else 0.0
+    if not total:
+        return None
+    return sum(rate * count for rate, count in zip(rates, sessions)) / total
 
 
 def _format_optional(value: float | None, spec: str, suffix: str = '') -> str:
@@ -904,7 +912,7 @@ def create_kpi_dashboard(ga_data: Dict[str, Any]) -> List[Flowable]:
         ),
         KPICard(
             title="Bounce Rate",
-            value=f"{totals['avg_bounce_rate']:.1f}%",
+            value=_format_optional(totals['avg_bounce_rate'], '.1f', '%'),
             # Negative is good for bounce rate; absent comparisons stay absent.
             change=-changes['bounce_rate'] if changes['bounce_rate'] is not None else None,
             primary_color=(0.8, 0.4, 0.2)
@@ -1700,12 +1708,13 @@ def generate_insights(ga_data: Dict[str, Any]) -> List[str]:
         insights.append(f"User traffic decreased by {abs(changes['users']):.1f}% compared to the prior period. "
                        "Consider reviewing marketing efforts and content strategy.")
 
-    # Bounce rate insight
-    if totals['avg_bounce_rate'] < 40:
-        insights.append(f"The bounce rate of {totals['avg_bounce_rate']:.1f}% is excellent, "
+    # Bounce rate insight (none when the period had no sessions to rate)
+    bounce_rate = totals['avg_bounce_rate']
+    if bounce_rate is not None and bounce_rate < 40:
+        insights.append(f"The bounce rate of {bounce_rate:.1f}% is excellent, "
                        "indicating strong user engagement with your content.")
-    elif totals['avg_bounce_rate'] > 60:
-        insights.append(f"The bounce rate of {totals['avg_bounce_rate']:.1f}% is higher than optimal. "
+    elif bounce_rate is not None and bounce_rate > 60:
+        insights.append(f"The bounce rate of {bounce_rate:.1f}% is higher than optimal. "
                        "Consider improving page load times and content relevance.")
 
     # Traffic source insight
@@ -1740,8 +1749,9 @@ def generate_recommendations(ga_data: Dict[str, Any]) -> List[str]:
     pages = ga_data['top_pages']
     devices = ga_data['devices']
 
-    # Bounce rate recommendations
-    if totals['avg_bounce_rate'] > 50:
+    # Bounce rate recommendations (none when the period had no sessions)
+    bounce_rate = totals['avg_bounce_rate']
+    if bounce_rate is not None and bounce_rate > 50:
         recommendations.append("Reduce bounce rate by improving page load speed, "
                               "adding compelling above-the-fold content, and ensuring clear CTAs.")
 
@@ -2019,7 +2029,8 @@ def generate_ga_report_pdf(ga_data: Dict[str, Any], output_path: str,
     story.append(Paragraph(summary_text, body_style))
     story.append(Spacer(1, 8))
     summary_text2 = (
-        f"Key performance indicators show an average bounce rate of <b>{totals['avg_bounce_rate']:.1f}%</b> "
+        "Key performance indicators show an average bounce rate of "
+        f"<b>{_format_optional(totals['avg_bounce_rate'], '.1f', '%')}</b> "
         f"and average session duration of <b>{totals['avg_session_duration']:.0f} seconds</b>. "
         f"Users viewed an average of <b>{totals['pages_per_session']:.1f} pages</b> per session."
     )
@@ -2033,7 +2044,8 @@ def generate_ga_report_pdf(ga_data: Dict[str, Any], output_path: str,
         ["Total Sessions", f"{totals['sessions']:,}", f"Average: {avg_daily:.0f} per day"],
         ["Total Users", f"{totals['users']:,}", "Unique visitors"],
         ["Total Pageviews", f"{totals['pageviews']:,}", f"{totals['pages_per_session']:.1f} pages/session"],
-        ["Avg Bounce Rate", f"{totals['avg_bounce_rate']:.1f}%", _format_optional(changes['bounce_rate'], '+.1f', ' pts vs prior')],
+        ["Avg Bounce Rate", _format_optional(totals['avg_bounce_rate'], '.1f', '%'),
+         _format_optional(changes['bounce_rate'], '+.1f', ' pts vs prior')],
         ["Avg Session Duration", f"{totals['avg_session_duration']:.0f}s", _format_optional(changes['duration'], '+.1f', '% vs prior')],
     ]
     if ga_data.get('best_day'):
@@ -2298,7 +2310,7 @@ def generate_ga_report_pdf(ga_data: Dict[str, Any], output_path: str,
              _format_optional(changes['sessions'], '+.1f', '%')],
             ['Users', f"{totals['users']:,}", _format_optional(prior_p.get('users'), ','),
              _format_optional(changes['users'], '+.1f', '%')],
-            ['Bounce Rate', f"{totals['avg_bounce_rate']:.1f}%",
+            ['Bounce Rate', _format_optional(totals['avg_bounce_rate'], '.1f', '%'),
              _format_optional(prior_p.get('avg_bounce_rate'), '.1f', '%'),
              _format_optional(changes['bounce_rate'], '+.1f', ' pts')],
             ['Avg Duration', f"{totals['avg_session_duration']:.0f}s",
@@ -2654,7 +2666,8 @@ def export_design_kit(ga_data: Dict[str, Any], output_dir: str,
         w.writerow(['Sessions', totals['sessions'], _format_optional(changes['sessions'], '+.1f')])
         w.writerow(['Users', totals['users'], _format_optional(changes['users'], '+.1f')])
         w.writerow(['Pageviews', totals['pageviews'], _format_optional(changes.get('pageviews'), '+.1f')])
-        w.writerow(['Avg Bounce Rate', f"{totals['avg_bounce_rate']:.1f}%", _format_optional(changes['bounce_rate'], '+.1f')])
+        w.writerow(['Avg Bounce Rate', _format_optional(totals['avg_bounce_rate'], '.1f', '%'),
+                    _format_optional(changes['bounce_rate'], '+.1f')])
         w.writerow(['Avg Session Duration', f"{totals['avg_session_duration']:.0f}s", _format_optional(changes['duration'], '+.1f')])
         w.writerow(['Pages per Session', f"{totals['pages_per_session']:.2f}", ""])
 
@@ -2669,7 +2682,7 @@ def export_design_kit(ga_data: Dict[str, Any], output_dir: str,
                         _format_optional(changes['sessions'], '+.1f', '%')])
             w.writerow(['Users', totals['users'], _format_optional(prior.get('users'), ''),
                         _format_optional(changes['users'], '+.1f', '%')])
-            w.writerow(['Bounce Rate', f"{totals['avg_bounce_rate']:.1f}%",
+            w.writerow(['Bounce Rate', _format_optional(totals['avg_bounce_rate'], '.1f', '%'),
                         _format_optional(prior.get('avg_bounce_rate'), '.1f', '%'),
                         _format_optional(changes['bounce_rate'], '+.1f', ' pts')])
             w.writerow(['Avg Duration', f"{totals['avg_session_duration']:.0f}s",
@@ -2721,7 +2734,8 @@ def export_design_kit(ga_data: Dict[str, Any], output_dir: str,
         f"| Sessions | {totals['sessions']:,} | {_format_optional(changes['sessions'], '+.1f', '%')} |",
         f"| Users | {totals['users']:,} | {_format_optional(changes['users'], '+.1f', '%')} |",
         f"| Pageviews | {totals['pageviews']:,} | {_format_optional(changes.get('pageviews'), '+.1f', '%')} |",
-        f"| Bounce Rate | {totals['avg_bounce_rate']:.1f}% | {_format_optional(changes['bounce_rate'], '+.1f', ' pts')} |",
+        f"| Bounce Rate | {_format_optional(totals['avg_bounce_rate'], '.1f', '%')} | "
+        f"{_format_optional(changes['bounce_rate'], '+.1f', ' pts')} |",
         f"| Avg Duration | {totals['avg_session_duration']:.0f}s | {_format_optional(changes['duration'], '+.1f', '%')} |",
         f"| Pages/Session | {totals['pages_per_session']:.2f} | |",
         "",
@@ -2778,7 +2792,10 @@ def export_design_kit(ga_data: Dict[str, Any], output_dir: str,
             'sessions': _safe_int(totals.get('sessions', 0)),
             'users': _safe_int(totals.get('users', 0)),
             'pageviews': _safe_int(totals.get('pageviews', 0)),
-            'avg_bounce_rate': float(round(totals['avg_bounce_rate'], 1)),
+            'avg_bounce_rate': (
+                float(round(totals['avg_bounce_rate'], 1))
+                if totals.get('avg_bounce_rate') is not None else None
+            ),
             'avg_session_duration': float(round(totals['avg_session_duration'], 0)),
             'pages_per_session': float(round(totals['pages_per_session'], 2)),
         },
@@ -2825,7 +2842,7 @@ def main():
 
     print(f"  Total Users: {ga_data['totals']['users']:,}")
     print(f"  Total Sessions: {ga_data['totals']['sessions']:,}")
-    print(f"  Avg Bounce Rate: {ga_data['totals']['avg_bounce_rate']:.1f}%")
+    print(f"  Avg Bounce Rate: {_format_optional(ga_data['totals']['avg_bounce_rate'], '.1f', '%')}")
 
     # Generate PDF report
     output_path = "ga_performance_report.pdf"
