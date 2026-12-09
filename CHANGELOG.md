@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `geo.boundary_sources.stage_census_boundaries` no longer overwrites an
+  existing staged dataset by default. On a Spark engine it wrote
+  `{s3_base}/{boundary_type}/{year}/data.parquet` with mode `overwrite`
+  unconditionally; it now uses `errorifexists`, so staging to a path that
+  already holds data fails, and the new keyword-only `overwrite=True`
+  replaces it (#1841). Other engines write a new temporary file on every
+  call, as before, and ignore the flag. **Migration:** to re-stage
+  boundaries over an existing Spark dataset, pass `overwrite=True`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
