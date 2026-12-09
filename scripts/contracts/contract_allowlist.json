@@ -100,7 +100,9 @@
     "write_df_to_parquet",
     "export_prepared_df_as_csv_to_path_using_delimiter",
     "ReportGenerator",
-    "AnalyticsReportGenerator"
+    "AnalyticsReportGenerator",
+    "build_isochrone_request",
+    "get_isochrone"
   ],
   "kind_changes": [
     "BaseReportTemplate",

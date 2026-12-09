@@ -23,8 +23,11 @@ def test_build_isochrone_request_openrouteservice_shape():
     assert req["method"] == "POST"
     assert req["url"] == "https://ors.example.test/v2/isochrones/foot-walking"
     assert req["headers"]["Authorization"] == "secret-token"
-    assert req["params"] == {"attributes": ["area"]}
-    assert req["json"] == {"locations": [[-77.0, 38.9]], "range": [900]}
+    # ORS options travel in the JSON body, not the query string (#1505).
+    assert req["params"] == {}
+    assert req["json"] == {
+        "locations": [[-77.0, 38.9]], "range": [900], "attributes": ["area"],
+    }
 
 
 def test_build_isochrone_request_valhalla_shape_and_costing():

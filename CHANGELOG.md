@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `build_isochrone_request` and `get_isochrone`, and the `fetch` methods of
+  `OpenRouteServiceProvider` and `ValhallaProvider`, now request the
+  isochrone the caller asked for (#1505):
+  - Fractional minutes are kept. 7.0.0 truncated them with `int()`, so
+    7.5 minutes was 7 and 0.5 minutes was a 0-second contour. ORS now
+    receives `round(minutes * 60)` seconds (7.5 → 450) and Valhalla the
+    minutes as a float (7.5). `travel_time_minutes` is annotated `float`.
+  - A value that rounds to 0 seconds (under about 0.0084 minutes), or a
+    non-finite value, raises `ValueError`.
+  - A Valhalla profile outside `driving-car`, `driving-hgv`,
+    `cycling-regular`, `foot-walking`, `auto`, `truck`, `bicycle` and
+    `pedestrian` raises `ValueError`. 7.0.0 computed it as a driving
+    (`auto`) isochrone; examples are `foot-hiking` and `wheelchair`.
+  - ORS `extra_params` are merged into the JSON body, where ORS v2 reads
+    options such as `range_type`, `smoothing` and `attributes`. 7.0.0
+    sent them as query-string parameters, where they were ignored.
+
+  **Migration:**
+  - Expect exact contours for fractional minutes.
+  - Pass a supported Valhalla profile, or choose ORS for other profiles.
+  - Pass ORS options through `extra_params` as before; they now take
+    effect.
+  - Authenticate with the `api_key` argument (the `Authorization` header).
+    An `api_key` passed inside `extra_params` now goes into the body
+    rather than the query string.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
