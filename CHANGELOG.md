@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `release_workflow` commits only the version files it changed (`VERSION`,
+  `version.txt`, `setup.py`, `pyproject.toml`, `package.json`) and returns
+  them as `committed_files`. Through 7.0.0 it ran `git add .`, so every
+  untracked file that `.gitignore` did not exclude (for example `.env` or
+  scratch output) and every change the caller had already staged went into
+  the release commit and, with the default `auto_push=True`, was pushed to
+  `origin/release/<version>`. When no version file changes, no release commit
+  is made and a warning is logged; the release branch is still created and
+  pushed. **Migration:** commit any other changes the release needs before
+  calling `release_workflow`, and read `committed_files` instead of assuming a
+  release commit exists (#1554).
+
+- `complete_feature_workflow` reports `status: success` when the merge and push
+  succeed but `git branch -d` refuses to delete the local feature branch (for
+  example after a squash merge, which `branch -d` does not count as merged).
+  The result has a new `branch_deleted` key, and the refusal is logged as a
+  warning. Through 7.0.0 the call returned `status: failed` although the
+  target branch had already been pushed, so a retry repeated the merge.
+  **Migration:** check `branch_deleted` and delete the branch yourself when it
+  is `False` (#1554).
+
+### Fixed
+
+- `release_workflow` (through `_update_version_files`) rewrites only the
+  `version` key in the `[project]` and `[tool.poetry]` tables of
+  `pyproject.toml`, keeping its quote style and any trailing comment. Through
+  7.0.0 an unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
+  `target-version` (ruff and black) and `version` keys in any other table. A
+  project whose version is `dynamic` is left unchanged. In `setup.py`, keywords
+  that end in `version=` (such as `python_version=`) are no longer rewritten
+  (#1554).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

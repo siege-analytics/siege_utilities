@@ -164,20 +164,11 @@
   {
     "scope": "_update_version_files",
     "rule": "write_text",
-    "sha256": "d9cb1550407f0d9c0d084e8e307d33a3fd82339a1c5f52aaafd770e7fd0e69a4",
-    "call": "file_path.write_text(version + '\\n')",
+    "sha256": "92a418d6f8e5b874b7c894e2714af67097bae227cb9a42d566c8be65901bb23c",
+    "call": "file_path.write_text(updated)",
     "file": "git/git_workflow.py",
     "count": 1,
-    "reason": "Deliberate in-place source/version file editing in the release workflow, outside the cache/output/config writer list in #1509."
-  },
-  {
-    "scope": "_update_version_files",
-    "rule": "write_text",
-    "sha256": "e79f87b9c6f30cf432637335437bd18a1a26d395515e0cf2d85f61cbf30c071a",
-    "call": "file_path.write_text(content)",
-    "file": "git/git_workflow.py",
-    "count": 3,
-    "reason": "Deliberate in-place source/version file editing in the release workflow, outside the cache/output/config writer list in #1509."
+    "reason": "Deliberate in-place source/version file editing in the release workflow, outside the cache/output/config writer list in #1509. #1554 merged the four per-format writes into this one write, made only when the content changes."
   },
   {
     "scope": "process_python_file",
