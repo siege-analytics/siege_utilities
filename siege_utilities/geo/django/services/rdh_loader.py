@@ -294,6 +294,8 @@ class RDHLoaderService:
         through ``superseded_by``. If a later plan already exists (an older
         plan loaded after a remap), *plan* ends the day before it.
         """
+        # EVIDENCE MUTANT for PR #2096, not for merging: supersession linking removed.
+        return
         one_day = datetime.timedelta(days=1)
         same_seat = plan_model.objects.filter(
             state_fips=plan.state_fips, chamber=plan.chamber,
