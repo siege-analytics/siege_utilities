@@ -18,6 +18,7 @@ from __future__ import annotations
 import abc
 import logging
 import math
+import numbers
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
@@ -42,10 +43,27 @@ _CT_COUNTY_EQUIVALENTS = frozenset({
     "09190",
 })
 
-# Canonical levels whose GEOIDs embed the recoded CT county code.
+# Canonical levels whose GEOIDs embed the recoded CT county code. A county
+# subdivision is state(2) + county(3) + cousub(5), so it is recoded too (#1869).
 _CT_RECODED_LEVELS = frozenset({
-    "county", "tract", "block_group", "block", "tabblock20", "tabblock10",
+    "county", "cousub", "tract", "block_group", "block", "tabblock20", "tabblock10",
 })
+
+# GEOID lengths of those levels: county 5, cousub 10, tract 11, block group
+# 12, block 15.
+_CT_RECODED_GEOID_LENGTHS = (5, 10, 11, 12, 15)
+
+
+def _canonical_level(geography_level: Optional[str]) -> Optional[str]:
+    """Return the canonical level name, or None if absent or unrecognized."""
+    from siege_utilities.config.census_registry import (
+        resolve_geographic_level,
+        validate_geographic_level,
+    )
+
+    if not isinstance(geography_level, str) or not validate_geographic_level(geography_level):
+        return None
+    return resolve_geographic_level(geography_level)
 
 
 def _is_ct_recode_exempt_level(geography_level: Optional[str]) -> bool:
@@ -55,27 +73,45 @@ def _is_ct_recode_exempt_level(geography_level: Optional[str]) -> bool:
     the level, not the GEOID shape, decides. An absent or unrecognized level
     is not exempt and keeps the GEOID-shape check.
     """
-    if not isinstance(geography_level, str):
-        return False
+    canonical = _canonical_level(geography_level)
+    return canonical is not None and canonical not in _CT_RECODED_LEVELS
 
-    from siege_utilities.config.census_registry import resolve_geographic_level
 
-    try:
-        canonical = resolve_geographic_level(geography_level)
-    except ValueError:
-        return False
-    return canonical not in _CT_RECODED_LEVELS
+def _geoid_text(geoid: object, canonical_level: Optional[str]) -> Optional[str]:
+    """Return *geoid* as the zero-padded string the CT check compares.
+
+    An integer GEOID has lost its leading zero, and its width alone cannot say
+    which level it is: 9001010100 is a CT tract without its leading zero or a
+    10-digit county subdivision. With a known level it is padded to that
+    level's GEOID length; without one it is rejected rather than guessed.
+    Values that are neither strings nor integers are not checked.
+    """
+    if isinstance(geoid, str):
+        return geoid
+    if isinstance(geoid, bool) or not isinstance(geoid, numbers.Integral):
+        return None
+    if canonical_level is None:
+        raise ValueError(
+            f"Integer GEOID {geoid} is ambiguous without a geography level; "
+            "pass GEOIDs as zero-padded strings, or pass the geography level."
+        )
+    from siege_utilities.config.census_registry import CANONICAL_GEOGRAPHIC_LEVELS
+
+    width = CANONICAL_GEOGRAPHIC_LEVELS[canonical_level]["geoid_length"]
+    return str(int(geoid)).zfill(width)
 
 
 def _raise_for_ct_2022_crossing(
-    geoids: Iterable[str], from_year: int, to_year: int,
+    geoids: Iterable[object], from_year: int, to_year: int,
     geography_level: Optional[str] = None,
 ) -> None:
-    """Reject unsupported CT county/tract/block-group/block recode crossings.
+    """Reject unsupported CT county/cousub/tract/block-group/block recode crossings.
 
     A recognized ``geography_level`` outside those levels (for example
     ``sldu`` or ``sldl``) is never checked. Without a level, a bare 5-digit CT
-    GEOID is read as a county.
+    GEOID is read as a county and a 10-digit one as a county subdivision.
+    Integer GEOIDs are padded to the level's GEOID length; without a level
+    they raise ``ValueError`` as ambiguous.
     """
     if not min(from_year, to_year) < 2022 <= max(from_year, to_year):
         return
@@ -83,12 +119,14 @@ def _raise_for_ct_2022_crossing(
     if _is_ct_recode_exempt_level(geography_level):
         return
 
+    canonical = _canonical_level(geography_level)
+    texts = (_geoid_text(geoid, canonical) for geoid in geoids)
     if any(
-        isinstance(geoid, str)
-        and len(geoid) in (5, 11, 12, 15)
-        and geoid.isdigit()
-        and geoid[:5] in _CT_COUNTY_EQUIVALENTS
-        for geoid in geoids
+        text is not None
+        and len(text) in _CT_RECODED_GEOID_LENGTHS
+        and text.isdigit()
+        and text[:5] in _CT_COUNTY_EQUIVALENTS
+        for text in texts
     ):
         raise ValueError(
             "Connecticut's 2022 county-to-planning-region recode requires the "
@@ -478,8 +516,11 @@ def place_history(
         PlaceHistoryResult with lineage and overlay data.
 
     Raises:
-        ValueError: A CT county-equivalent, tract, block group, or block query
-            crosses the unsupported 2022 planning-region recode.
+        ValueError: A CT county-equivalent, county subdivision, tract, block
+            group, or block query crosses the unsupported 2022 planning-region
+            recode, or an integer ``geoid`` crosses it (integer GEOIDs are
+            ambiguous here, since no geography level is given; pass a
+            zero-padded string).
     """
     # Keep this outside the lineage error collector: callers must see the failure.
     _raise_for_ct_2022_crossing([geoid], from_year, to_year)

@@ -3,7 +3,11 @@
 import pandas as pd
 import pytest
 
-from siege_utilities.geo.place_history import DictCrosswalkProvider, place_history
+from siege_utilities.geo.place_history import (
+    DictCrosswalkProvider,
+    _raise_for_ct_2022_crossing,
+    place_history,
+)
 from siege_utilities.geo.timeseries.longitudinal_data import (
     _normalize_boundaries_multi_year,
 )
@@ -42,7 +46,9 @@ def test_place_history_ct_descendant_crossing_raises(geoid, years):
     ("17031010100", 2020, 2023),
     ("09", 2020, 2023),  # State GEOIDs do not encode a county.
     ("0900100", 2020, 2023),  # Place GEOIDs are not county descendants.
-    ("0900100100", 2020, 2023),  # County subdivisions are outside this guard.
+    ("1703114000", 2020, 2023),  # A county subdivision outside Connecticut.
+    ("0900100100", 2020, 2021),  # A CT county subdivision within one side of 2022.
+    ("0919000100", 2022, 2023),
     ("09002010100", 2020, 2023),  # Not an old or new CT county code.
     ("09111010100", 2020, 2023),
     ("09001010100", 2020, 2021),
@@ -57,6 +63,43 @@ def test_place_history_outside_ct_crossing_is_unchanged(geoid, from_year, to_yea
     assert not result.errors
     assert result.lineage.is_unchanged
     assert result.lineage.terminal_geoids == [geoid]
+
+
+@pytest.mark.parametrize("geoid", ["0900100100", "0919000100"])
+@pytest.mark.parametrize("years", [(2020, 2023), (2023, 2020)])
+def test_place_history_ct_county_subdivision_crossing_raises(geoid, years):
+    # A county subdivision GEOID embeds the recoded CT county code (#1869).
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        place_history(geoid, *years, provider=DictCrosswalkProvider())
+
+
+def test_integer_geoid_without_a_level_is_ambiguous():
+    # 9001010100 could be a CT tract that lost its leading zero (11 digits) or
+    # a valid 10-digit county subdivision of state 90; without a level it is
+    # not guessed.
+    with pytest.raises(ValueError, match="ambiguous without a geography level"):
+        _raise_for_ct_2022_crossing([9001010100], 2020, 2023)
+
+
+@pytest.mark.parametrize("level, geoid", [
+    ("tract", 9001010100),          # 09001010100
+    ("county", 9001),               # 09001
+    ("cousub", 900100100),          # 0900100100
+    ("county subdivision", 900100100),
+    ("block_group", 90010101001),   # 090010101001
+])
+def test_integer_ct_geoid_with_a_known_level_is_caught(level, geoid):
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        _raise_for_ct_2022_crossing([geoid], 2021, 2022, geography_level=level)
+
+
+@pytest.mark.parametrize("level, geoid", [("tract", 17031010100), ("cousub", 1703114000)])
+def test_integer_non_ct_geoid_with_a_known_level_passes(level, geoid):
+    _raise_for_ct_2022_crossing([geoid], 2021, 2022, geography_level=level)
+
+
+def test_integer_geoid_outside_the_crossing_window_is_not_checked():
+    _raise_for_ct_2022_crossing([9001010100], 2020, 2021)
 
 
 def _frame(geoids):
@@ -91,6 +134,20 @@ def test_normalization_ct_source_to_target_crossing_raises(year, geoid, target_y
         _normalize_boundaries_multi_year(
             {year: _frame([geoid])}, target_year, "tract", "09",
         )
+
+
+def test_normalization_integer_ct_geoids_with_the_frame_level_raise():
+    # A GEOID column read as integers loses CT's leading zero; the frame's
+    # geography level restores the width so the crossing is still caught.
+    frame = pd.DataFrame({"GEOID": [9001010100, 17031010100], "B01001_001E": [1, 2]})
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        _normalize_boundaries_multi_year({2021: frame}, 2022, "tract", None)
+
+
+def test_normalization_non_ct_county_subdivisions_pass():
+    frame = _frame(["1703114000"])
+    result = _normalize_boundaries_multi_year({2021: frame}, 2021, "cousub", "17")
+    pd.testing.assert_frame_equal(result[2021], frame)
 
 
 @pytest.mark.parametrize("yearly_geoids,target_year,geography,state_fips", [
@@ -147,6 +204,9 @@ def test_normalization_ct_legislative_districts_pass(geography, geoids, target_y
     ("tabblock20", "090010101001001"),
     ("COUNTY", "09001"),
     (" Tract ", "09001010100"),
+    ("cousub", "0900100100"),
+    ("county_subdivision", "0900100100"),
+    ("county subdivision", "0919000100"),
 ])
 def test_normalization_ct_recoded_level_aliases_raise(geography, geoid):
     with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
