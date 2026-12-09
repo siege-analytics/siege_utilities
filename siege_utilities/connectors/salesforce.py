@@ -690,6 +690,20 @@ class SalesforceConnector(_SecretRedactionMixin):
         or when *force_bulk* is True. Smaller datasets use the Composite
         SObject Collections endpoint (25 records per request).
 
+        Missing values: each row is sanitized before sending. A top-level
+        ``None``, NaN, NaT or ``pd.NA`` is omitted from that record, so the
+        upsert does not send the field and does not clear it; in a Bulk API
+        upload the CSV keeps every column header and writes a blank cell for
+        it. To send a top-level null, use
+        ``update_record(object_type, record_id, {"Field": None})``; whether
+        that clears the field depends on the field. Pandas dtype coercion can
+        turn a ``None`` into NaN before sanitizing. Inside a nested dict, an
+        explicit ``None`` is sent as JSON null, and a NaN, NaT or ``pd.NA``
+        raises :class:`ConnectorError` before any upsert request (for a Bulk
+        API upload, before the job is created). Missing list items are sent as
+        null in place. Dates and timestamps are sent as ISO 8601 strings and
+        numpy scalars as native Python values.
+
         Args:
             object_type: Salesforce object API name.
             records: DataFrame whose columns map to Salesforce fields.
@@ -699,6 +713,10 @@ class SalesforceConnector(_SecretRedactionMixin):
 
         Returns:
             :class:`UpsertResult` with per-record outcome.
+
+        Raises:
+            ConnectorError: a nested dict value is a missing pandas/numpy
+                value, or a record cannot be represented as JSON.
         """
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame, nothing to upsert", object_type)

@@ -531,7 +531,24 @@ class DynamicsConnector(_SecretRedactionMixin):
         records: pd.DataFrame,
         match_field: str,
     ) -> UpsertResult:
-        """Batch upsert via $batch endpoint (up to 1000 per request)."""
+        """Batch upsert via $batch endpoint (up to 1000 per request).
+
+        Missing values: each row is sanitized before sending, and each
+        record's body is encoded as strict JSON. A top-level ``None``, NaN,
+        NaT or ``pd.NA`` is omitted from that record, so the upsert does not
+        send the column and does not clear it. To send a null, use
+        ``update_record(object_type, record_id, {"column": None})``; whether
+        that clears the column depends on the column. Pandas dtype coercion
+        can turn a ``None`` into NaN before sanitizing. Inside a nested dict,
+        an explicit ``None`` is sent as JSON null, and a NaN, NaT or ``pd.NA``
+        raises :class:`ConnectorError` before any upsert request. Missing list
+        items are sent as null in place. Dates and timestamps are sent as ISO
+        8601 strings and numpy scalars as native Python values.
+
+        Raises:
+            ConnectorError: a nested dict value is a missing pandas/numpy
+                value, or a record cannot be represented as JSON.
+        """
         from siege_utilities.connectors._protocol import UpsertError
 
         if records.empty:

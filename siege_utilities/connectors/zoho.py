@@ -484,7 +484,23 @@ class ZohoConnector(_SecretRedactionMixin):
         records: pd.DataFrame,
         match_field: str,
     ) -> UpsertResult:
-        """Batch upsert via Zoho record API (100 records per request)."""
+        """Batch upsert via Zoho record API (100 records per request).
+
+        Missing values: each row is sanitized before sending. A top-level
+        ``None``, NaN, NaT or ``pd.NA`` is omitted from that record, so the
+        upsert does not send the field and does not clear it. To send a null,
+        use ``update_record(object_type, record_id, {"Field": None})``;
+        whether that clears the field depends on the field. Pandas dtype
+        coercion can turn a ``None`` into NaN before sanitizing. Inside a
+        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
+        Missing list items are sent as null in place. Dates and timestamps are
+        sent as ISO 8601 strings and numpy scalars as native Python values.
+
+        Raises:
+            ConnectorError: a nested dict value is a missing pandas/numpy
+                value, or a record cannot be represented as JSON.
+        """
         from siege_utilities.connectors._protocol import UpsertError
 
         if records.empty:
