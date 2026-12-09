@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- `flatten_json_column_and_join_back_to_df` infers its schema from every
+  non-empty value in the column instead of from the first sampled row. A key
+  that appears only in later rows was dropped for every row, and a value
+  whose type differed from the first row's (`1` then `2.5`, or `1` then
+  `"X1"`) became null; now every key becomes a column and types are widened
+  as Spark's JSON reader widens them. Rows that are not valid JSON are
+  counted and reported in one warning instead of becoming nulls silently. The
+  `StringType` schema fallback, which Spark always rejected, is removed, and
+  an error inferring or applying the schema raises `ValueError` directly.
+  The function no longer registers the global temporary view
+  `json_data_view`, which replaced any caller view of that name.
+  `sample_size` now only limits the rows shown when `show_samples` is True
+  (#1581). **Migration:** a column can have a wider type than before (for
+  example double instead of long, or string instead of long) and new columns
+  can appear; cast or select the columns you need. Inference now reads the
+  whole column. If you used the `json_data_view` view, register it yourself
+  with `df.createOrReplaceTempView("json_data_view")`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
