@@ -223,13 +223,15 @@ def test_batched_reads_preserve_scope_and_existing_intervals(make_county):
 
 
 @pytest.mark.parametrize("update", [False, True], ids=["create", "update"])
-@pytest.mark.parametrize("end_value", [-666666666, -999999999])
-def test_negative_end_sentinel_stores_no_cagr(make_county, update, end_value):
-    """A raw Census sentinel as the last value leaves CAGR undefined (None).
+@pytest.mark.parametrize("end_value", [-5, -1000])
+def test_negative_end_stores_no_cagr(make_county, update, end_value):
+    """A negative last value leaves CAGR undefined (None).
 
     With elapsed calendar years a two-observation 2010/2020 series has a
     ten-year exponent, so a negative end would give a complex CAGR that the
-    FloatField cannot store; the series must still be written.
+    FloatField cannot store; the series must still be written. ACS jam values
+    such as -666666666 are not data at all and are skipped (#1403; see
+    test_jam_values_are_skipped_as_missing_observations).
     """
     county = make_county()
     years = [2010, 2020]
@@ -239,7 +241,22 @@ def test_negative_end_sentinel_stores_no_cagr(make_county, update, end_value):
     assert series.cagr is None
 
 
-@pytest.mark.parametrize("start_value", [0, -666666666])
+@pytest.mark.parametrize("jam", [-666666666, -999999999, "-222222222"])
+def test_jam_values_are_skipped_as_missing_observations(make_county, jam):
+    """An ACS jam value is a suppressed or unavailable estimate, not a number:
+    it never enters the mean, std-dev, CAGR or trend (#1403). A -555555555
+    MOE marks a controlled estimate, whose MOE is 0."""
+    county = make_county()
+    years = [2010, 2015, 2020]
+    add_snapshots(county, years, [1000, jam, 1210], [50, 60, -555555555])
+    series = populate(county, years)
+    assert series.years == [2010, 2020]
+    assert series.values == [1000, 1210]
+    assert series.moe_values == [50, 0.0]
+    assert series.mean_value == pytest.approx(1105.0)
+
+
+@pytest.mark.parametrize("start_value", [0, -5])
 def test_nonpositive_start_keeps_existing_cagr_behavior(make_county, start_value):
     county = make_county()
     years = [2010, 2020]

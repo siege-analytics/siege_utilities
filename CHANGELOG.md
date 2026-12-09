@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- ACS jam values (`-111111111` ... `-999999999`) are resolved the same way on
+  every path (#1403):
+  - In an ACS margin-of-error column (`..._NNNM`), `-555555555` marks a
+    controlled estimate, which has no sampling error, so `CensusAPI` and the
+    Summary File source (`BulkFileSource`) now return its MOE as `0.0`
+    instead of NaN. Every other jam value, and every jam value in an
+    estimate column, is still NaN.
+  - `DemographicSnapshotSchema` and `DistrictDemographicsSchema` no longer
+    copy a jam value into a summary field (`total_population`,
+    `median_household_income`, `median_age`, the race counts); the field
+    stays `None`, and the raw `values` dict is unchanged.
+  - `TimeseriesService.populate_timeseries` skips a jam-valued snapshot as a
+    missing observation, with one warning giving the count, so it never
+    enters the mean, standard deviation, CAGR or trend; a `-555555555` MOE
+    is stored as `0.0` and any other jam MOE as `None`. A series left with
+    fewer than two observations is skipped, as before.
+
+  **Migration:** code that treated every MOE jam value as missing should
+  expect `0.0` for controlled estimates; time series that included jam
+  values can have fewer points, different statistics, or no series at all.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

@@ -5,6 +5,7 @@ Pure data + lookup logic — no I/O except optional API calls for unknown variab
 """
 
 import logging
+import re
 import warnings
 from typing import Dict, List, Optional, Union, Any
 
@@ -24,9 +25,24 @@ log = logging.getLogger(__name__)
 ACS_SENTINELS = frozenset(-int(str(digit) * 9) for digit in range(1, 10))
 ACS_SENTINEL_STRINGS = frozenset(str(value) for value in ACS_SENTINELS)
 
+# In a margin-of-error column, -555555555 means the estimate is controlled:
+# it has no sampling error, so its MOE is 0, not missing (#1403). Every other
+# jam value, and every jam value in an estimate column, is missing.
+_ACS_CONTROLLED_MOE = -555555555
+_ACS_MOE_COLUMN = re.compile(r'[BC][0-9]{5}[A-Z]*_[0-9]{3}M')
 
-def _mask_acs_sentinels(values: pd.Series) -> pd.Series:
-    """Return already-parsed ACS estimates or MOEs with jam values set to NaN.
+
+def _is_acs_moe_column(column: Any) -> bool:
+    """Return True for an ACS detailed-table MOE column such as ``B19013_001M``."""
+    return bool(_ACS_MOE_COLUMN.fullmatch(str(column)))
+
+
+def _mask_acs_sentinels(values: pd.Series, column: Any = None) -> pd.Series:
+    """Return already-parsed ACS estimates or MOEs with jam values resolved.
+
+    Jam values become NaN, except ``-555555555`` in an MOE ``column``
+    (``..._NNNM``), which becomes 0.0: a controlled estimate has no sampling
+    error. Both the API and the Summary File path call this, so they agree.
 
     Matches by numeric value after parsing, so every encoding of a jam value
     that parses to it (``'-666666666'``, ``' -666666666 '``, ``'-666666666.0'``,
@@ -36,7 +52,31 @@ def _mask_acs_sentinels(values: pd.Series) -> pd.Series:
     is_sentinel = values.isin(ACS_SENTINELS)
     if not is_sentinel.any():
         return values
-    return values.mask(is_sentinel)
+    masked = values.mask(is_sentinel)
+    if column is not None and _is_acs_moe_column(column):
+        masked = masked.where(values != _ACS_CONTROLLED_MOE, 0.0)
+    return masked
+
+
+def _acs_scalar(value: Any, *, moe: bool = False) -> Any:
+    """Resolve one stored ACS value: a jam value becomes None (or 0.0 for a
+    controlled MOE when ``moe`` is True); any other value is returned unchanged.
+
+    For downstream code that reads Census values one at a time from stored
+    JSON (``values`` / ``moe_values``), where a jam value may be an int, a
+    float or a numeric string.
+    """
+    if value is None or isinstance(value, bool):
+        return value
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return value
+    if number not in ACS_SENTINELS:
+        return value
+    if moe and number == _ACS_CONTROLLED_MOE:
+        return 0.0
+    return None
 
 
 class _DeprecatedDict(dict):
