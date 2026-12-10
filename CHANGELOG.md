@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ChartGenerator.create_region_choropleth` and
+  `create_planogram_choropleth` (also exported as
+  `siege_utilities.create_region_choropleth` /
+  `siege_utilities.create_planogram_choropleth`), provided by the new
+  `PlanogramChartMixin`. A **region choropleth** shades a set of labelled,
+  non-geographic rectangular regions (tiles) by a quantity, with a sequential
+  colour ramp and a mandatory colour-bar legend; tiles can be grouped into
+  rows and sized proportionally to a per-region weight. A **planogram
+  choropleth** is the retail specialisation — product tiles sized by facings,
+  laid out on shelves, shaded by a per-product metric, with an optional
+  portfolio outline. The ramp resolves from an explicit `sequential_colors`
+  list, the branding config's `chart_sequential` stops, a ramp built from the
+  branding primary colour, an explicit `cmap`, or the `YlOrRd` default. A
+  region with no datum is drawn as a hatched "no data" tile and excluded from
+  the colour scale (absence ≠ zero), never shaded as the ramp minimum. The
+  geom is pure matplotlib — no tile host, CDN or web font — so it renders in
+  an offline / first-party-only environment. Purely additive and opt-in; no
+  existing geom's behaviour changes (#3779, folds #3763).
+
 ### Fixed
 
 - The public `spatial_data.download_dataset` wrapper (also exported as

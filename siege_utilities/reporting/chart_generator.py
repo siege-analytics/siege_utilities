@@ -73,6 +73,7 @@ from .engines import (
     MapChartMixin,
     StatsChartMixin,
     CompositeChartMixin,
+    PlanogramChartMixin,
 )
 
 log = logging.getLogger(__name__)
@@ -90,12 +91,14 @@ __all__ = [
     "create_line_chart",
     "create_marker_map",
     "create_pie_chart",
+    "create_planogram_choropleth",
+    "create_region_choropleth",
     "create_scatter_plot",
     "generate_chart_from_dataframe",
 ]
 
 
-class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin):
+class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, PlanogramChartMixin):
     """
     Generates charts and visualizations for reports using matplotlib, seaborn, plotly, and folium.
     Supports pandas DataFrames, Spark DataFrames, and various data sources.
@@ -107,6 +110,7 @@ class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMi
     - **MapChartMixin** — choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps
     - **StatsChartMixin** — statistical heatmap, scatter plot, text heatmap
     - **CompositeChartMixin** — convergence diagram, dashboard, summary charts, subplots
+    - **PlanogramChartMixin** — region (tile) choropleth and planogram choropleth
     """
     pass
 
@@ -334,6 +338,86 @@ def create_choropleth_map(data: Union['pd.DataFrame', Dict[str, Any]],
         data=data, geo_data=geo_data, location_column=location_column,
         value_column=value_column, title=title, width=width, height=height,
         map_type=map_type, **kwargs
+    )
+
+
+def create_region_choropleth(data: Union['pd.DataFrame', Dict[str, Any]],
+                             region_column: str = None,
+                             value_column: str = None,
+                             title: str = "",
+                             width: float = 10.0,
+                             height: float = 6.0,
+                             **kwargs) -> 'Image':
+    """Standalone function to create a value-shaded region (tile) choropleth.
+
+    Shades a set of labelled rectangular regions by a quantity, with a
+    sequential colour ramp and a mandatory colour-bar legend. The regions
+    carry no geographic geometry — their layout comes from the optional
+    ``row_column`` grouping and ``weight_column`` width weighting passed
+    through ``**kwargs``.
+
+    Args:
+        data: DataFrame or column-dict of regions.
+        region_column: Column of region labels.
+        value_column: Column of the metric to shade by (``None``/``NaN`` →
+            a hatched "no data" tile, never zero).
+        title: Chart title.
+        width: Figure width in inches.
+        height: Figure height in inches.
+        **kwargs: Forwarded to
+            :meth:`PlanogramChartMixin.create_region_choropleth` (e.g.
+            ``weight_column``, ``row_column``, ``outline_column``,
+            ``sequential_colors``, ``cmap``, ``legend_label``, ``vmin``,
+            ``vmax``).
+
+    Returns:
+        ReportLab Image object (including dependency placeholders).
+        Chart generation errors propagate to the caller.
+    """
+    generator = ChartGenerator()
+    return generator.create_region_choropleth(
+        data=data, region_column=region_column, value_column=value_column,
+        title=title, width=width, height=height, **kwargs
+    )
+
+
+def create_planogram_choropleth(data: Union['pd.DataFrame', Dict[str, Any]],
+                                product_column: str = None,
+                                metric_column: str = None,
+                                title: str = "",
+                                width: float = 12.0,
+                                height: float = 6.0,
+                                **kwargs) -> 'Image':
+    """Standalone function to create a planogram choropleth.
+
+    A specialisation of the region choropleth for retail planograms: product
+    tiles with width proportional to facings, laid out on shelves, shaded by a
+    per-product metric, with an optional portfolio outline. This renders a
+    layout + metric the caller supplies; it is a rendering capability, not a
+    product claim.
+
+    Args:
+        data: DataFrame or column-dict of products.
+        product_column: Column of product labels.
+        metric_column: Column of the shading metric (``None``/``NaN`` → a
+            hatched "no data" tile, never zero).
+        title: Chart title.
+        width: Figure width in inches.
+        height: Figure height in inches.
+        **kwargs: Forwarded to
+            :meth:`PlanogramChartMixin.create_planogram_choropleth` (e.g.
+            ``facings_column``, ``shelf_column``, ``portfolio_column``,
+            ``sequential_colors``, ``cmap``, ``legend_label``, ``vmin``,
+            ``vmax``).
+
+    Returns:
+        ReportLab Image object (including dependency placeholders).
+        Chart generation errors propagate to the caller.
+    """
+    generator = ChartGenerator()
+    return generator.create_planogram_choropleth(
+        data=data, product_column=product_column, metric_column=metric_column,
+        title=title, width=width, height=height, **kwargs
     )
 
 
