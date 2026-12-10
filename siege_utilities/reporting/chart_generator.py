@@ -74,17 +74,20 @@ from .engines import (
     StatsChartMixin,
     CompositeChartMixin,
 )
+from .render_spec import RenderSpec
 
 log = logging.getLogger(__name__)
 
 __all__ = [
     "ChartGenerator",
+    "RenderSpec",
     "create_bar_chart",
     "create_bivariate_choropleth",
     "create_choropleth_map",
     "create_convergence_diagram",
     "create_dashboard",
     "create_dataframe_summary_charts",
+    "create_facet_grid",
     "create_flow_map",
     "create_heatmap",
     "create_line_chart",
@@ -475,6 +478,35 @@ def create_dashboard(charts: list,
     generator = ChartGenerator()
     return generator.create_dashboard(
         charts=charts, layout=layout, width=width, height=height, **kwargs
+    )
+
+
+def create_facet_grid(panels: list,
+                      *,
+                      order_by: Optional[str] = None,
+                      category_order: Optional[list] = None,
+                      orientation: str = "vertical",
+                      layout: Optional[str] = None,
+                      width: float = 12.0,
+                      height: float = 4.0,
+                      suptitle: Optional[str] = None,
+                      render_spec: Optional[RenderSpec] = None,
+                      output_path: Optional[str] = None):
+    """Standalone wrapper for :meth:`ChartGenerator.create_facet_grid`.
+
+    Renders small multiples that share one category order (an honest facet,
+    not :func:`create_dashboard`'s free composite). See the method for the
+    full contract.
+
+    Returns:
+        A ReportLab Image, or — when ``render_spec`` and ``output_path`` are
+        both given — the saved path (``str``) or ``None``.
+    """
+    generator = ChartGenerator()
+    return generator.create_facet_grid(
+        panels, order_by=order_by, category_order=category_order,
+        orientation=orientation, layout=layout, width=width, height=height,
+        suptitle=suptitle, render_spec=render_spec, output_path=output_path,
     )
 
 

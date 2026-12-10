@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ChartGenerator.create_facet_grid` (and the top-level `create_facet_grid`
+  wrapper) renders small multiples that share **one** category order — an
+  honest facet, as distinct from `create_dashboard`'s free composite where
+  each panel keeps its own axis. `order_by="worst_first"`/`"best_first"`
+  derives the shared order from the aggregate of each category's first-dataset
+  values across panels; `category_order=[...]` sets it explicitly. Every panel
+  is re-indexed onto that one order, a `None`/missing category is a gap (never
+  a zero bar — absence ≠ zero), and a panel with no plottable data is dropped
+  (hidden) rather than drawn as a blank box.
+- `RenderSpec` — a per-channel render profile (DPI, canvas size, byte cap and
+  format) with `RenderSpec.for_channel("mms"|"email")`. Its `save_figure`
+  honours a hard byte cap by degrading the DPI once and, if the result is
+  still over the cap, dropping the file and returning `None` so an oversized
+  image is never shipped. `create_facet_grid` accepts an optional
+  `render_spec` + `output_path` to route through that byte-aware save. Both
+  additions are additive and opt-in; no existing chart path constructs or
+  requires a `RenderSpec`.
+
 ### Fixed
 
 - The public `spatial_data.download_dataset` wrapper (also exported as

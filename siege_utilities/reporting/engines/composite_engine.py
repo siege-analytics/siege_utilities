@@ -3,9 +3,11 @@ Composite chart mixins — convergence diagrams, dashboards, and subplot helpers
 """
 
 import logging
+import math
 from typing import Dict, List, Any, Optional
 
 from .base_engine import _missing_modules
+from ..render_spec import RenderSpec
 
 # Core plotting libraries. seaborn is optional and guarded separately so a
 # missing seaborn never disables matplotlib (#2041).
@@ -441,3 +443,263 @@ class CompositeChartMixin:
         ax.set_title(title)
         ax.legend()
         ax.grid(True, alpha=0.3)
+
+    # ── Honest facet grid (shared-order small multiples) ─────────────────────
+
+    def _facet_normalize(self, panel: Dict[str, Any], index: int):
+        """Validate one facet panel into ``(title, labels, datasets)``.
+
+        Unlike ``_dashboard_data`` this keeps a ``None`` value as a gap (it is
+        not an error and is never zero-filled — absence ≠ zero), and each
+        dataset is returned as a ``{label -> value|None}`` map keyed by
+        category so panels can be re-indexed onto a shared order.
+        """
+        title = panel.get('title', f'Panel {index + 1}')
+        data = panel.get('data', {})
+        labels = list(data.get('labels', []))
+        datasets = data.get('datasets', [])
+        if not labels or not datasets:
+            raise ValueError(f"{title!r} requires non-empty labels and datasets")
+        normalized = []
+        for j, dataset in enumerate(datasets):
+            label = str(dataset.get('label') or f'Dataset {j + 1}')
+            values = list(dataset.get('data', []))
+            if len(values) != len(labels):
+                raise ValueError(
+                    f"{title!r}, dataset {label!r}: one value per label required")
+            value_map = {}
+            for cat, raw in zip(labels, values):
+                value_map[cat] = self._facet_value(raw)
+            normalized.append({'label': label, 'values': value_map})
+        return title, labels, normalized
+
+    @staticmethod
+    def _facet_value(raw):
+        """Coerce one datum to ``float`` or ``None`` (gap). Non-finite is a gap."""
+        if raw is None:
+            return None
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            return None
+        return None if (math.isnan(val) or math.isinf(val)) else val
+
+    def _facet_order(self, panels, order_by, category_order):
+        """Return the single category order shared by every panel.
+
+        ``category_order`` (explicit) wins; otherwise ``order_by`` of
+        ``"worst_first"`` / ``"best_first"`` sorts the union of categories by
+        the aggregate of each category's first-dataset values across panels
+        (ascending / descending); otherwise the union is kept in first-seen
+        order. Every panel is drawn against this one order, so the same
+        category sits in the same slot in all panels.
+        """
+        seen = []
+        for _title, labels, _datasets in panels:
+            for cat in labels:
+                if cat not in seen:
+                    seen.append(cat)
+
+        if category_order is not None:
+            ordered = [c for c in category_order if c in seen]
+            # Categories present in the data but absent from an explicit order
+            # are appended (first-seen) rather than silently dropped.
+            ordered += [c for c in seen if c not in ordered]
+            return ordered
+
+        if order_by in ('worst_first', 'best_first'):
+            totals = {}
+            for _title, _labels, datasets in panels:
+                if not datasets:
+                    continue
+                for cat, val in datasets[0]['values'].items():
+                    if val is not None:
+                        totals[cat] = totals.get(cat, 0.0) + val
+            # Stable sort on (has-aggregate, value); categories with no finite
+            # value anywhere keep first-seen order at the end.
+            reverse = order_by == 'best_first'
+            return sorted(
+                seen,
+                key=lambda c: (c not in totals, totals.get(c, 0.0) if not reverse
+                               else -totals.get(c, 0.0)),
+            )
+
+        return seen
+
+    def _draw_facet_panel(self, ax, title, datasets, order, orientation):
+        """Draw one panel's datasets against the shared ``order``.
+
+        Returns ``True`` if anything was plotted, ``False`` if the panel has no
+        finite value for any category (it should be dropped, not blank-boxed).
+        Missing / ``None`` categories are left as gaps, never zero bars.
+
+        Deliberately matplotlib-only (no numpy): positions are a plain range and
+        gaps are ``float('nan')`` — matplotlib skips a NaN bar, which is exactly
+        the gap we want (absence ≠ zero).
+        """
+        positions = list(range(len(order)))
+        n = len(datasets)
+        drew = False
+        for i, dataset in enumerate(datasets):
+            values = [dataset['values'].get(cat) for cat in order]
+            if all(v is None for v in values):
+                continue
+            plot_vals = [float('nan') if v is None else v for v in values]
+            offsets = [p + (i - (n - 1) / 2) * (0.8 / n) for p in positions]
+            color = self.color_palette[i % len(self.color_palette)]
+            if orientation == 'horizontal':
+                ax.barh(offsets, plot_vals, height=0.8 / n,
+                        color=color, label=dataset['label'])
+            else:
+                ax.bar(offsets, plot_vals, width=0.8 / n,
+                       color=color, label=dataset['label'])
+            drew = True
+
+        if not drew:
+            return False
+
+        if orientation == 'horizontal':
+            ax.set_yticks(positions)
+            ax.set_yticklabels(order)
+            ax.invert_yaxis()   # first category (e.g. worst) reads at the top
+        else:
+            ax.set_xticks(positions)
+            ax.set_xticklabels(order, rotation=45, ha='right')
+        ax.set_title(title)
+        if n > 1:
+            ax.legend()
+        ax.grid(True, alpha=0.3)
+        return True
+
+    def create_facet_grid(self, panels: List[Dict[str, Any]], *,
+                          order_by: Optional[str] = None,
+                          category_order: Optional[List[Any]] = None,
+                          orientation: str = "vertical",
+                          layout: Optional[str] = None,
+                          width: float = 12.0, height: float = 4.0,
+                          suptitle: Optional[str] = None,
+                          render_spec: Optional[RenderSpec] = None,
+                          output_path: Optional[str] = None):
+        """Render small multiples that share ONE category order (honest facets).
+
+        Unlike :meth:`create_dashboard` — a free composite where every panel
+        keeps its own axis and order — a facet grid draws each panel against a
+        single shared category order, so the same category sits in the same
+        slot across all panels (the motivating case is a digest whose Inside
+        and Fuel panels list the same stores in the same worst-first order). A
+        panel with no finite value for any category is **dropped** (hidden),
+        not drawn as a blank box, and a ``None`` datum is a gap, never a zero
+        bar (absence ≠ zero).
+
+        Each panel uses the dashboard schema ``{'title': ..., 'data':
+        {'labels': [...], 'datasets': [{'label': ..., 'data': [...]}]}}``; the
+        chart is always a bar (facets compare one axis, so a bar is the honest
+        geom). Panels need not share the same categories — each is re-indexed
+        onto the shared order and missing categories become gaps.
+
+        Args:
+            panels: Facet panel configs (dashboard schema; ``None`` data = gap).
+            order_by: ``"worst_first"`` or ``"best_first"`` to derive the
+                shared order from the aggregate of each category's first-dataset
+                values across panels. Ignored when ``category_order`` is given.
+            category_order: Explicit shared category order (wins over
+                ``order_by``); categories present in the data but absent here
+                are appended in first-seen order, and entries that appear in no
+                panel are ignored (the order never invents an empty column).
+            orientation: ``"vertical"`` (bars) or ``"horizontal"`` (bars with
+                the first category at the top).
+            layout: ``"<cols>x<rows>"``; defaults to ``1 x N`` (all panels in a
+                row). Overflowing the grid raises ``RuntimeError``.
+            width: Total figure width in inches (ignored when ``render_spec`` is
+                given — the spec's per-panel figsize is scaled by the columns).
+            height: Total figure height in inches (ignored when ``render_spec``
+                is given).
+            suptitle: Optional figure-level title.
+            render_spec: Optional :class:`RenderSpec`. When given **together
+                with** ``output_path`` the figure is saved through the spec's
+                byte-aware path (degrade-DPI-once-then-drop) and the method
+                returns the saved path, or ``None`` if nothing could be
+                rendered / the result stayed over the byte cap.
+            output_path: Destination path for the ``render_spec`` save path.
+
+        Returns:
+            When ``render_spec`` and ``output_path`` are both given: the saved
+            path as ``str``, or ``None`` (nothing plottable, or over the byte
+            cap after one degrade). Otherwise a ReportLab ``Image`` — a visible
+            placeholder when matplotlib is missing or no panel is plottable.
+        """
+        save_mode = render_spec is not None and output_path is not None
+
+        if not panels:
+            raise RuntimeError("Facet Grid Error: no panels provided")
+
+        if not MATPLOTLIB_AVAILABLE:
+            if save_mode:
+                return None
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
+
+        if orientation not in ('vertical', 'horizontal'):
+            raise RuntimeError(
+                f"Facet Grid Error: unknown orientation {orientation!r}")
+
+        fig = None
+        try:
+            normalized = [self._facet_normalize(panel, i)
+                          for i, panel in enumerate(panels)]
+            order = self._facet_order(normalized, order_by, category_order)
+            if not order:
+                raise ValueError("no categories to plot")
+
+            n = len(normalized)
+            if layout and 'x' in layout:
+                cols, rows = map(int, layout.split('x'))
+                if cols < 1 or rows < 1:
+                    raise ValueError("Facet layout dimensions must be positive")
+                if n > cols * rows:
+                    raise ValueError(
+                        f"Facet overflow for layout {layout}: {n} panels")
+            else:
+                cols, rows = n, 1
+
+            if render_spec is not None:
+                figsize = (render_spec.figsize[0] * cols,
+                           render_spec.figsize[1] * rows)
+                dpi = render_spec.dpi
+            else:
+                figsize = (width, height)
+                dpi = self.default_dpi
+
+            fig, axes = plt.subplots(rows, cols, figsize=figsize, dpi=dpi,
+                                     squeeze=False)
+            flat_axes = [ax for row in axes for ax in row]
+
+            drawn = 0
+            for ax, (title, _labels, datasets) in zip(flat_axes, normalized):
+                if self._draw_facet_panel(ax, title, datasets, order, orientation):
+                    drawn += 1
+                else:
+                    ax.set_visible(False)   # dropped: hidden, not blank-boxed
+            for ax in flat_axes[n:]:
+                ax.set_visible(False)       # unused grid cells
+
+            if drawn == 0:
+                plt.close(fig)
+                if save_mode:
+                    return None
+                return self._create_placeholder_chart(
+                    width, height, text="No facet panels had plottable data")
+
+            if suptitle:
+                fig.suptitle(suptitle, fontweight='bold')
+            plt.tight_layout()
+
+            if save_mode:
+                saved = render_spec.save_figure(fig, output_path)
+                plt.close(fig)
+                return saved
+            return self._matplotlib_to_reportlab_image(fig, *figsize)
+
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
+            raise RuntimeError(f"Facet Grid Error: {e}") from e
