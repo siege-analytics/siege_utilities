@@ -73,7 +73,7 @@ from .engines import (
     MapChartMixin,
     StatsChartMixin,
     CompositeChartMixin,
-    PlanogramChartMixin,
+    SchematicChartMixin,
 )
 
 log = logging.getLogger(__name__)
@@ -94,11 +94,12 @@ __all__ = [
     "create_planogram_choropleth",
     "create_region_choropleth",
     "create_scatter_plot",
+    "create_schematic_choropleth",
     "generate_chart_from_dataframe",
 ]
 
 
-class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, PlanogramChartMixin):
+class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, SchematicChartMixin):
     """
     Generates charts and visualizations for reports using matplotlib, seaborn, plotly, and folium.
     Supports pandas DataFrames, Spark DataFrames, and various data sources.
@@ -110,7 +111,8 @@ class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMi
     - **MapChartMixin** — choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps
     - **StatsChartMixin** — statistical heatmap, scatter plot, text heatmap
     - **CompositeChartMixin** — convergence diagram, dashboard, summary charts, subplots
-    - **PlanogramChartMixin** — region (tile) choropleth and planogram choropleth
+    - **SchematicChartMixin** — schematic (frame-based) choropleth: general,
+      region (tabular) and planogram variants
     """
     pass
 
@@ -338,6 +340,41 @@ def create_choropleth_map(data: Union['pd.DataFrame', Dict[str, Any]],
         data=data, geo_data=geo_data, location_column=location_column,
         value_column=value_column, title=title, width=width, height=height,
         map_type=map_type, **kwargs
+    )
+
+
+def create_schematic_choropleth(frame,
+                                values,
+                                title: str = "",
+                                width: float = 10.0,
+                                height: float = 6.0,
+                                **kwargs) -> 'Image':
+    """Standalone function to shade a schematic frame of named regions.
+
+    The general, frame-first geom: shade any user-defined set of named regions
+    (a :class:`~siege_utilities.reporting.schematic_frames.FrameSpec` — a
+    planogram, floor plan, field, court, …) by a ``{region_name: value}``
+    mapping, with a sequential ramp and a mandatory legend.
+
+    Args:
+        frame: The ``FrameSpec`` to shade.
+        values: Mapping ``{region_name: value}`` (absent/None/NaN → a hatched
+            "no data" region, never zero).
+        title: Chart title.
+        width: Figure width in inches.
+        height: Figure height in inches.
+        **kwargs: Forwarded to
+            :meth:`SchematicChartMixin.create_schematic_choropleth` (e.g.
+            ``outline``, ``sequential_colors``, ``cmap``, ``legend_label``,
+            ``value_format``, ``show_values``, ``na_label``, ``vmin``, ``vmax``).
+
+    Returns:
+        ReportLab Image object (including dependency placeholders).
+        Chart generation errors propagate to the caller.
+    """
+    generator = ChartGenerator()
+    return generator.create_schematic_choropleth(
+        frame, values, title=title, width=width, height=height, **kwargs
     )
 
 
