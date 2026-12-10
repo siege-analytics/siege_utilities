@@ -70,7 +70,10 @@ class BarChartMixin:
             title: Chart title
             width: Chart width in inches
             height: Chart height in inches
-            chart_type: Type of chart ('bar', 'horizontal')
+            chart_type: Type of chart ('bar', 'horizontal', 'stacked'). The
+                'stacked' mode stacks one segment per ``group_by`` series
+                (Okabe-Ito colours) with the column total labelled; a missing
+                series value is a gap, never a zero segment.
             group_by: Column for side-by-side series: one bar per category
                 and group value, in first-seen order, with a legend entry per
                 group. Repeated category/group pairs are summed; missing
@@ -97,6 +100,15 @@ class BarChartMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+
+        # Stacked composition mode is implemented in DesignGeomsMixin so the
+        # existing bar/horizontal paths below are untouched (additive, #3777).
+        if chart_type == "stacked":
+            return self._render_stacked_bar(
+                data, x_column=x_column, y_column=y_column, group_by=group_by,
+                title=title, width=width, height=height,
+                show_legend=show_legend, legend_position=legend_position,
+                value_format=value_format)
 
         fig = None
         try:
