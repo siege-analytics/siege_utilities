@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ChartGenerator.create_bar_chart` and `create_line_chart` gain additive,
+  opt-in design-language options; every default is unchanged, so existing
+  charts render exactly as before. `direct_labels=True` suppresses the legend
+  and relies on the in-place labels (for lines, each line is labelled at its
+  end). `gap_policy="nan"` treats a `None` value as a gap — it becomes NaN and
+  is never zero-filled (absence ≠ zero). `categorical_palette=[...]` supplies an
+  arbitrary ordered list of hex colours (e.g. an Okabe–Ito set) in place of the
+  built-in palette, bypassing the `chart_color_palette` enum. For horizontal
+  bars, `deltas=[...]` colours each bar by the sign of its own change
+  (up/down/neutral), `per_datum_colors=[...]` sets those colours explicitly,
+  `glyphs=("▲","▼")` prefixes each bar's label so the up/down encoding is not
+  colour-only, and `sort="worst_first"` orders by ascending delta with an
+  inverted y-axis. The diverging colours resolve from the explicit argument,
+  then the branding config, then a built-in default.
+- `BrandingConfig` gains optional `chart_up`, `chart_down`, `chart_neutral`
+  (hex) and `chart_sequential` (an ordered list of ≥2 hex stops) channels, all
+  defaulting to `None`, plus `get_chart_channel_scheme()` which returns only the
+  channels that are set. These feed the diverging bar colours above.
+
 ### Fixed
 
 - The public `spatial_data.download_dataset` wrapper (also exported as

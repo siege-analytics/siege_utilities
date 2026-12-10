@@ -5,6 +5,7 @@ Bar, line, pie, and proportional text bar chart mixins.
 from __future__ import annotations
 
 import logging
+import numbers
 from math import floor, isfinite, log10
 from typing import Dict, List, Any, Union
 
@@ -59,7 +60,17 @@ class BarChartMixin:
                         title: str = "", width: float = 6.0, height: float = 4.0,
                         chart_type: str = "bar", group_by: str = None,
                         show_legend: bool = True, legend_position: str = "best",
-                        value_format: str = None) -> Image:
+                        value_format: str = None,
+                        direct_labels: bool = False,
+                        gap_policy: str = "keep",
+                        categorical_palette: List[str] = None,
+                        deltas: List[Any] = None,
+                        per_datum_colors: List[Any] = None,
+                        glyphs: Any = None,
+                        sort: str = None,
+                        up_color: str = None,
+                        down_color: str = None,
+                        neutral_color: str = None) -> Image:
         """
         Create a bar chart from data.
 
@@ -86,6 +97,37 @@ class BarChartMixin:
                 cents on values from about 10,000,000 upward may be dropped and
                 values below 1e-9 show as 0.
 
+        Opt-in design-language options (additive; defaults keep the generic
+        behaviour unchanged):
+            direct_labels: When True, suppress the legend so the bars rely on
+                their in-place value labels alone (direct labels over a legend).
+                Default False keeps the existing legend behaviour.
+            gap_policy: ``"keep"`` (default) plots values as given. ``"nan"``
+                treats a ``None`` value as a gap (absence ≠ zero): it becomes
+                NaN, so no bar is drawn and no label is placed for it — it is
+                never zero-filled.
+            categorical_palette: An explicit ordered list of hex colours to use
+                for this chart in place of the built-in palette (e.g. an
+                Okabe–Ito list). The first entry colours a single-series chart;
+                grouped series cycle through the list. ``None`` uses the
+                generator's palette.
+            deltas: For ``chart_type='horizontal'`` only — a per-bar signed
+                change aligned to the bars. Each bar is coloured by the SIGN of
+                its own delta (up/down/neutral), the bar length still comes from
+                the plotted value. A ``None`` delta is neutral.
+            per_datum_colors: For ``chart_type='horizontal'`` only — an explicit
+                per-bar colour list, taking precedence over ``deltas`` colouring.
+            glyphs: A ``(up, down)`` pair of strings (e.g. ``("▲", "▼")``)
+                prefixed to each diverging bar's label by the sign of its delta,
+                so the up/down encoding is not colour-only. Requires ``deltas``.
+            sort: ``"worst_first"`` reorders a diverging horizontal chart so the
+                bar with the smallest delta (or value) is first and inverts the
+                y-axis so it reads at the top. ``None`` keeps input order.
+            up_color / down_color / neutral_color: Override the diverging
+                colours. Unset channels fall back to the branding config
+                (``chart_up`` / ``chart_down`` / ``chart_neutral``) and then to
+                built-in defaults.
+
         Returns:
             ReportLab Image object
 
@@ -93,7 +135,10 @@ class BarChartMixin:
             RuntimeError: "Chart generation failed" for invalid data, chained
                 from the underlying error. When ``group_by`` is not a column
                 of ``data`` the cause is a ``ChartParameterError`` naming the
-                argument, the missing column and the available columns.
+                argument, the missing column and the available columns. Invalid
+                design-language options (e.g. ``deltas`` without
+                ``chart_type='horizontal'``) are also chained
+                ``ChartParameterError``s.
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
@@ -131,6 +176,24 @@ class BarChartMixin:
                 else:
                     raise ValueError("No numeric columns found in data for bar chart")
 
+            # ── StoreMinder design-language options (additive, opt-in; #3776) ──
+            palette, primary_color = self._resolve_categorical_palette(categorical_palette)
+            y_values = self._apply_gap_policy(y_values, gap_policy)
+
+            diverging = deltas is not None or per_datum_colors is not None
+            if diverging and chart_type != 'horizontal':
+                raise ChartParameterError(
+                    "create_bar_chart: deltas/per_datum_colors require "
+                    "chart_type='horizontal'"
+                )
+            if diverging and group_by is not None:
+                raise ChartParameterError(
+                    "create_bar_chart: deltas/per_datum_colors are not supported "
+                    "with group_by"
+                )
+            # Per-bar label prefixes (diverging glyphs); aligned to bars once drawn.
+            label_prefixes = None
+
             # Create figure with very conservative sizing to prevent ReportLab crashes
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
             fig.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1)
@@ -156,7 +219,7 @@ class BarChartMixin:
                     present = values.notna().to_numpy()
                     offsets = positions + (i - (len(grouped.columns) - 1) / 2) * bar_width
                     options = {'label': str(group),
-                               'color': self.color_palette[i % len(self.color_palette)]}
+                               'color': palette[i % len(palette)]}
                     if chart_type == 'horizontal':
                         bars.extend(ax.barh(offsets[present], values[present],
                                             height=bar_width, **options))
@@ -168,9 +231,20 @@ class BarChartMixin:
                 else:
                     ax.set_xticks(positions, labels=grouped.index)
             elif chart_type == 'horizontal':
-                bars = ax.barh(x_values, y_values, color=self.default_colors['primary'])
+                if diverging:
+                    x_values, y_values, bar_deltas = self._apply_worst_first(
+                        x_values, y_values, deltas, sort)
+                    colors = self._per_datum_bar_colors(
+                        y_values, bar_deltas, per_datum_colors,
+                        up_color, down_color, neutral_color)
+                    bars = ax.barh(x_values, y_values, color=colors)
+                    if sort == 'worst_first':
+                        ax.invert_yaxis()
+                    label_prefixes = self._diverging_label_prefixes(bar_deltas, glyphs)
+                else:
+                    bars = ax.barh(x_values, y_values, color=primary_color)
             else:
-                bars = ax.bar(x_values, y_values, color=self.default_colors['primary'])
+                bars = ax.bar(x_values, y_values, color=primary_color)
 
             if chart_type == "horizontal":
                 ax.set_xlabel(y_column)
@@ -193,23 +267,30 @@ class BarChartMixin:
                           else bar.get_height() for bar in bars]
             if value_format is None:
                 value_format = self._default_value_format(bar_values)
-            for bar, value in zip(bars, bar_values):
+            for index, (bar, value) in enumerate(zip(bars, bar_values)):
+                # A gap (NaN, from gap_policy="nan") is not labelled — absence is
+                # not a zero and has no value to annotate.
+                if not isfinite(value):
+                    continue
+                prefix = label_prefixes[index] if label_prefixes else ""
+                label = f"{prefix}{format(value, value_format)}"
                 if chart_type == 'horizontal':
                     ax.text(bar.get_x() + bar.get_width(),
                             bar.get_y() + bar.get_height() / 2,
-                            format(value, value_format),
+                            label,
                             ha='left' if value >= 0 else 'right', va='center')
                 else:
                     ax.text(bar.get_x() + bar.get_width() / 2,
                             bar.get_y() + bar.get_height(),
-                            format(value, value_format), ha='center',
+                            label, ha='center',
                             va='bottom' if value >= 0 else 'top')
 
             # Add legend with better positioning. Only grouped bars carry
             # labels. The handles are passed explicitly so a single-series
             # chart keeps its existing look (no entry is added for it) without
             # matplotlib's "No artists with labels" warning.
-            if show_legend and (group_by is not None or len(y_values) > 1):
+            if (show_legend and not direct_labels
+                    and (group_by is not None or len(y_values) > 1)):
                 handles, labels = ax.get_legend_handles_labels()
                 if legend_position == "outside":
                     ax.legend(handles, labels, bbox_to_anchor=(1.05, 1), loc='upper left')
@@ -256,10 +337,173 @@ class BarChartMixin:
                 return f',.{decimals}f'
         return f',.{cap}f'
 
+    # ── StoreMinder design-language helpers (additive, opt-in; #3776) ─────────
+    # Default diverging channel colours (brand-neutral, colour-blind-safe pair):
+    # a green up, a red down, and a grey neutral/unknown.
+    _DIVERGING_UP = "#2F855A"
+    _DIVERGING_DOWN = "#C53030"
+    _DIVERGING_NEUTRAL = "#999999"
+
+    def _resolve_categorical_palette(self, categorical_palette):
+        """Return ``(palette, primary_color)`` for this chart.
+
+        ``categorical_palette`` is an explicit ordered list of hex colours that
+        replaces the generator's palette for this call (its first entry colours
+        a single-series chart). ``None`` keeps the generator's palette.
+        """
+        if categorical_palette is None:
+            return self.color_palette, self.default_colors['primary']
+        if not isinstance(categorical_palette, (list, tuple)) or len(categorical_palette) == 0:
+            raise ChartParameterError(
+                "create_bar_chart: categorical_palette must be a non-empty list of colours"
+            )
+        if not all(isinstance(colour, str) for colour in categorical_palette):
+            raise ChartParameterError(
+                "create_bar_chart: categorical_palette entries must be colour strings"
+            )
+        palette = list(categorical_palette)
+        return palette, palette[0]
+
+    @staticmethod
+    def _apply_gap_policy(y_values, gap_policy):
+        """Apply ``gap_policy`` to a value list.
+
+        ``"keep"`` returns the values unchanged. ``"nan"`` turns each ``None``
+        into NaN so it is drawn as a gap, never zero-filled (absence ≠ zero).
+        """
+        if gap_policy == "keep":
+            return y_values
+        if gap_policy == "nan":
+            return [float('nan') if value is None else value for value in y_values]
+        raise ChartParameterError(
+            f"create_bar_chart: unknown gap_policy {gap_policy!r}; expected 'keep' or 'nan'"
+        )
+
+    def _diverging_channel_colors(self, up_color, down_color, neutral_color):
+        """Resolve up/down/neutral colours: explicit arg → branding config
+        (``chart_up`` / ``chart_down`` / ``chart_neutral``) → built-in default."""
+        brand = self.branding_config if isinstance(self.branding_config, dict) else {}
+        up = up_color or brand.get('chart_up') or self._DIVERGING_UP
+        down = down_color or brand.get('chart_down') or self._DIVERGING_DOWN
+        neutral = neutral_color or brand.get('chart_neutral') or self._DIVERGING_NEUTRAL
+        return up, down, neutral
+
+    @staticmethod
+    def _as_finite_float(value):
+        """Coerce a real number to a finite float, else ``None``.
+
+        A type check (not exception handling) so a ``None``, a string, or a
+        non-finite value is simply "not a number" — ``bool`` is excluded so a
+        flag is never read as 1/0.
+        """
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            return None
+        numeric = float(value)
+        return numeric if isfinite(numeric) else None
+
+    @staticmethod
+    def _delta_sign(delta):
+        """+1 up, -1 down, 0 neutral/unknown (``None`` or non-finite or zero)."""
+        numeric = BarChartMixin._as_finite_float(delta)
+        if numeric is None or numeric == 0:
+            return 0
+        return 1 if numeric > 0 else -1
+
+    def _apply_worst_first(self, x_values, y_values, deltas, sort):
+        """Return ``(x, y, deltas)`` reordered for a diverging horizontal chart.
+
+        ``sort="worst_first"`` orders by ascending delta (or value when no
+        deltas) so the worst datum is first; the caller inverts the y-axis so it
+        reads at the top. ``None`` keeps input order.
+        """
+        x = list(x_values)
+        y = list(y_values)
+        if deltas is not None and len(deltas) != len(y):
+            raise ChartParameterError(
+                f"create_bar_chart: deltas has {len(deltas)} values but there are "
+                f"{len(y)} bars"
+            )
+        aligned_deltas = list(deltas) if deltas is not None else [None] * len(y)
+        if sort is None:
+            return x, y, aligned_deltas
+        if sort != 'worst_first':
+            raise ChartParameterError(
+                f"create_bar_chart: unknown sort {sort!r}; expected 'worst_first'"
+            )
+
+        def rank(index):
+            basis = aligned_deltas[index] if aligned_deltas[index] is not None else y[index]
+            numeric = self._as_finite_float(basis)
+            return numeric if numeric is not None else float('inf')
+
+        order = sorted(range(len(y)), key=rank)
+        return ([x[i] for i in order], [y[i] for i in order],
+                [aligned_deltas[i] for i in order])
+
+    def _per_datum_bar_colors(self, y_values, deltas, per_datum_colors,
+                              up_color, down_color, neutral_color):
+        """Per-bar colours for a diverging horizontal chart.
+
+        ``per_datum_colors`` (an explicit list) wins; otherwise each bar is
+        coloured by the sign of its own delta (up/down/neutral).
+        """
+        if per_datum_colors is not None:
+            if len(per_datum_colors) != len(y_values):
+                raise ChartParameterError(
+                    f"create_bar_chart: per_datum_colors has {len(per_datum_colors)} "
+                    f"values but there are {len(y_values)} bars"
+                )
+            return list(per_datum_colors)
+        up, down, neutral = self._diverging_channel_colors(up_color, down_color, neutral_color)
+        by_sign = {1: up, -1: down, 0: neutral}
+        return [by_sign[self._delta_sign(delta)] for delta in deltas]
+
+    def _diverging_label_prefixes(self, deltas, glyphs):
+        """Per-bar label prefixes from ``glyphs=(up, down)`` by delta sign.
+
+        Returns ``None`` when no glyphs are given (no prefix). The glyph makes
+        the up/down encoding readable without colour (colour-blind-safe).
+        """
+        if glyphs is None:
+            return None
+        if not isinstance(glyphs, (list, tuple)) or len(glyphs) != 2:
+            raise ChartParameterError(
+                "create_bar_chart: glyphs must be a (up, down) pair of strings"
+            )
+        up_glyph, down_glyph = str(glyphs[0]), str(glyphs[1])
+        by_sign = {1: f"{up_glyph} ", -1: f"{down_glyph} ", 0: ""}
+        return [by_sign[self._delta_sign(delta)] for delta in deltas]
+
+    @staticmethod
+    def _label_line_end(ax, x_values, y_values, name, color):
+        """Annotate a line's last plotted (finite) point with its series name.
+
+        Used by ``create_line_chart(direct_labels=True)`` so a line is read
+        from its own end label rather than a legend. A line with no finite point
+        (e.g. all gaps) gets no label.
+        """
+        x_seq = list(x_values)
+        for index in range(len(y_values) - 1, -1, -1):
+            value = y_values[index]
+            if value is None:
+                continue
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not isfinite(numeric):
+                continue
+            ax.text(x_seq[index], numeric, f"  {name}", va='center', ha='left',
+                    color=color, fontsize=9)
+            return
+
     def create_line_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
                          x_column: str = None, y_columns: List[str] = None,
                          title: str = "", width: float = 6.0, height: float = 4.0,
-                         show_legend: bool = True, legend_position: str = "best") -> Image:
+                         show_legend: bool = True, legend_position: str = "best",
+                         direct_labels: bool = False,
+                         gap_policy: str = "keep",
+                         categorical_palette: List[str] = None) -> Image:
         """
         Create a line chart from data.
 
@@ -270,6 +514,18 @@ class BarChartMixin:
             title: Chart title
             width: Chart width in inches
             height: Chart height in inches
+
+        Opt-in design-language options (additive; defaults keep the generic
+        behaviour unchanged):
+            direct_labels: When True, suppress the legend and instead label each
+                line at its last plotted point (direct labels over a legend).
+                Default False keeps the existing legend behaviour.
+            gap_policy: ``"keep"`` (default) plots values as given. ``"nan"``
+                turns a ``None`` value into a NaN gap so the line breaks there
+                instead of being zero-filled (absence ≠ zero).
+            categorical_palette: An explicit ordered list of hex colours to use
+                for the lines in place of the built-in palette. ``None`` uses the
+                generator's palette.
 
         Returns:
             ReportLab Image object
@@ -303,27 +559,33 @@ class BarChartMixin:
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
             fig.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1)
 
+            palette, _primary = self._resolve_categorical_palette(categorical_palette)
+
             # Plot each line
             for i, col in enumerate(y_columns):
                 if col in df.columns:
-                    color = self.color_palette[i % len(self.color_palette)]
-                    ax.plot(x_values, df[col].tolist(),
+                    color = palette[i % len(palette)]
+                    y_series = self._apply_gap_policy(df[col].tolist(), gap_policy)
+                    ax.plot(x_values, y_series,
                            label=col, color=color, linewidth=2, marker='o')
+                    if direct_labels:
+                        self._label_line_end(ax, x_values, y_series, col, color)
 
             # Customize chart
             ax.set_title(title or "Trends over time")
             ax.set_xlabel(x_column if x_column != 'index' else 'Index')
             ax.set_ylabel('Value')
 
-            # Add legend with better positioning
-            if show_legend and len(y_columns) > 1:
+            # Add legend with better positioning. direct_labels annotate the
+            # lines in place, so the legend is suppressed when it is set.
+            if show_legend and not direct_labels and len(y_columns) > 1:
                 if legend_position == "outside":
                     ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
                 elif legend_position == "bottom":
                     ax.legend(bbox_to_anchor=(0.5, -0.15), loc='upper center', ncol=min(len(y_columns), 3))
                 else:  # "best" or default
                     ax.legend(loc='best')
-            elif show_legend and len(y_columns) == 1:
+            elif show_legend and not direct_labels and len(y_columns) == 1:
                 # Single line - add legend if title suggests it's needed
                 if "vs" in title.lower() or "comparison" in title.lower():
                     ax.legend([y_columns[0]], loc='best')
