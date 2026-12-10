@@ -23,11 +23,11 @@ def _register(names, module):
 _register(['BaseReportTemplate'], '.templates.base_template')
 _register(['ReportGenerator'], '.report_generator')
 _register([
-    'ChartGenerator', 'create_bar_chart', 'create_line_chart',
+    'ChartGenerator', 'RenderSpec', 'create_bar_chart', 'create_line_chart',
     'create_scatter_plot', 'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
     'create_marker_map', 'create_flow_map', 'create_convergence_diagram',
-    'create_dashboard',
+    'create_dashboard', 'create_facet_grid',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
 ], '.chart_generator')
 _register(['ClientBrandingManager'], '.client_branding')
@@ -73,14 +73,15 @@ __all__ = [
     # Generators
     'ReportGenerator', 'PowerPointGenerator', 'AnalyticsReportGenerator',
     'SocialMediaReportGenerator',
-    'ChartGenerator', 'ChartTypeRegistry',
+    'ChartGenerator', 'ChartTypeRegistry', 'RenderSpec',
     # Chart creation functions
     'create_bar_chart', 'create_line_chart', 'create_scatter_plot',
     'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
     'create_marker_map', 'create_flow_map',
     'create_convergence_diagram',
-    'create_dashboard', 'create_dataframe_summary_charts',
+    'create_dashboard', 'create_facet_grid',
+    'create_dataframe_summary_charts',
     'generate_chart_from_dataframe',
     # Branding
     'ClientBrandingManager',

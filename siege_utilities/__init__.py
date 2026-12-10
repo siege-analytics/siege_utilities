@@ -388,7 +388,8 @@ _register_lazy(['PollingAnalyzer'], '.reporting.analytics.polling_analyzer', dep
 _register_lazy([
     'create_bar_chart', 'create_line_chart', 'create_pie_chart', 'create_scatter_plot',
     'create_heatmap', 'create_choropleth_map', 'create_bivariate_choropleth',
-    'create_marker_map', 'create_flow_map', 'create_dashboard',
+    'create_marker_map', 'create_flow_map', 'create_dashboard', 'create_facet_grid',
+    'RenderSpec',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
 ], '.reporting.chart_generator', deps=['matplotlib'])  # seaborn is optional (#2041)
 
@@ -578,12 +579,14 @@ __all__ = [
     'ClientBrandingManager',
     'PollingAnalyzer',
     'PowerPointGenerator',
+    'RenderSpec',
     'ReportGenerator',
     'create_bar_chart',
     'create_bivariate_choropleth',
     'create_choropleth_map',
     'create_dashboard',
     'create_dataframe_summary_charts',
+    'create_facet_grid',
     'create_flow_map',
     'create_heatmap',
     'create_line_chart',
