@@ -388,9 +388,18 @@ _register_lazy(['PollingAnalyzer'], '.reporting.analytics.polling_analyzer', dep
 _register_lazy([
     'create_bar_chart', 'create_line_chart', 'create_pie_chart', 'create_scatter_plot',
     'create_heatmap', 'create_choropleth_map', 'create_bivariate_choropleth',
+    'create_schematic_choropleth',
+    'create_region_choropleth', 'create_planogram_choropleth',
     'create_marker_map', 'create_flow_map', 'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
 ], '.reporting.chart_generator', deps=['matplotlib'])  # seaborn is optional (#2041)
+
+# Schematic frames (matplotlib-free FrameSpec abstraction + frame library).
+_register_lazy([
+    'FrameSpec', 'Region',
+    'polygon_frame', 'grid_frame', 'shelf_frame', 'planogram_frame',
+    'BUILTIN_FRAME_BUILDERS',
+], '.reporting.schematic_frames')
 
 # ── Runtime guard (stdlib-only, always importable) ────────────────
 
@@ -576,8 +585,11 @@ __all__ = [
     'ChartGenerator',
     'ChartTypeRegistry',
     'ClientBrandingManager',
+    'BUILTIN_FRAME_BUILDERS',
+    'FrameSpec',
     'PollingAnalyzer',
     'PowerPointGenerator',
+    'Region',
     'ReportGenerator',
     'create_bar_chart',
     'create_bivariate_choropleth',
@@ -589,14 +601,21 @@ __all__ = [
     'create_line_chart',
     'create_marker_map',
     'create_pie_chart',
+    'create_planogram_choropleth',
     'create_powerpoint_generator',
+    'create_region_choropleth',
     'create_report_generator',
     'create_scatter_plot',
+    'create_schematic_choropleth',
     'export_branding_config',
     'export_chart_type_config',
     'generate_chart_from_dataframe',
     'get_report_output_directory',
+    'grid_frame',
     'import_branding_config',
+    'planogram_frame',
+    'polygon_frame',
+    'shelf_frame',
     # databricks (18 symbols, batch 3)
     # NOTE: `quote_ident` is intentionally not a top-level symbol.
     # Both `.databricks.lakehouse_federation` and `.trino.federation`

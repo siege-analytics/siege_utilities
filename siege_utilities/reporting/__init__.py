@@ -26,10 +26,19 @@ _register([
     'ChartGenerator', 'create_bar_chart', 'create_line_chart',
     'create_scatter_plot', 'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
+    'create_schematic_choropleth',
+    'create_region_choropleth', 'create_planogram_choropleth',
     'create_marker_map', 'create_flow_map', 'create_convergence_diagram',
     'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
 ], '.chart_generator')
+
+# Schematic frames: FrameSpec abstraction + built-in frame library + custom API.
+_register([
+    'FrameSpec', 'Region',
+    'polygon_frame', 'grid_frame', 'shelf_frame', 'planogram_frame',
+    'BUILTIN_FRAME_BUILDERS',
+], '.schematic_frames')
 _register(['ClientBrandingManager'], '.client_branding')
 _register(['AnalyticsReportGenerator'], '.analytics_reports')
 _register(['SocialMediaReportGenerator'], '.social_media_reports')
@@ -78,6 +87,12 @@ __all__ = [
     'create_bar_chart', 'create_line_chart', 'create_scatter_plot',
     'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
+    'create_schematic_choropleth',
+    'create_region_choropleth', 'create_planogram_choropleth',
+    # Schematic frames
+    'FrameSpec', 'Region',
+    'polygon_frame', 'grid_frame', 'shelf_frame', 'planogram_frame',
+    'BUILTIN_FRAME_BUILDERS',
     'create_marker_map', 'create_flow_map',
     'create_convergence_diagram',
     'create_dashboard', 'create_dataframe_summary_charts',

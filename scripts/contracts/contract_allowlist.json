@@ -1,5 +1,15 @@
 {
   "added_symbols": [
+    "create_schematic_choropleth",
+    "create_region_choropleth",
+    "create_planogram_choropleth",
+    "FrameSpec",
+    "Region",
+    "polygon_frame",
+    "grid_frame",
+    "shelf_frame",
+    "planogram_frame",
+    "BUILTIN_FRAME_BUILDERS",
     "CensusServerError",
     "s2_cell_id_to_int64",
     "DEFAULT_ORS_BASE_URL",
