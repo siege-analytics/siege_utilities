@@ -4,7 +4,7 @@ Branding configuration model with comprehensive validation.
 
 from pydantic import BaseModel, Field, field_validator
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 import re
 
 __all__ = ["BrandingConfig"]
@@ -150,7 +150,51 @@ class BrandingConfig(BaseModel):
         pattern=r'^#[0-9A-Fa-f]{6}$',
         description="Chart grid color"
     )
-    
+
+    # Diverging / sequential chart channels (optional, additive).
+    #
+    # These are opt-in design-language channels consumed by the per-datum
+    # diverging bar colouring in ``ChartGenerator.create_bar_chart`` (up/down by
+    # the sign of a datum's own change) and by sequential encodings. They are
+    # ``None`` by default so existing branding configs and charts are unchanged;
+    # a chart only uses them when a caller opts into the diverging/sequential
+    # options. See ``get_chart_channel_scheme``.
+    chart_up: Optional[str] = Field(
+        default=None,
+        pattern=r'^#[0-9A-Fa-f]{6}$',
+        description="Colour for a positive / upward per-datum change (hex)"
+    )
+    chart_down: Optional[str] = Field(
+        default=None,
+        pattern=r'^#[0-9A-Fa-f]{6}$',
+        description="Colour for a negative / downward per-datum change (hex)"
+    )
+    chart_neutral: Optional[str] = Field(
+        default=None,
+        pattern=r'^#[0-9A-Fa-f]{6}$',
+        description="Colour for a zero / unknown per-datum change (hex)"
+    )
+    chart_sequential: Optional[List[str]] = Field(
+        default=None,
+        description="Sequential colour ramp as an ordered list of >=2 hex stops"
+    )
+
+    @field_validator('chart_sequential')
+    @classmethod
+    def validate_sequential_stops(cls, v):
+        """A sequential ramp, when given, needs at least two valid hex stops."""
+        if v is None:
+            return v
+        if len(v) < 2:
+            raise ValueError('chart_sequential needs at least two colour stops')
+        stop_pattern = re.compile(r'^#[0-9A-Fa-f]{6}$')
+        for stop in v:
+            if not isinstance(stop, str) or not stop_pattern.match(stop):
+                raise ValueError(
+                    f'chart_sequential stop {stop!r} is not a #RRGGBB hex colour'
+                )
+        return v
+
     @field_validator('primary_color', 'secondary_color', 'accent_color', 'text_color', 'background_color')
     @classmethod
     def validate_color_contrast(cls, v):
@@ -236,6 +280,24 @@ class BrandingConfig(BaseModel):
             'chart_grid': self.chart_grid_color
         }
     
+    def get_chart_channel_scheme(self) -> dict:
+        """Diverging/sequential chart channels, omitting any left unset.
+
+        Only keys with a configured value are returned, so a consumer can
+        ``dict.get`` a channel and fall back to its own default when the brand
+        does not define one.
+        """
+        scheme = {}
+        if self.chart_up is not None:
+            scheme['chart_up'] = self.chart_up
+        if self.chart_down is not None:
+            scheme['chart_down'] = self.chart_down
+        if self.chart_neutral is not None:
+            scheme['chart_neutral'] = self.chart_neutral
+        if self.chart_sequential is not None:
+            scheme['chart_sequential'] = list(self.chart_sequential)
+        return scheme
+
     def get_typography_scheme(self) -> dict:
         """Get the complete typography scheme as a dictionary."""
         return {
