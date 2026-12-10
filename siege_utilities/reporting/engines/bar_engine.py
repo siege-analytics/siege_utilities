@@ -5,6 +5,7 @@ Bar, line, pie, and proportional text bar chart mixins.
 from __future__ import annotations
 
 import logging
+import numbers
 from math import floor, isfinite, log10
 from typing import Dict, List, Any, Union
 
@@ -388,17 +389,25 @@ class BarChartMixin:
         return up, down, neutral
 
     @staticmethod
+    def _as_finite_float(value):
+        """Coerce a real number to a finite float, else ``None``.
+
+        A type check (not exception handling) so a ``None``, a string, or a
+        non-finite value is simply "not a number" — ``bool`` is excluded so a
+        flag is never read as 1/0.
+        """
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            return None
+        numeric = float(value)
+        return numeric if isfinite(numeric) else None
+
+    @staticmethod
     def _delta_sign(delta):
         """+1 up, -1 down, 0 neutral/unknown (``None`` or non-finite or zero)."""
-        if delta is None:
+        numeric = BarChartMixin._as_finite_float(delta)
+        if numeric is None or numeric == 0:
             return 0
-        try:
-            value = float(delta)
-        except (TypeError, ValueError):
-            return 0
-        if not isfinite(value) or value == 0:
-            return 0
-        return 1 if value > 0 else -1
+        return 1 if numeric > 0 else -1
 
     def _apply_worst_first(self, x_values, y_values, deltas, sort):
         """Return ``(x, y, deltas)`` reordered for a diverging horizontal chart.
@@ -424,11 +433,8 @@ class BarChartMixin:
 
         def rank(index):
             basis = aligned_deltas[index] if aligned_deltas[index] is not None else y[index]
-            try:
-                value = float(basis)
-            except (TypeError, ValueError):
-                return float('inf')
-            return value if isfinite(value) else float('inf')
+            numeric = self._as_finite_float(basis)
+            return numeric if numeric is not None else float('inf')
 
         order = sorted(range(len(y)), key=rank)
         return ([x[i] for i in order], [y[i] for i in order],
