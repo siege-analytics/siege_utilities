@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Design-language geoms on `ChartGenerator` (and matching top-level
+  `create_*` wrappers), all additive and opt-in — existing charts and
+  signatures are unchanged (#3777):
+  - `create_sparkline` — an axis-free micro-trend line with an accent marker
+    and label on the last real point.
+  - `create_dot_plot` — a Cleveland dot plot (sorted, leader line to a dot,
+    direct value label), distinct from `create_scatter_plot`.
+  - `create_bar_chart(chart_type="stacked")` — a stacked-composition mode that
+    stacks one Okabe–Ito segment per `group_by` series and labels the column
+    total; the `bar`/`horizontal` paths are untouched.
+  - `create_histogram` — a first-class histogram of one raw series with
+    optional percentile markers (p50/p90 by default).
+  - `create_status_panel` — a captioned "absence is not zero" placeholder for
+    a section with nothing to plot.
+  - `create_status_strip` — a categorical availability/status strip (one lane
+    per entity, coloured state cells over time, legend), with a dedicated
+    unknown (`?`) cell colour that is never the up/down colour.
+
+  Across every geom, a `None`/`NaN` input is a gap (not instrumented, no data),
+  never a plotted or counted zero.
+
 ### Fixed
 
 - The public `spatial_data.download_dataset` wrapper (also exported as

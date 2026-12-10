@@ -29,6 +29,8 @@ _register([
     'create_marker_map', 'create_flow_map', 'create_convergence_diagram',
     'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
 ], '.chart_generator')
 _register(['ClientBrandingManager'], '.client_branding')
 _register(['AnalyticsReportGenerator'], '.analytics_reports')
@@ -82,6 +84,8 @@ __all__ = [
     'create_convergence_diagram',
     'create_dashboard', 'create_dataframe_summary_charts',
     'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
     # Branding
     'ClientBrandingManager',
     # Image utilities

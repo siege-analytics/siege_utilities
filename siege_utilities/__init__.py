@@ -390,6 +390,8 @@ _register_lazy([
     'create_heatmap', 'create_choropleth_map', 'create_bivariate_choropleth',
     'create_marker_map', 'create_flow_map', 'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
 ], '.reporting.chart_generator', deps=['matplotlib'])  # seaborn is optional (#2041)
 
 # ── Runtime guard (stdlib-only, always importable) ────────────────
@@ -584,14 +586,19 @@ __all__ = [
     'create_choropleth_map',
     'create_dashboard',
     'create_dataframe_summary_charts',
+    'create_dot_plot',
     'create_flow_map',
     'create_heatmap',
+    'create_histogram',
     'create_line_chart',
     'create_marker_map',
     'create_pie_chart',
     'create_powerpoint_generator',
     'create_report_generator',
     'create_scatter_plot',
+    'create_sparkline',
+    'create_status_panel',
+    'create_status_strip',
     'export_branding_config',
     'export_chart_type_config',
     'generate_chart_from_dataframe',
