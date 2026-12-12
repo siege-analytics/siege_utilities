@@ -114,8 +114,10 @@ def test_switch_requires_exact_ref_not_substring(namespace, recorder):
 
 # Options inserted by these helpers, never accepted as caller-supplied refs.
 LIBRARY_OPTIONS = {
-    "branch": {"--show-current", "-d", "--"},
+    "branch": {"--show-current", "--list", "-d", "--"},
+    "fetch": {"--no-tags", "--"},
     "rev-parse": {"--verify"},
+    "rev-list": {"--oneline"},
     "switch": {"--", "-c", "--track", "--no-guess"},
     "push": {"--", "-u", "--force-with-lease", "--delete"},
     "pull": {"--", "--rebase"},
@@ -161,7 +163,8 @@ def test_legitimate_names_use_unambiguous_argv(function, kwargs, recorder):
         assert command != "checkout", argv
         for argument in argv[1:]:
             if argument.startswith("-"):
-                assert argument in LIBRARY_OPTIONS.get(command, set()), argv
+                option = argument.partition("=")[0]
+                assert option in LIBRARY_OPTIONS.get(command, set()), argv
         if command in {"switch", "push", "pull", "merge", "rebase", "stash",
                        "reset", "cherry-pick", "tag", "add", "check-ignore"} or argv[:2] == ("branch", "-d"):
             assert "--" in argv, argv

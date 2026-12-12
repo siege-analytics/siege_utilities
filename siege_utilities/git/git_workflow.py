@@ -11,6 +11,7 @@ import tomllib
 
 from siege_utilities.core.logging import log_info, log_warning
 from siege_utilities.exceptions import GitError
+from siege_utilities.files.operations import atomic_write_path
 from .validation import validate_branch_name
 from ._utils import run_git_command
 
@@ -307,7 +308,7 @@ def complete_feature_workflow(
                 try:
                     remote_ref = f"refs/remotes/origin/{feature_branch}"
                     run_git_command(
-                        "fetch", "--no-tags", "origin",
+                        "fetch", "--no-tags", "--", "origin",
                         f"+refs/heads/{feature_branch}:{remote_ref}",
                         repo_path=repo_path,
                     )
@@ -454,7 +455,7 @@ def release_workflow(
         log_info(f"Pulled latest changes from {base_branch}")
 
         existing_release_branch = run_git_command(
-            "branch", "--list", branch_name, repo_path=repo_path,
+            "branch", "--list", "--", branch_name, repo_path=repo_path,
         )
         if existing_release_branch:
             raise GitError(f"Release branch already exists: {branch_name}")
@@ -532,7 +533,8 @@ def release_workflow(
             cleanup_errors = []
             try:
                 for name, content in version_snapshots.items():
-                    (Path(repo_path) / name).write_bytes(content)
+                    with atomic_write_path(Path(repo_path) / name) as temporary:
+                        temporary.write_bytes(content)
                 run_git_command("read-tree", index_tree, repo_path=repo_path)
                 if locals().get("release_branch_created", False):
                     run_git_command("switch", "--", base_branch, repo_path=repo_path)
