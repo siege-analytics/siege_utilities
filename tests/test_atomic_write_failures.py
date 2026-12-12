@@ -94,6 +94,7 @@ def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monke
     assert target.read_bytes() == b"version"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
 def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
     target = tmp_path / "version-file"
     code = (
