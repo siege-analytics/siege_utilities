@@ -96,7 +96,7 @@ def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
         "assert target.read_bytes() == b'version'\n"
         "assert stat.S_IMODE(target.stat().st_mode) == 0o400\n"
     )
-    subprocess.run([sys.executable, "-c", code, str(target)], check=True)
+    subprocess.run([sys.executable, "-c", code, str(target)], check=True, timeout=10)
 
 
 @pytest.mark.parametrize("operation", ["fsync", "replace"])
