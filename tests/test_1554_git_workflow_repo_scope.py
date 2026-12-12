@@ -16,6 +16,7 @@ import pytest
 
 from siege_utilities.git import git_workflow
 from siege_utilities.git.git_workflow import (
+    _set_pyproject_version,
     _update_version_files,
     complete_feature_workflow,
     release_workflow,
@@ -36,6 +37,24 @@ target-version = "py311"
 [tool.example]
 version = "keep-me"
 """
+
+
+def test_pyproject_version_rewrite_skips_bad_speculative_candidate_and_nan():
+    source = '''[project]
+name = "demo"
+version = "1.0.0"
+
+[tool.other]
+version = "say \\"hi\\""
+measure = nan
+'''
+
+    updated = _set_pyproject_version(source, "1.2.0")
+
+    assert 'version = "1.2.0"' in updated
+    assert 'version = "say \\"hi\\""' in updated
+    assert "measure = nan" in updated
+    assert tomllib.loads(updated)["project"]["version"] == "1.2.0"
 
 
 def _git(cwd, *args):
@@ -334,6 +353,26 @@ def test_release_stages_only_files_that_changed(work_repo, other_repo):
     assert result["status"] == "success", result
     assert result["committed_files"] == ["pyproject.toml"]
     assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml"
+
+
+def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, other_repo):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    (work_repo / "notes.txt").write_text("operator's unstaged work\n")
+    _git(work_repo, "add", "--intent-to-add", "notes.txt")
+    index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
+    if not index_path.is_absolute():
+        index_path = work_repo / index_path
+    index_before = index_path.read_bytes()
+    hook = work_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert index_path.read_bytes() == index_before
+    assert "notes.txt" in _git(work_repo, "status", "--porcelain")
+    assert _git(work_repo, "branch", "--show-current") == "main"
 
 
 def test_git_ignored_version_file_is_updated_but_not_committed(

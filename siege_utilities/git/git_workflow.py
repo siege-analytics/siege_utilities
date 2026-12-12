@@ -6,7 +6,9 @@ Standardized workflows for feature development, releases, and hotfixes.
 from pathlib import Path
 from typing import Any, List, Dict, Optional, Union
 import copy
+import math
 import re
+import stat
 import tomllib
 
 from siege_utilities.core.logging import log_info, log_warning
@@ -421,7 +423,7 @@ def release_workflow(
     base_branch: str = "main",
     repo_path: str = ".",
     auto_push: bool = True
-) -> Dict[str, Union[str, bool, Dict[str, str]]]:
+) -> Dict[str, Union[str, bool, List[str]]]:
     """Create ``release/<version>`` from the base branch with a version commit.
 
     Rejects invalid base branch names and versions before any git command.
@@ -462,7 +464,11 @@ def release_workflow(
 
         # Record the caller's exact worktree and index state so a failed
         # pre-commit attempt can roll back only this workflow's edits.
-        index_tree = run_git_command("write-tree", repo_path=repo_path)
+        index_path = Path(run_git_command("rev-parse", "--git-path", "index", repo_path=repo_path))
+        if not index_path.is_absolute():
+            index_path = Path(repo_path) / index_path
+        index_snapshot = index_path.read_bytes() if index_path.exists() else None
+        index_mode = stat.S_IMODE(index_path.stat().st_mode) if index_snapshot is not None else None
         version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
         version_snapshots = {
             name: (Path(repo_path) / name).read_bytes()
@@ -525,7 +531,7 @@ def release_workflow(
             "workflow": "release_started"
         }
 
-    except (GitError, RuntimeError) as e:
+    except (GitError, RuntimeError, OSError) as e:
         # A failed attempt before its release commit must be retryable and must
         # leave the caller's existing version-file/index state intact. Once a
         # commit exists, keep the release branch so a push can be retried.
@@ -535,10 +541,13 @@ def release_workflow(
                 for name, content in version_snapshots.items():
                     with atomic_write_path(Path(repo_path) / name) as temporary:
                         temporary.write_bytes(content)
-                run_git_command("read-tree", index_tree, repo_path=repo_path)
                 if locals().get("release_branch_created", False):
                     run_git_command("switch", "--", base_branch, repo_path=repo_path)
                     run_git_command("branch", "-D", "--", branch_name, repo_path=repo_path)
+                if index_snapshot is not None:
+                    with atomic_write_path(index_path) as temporary:
+                        temporary.write_bytes(index_snapshot)
+                        temporary.chmod(index_mode)
             except (OSError, GitError, RuntimeError) as cleanup_exc:
                 cleanup_errors.append(str(cleanup_exc))
             if cleanup_errors:
@@ -568,6 +577,23 @@ def _toml_value(document: dict, path: tuple) -> Any:
             return None
         document = document[key]
     return document
+
+
+def _toml_equivalent(left: Any, right: Any) -> bool:
+    """Compare TOML values while treating equivalent NaNs as unchanged."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, float) and math.isnan(left) and math.isnan(right):
+        return True
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _toml_equivalent(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _toml_equivalent(a, b) for a, b in zip(left, right)
+        )
+    return left == right
 
 
 def _set_pyproject_version(content: str, version: str) -> str:
@@ -603,8 +629,11 @@ def _set_pyproject_version(content: str, version: str) -> str:
                 + [line[:match.start("value")] + version + line[match.end("value"):]]
                 + lines[index + 1:]
             )
-            parsed = tomllib.loads("".join(candidate))
-            if parsed == expected:
+            try:
+                parsed = tomllib.loads("".join(candidate))
+            except tomllib.TOMLDecodeError:
+                continue
+            if _toml_equivalent(parsed, expected):
                 lines, document = candidate, parsed
                 break
         else:
