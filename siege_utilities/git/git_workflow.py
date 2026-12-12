@@ -498,13 +498,18 @@ def release_workflow(
     branch_name = validate_branch_name(f"release/{version}", repo_path=repo_path)
     release_index: Path | None = None
     release_committed = False
+    index_path: Path | None = None
+    actual_index_mode: int | None = None
 
     try:
         version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
         index_path = Path(run_git_command("rev-parse", "--git-path", "index", repo_path=repo_path))
         if not index_path.is_absolute():
             index_path = Path(repo_path) / index_path
+        index_path = index_path.resolve()
         actual_index_env = {"GIT_INDEX_FILE": str(index_path)}
+        if index_path.exists():
+            actual_index_mode = stat.S_IMODE(index_path.stat().st_mode)
         current_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
         staged_version_paths = run_git_command(
             "diff-index", "--cached", "--name-only", "-z", current_head, "--", *version_paths,
@@ -515,6 +520,30 @@ def release_workflow(
                 "version files already have staged changes; commit or unstage them before release: "
                 + ", ".join(staged_version_paths)
             )
+        # Synchronize the caller's real index while Git moves the checkout to
+        # the current base. Git can preserve unrelated staged work and update
+        # entries changed by the pull; doing this with a private index would
+        # leave the caller's real index based on the old HEAD.
+        current_branch = run_git_command("branch", "--show-current", repo_path=repo_path)
+        if current_branch != base_branch:
+            run_git_command("switch", "--", base_branch, repo_path=repo_path)
+            log_info(f"Switched to base branch: {base_branch}")
+
+        # Pull latest changes
+        run_git_command(
+            "pull", "--", "origin", f"refs/heads/{base_branch}",
+            repo_path=repo_path,
+        )
+        log_info(f"Pulled latest changes from {base_branch}")
+
+        # Create the release-only index from the now-synchronized caller
+        # index. The caller keeps all staged work while the release commit
+        # stages only its explicit version-file pathspec.
+        current_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
+        index_path = Path(run_git_command("rev-parse", "--git-path", "index", repo_path=repo_path))
+        if not index_path.is_absolute():
+            index_path = Path(repo_path) / index_path
+        index_path = index_path.resolve()
         fd, index_name = tempfile.mkstemp(prefix="siege-release-index-", dir=index_path.parent)
         os.close(fd)
         release_index = Path(index_name)
@@ -525,21 +554,6 @@ def release_workflow(
             release_index.unlink()
             run_git_command("read-tree", current_head, repo_path=repo_path, env={"GIT_INDEX_FILE": str(release_index)})
         release_env = {"GIT_INDEX_FILE": str(release_index)}
-
-        # Ensure we're on base branch
-        current_branch = run_git_command(
-            "branch", "--show-current", repo_path=repo_path, env=release_env,
-        )
-        if current_branch != base_branch:
-            run_git_command("switch", "--", base_branch, repo_path=repo_path, env=release_env)
-            log_info(f"Switched to base branch: {base_branch}")
-
-        # Pull latest changes
-        run_git_command(
-            "pull", "--", "origin", f"refs/heads/{base_branch}",
-            repo_path=repo_path, env=release_env,
-        )
-        log_info(f"Pulled latest changes from {base_branch}")
 
         existing_release_branch = run_git_command(
             "branch", "--list", "--", branch_name, repo_path=repo_path, env=release_env,
@@ -622,22 +636,16 @@ def release_workflow(
             "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD",
             repo_path=repo_path, strip=False,
         ).rstrip("\0").split("\0")
-        if set(paths) != set(committed_files):
-            raise GitError(
-                "release commit contains paths outside the version-file set; "
-                f"expected {sorted(committed_files)}, found {sorted(paths)}"
-            )
-        release_committed = True
         staged_release_paths = run_git_command(
             "diff-index", "--cached", "--name-only", "-z", release_base_head,
-            "--", *committed_files, repo_path=repo_path, env=actual_index_env,
+            "--", *paths, repo_path=repo_path, env=actual_index_env,
             strip=False,
         ).rstrip("\0").split("\0")
         concurrently_staged = {path for path in staged_release_paths if path}
-        for filename in committed_files:
+        for filename in paths:
             if filename in concurrently_staged:
                 log_warning(
-                    f"Kept concurrent staged change for {filename}; release committed its own version"
+                    f"Kept caller-staged change for {filename}; release commit is recorded in HEAD"
                 )
                 continue
             tree_entry = run_git_command(
@@ -645,13 +653,23 @@ def release_workflow(
                 repo_path=repo_path, env=release_env, strip=False,
             ).rstrip("\0")
             if not tree_entry:
-                raise GitError(f"release commit has no tree entry for {filename}")
+                run_git_command(
+                    "update-index", "--force-remove", "--", filename,
+                    repo_path=repo_path, env=actual_index_env,
+                )
+                continue
             metadata, path = tree_entry.split("\t", 1)
             mode, _kind, oid = metadata.split()
             run_git_command(
                 "update-index", "--add", "--cacheinfo", mode, oid, path,
                 repo_path=repo_path, env=actual_index_env,
             )
+        if set(paths) != set(committed_files):
+            raise GitError(
+                "release commit contains paths outside the version-file set; "
+                f"expected {sorted(committed_files)}, found {sorted(paths)}"
+            )
+        release_committed = True
         log_info(f"Committed version {version} changes: {', '.join(committed_files)}")
 
         # Push to remote if requested
@@ -693,10 +711,7 @@ def release_workflow(
             if locals().get("release_branch_created", False):
                 switched_back = False
                 try:
-                    run_git_command(
-                        "switch", "--", base_branch, repo_path=repo_path,
-                        env=locals().get("release_env"),
-                    )
+                    run_git_command("switch", "--", base_branch, repo_path=repo_path)
                     switched_back = True
                 except (GitError, RuntimeError, OSError) as cleanup_exc:
                     cleanup_errors.append(f"switch to {base_branch}: {cleanup_exc}")
@@ -728,6 +743,11 @@ def release_workflow(
     finally:
         if release_index is not None and release_index.exists() and not Path(f"{release_index}.lock").exists():
             release_index.unlink(missing_ok=True)
+        if actual_index_mode is not None and index_path is not None and index_path.exists():
+            try:
+                index_path.chmod(actual_index_mode)
+            except OSError as cleanup_exc:
+                log_warning(f"Could not restore caller index permissions: {cleanup_exc}")
 
 # A line assigning a string to a key named exactly ``version``, possibly
 # dotted (``project.version = ...``): ``python_version`` and
@@ -838,7 +858,7 @@ def _update_version_files(version: str, repo_path: str) -> List[str]:
     root = Path(repo_path).resolve(strict=True)
     updates: Dict[str, tuple[Path, str]] = {}
     for filename in version_files:
-        file_path = Path(repo_path) / filename
+        file_path = root / filename
         if not file_path.exists():
             continue
         # Preserve CRLF files byte-for-byte outside the edited value. Text
@@ -857,7 +877,7 @@ def _update_version_files(version: str, repo_path: str) -> List[str]:
             updated = re.sub(r'"version": "[^"]*"', f'"version": "{version}"', content)
 
         if updated != content:
-            target_path = file_path.resolve(strict=True) if file_path.is_symlink() else file_path
+            target_path = file_path.resolve(strict=True)
             try:
                 target_name = target_path.relative_to(root).as_posix()
             except ValueError as exc:

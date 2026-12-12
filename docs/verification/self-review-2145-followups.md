@@ -18,10 +18,18 @@ command helper, focused tests, and the Unreleased changelog. No public function
 signature is removed or changed; `run_git_command` gains an optional `env`
 argument and feature completion adds `remote_branch_delete_status`.
 
+The follow-up review found three additional edge cases. The Git index path and
+regular version-file paths are now resolved absolutely. The real checkout
+index is advanced with the base branch before the temporary release index is
+created, so files changed by the pull do not remain staged as reversions. After
+a release commit, its changed paths are reconciled into the caller index before
+the exact-path check; an unexpected hook-added path remains `pending_push`
+without leaving the index inconsistent with `HEAD`.
+
 ## Verification
 
 - `PYTHONPATH=/Users/dheerajchand/git/siege_utilities.wt-2145-followups pytest --no-cov -q tests/test_1554_git_workflow_repo_scope.py tests/test_git_option_injection.py tests/test_atomic_write_failures.py -k 'not download and not request'`
-  — 139 passed, 4 deselected.
+  — 143 passed, 4 deselected, including relative-path and base-pull index regressions.
 - `tests/test_git_operations.py::TestRunGitCommand` — 5 passed, including
   the default call shape used by ordinary Git operations.
 - `ruff check` on all five modified Python files — passed.
@@ -31,13 +39,13 @@ argument and feature completion adds `remote_branch_delete_status`.
 
 ## Risks and recovery
 
-Release commits are made using a temporary index copied from the caller's
-index. The caller index is updated only with version entries from a verified
-commit; unrelated staged changes remain staged. If a commit exists but contains
-unexpected paths, the release is left on its branch with `pending_push` and is
-not pushed. Review that commit before taking any follow-up action. A timeout
-after a remote deletion is checked with `ls-remote`; if the check also times
-out, the result explicitly remains unconfirmed. Re-run the workflow only after
-checking the branch and worktree state.
+The release commit uses a temporary index copied after the real checkout has
+advanced to the base. Only its changed paths are reconciled to the caller index;
+unrelated staged work remains staged. If a commit contains unexpected paths,
+the index is synchronized to that commit and the result is `pending_push`; the
+commit is not pushed. A timeout after a remote deletion is checked with
+`ls-remote`; if the check also times out, the result explicitly remains
+unconfirmed. Re-run the workflow only after checking the branch and worktree
+state.
 
 No co-author attribution is included.

@@ -349,6 +349,43 @@ def test_release_commits_only_the_changed_version_file(work_repo, other_repo):
     assert result["committed_files"] == ["pyproject.toml"]
 
 
+def test_release_pull_keeps_caller_index_current_for_new_base_files(
+    work_repo, other_repo, isolated_git,
+):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    upstream = isolated_git / "upstream"
+    _git(isolated_git, "clone", str(work_repo.parent / "origin.git"), str(upstream))
+    (upstream / "README.md").write_text("updated on base\n")
+    _git(upstream, "add", "README.md")
+    _git(upstream, "commit", "-m", "advance base")
+    _git(upstream, "push", "origin", "main")
+
+    (work_repo / "notes.txt").write_text("caller staged work\n")
+    _git(work_repo, "add", "notes.txt")
+
+    result = release_workflow(
+        "1.2.0", base_branch="main", repo_path=str(work_repo), auto_push=False,
+    )
+
+    assert result["status"] == "success", result
+    assert _git(work_repo, "show", "HEAD~1:README.md") == "updated on base"
+    assert _git(work_repo, "diff", "--cached", "--", "README.md") == ""
+    assert "A  notes.txt" in _git(work_repo, "status", "--porcelain")
+
+
+def test_release_workflow_accepts_repo_path_relative_to_process_cwd(
+    work_repo, other_repo,
+):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+
+    result = release_workflow(
+        "1.2.0", base_branch="main", repo_path="../work", auto_push=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["committed_files"] == ["pyproject.toml"]
+
+
 def _commit_and_push(repo, files):
     for name, text in files.items():
         (repo / name).write_text(text)
@@ -407,7 +444,7 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
     if not index_path.is_absolute():
         index_path = work_repo / index_path
     index_path.chmod(0o640)
-    index_before = index_path.read_bytes()
+    intent_to_add_entry_before = _git(work_repo, "ls-files", "--stage", "--", "notes.txt")
     hook = work_repo / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")
     hook.chmod(0o755)
@@ -415,7 +452,7 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
     result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
 
     assert result["status"] == "failed", result
-    assert index_path.read_bytes() == index_before
+    assert _git(work_repo, "ls-files", "--stage", "--", "notes.txt") == intent_to_add_entry_before
     assert stat.S_IMODE(index_path.stat().st_mode) == 0o640
     assert version_path.read_text() == "1.2.0\n"
     assert version_path.stat().st_mode & 0o777 == 0o444
@@ -502,10 +539,7 @@ def test_release_rejects_precommit_hook_paths_outside_release_set_and_preserves_
     _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
     (work_repo / "notes.txt").write_text("caller staged work\n")
     _git(work_repo, "add", "notes.txt")
-    index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
-    if not index_path.is_absolute():
-        index_path = work_repo / index_path
-    original_index = index_path.read_bytes()
+    original_staged_diff = _git(work_repo, "diff", "--cached", "--binary", "HEAD")
     surprise = work_repo / "surprise.txt"
     surprise.write_text("hook-added content\n")
     hook = work_repo / ".git" / "hooks" / "pre-commit"
@@ -516,7 +550,7 @@ def test_release_rejects_precommit_hook_paths_outside_release_set_and_preserves_
 
     assert result["status"] == "pending_push", result
     assert "outside the version-file set" in result["error"]
-    assert index_path.read_bytes() == original_index
+    assert _git(work_repo, "diff", "--cached", "--binary", "HEAD") == original_staged_diff
     assert "A  notes.txt" in _git(work_repo, "status", "--porcelain")
     assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml\nsurprise.txt"
     assert _git(work_repo, "branch", "--show-current") == "release/1.2.0"
@@ -555,10 +589,7 @@ def test_release_timeout_before_commit_rolls_back_without_touching_caller_index(
     _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
     (work_repo / "notes.txt").write_text("caller staged work\n")
     _git(work_repo, "add", "notes.txt")
-    index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
-    if not index_path.is_absolute():
-        index_path = work_repo / index_path
-    original_index = index_path.read_bytes()
+    original_staged_diff = _git(work_repo, "diff", "--cached", "--binary", "HEAD")
     original = git_workflow.run_git_command
 
     def timeout_before_commit(*args, **kwargs):
@@ -570,7 +601,7 @@ def test_release_timeout_before_commit_rolls_back_without_touching_caller_index(
     result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
 
     assert result["status"] == "failed", result
-    assert index_path.read_bytes() == original_index
+    assert _git(work_repo, "diff", "--cached", "--binary", "HEAD") == original_staged_diff
     assert "A  notes.txt" in _git(work_repo, "status", "--porcelain")
     assert _git(work_repo, "branch", "--show-current") == "main"
     assert _release_heads(work_repo) == ""
@@ -693,6 +724,33 @@ def test_pyproject_rewrites_only_the_project_version(tmp_path):
     assert 'version = "keep-me"' in text
     assert text == PYPROJECT.replace('version = "1.0.0"', 'version = "2.0.0"')
     assert changed == ["pyproject.toml"]
+
+
+def test_update_version_files_accepts_default_relative_repository_path(
+    other_repo, monkeypatch,
+):
+    (other_repo / "VERSION").write_text("1.0.0\n")
+
+    changed = _update_version_files("2.0.0", ".")
+
+    assert changed == ["VERSION"]
+    assert (other_repo / "VERSION").read_text() == "2.0.0\n"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+def test_update_version_files_accepts_repository_through_directory_symlink(
+    other_repo, tmp_path,
+):
+    repo = tmp_path / "real-repo"
+    repo.mkdir()
+    (repo / "VERSION").write_text("1.0.0\n")
+    alias = other_repo / "repo-alias"
+    alias.symlink_to(repo, target_is_directory=True)
+
+    changed = _update_version_files("2.0.0", str(alias))
+
+    assert changed == ["VERSION"]
+    assert (repo / "VERSION").read_text() == "2.0.0\n"
 
 
 @pytest.mark.parametrize("table", ["[project]", "[tool.poetry]"])
