@@ -65,7 +65,11 @@ def test_file_sync_precedes_replace_and_directory_sync_follows(tmp_path, monkeyp
     monkeypatch.setattr(operations.os, "replace", replace)
     with operations.atomic_write_path(target) as tmp:
         tmp.write_bytes(b"new")
-    assert events == (["file", "replace", "directory"] if os.name == "posix" else ["file", "replace"])
+    assert events == (
+        ["file", "file", "replace", "directory"]
+        if os.name == "posix"
+        else ["file", "file", "replace"]
+    )
     assert target.read_bytes() == b"new"
 
 
