@@ -5,6 +5,8 @@ import io
 import os
 from pathlib import Path
 import stat
+import subprocess
+import sys
 from unittest.mock import MagicMock
 import zipfile
 
@@ -63,8 +65,50 @@ def test_file_sync_precedes_replace_and_directory_sync_follows(tmp_path, monkeyp
     monkeypatch.setattr(operations.os, "replace", replace)
     with operations.atomic_write_path(target) as tmp:
         tmp.write_bytes(b"new")
-    assert events == (["file", "replace", "directory"] if os.name == "posix" else ["file", "replace"])
+    assert events == (
+        ["file", "file", "replace", "directory"]
+        if os.name == "posix"
+        else ["file", "file", "replace"]
+    )
     assert target.read_bytes() == b"new"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+def test_atomic_write_path_publishes_requested_mode(tmp_path):
+    target = tmp_path / "version-file"
+
+    with operations.atomic_write_path(target, mode=0o751) as temporary:
+        temporary.write_bytes(b"version")
+
+    assert target.read_bytes() == b"version"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o751
+
+
+def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monkeypatch):
+    target = tmp_path / "version-file"
+    monkeypatch.delattr(operations.os, "fchmod", raising=False)
+
+    with operations.atomic_write_path(target, mode=0o644) as temporary:
+        temporary.write_bytes(b"version")
+
+    assert target.read_bytes() == b"version"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
+def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
+    target = tmp_path / "version-file"
+    code = (
+        "import os, stat, sys\n"
+        "from pathlib import Path\n"
+        "from siege_utilities.files.operations import atomic_write_path\n"
+        "os.umask(0o277)\n"
+        "target = Path(sys.argv[1])\n"
+        "with atomic_write_path(target) as temporary:\n"
+        "    temporary.write_bytes(b'version')\n"
+        "assert target.read_bytes() == b'version'\n"
+        "assert stat.S_IMODE(target.stat().st_mode) == 0o400\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(target)], check=True, timeout=10)
 
 
 @pytest.mark.parametrize("operation", ["fsync", "replace"])
