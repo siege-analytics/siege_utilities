@@ -162,15 +162,6 @@
     "reason": "Explicit branch analysis report, outside the enumerated #1509 writers; exact existing call retained."
   },
   {
-    "scope": "_update_version_files",
-    "rule": "write_text",
-    "sha256": "92a418d6f8e5b874b7c894e2714af67097bae227cb9a42d566c8be65901bb23c",
-    "call": "file_path.write_text(updated)",
-    "file": "git/git_workflow.py",
-    "count": 1,
-    "reason": "Deliberate in-place source/version file editing in the release workflow, outside the cache/output/config writer list in #1509. #1554 merged the four per-format writes into this one write, made only when the content changes."
-  },
-  {
     "scope": "process_python_file",
     "rule": "write_bytes",
     "sha256": "0a40c8d462974ff18efa2d0d4ec6b74dbfd910bd26f1412383bdf47a5393d3e2",

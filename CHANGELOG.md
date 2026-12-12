@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `release_workflow` now advances the real checkout index with the base branch
+  before creating its isolated release index. This keeps the caller's staged
+  work while avoiding stale staged reversions for files changed by the pull.
+  Repository, Git index, and version-file paths are resolved from the target
+  repository, including relative paths and directory symlinks. If a hook stages
+  an unexpected path into the release commit, that commit is reported as
+  `pending_push` only after the caller index is reconciled to its tree (#2145).
+
 - The public `spatial_data.download_dataset` wrapper (also exported as
   `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
   It called a `CensusDataSource.download_dataset` method that does not exist,
@@ -55,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are `False` (#1554).
 
 ### Fixed
+
+- `release_workflow` now stages its version update in an isolated Git index,
+  so unrelated caller staging and files added by hooks cannot silently enter
+  the release commit. It verifies the committed path set before pushing,
+  preserves symlink targets and line endings when updating version files, and
+  reports a commit timeout according to whether `HEAD` actually advanced.
+  `complete_feature_workflow` also returns its completed merge result when
+  remote branch cleanup times out, and reports whether cleanup was confirmed.
 
 - `release_workflow` (through `_update_version_files`) changes only
   `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
