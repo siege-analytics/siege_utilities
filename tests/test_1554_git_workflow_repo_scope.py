@@ -356,6 +356,7 @@ def test_release_stages_only_files_that_changed(work_repo, other_repo):
     assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
 def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, other_repo):
     _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT, "VERSION": "1.2.0\n"})
     version_path = work_repo / "VERSION"
@@ -382,6 +383,7 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
     assert _git(work_repo, "branch", "--show-current") == "main"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
 def test_failed_release_restores_symlink_target_without_replacing_link(work_repo, other_repo):
     target = work_repo / "version.data"
     target.write_text("1.2.0\n")
@@ -405,6 +407,7 @@ def test_failed_release_restores_symlink_target_without_replacing_link(work_repo
     assert _git(work_repo, "branch", "--show-current") == "main"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
 def test_failed_release_preserves_executable_version_file_mode(work_repo, other_repo):
     _commit_and_push(work_repo, {
         "VERSION": "1.2.0\n",

@@ -73,6 +73,7 @@ def test_file_sync_precedes_replace_and_directory_sync_follows(tmp_path, monkeyp
     assert target.read_bytes() == b"new"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
 def test_atomic_write_path_publishes_requested_mode(tmp_path):
     target = tmp_path / "version-file"
 
@@ -81,6 +82,16 @@ def test_atomic_write_path_publishes_requested_mode(tmp_path):
 
     assert target.read_bytes() == b"version"
     assert stat.S_IMODE(target.stat().st_mode) == 0o751
+
+
+def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monkeypatch):
+    target = tmp_path / "version-file"
+    monkeypatch.delattr(operations.os, "fchmod", raising=False)
+
+    with operations.atomic_write_path(target, mode=0o644) as temporary:
+        temporary.write_bytes(b"version")
+
+    assert target.read_bytes() == b"version"
 
 
 def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):

@@ -112,7 +112,10 @@ def atomic_write_path(
     publish_mode = stat.S_IMODE(mode) if mode is not None else stat.S_IMODE(os.fstat(fd).st_mode)
     # The yielded path is reopened by callers, so it must remain owner-writable
     # even when a restrictive umask removed those bits at creation.
-    os.fchmod(fd, 0o600)
+    if hasattr(os, "fchmod"):
+        os.fchmod(fd, 0o600)
+    else:  # pragma: no cover - Windows has chmod but not fchmod
+        os.chmod(tmp, 0o600)
     os.close(fd)
     try:
         yield tmp
