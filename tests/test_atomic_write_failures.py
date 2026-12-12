@@ -5,6 +5,8 @@ import io
 import os
 from pathlib import Path
 import stat
+import subprocess
+import sys
 from unittest.mock import MagicMock
 import zipfile
 
@@ -75,6 +77,22 @@ def test_atomic_write_path_publishes_requested_mode(tmp_path):
 
     assert target.read_bytes() == b"version"
     assert stat.S_IMODE(target.stat().st_mode) == 0o751
+
+
+def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
+    target = tmp_path / "version-file"
+    code = (
+        "import os, stat, sys\n"
+        "from pathlib import Path\n"
+        "from siege_utilities.files.operations import atomic_write_path\n"
+        "os.umask(0o277)\n"
+        "target = Path(sys.argv[1])\n"
+        "with atomic_write_path(target) as temporary:\n"
+        "    temporary.write_bytes(b'version')\n"
+        "assert target.read_bytes() == b'version'\n"
+        "assert stat.S_IMODE(target.stat().st_mode) == 0o400\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(target)], check=True)
 
 
 @pytest.mark.parametrize("operation", ["fsync", "replace"])

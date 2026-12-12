@@ -110,13 +110,19 @@ def atomic_write_path(
         tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o666,
     )
     publish_mode = stat.S_IMODE(mode) if mode is not None else stat.S_IMODE(os.fstat(fd).st_mode)
+    # The yielded path is reopened by callers, so it must remain owner-writable
+    # even when a restrictive umask removed those bits at creation.
+    os.fchmod(fd, 0o600)
     os.close(fd)
     try:
         yield tmp
         # Some serializers recreate their destination; retain the mode chosen
-        # at creation even in that case, and sync data/metadata before publish.
-        os.chmod(tmp, publish_mode)
+        # at creation even in that case. Make it readable for the sync before
+        # applying the final mode, which may intentionally forbid reopening.
+        os.chmod(tmp, 0o600)
         with tmp.open("rb") as stream:
+            os.fsync(stream.fileno())
+            os.chmod(tmp, publish_mode)
             os.fsync(stream.fileno())
         os.replace(tmp, target)
     except BaseException:
