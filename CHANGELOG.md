@@ -31,18 +31,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   committable version file changes, when a version file cannot be read or
   written (through 7.0.0 a write failure was only logged), or when
   `pyproject.toml` is not valid TOML or its version cannot be rewritten
-  exactly (see Fixed). The local `release/<version>` branch is still created
-  before the version files are updated, so after such a failure it must be
-  deleted before a retry. **Migration:** commit any other changes the release
-  needs before calling `release_workflow`, and read `committed_files` (#1554).
+  exactly (see Fixed). The workflow creates its `release/<version>` branch only
+  after it has prepared the version changes and confirmed that at least one
+  non-ignored version file can be committed. A failure before the release
+  commit restores the version-file and index state and removes a branch it
+  created; a push failure after commit leaves the branch available for retry.
+  **Migration:** commit any other changes the release needs before calling
+  `release_workflow`, and read `committed_files` (#1554).
 
 - `complete_feature_workflow` reports `status: success` when the merge and push
   succeed but `git branch -d` refuses to delete the local feature branch (for
   example after a squash merge, which `branch -d` does not count as merged).
   The result has new `branch_deleted` and `remote_branch_deleted` keys. When
   the local delete is refused, `origin/<feature_branch>` is **not** deleted,
-  because it may hold commits the merge did not include; both refusals are
-  logged as warnings. Through 7.0.0 the call returned `status: failed`
+  because it may hold commits the merge did not include. When local deletion
+  succeeds, the workflow fetches the current remote tip and deletes it only if
+  that tip is included in the target branch, using a lease tied to the fetched
+  SHA so a newer teammate push is preserved. Deletion failures are logged as
+  warnings. Through 7.0.0 the call returned `status: failed`
   although the target branch had already been pushed, and a retry could never
   succeed. **Migration:** check `branch_deleted` and `remote_branch_deleted`,
   and delete the branches yourself, once their commits are merged, when they
