@@ -356,7 +356,9 @@ def test_release_stages_only_files_that_changed(work_repo, other_repo):
 
 
 def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, other_repo):
-    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT, "VERSION": "1.2.0\n"})
+    version_path = work_repo / "VERSION"
+    version_path.chmod(0o444)
     (work_repo / "notes.txt").write_text("operator's unstaged work\n")
     _git(work_repo, "add", "--intent-to-add", "notes.txt")
     index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
@@ -371,6 +373,8 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
 
     assert result["status"] == "failed", result
     assert index_path.read_bytes() == index_before
+    assert version_path.read_text() == "1.2.0\n"
+    assert version_path.stat().st_mode & 0o777 == 0o444
     assert "notes.txt" in _git(work_repo, "status", "--porcelain")
     assert _git(work_repo, "branch", "--show-current") == "main"
 

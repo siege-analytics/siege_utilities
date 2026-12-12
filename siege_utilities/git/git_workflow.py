@@ -537,19 +537,34 @@ def release_workflow(
         # commit exists, keep the release branch so a push can be retried.
         if "version_snapshots" in locals() and not locals().get("release_committed", False):
             cleanup_errors = []
-            try:
-                for name, content in version_snapshots.items():
+            for name, content in version_snapshots.items():
+                path = Path(repo_path) / name
+                try:
+                    if path.read_bytes() == content:
+                        continue
                     with atomic_write_path(Path(repo_path) / name) as temporary:
                         temporary.write_bytes(content)
-                if locals().get("release_branch_created", False):
+                except (OSError, GitError, RuntimeError) as cleanup_exc:
+                    cleanup_errors.append(f"restore {name}: {cleanup_exc}")
+            if locals().get("release_branch_created", False):
+                switched_back = False
+                try:
                     run_git_command("switch", "--", base_branch, repo_path=repo_path)
-                    run_git_command("branch", "-D", "--", branch_name, repo_path=repo_path)
-                if index_snapshot is not None:
+                    switched_back = True
+                except (GitError, RuntimeError, OSError) as cleanup_exc:
+                    cleanup_errors.append(f"switch to {base_branch}: {cleanup_exc}")
+                if switched_back:
+                    try:
+                        run_git_command("branch", "-D", "--", branch_name, repo_path=repo_path)
+                    except (GitError, RuntimeError, OSError) as cleanup_exc:
+                        cleanup_errors.append(f"delete {branch_name}: {cleanup_exc}")
+            if index_snapshot is not None:
+                try:
                     with atomic_write_path(index_path) as temporary:
                         temporary.write_bytes(index_snapshot)
                         temporary.chmod(index_mode)
-            except (OSError, GitError, RuntimeError) as cleanup_exc:
-                cleanup_errors.append(str(cleanup_exc))
+                except (OSError, GitError, RuntimeError) as cleanup_exc:
+                    cleanup_errors.append(f"restore index: {cleanup_exc}")
             if cleanup_errors:
                 e = GitError(f"{e}; cleanup incomplete: {'; '.join(cleanup_errors)}")
         return {
