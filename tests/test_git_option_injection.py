@@ -17,9 +17,10 @@ from siege_utilities.git.validation import (
 class GitRecorder:
     """Model exact local/remote refs, including the old substring trap."""
 
-    def __init__(self):
+    def __init__(self, index_path):
         self.calls = []
         self.refs = {"refs/heads/feature/x", "refs/heads/release/1.2"}
+        self.index_path = index_path
 
     def __call__(self, *args, **kwargs):
         self.calls.append(args)
@@ -35,12 +36,16 @@ class GitRecorder:
             return "a" * 40 if args[-1] in self.refs else ""
         if args == ("remote",):
             return "origin"
+        if args == ("rev-parse", "--git-path", "index"):
+            return str(self.index_path)
         return ""
 
 
 @pytest.fixture
-def recorder(monkeypatch):
-    recorded = GitRecorder()
+def recorder(monkeypatch, tmp_path):
+    index_path = tmp_path / "index"
+    index_path.write_bytes(b"test-index")
+    recorded = GitRecorder(index_path)
     monkeypatch.setattr(operations, "run_git_command", recorded)
     monkeypatch.setattr(workflow, "run_git_command", recorded)
     # release_workflow fails when no version file changes, so report one.
@@ -156,11 +161,10 @@ def test_legitimate_names_use_unambiguous_argv(function, kwargs, recorder):
     for branch in ("feature/x", "release/1.2", "hotfix-3", "main", "develop"):
         assert validate_branch_name(branch) == branch
     result = function(**kwargs)
-    expected_statuses = {"success", "created", "switched", "pushed"}
+    assert result["status"] in {"success", "created", "switched", "pushed"}
     if function is workflow.release_workflow:
-        # The recording fixture has no real version file to commit.
-        expected_statuses.add("failed")
-    assert result["status"] in expected_statuses
+        assert ("add", "--", "VERSION") in recorder.calls
+        assert ("commit", "-m", "chore: prepare release 1.2.3", "--", "VERSION") in recorder.calls
     assert recorder.calls
     for argv in recorder.calls:
         command = argv[0]

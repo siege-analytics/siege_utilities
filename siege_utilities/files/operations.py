@@ -80,7 +80,9 @@ def _create_parent_directory(path: Path) -> None:
 
 
 @contextlib.contextmanager
-def atomic_write_path(target: FilePath) -> Generator[Path, None, None]:
+def atomic_write_path(
+    target: FilePath, *, mode: Optional[int] = None,
+) -> Generator[Path, None, None]:
     """Context manager that yields a temporary path for writing, then
     atomically replaces the target on successful exit.
 
@@ -91,9 +93,11 @@ def atomic_write_path(target: FilePath) -> Generator[Path, None, None]:
         # target is now atomically updated
 
     If writing or syncing the file raises, the temp file is cleaned up and
-    the target is left unchanged. Files use mode 0666 filtered by the process
-    umask, including replacements. This is for data, not credentials: use
-    ``secure_write_text`` for secrets. Flush and close writers before exit.
+    the target is left unchanged. By default, files use mode 0666 filtered by
+    the process umask, including replacements. Pass ``mode`` to atomically
+    publish with an explicit permission mode. This is for data, not
+    credentials: use ``secure_write_text`` for secrets. Flush and close
+    writers before exit.
     """
     target = Path(target)
     _create_parent_directory(target)
@@ -105,13 +109,13 @@ def atomic_write_path(target: FilePath) -> Generator[Path, None, None]:
     fd = os.open(
         tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o666,
     )
-    mode = stat.S_IMODE(os.fstat(fd).st_mode)
+    publish_mode = stat.S_IMODE(mode) if mode is not None else stat.S_IMODE(os.fstat(fd).st_mode)
     os.close(fd)
     try:
         yield tmp
         # Some serializers recreate their destination; retain the mode chosen
         # at creation even in that case, and sync data/metadata before publish.
-        os.chmod(tmp, mode)
+        os.chmod(tmp, publish_mode)
         with tmp.open("rb") as stream:
             os.fsync(stream.fileno())
         os.replace(tmp, target)

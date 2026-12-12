@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, List, Dict, Optional, Union
 import copy
 import math
+import os
 import re
 import stat
 import tomllib
@@ -470,11 +471,19 @@ def release_workflow(
         index_snapshot = index_path.read_bytes() if index_path.exists() else None
         index_mode = stat.S_IMODE(index_path.stat().st_mode) if index_snapshot is not None else None
         version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
-        version_snapshots = {
-            name: (Path(repo_path) / name).read_bytes()
-            for name in version_paths
-            if (Path(repo_path) / name).is_file()
-        }
+        version_snapshots = {}
+        for name in version_paths:
+            path = Path(repo_path) / name
+            if not path.is_file():
+                continue
+            link_target = os.readlink(path) if path.is_symlink() else None
+            target_path = path.resolve(strict=True) if link_target is not None else path
+            snapshot_stat = target_path.stat()
+            version_snapshots[name] = (
+                target_path.read_bytes(),
+                stat.S_IMODE(snapshot_stat.st_mode),
+                link_target,
+            )
         release_branch_created = False
         release_committed = False
 
@@ -537,12 +546,18 @@ def release_workflow(
         # commit exists, keep the release branch so a push can be retried.
         if "version_snapshots" in locals() and not locals().get("release_committed", False):
             cleanup_errors = []
-            for name, content in version_snapshots.items():
+            for name, (content, mode, link_target) in version_snapshots.items():
                 path = Path(repo_path) / name
                 try:
-                    if path.read_bytes() == content:
+                    if link_target is not None:
+                        if not path.is_symlink() or os.readlink(path) != link_target:
+                            raise GitError(f"{name} no longer points to its original symlink target")
+                        restore_path = path.resolve(strict=True)
+                    else:
+                        restore_path = path
+                    if restore_path.read_bytes() == content and stat.S_IMODE(restore_path.stat().st_mode) == mode:
                         continue
-                    with atomic_write_path(Path(repo_path) / name) as temporary:
+                    with atomic_write_path(restore_path, mode=mode) as temporary:
                         temporary.write_bytes(content)
                 except (OSError, GitError, RuntimeError) as cleanup_exc:
                     cleanup_errors.append(f"restore {name}: {cleanup_exc}")
@@ -560,9 +575,8 @@ def release_workflow(
                         cleanup_errors.append(f"delete {branch_name}: {cleanup_exc}")
             if index_snapshot is not None:
                 try:
-                    with atomic_write_path(index_path) as temporary:
+                    with atomic_write_path(index_path, mode=index_mode) as temporary:
                         temporary.write_bytes(index_snapshot)
-                        temporary.chmod(index_mode)
                 except (OSError, GitError, RuntimeError) as cleanup_exc:
                     cleanup_errors.append(f"restore index: {cleanup_exc}")
             if cleanup_errors:

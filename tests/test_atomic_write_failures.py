@@ -67,6 +67,16 @@ def test_file_sync_precedes_replace_and_directory_sync_follows(tmp_path, monkeyp
     assert target.read_bytes() == b"new"
 
 
+def test_atomic_write_path_publishes_requested_mode(tmp_path):
+    target = tmp_path / "version-file"
+
+    with operations.atomic_write_path(target, mode=0o751) as temporary:
+        temporary.write_bytes(b"version")
+
+    assert target.read_bytes() == b"version"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o751
+
+
 @pytest.mark.parametrize("operation", ["fsync", "replace"])
 def test_sync_or_replace_failure_does_not_publish(tmp_path, monkeypatch, operation):
     target = tmp_path / "data.csv"

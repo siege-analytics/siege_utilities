@@ -8,6 +8,7 @@ system settings. No network is used.
 
 import ast
 import os
+import stat
 import subprocess
 import tomllib
 from pathlib import Path
@@ -40,13 +41,13 @@ version = "keep-me"
 
 
 def test_pyproject_version_rewrite_skips_bad_speculative_candidate_and_nan():
-    source = '''[project]
-name = "demo"
-version = "1.0.0"
-
-[tool.other]
+    source = '''[tool.other]
 version = "say \\"hi\\""
 measure = nan
+
+[project]
+name = "demo"
+version = "1.0.0"
 '''
 
     updated = _set_pyproject_version(source, "1.2.0")
@@ -364,6 +365,7 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
     index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
     if not index_path.is_absolute():
         index_path = work_repo / index_path
+    index_path.chmod(0o640)
     index_before = index_path.read_bytes()
     hook = work_repo / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")
@@ -373,10 +375,56 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
 
     assert result["status"] == "failed", result
     assert index_path.read_bytes() == index_before
+    assert stat.S_IMODE(index_path.stat().st_mode) == 0o640
     assert version_path.read_text() == "1.2.0\n"
     assert version_path.stat().st_mode & 0o777 == 0o444
     assert "notes.txt" in _git(work_repo, "status", "--porcelain")
     assert _git(work_repo, "branch", "--show-current") == "main"
+
+
+def test_failed_release_restores_symlink_target_without_replacing_link(work_repo, other_repo):
+    target = work_repo / "version.data"
+    target.write_text("1.2.0\n")
+    link = work_repo / "VERSION"
+    link.symlink_to("version.data")
+    _git(work_repo, "add", "VERSION", "version.data")
+    _git(work_repo, "commit", "-m", "add linked version file")
+    _git(work_repo, "push", "origin", "main")
+    original_target = os.readlink(link)
+    original_contents = target.read_bytes()
+    hook = work_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+    result = release_workflow("1.3.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert link.is_symlink()
+    assert os.readlink(link) == original_target
+    assert target.read_bytes() == original_contents
+    assert _git(work_repo, "branch", "--show-current") == "main"
+
+
+def test_failed_release_preserves_executable_version_file_mode(work_repo, other_repo):
+    _commit_and_push(work_repo, {
+        "VERSION": "1.2.0\n",
+        "setup.py": "setup(name='demo', version='1.2.0')\n",
+    })
+    setup_path = work_repo / "setup.py"
+    setup_path.chmod(0o755)
+    _git(work_repo, "add", "setup.py")
+    _git(work_repo, "commit", "-m", "make setup script executable")
+    _git(work_repo, "push", "origin", "main")
+    original_contents = setup_path.read_bytes()
+    hook = work_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+    result = release_workflow("1.3.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert setup_path.read_bytes() == original_contents
+    assert stat.S_IMODE(setup_path.stat().st_mode) == 0o755
 
 
 def test_git_ignored_version_file_is_updated_but_not_committed(
