@@ -247,9 +247,10 @@ def complete_feature_workflow(
     ``delete_branch``, the local feature branch is deleted with ``git branch
     -d``; only when that succeeds is ``origin/<feature_branch>`` deleted too.
     A refused local delete (for example after a squash merge, which ``-d``
-    does not count as merged) is logged as a warning and the remote branch is
-    kept, so commits that exist only on the remote are not lost. The result
-    reports ``branch_deleted`` and ``remote_branch_deleted``.
+    does not count as merged) is logged as a warning. Before deleting the
+    remote branch, its current tip is fetched and checked against the pushed
+    target; the remote delete uses a lease so a concurrent push is preserved.
+    The result reports ``branch_deleted`` and ``remote_branch_deleted``.
     """
     feature_branch = validate_branch_name(feature_branch, repo_path=repo_path)
     target_branch = validate_branch_name(target_branch, repo_path=repo_path)
@@ -299,15 +300,43 @@ def complete_feature_workflow(
                     f"branch; delete it manually: {exc}"
                 )
 
-            # Delete the remote branch only after git agreed the local one was
-            # merged: origin may hold commits the merge did not include.
+            # A local tracking ref can be stale, so local `branch -d` alone is
+            # not proof that the current remote tip is merged. Fetch the remote
+            # tip and only delete it when the target contains that exact tip.
             if branch_deleted:
                 try:
-                    run_git_command("push", "--delete", "--", "origin", f"refs/heads/{feature_branch}", repo_path=repo_path)
-                    remote_branch_deleted = True
-                    log_info(f"Deleted remote branch: origin/{feature_branch}")
+                    remote_ref = f"refs/remotes/origin/{feature_branch}"
+                    run_git_command(
+                        "fetch", "--no-tags", "origin",
+                        f"+refs/heads/{feature_branch}:{remote_ref}",
+                        repo_path=repo_path,
+                    )
+                    remote_tip = run_git_command(
+                        "rev-parse", "--verify", remote_ref, repo_path=repo_path,
+                    )
+                    unmerged = run_git_command(
+                        "rev-list", "--oneline", f"refs/heads/{target_branch}..{remote_ref}",
+                        repo_path=repo_path,
+                    )
+                    if unmerged:
+                        log_warning(
+                            f"origin/{feature_branch}: remote branch kept because its tip "
+                            f"is not merged into {target_branch}; unmerged remote commits: "
+                            f"{unmerged}"
+                        )
+                    else:
+                        run_git_command(
+                            "push", f"--force-with-lease=refs/heads/{feature_branch}:{remote_tip}",
+                            "--delete", "--", "origin", f"refs/heads/{feature_branch}",
+                            repo_path=repo_path,
+                        )
+                        remote_branch_deleted = True
+                        log_info(f"Deleted remote branch: origin/{feature_branch}")
                 except (GitError, RuntimeError) as exc:
-                    log_warning(f"Could not delete remote branch: origin/{feature_branch}: {exc}")
+                    log_warning(
+                        f"Could not safely delete remote branch origin/{feature_branch}; "
+                        f"it was kept: {exc}"
+                    )
             else:
                 log_warning(
                     f"origin/{feature_branch}: remote branch kept: local branch not "
@@ -424,9 +453,23 @@ def release_workflow(
         run_git_command("pull", "--", "origin", f"refs/heads/{base_branch}", repo_path=repo_path)
         log_info(f"Pulled latest changes from {base_branch}")
 
-        # Create release branch
-        run_git_command("switch", "-c", branch_name, "--", repo_path=repo_path)
-        log_info(f"Created release branch: {branch_name}")
+        existing_release_branch = run_git_command(
+            "branch", "--list", branch_name, repo_path=repo_path,
+        )
+        if existing_release_branch:
+            raise GitError(f"Release branch already exists: {branch_name}")
+
+        # Record the caller's exact worktree and index state so a failed
+        # pre-commit attempt can roll back only this workflow's edits.
+        index_tree = run_git_command("write-tree", repo_path=repo_path)
+        version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
+        version_snapshots = {
+            name: (Path(repo_path) / name).read_bytes()
+            for name in version_paths
+            if (Path(repo_path) / name).is_file()
+        }
+        release_branch_created = False
+        release_committed = False
 
         # Update version files if they exist
         try:
@@ -452,11 +495,18 @@ def release_workflow(
             raise GitError(
                 f"No committed version file changed for {version}; nothing to commit"
             )
+
+        # Do not create a release branch until all version files are known to
+        # be writable and at least one non-ignored version change can commit.
+        run_git_command("switch", "-c", branch_name, "--", repo_path=repo_path)
+        release_branch_created = True
+        log_info(f"Created release branch: {branch_name}")
         run_git_command("add", "--", *committed_files, repo_path=repo_path)
         run_git_command(
             "commit", "-m", f"chore: prepare release {version}", "--", *committed_files,
             repo_path=repo_path,
         )
+        release_committed = True
         log_info(f"Committed version {version} changes: {', '.join(committed_files)}")
 
         # Push to remote if requested
@@ -475,6 +525,22 @@ def release_workflow(
         }
 
     except (GitError, RuntimeError) as e:
+        # A failed attempt before its release commit must be retryable and must
+        # leave the caller's existing version-file/index state intact. Once a
+        # commit exists, keep the release branch so a push can be retried.
+        if "version_snapshots" in locals() and not locals().get("release_committed", False):
+            cleanup_errors = []
+            try:
+                for name, content in version_snapshots.items():
+                    (Path(repo_path) / name).write_bytes(content)
+                run_git_command("read-tree", index_tree, repo_path=repo_path)
+                if locals().get("release_branch_created", False):
+                    run_git_command("switch", "--", base_branch, repo_path=repo_path)
+                    run_git_command("branch", "-D", "--", branch_name, repo_path=repo_path)
+            except (OSError, GitError, RuntimeError) as cleanup_exc:
+                cleanup_errors.append(str(cleanup_exc))
+            if cleanup_errors:
+                e = GitError(f"{e}; cleanup incomplete: {'; '.join(cleanup_errors)}")
         return {
             "status": "failed",
             "error": str(e),

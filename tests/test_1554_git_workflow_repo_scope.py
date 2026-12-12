@@ -188,6 +188,38 @@ def test_refused_local_delete_keeps_the_remote_branch_and_teammate_work(
                for message in warnings)
 
 
+def test_stale_upstream_tracking_ref_cannot_delete_unmerged_remote_commits(
+    work_repo, other_repo, warnings,
+):
+    origin = work_repo.parent / "origin.git"
+    _git(work_repo, "switch", "-c", "feature/u")
+    (work_repo / "u.txt").write_text("feature work\n")
+    _git(work_repo, "add", "u.txt")
+    _git(work_repo, "commit", "-m", "feature work")
+    _git(work_repo, "push", "-u", "origin", "feature/u")
+    _git(work_repo, "switch", "main")
+
+    mate = work_repo.parent / "mate-upstream"
+    _git(work_repo.parent, "clone", str(origin), str(mate))
+    _git(mate, "switch", "feature/u")
+    (mate / "mate.txt").write_text("teammate work\n")
+    _git(mate, "add", "mate.txt")
+    _git(mate, "commit", "-m", "teammate commit")
+    _git(mate, "push", "origin", "feature/u")
+    teammate_commit = _git(mate, "rev-parse", "HEAD")
+
+    result = complete_feature_workflow(
+        "feature/u", repo_path=str(work_repo), squash=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["branch_deleted"] is True
+    assert result["remote_branch_deleted"] is False
+    assert _git(origin, "rev-parse", "refs/heads/feature/u") == teammate_commit
+    assert any(teammate_commit[:7] in message and "remote branch kept" in message
+               for message in warnings)
+
+
 def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo):
     origin = work_repo.parent / "origin.git"
     _git(work_repo, "switch", "-c", "feature/z")
@@ -328,6 +360,27 @@ def test_release_with_only_an_ignored_version_file_fails(work_repo, other_repo):
     result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
 
     assert result["status"] == "failed", result
+    assert _release_heads(work_repo) == ""
+
+
+def test_failed_release_is_retryable_and_preserves_ignored_version_and_staged_work(
+    work_repo, other_repo,
+):
+    _commit_and_push(work_repo, {".gitignore": "version.txt\n"})
+    (work_repo / "version.txt").write_text("1.0.0\n")
+    (work_repo / "notes.txt").write_text("operator's staged work\n")
+    _git(work_repo, "add", "notes.txt")
+
+    first = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+    second = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    for result in (first, second):
+        assert result["status"] == "failed", result
+        assert "nothing to commit" in result["error"]
+    assert _git(work_repo, "branch", "--show-current") == "main"
+    assert _git(work_repo, "branch", "--list", "release/1.2.0") == ""
+    assert (work_repo / "version.txt").read_text() == "1.0.0\n"
+    assert _git(work_repo, "diff", "--cached", "--name-only") == "notes.txt"
     assert _release_heads(work_repo) == ""
 
 
