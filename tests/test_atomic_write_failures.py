@@ -94,6 +94,29 @@ def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monke
     assert target.read_bytes() == b"version"
 
 
+@pytest.mark.skipif(not hasattr(os, "fchmod"), reason="fchmod cleanup semantics")
+def test_atomic_write_path_cleans_up_when_fchmod_fails(tmp_path, monkeypatch):
+    target = tmp_path / "version-file"
+    target.write_bytes(b"original")
+    real_fstat = os.fstat
+    opened_fds = []
+
+    def fail_fchmod(fd, mode):
+        opened_fds.append(fd)
+        raise OSError("permission update failed")
+
+    monkeypatch.setattr(operations.os, "fchmod", fail_fchmod)
+    with pytest.raises(OSError, match="permission update failed"):
+        with operations.atomic_write_path(target):
+            pytest.fail("the temporary path must not be yielded after setup fails")
+
+    assert target.read_bytes() == b"original"
+    assert list(tmp_path.iterdir()) == [target]
+    assert len(opened_fds) == 1
+    with pytest.raises(OSError):
+        real_fstat(opened_fds[0])
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
 def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
     target = tmp_path / "version-file"
@@ -104,6 +127,25 @@ def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
         "os.umask(0o277)\n"
         "target = Path(sys.argv[1])\n"
         "with atomic_write_path(target) as temporary:\n"
+        "    temporary.write_bytes(b'version')\n"
+        "assert target.read_bytes() == b'version'\n"
+        "assert stat.S_IMODE(target.stat().st_mode) == 0o400\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(target)], check=True, timeout=10)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
+def test_atomic_write_fallback_stays_writable_under_restrictive_umask(tmp_path):
+    target = tmp_path / "version-file"
+    code = (
+        "import os, stat, sys\n"
+        "from pathlib import Path\n"
+        "del os.fchmod\n"
+        "from siege_utilities.files.operations import atomic_write_path\n"
+        "os.umask(0o277)\n"
+        "target = Path(sys.argv[1])\n"
+        "with atomic_write_path(target) as temporary:\n"
+        "    assert stat.S_IMODE(temporary.stat().st_mode) == 0o600\n"
         "    temporary.write_bytes(b'version')\n"
         "assert target.read_bytes() == b'version'\n"
         "assert stat.S_IMODE(target.stat().st_mode) == 0o400\n"
