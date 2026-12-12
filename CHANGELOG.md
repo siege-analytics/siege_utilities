@@ -56,6 +56,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `release_workflow` now stages its version update in an isolated Git index,
+  so unrelated caller staging and files added by hooks cannot silently enter
+  the release commit. It verifies the committed path set before pushing,
+  preserves symlink targets and line endings when updating version files, and
+  reports a commit timeout according to whether `HEAD` actually advanced.
+  `complete_feature_workflow` also returns its completed merge result when
+  remote branch cleanup times out, and reports whether cleanup was confirmed.
+
 - `release_workflow` (through `_update_version_files`) changes only
   `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
   rewritten in place on the line that assigns it, keeping its quote style and

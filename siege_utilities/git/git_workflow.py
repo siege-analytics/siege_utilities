@@ -10,6 +10,8 @@ import math
 import os
 import re
 import stat
+import subprocess
+import tempfile
 import tomllib
 
 from siege_utilities.core.logging import log_info, log_warning
@@ -293,11 +295,19 @@ def complete_feature_workflow(
         # warning, not a failure.
         branch_deleted = False
         remote_branch_deleted = False
+        remote_branch_delete_status = "not_requested"
         if delete_branch:
+            remote_branch_delete_status = "kept"
             try:
                 run_git_command("branch", "-d", "--", feature_branch, repo_path=repo_path)
                 branch_deleted = True
                 log_info(f"Deleted local branch: {feature_branch}")
+            except subprocess.TimeoutExpired as exc:
+                remote_branch_delete_status = "unconfirmed"
+                log_warning(
+                    f"Merge and push succeeded, but local branch deletion timed out; "
+                    f"remote cleanup was not attempted: {exc}"
+                )
             except (GitError, RuntimeError) as exc:
                 log_warning(
                     f"Merged and pushed {feature_branch}, but could not delete the local "
@@ -308,6 +318,8 @@ def complete_feature_workflow(
             # not proof that the current remote tip is merged. Fetch the remote
             # tip and only delete it when the target contains that exact tip.
             if branch_deleted:
+                remote_delete_attempted = False
+                remote_branch_delete_status = "unconfirmed"
                 try:
                     remote_ref = f"refs/remotes/origin/{feature_branch}"
                     run_git_command(
@@ -323,20 +335,58 @@ def complete_feature_workflow(
                         repo_path=repo_path,
                     )
                     if unmerged:
+                        remote_branch_delete_status = "kept"
                         log_warning(
                             f"origin/{feature_branch}: remote branch kept because its tip "
                             f"is not merged into {target_branch}; unmerged remote commits: "
                             f"{unmerged}"
                         )
                     else:
+                        remote_delete_attempted = True
                         run_git_command(
                             "push", f"--force-with-lease=refs/heads/{feature_branch}:{remote_tip}",
                             "--delete", "--", "origin", f"refs/heads/{feature_branch}",
                             repo_path=repo_path,
                         )
                         remote_branch_deleted = True
+                        remote_branch_delete_status = "deleted"
                         log_info(f"Deleted remote branch: origin/{feature_branch}")
+                except subprocess.TimeoutExpired as exc:
+                    if remote_delete_attempted:
+                        try:
+                            remote_state = run_git_command(
+                                "ls-remote", "--heads", "origin",
+                                f"refs/heads/{feature_branch}", repo_path=repo_path,
+                            )
+                        except (GitError, RuntimeError, subprocess.TimeoutExpired) as verify_exc:
+                            remote_state = None
+                            log_warning(
+                                f"Remote deletion timed out and could not be verified for "
+                                f"origin/{feature_branch}: {verify_exc}"
+                            )
+                        if remote_state == "":
+                            remote_branch_deleted = True
+                            remote_branch_delete_status = "deleted"
+                            log_warning(
+                                f"Remote deletion command timed out, but ls-remote confirmed "
+                                f"origin/{feature_branch} is absent"
+                            )
+                        elif remote_state is not None:
+                            remote_branch_delete_status = "kept"
+                            log_warning(
+                                f"Remote deletion command timed out; origin/{feature_branch} "
+                                f"still exists: {remote_state}"
+                            )
+                        else:
+                            remote_branch_delete_status = "unconfirmed"
+                    else:
+                        remote_branch_delete_status = "unconfirmed"
+                        log_warning(
+                            f"Merge and push succeeded; remote cleanup fetch timed out before "
+                            f"deletion was attempted for origin/{feature_branch}: {exc}"
+                        )
                 except (GitError, RuntimeError) as exc:
+                    remote_branch_delete_status = "kept" if remote_delete_attempted else "unconfirmed"
                     log_warning(
                         f"Could not safely delete remote branch origin/{feature_branch}; "
                         f"it was kept: {exc}"
@@ -356,6 +406,7 @@ def complete_feature_workflow(
             "delete_branch": delete_branch,
             "branch_deleted": branch_deleted,
             "remote_branch_deleted": remote_branch_deleted,
+            "remote_branch_delete_status": remote_branch_delete_status,
             "workflow": "feature_completed"
         }
 
@@ -445,32 +496,59 @@ def release_workflow(
         raise ValueError("Invalid version format. Use semantic versioning (e.g., 1.0.0 or v2.0.0-rc.1)")
 
     branch_name = validate_branch_name(f"release/{version}", repo_path=repo_path)
+    release_index: Path | None = None
+    release_committed = False
 
     try:
+        version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
+        index_path = Path(run_git_command("rev-parse", "--git-path", "index", repo_path=repo_path))
+        if not index_path.is_absolute():
+            index_path = Path(repo_path) / index_path
+        actual_index_env = {"GIT_INDEX_FILE": str(index_path)}
+        current_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
+        staged_version_paths = run_git_command(
+            "diff-index", "--cached", "--name-only", "-z", current_head, "--", *version_paths,
+            repo_path=repo_path, env=actual_index_env, strip=False,
+        ).rstrip("\0").split("\0")
+        if staged_version_paths != [""]:
+            raise GitError(
+                "version files already have staged changes; commit or unstage them before release: "
+                + ", ".join(staged_version_paths)
+            )
+        fd, index_name = tempfile.mkstemp(prefix="siege-release-index-", dir=index_path.parent)
+        os.close(fd)
+        release_index = Path(index_name)
+        if index_path.is_file():
+            release_index.write_bytes(index_path.read_bytes())
+            os.chmod(release_index, stat.S_IMODE(index_path.stat().st_mode))
+        else:
+            release_index.unlink()
+            run_git_command("read-tree", current_head, repo_path=repo_path, env={"GIT_INDEX_FILE": str(release_index)})
+        release_env = {"GIT_INDEX_FILE": str(release_index)}
+
         # Ensure we're on base branch
-        current_branch = run_git_command("branch", "--show-current", repo_path=repo_path)
+        current_branch = run_git_command(
+            "branch", "--show-current", repo_path=repo_path, env=release_env,
+        )
         if current_branch != base_branch:
-            run_git_command("switch", "--", base_branch, repo_path=repo_path)
+            run_git_command("switch", "--", base_branch, repo_path=repo_path, env=release_env)
             log_info(f"Switched to base branch: {base_branch}")
 
         # Pull latest changes
-        run_git_command("pull", "--", "origin", f"refs/heads/{base_branch}", repo_path=repo_path)
+        run_git_command(
+            "pull", "--", "origin", f"refs/heads/{base_branch}",
+            repo_path=repo_path, env=release_env,
+        )
         log_info(f"Pulled latest changes from {base_branch}")
 
         existing_release_branch = run_git_command(
-            "branch", "--list", "--", branch_name, repo_path=repo_path,
+            "branch", "--list", "--", branch_name, repo_path=repo_path, env=release_env,
         )
         if existing_release_branch:
             raise GitError(f"Release branch already exists: {branch_name}")
 
-        # Record the caller's exact worktree and index state so a failed
-        # pre-commit attempt can roll back only this workflow's edits.
-        index_path = Path(run_git_command("rev-parse", "--git-path", "index", repo_path=repo_path))
-        if not index_path.is_absolute():
-            index_path = Path(repo_path) / index_path
-        index_snapshot = index_path.read_bytes() if index_path.exists() else None
-        index_mode = stat.S_IMODE(index_path.stat().st_mode) if index_snapshot is not None else None
-        version_paths = ("VERSION", "version.txt", "setup.py", "pyproject.toml", "package.json")
+        # Keep release staging isolated from caller staging and files staged
+        # concurrently by hooks. The original index is never replaced.
         version_snapshots = {}
         for name in version_paths:
             path = Path(repo_path) / name
@@ -485,7 +563,7 @@ def release_workflow(
                 link_target,
             )
         release_branch_created = False
-        release_committed = False
+        release_base_head = None
 
         # Update version files if they exist
         try:
@@ -499,6 +577,7 @@ def release_workflow(
         # out: `git add` refuses them, and they are not meant to be committed.
         ignored = set(run_git_command(
             "check-ignore", "--", *changed_files, repo_path=repo_path, check=False,
+            env=release_env,
         ).splitlines()) if changed_files else set()
         for filename in changed_files:
             if filename in ignored:
@@ -514,15 +593,65 @@ def release_workflow(
 
         # Do not create a release branch until all version files are known to
         # be writable and at least one non-ignored version change can commit.
-        run_git_command("switch", "-c", branch_name, "--", repo_path=repo_path)
+        run_git_command("switch", "-c", branch_name, "--", repo_path=repo_path, env=release_env)
         release_branch_created = True
         log_info(f"Created release branch: {branch_name}")
-        run_git_command("add", "--", *committed_files, repo_path=repo_path)
-        run_git_command(
-            "commit", "-m", f"chore: prepare release {version}", "--", *committed_files,
-            repo_path=repo_path,
-        )
+        release_base_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
+        run_git_command("add", "--", *committed_files, repo_path=repo_path, env=release_env)
+        try:
+            run_git_command(
+                "commit", "-m", f"chore: prepare release {version}", "--", *committed_files,
+                repo_path=repo_path, env=release_env,
+            )
+        except subprocess.TimeoutExpired as timeout:
+            # A slow post-commit hook can time out after Git has already moved
+            # HEAD. Verify the commit before deciding whether rollback is safe.
+            current_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
+            if current_head == release_base_head:
+                raise GitError(
+                    "release commit timed out before HEAD advanced; isolated index was preserved"
+                ) from timeout
+            release_committed = True
+            log_warning("Release commit timed out after HEAD advanced; verifying its tree")
+        current_head = run_git_command("rev-parse", "--verify", "HEAD", repo_path=repo_path)
+        if current_head != release_base_head:
+            release_committed = True
+        else:
+            raise GitError("release commit finished without advancing HEAD")
+        paths = run_git_command(
+            "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD",
+            repo_path=repo_path, strip=False,
+        ).rstrip("\0").split("\0")
+        if set(paths) != set(committed_files):
+            raise GitError(
+                "release commit contains paths outside the version-file set; "
+                f"expected {sorted(committed_files)}, found {sorted(paths)}"
+            )
         release_committed = True
+        staged_release_paths = run_git_command(
+            "diff-index", "--cached", "--name-only", "-z", release_base_head,
+            "--", *committed_files, repo_path=repo_path, env=actual_index_env,
+            strip=False,
+        ).rstrip("\0").split("\0")
+        concurrently_staged = {path for path in staged_release_paths if path}
+        for filename in committed_files:
+            if filename in concurrently_staged:
+                log_warning(
+                    f"Kept concurrent staged change for {filename}; release committed its own version"
+                )
+                continue
+            tree_entry = run_git_command(
+                "ls-tree", "-z", "HEAD", "--", filename,
+                repo_path=repo_path, env=release_env, strip=False,
+            ).rstrip("\0")
+            if not tree_entry:
+                raise GitError(f"release commit has no tree entry for {filename}")
+            metadata, path = tree_entry.split("\t", 1)
+            mode, _kind, oid = metadata.split()
+            run_git_command(
+                "update-index", "--add", "--cacheinfo", mode, oid, path,
+                repo_path=repo_path, env=actual_index_env,
+            )
         log_info(f"Committed version {version} changes: {', '.join(committed_files)}")
 
         # Push to remote if requested
@@ -540,7 +669,7 @@ def release_workflow(
             "workflow": "release_started"
         }
 
-    except (GitError, RuntimeError, OSError) as e:
+    except (GitError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
         # A failed attempt before its release commit must be retryable and must
         # leave the caller's existing version-file/index state intact. Once a
         # commit exists, keep the release branch so a push can be retried.
@@ -564,37 +693,48 @@ def release_workflow(
             if locals().get("release_branch_created", False):
                 switched_back = False
                 try:
-                    run_git_command("switch", "--", base_branch, repo_path=repo_path)
+                    run_git_command(
+                        "switch", "--", base_branch, repo_path=repo_path,
+                        env=locals().get("release_env"),
+                    )
                     switched_back = True
                 except (GitError, RuntimeError, OSError) as cleanup_exc:
                     cleanup_errors.append(f"switch to {base_branch}: {cleanup_exc}")
                 if switched_back:
                     try:
-                        run_git_command("branch", "-D", "--", branch_name, repo_path=repo_path)
+                        run_git_command(
+                            "branch", "-D", "--", branch_name, repo_path=repo_path,
+                            env=locals().get("release_env"),
+                        )
                     except (GitError, RuntimeError, OSError) as cleanup_exc:
                         cleanup_errors.append(f"delete {branch_name}: {cleanup_exc}")
-            if index_snapshot is not None:
-                try:
-                    with atomic_write_path(index_path, mode=index_mode) as temporary:
-                        temporary.write_bytes(index_snapshot)
-                except (OSError, GitError, RuntimeError) as cleanup_exc:
-                    cleanup_errors.append(f"restore index: {cleanup_exc}")
             if cleanup_errors:
                 e = GitError(f"{e}; cleanup incomplete: {'; '.join(cleanup_errors)}")
+        if release_index is not None and release_index.exists():
+            if Path(f"{release_index}.lock").exists():
+                log_warning(
+                    f"Isolated release index lock left for recovery at {release_index}.lock; "
+                    "the caller index is unchanged"
+                )
+            else:
+                release_index.unlink(missing_ok=True)
         return {
-            "status": "failed",
+            "status": "pending_push" if release_committed else "failed",
             "error": str(e),
             "branch_name": branch_name,
             "version": version,
             "base_branch": base_branch
         }
+    finally:
+        if release_index is not None and release_index.exists() and not Path(f"{release_index}.lock").exists():
+            release_index.unlink(missing_ok=True)
 
 # A line assigning a string to a key named exactly ``version``, possibly
 # dotted (``project.version = ...``): ``python_version`` and
 # ``target-version`` do not match. Which table the line belongs to is decided
 # by parsing the result, not by this pattern.
 _TOML_VERSION_ASSIGNMENT = re.compile(
-    r"""^[ \t]*(?:[A-Za-z0-9_-]+[ \t]*\.[ \t]*)*version[ \t]*=[ \t]*"""
+    r"""^[ \t]*(?:[A-Za-z0-9_-]+[ \t]*\.[ \t]*)*(?:version|"version")[ \t]*=[ \t]*"""
     r"""(?P<quote>\"\"\"|'''|"|')(?P<value>[^\n]*?)(?P=quote)"""
 )
 _PYPROJECT_VERSION_KEYS = (("project", "version"), ("tool", "poetry", "version"))
@@ -695,12 +835,15 @@ def _update_version_files(version: str, repo_path: str) -> List[str]:
         "package.json"
     ]
 
-    updates: Dict[str, str] = {}
+    root = Path(repo_path).resolve(strict=True)
+    updates: Dict[str, tuple[Path, str]] = {}
     for filename in version_files:
         file_path = Path(repo_path) / filename
         if not file_path.exists():
             continue
-        content = file_path.read_text()
+        # Preserve CRLF files byte-for-byte outside the edited value. Text
+        # mode performs universal-newline conversion on some platforms.
+        content = file_path.read_bytes().decode("utf-8")
 
         # Update version in different file formats
         if filename in ["VERSION", "version.txt"]:
@@ -714,11 +857,19 @@ def _update_version_files(version: str, repo_path: str) -> List[str]:
             updated = re.sub(r'"version": "[^"]*"', f'"version": "{version}"', content)
 
         if updated != content:
-            updates[filename] = updated
+            target_path = file_path.resolve(strict=True) if file_path.is_symlink() else file_path
+            try:
+                target_name = target_path.relative_to(root).as_posix()
+            except ValueError as exc:
+                raise ValueError(
+                    f"version file {filename} resolves outside the repository"
+                ) from exc
+            updates[target_name] = (target_path, updated)
 
-    for filename, updated in updates.items():
-        file_path = Path(repo_path) / filename
-        file_path.write_text(updated)
+    for filename, (file_path, updated) in updates.items():
+        mode = stat.S_IMODE(file_path.stat().st_mode)
+        with atomic_write_path(file_path, mode=mode) as temporary:
+            temporary.write_bytes(updated.encode("utf-8"))
         log_info(f"Updated version in {filename}")
     return list(updates)
 

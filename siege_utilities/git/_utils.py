@@ -1,5 +1,6 @@
 """Shared internal helpers for the git sub-package."""
 
+import os
 import subprocess
 
 from siege_utilities.exceptions import GitError
@@ -10,7 +11,7 @@ __all__ = [
 
 
 def run_git_command(*args, repo_path: str = ".", check: bool = True,
-                    strip: bool = True) -> str:
+                    strip: bool = True, env: dict[str, str] | None = None) -> str:
     """Run a git command and return stdout.
 
     When ``check=True`` (default), raises ``GitError`` on non-zero exit.
@@ -30,6 +31,9 @@ def run_git_command(*args, repo_path: str = ".", check: bool = True,
         # to try/except.
     """
     try:
+        command_env = os.environ.copy()
+        if env is not None:
+            command_env.update(env)
         result = subprocess.run(
             ["git"] + list(args),
             cwd=repo_path,
@@ -37,6 +41,7 @@ def run_git_command(*args, repo_path: str = ".", check: bool = True,
             text=True,
             check=check,
             timeout=30,  # writing-code:15: bounded git wait
+            env=command_env,
         )
         return result.stdout.strip() if strip else result.stdout
     except subprocess.CalledProcessError as e:

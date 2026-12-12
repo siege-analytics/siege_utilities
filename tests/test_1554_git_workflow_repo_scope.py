@@ -240,7 +240,7 @@ def test_stale_upstream_tracking_ref_cannot_delete_unmerged_remote_commits(
                for message in warnings)
 
 
-def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo):
+def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo, monkeypatch):
     origin = work_repo.parent / "origin.git"
     _git(work_repo, "switch", "-c", "feature/z")
     (work_repo / "z.txt").write_text("z\n")
@@ -248,6 +248,15 @@ def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo):
     _git(work_repo, "commit", "-m", "z work")
     _git(work_repo, "push", "origin", "feature/z")
     _git(work_repo, "switch", "main")
+    expected_remote_tip = _git(work_repo, "rev-parse", "refs/remotes/origin/feature/z")
+    calls = []
+    original = git_workflow.run_git_command
+
+    def record_calls(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(git_workflow, "run_git_command", record_calls)
 
     result = complete_feature_workflow("feature/z", repo_path=str(work_repo), squash=False)
 
@@ -256,6 +265,37 @@ def test_branch_is_deleted_when_git_allows_it(work_repo, other_repo):
     assert result["remote_branch_deleted"] is True
     assert _git(work_repo, "branch", "--list", "feature/z") == ""
     assert _git(origin, "for-each-ref", "--format=%(refname)", "refs/heads/feature") == ""
+    delete_calls = [call for call in calls if call[0] == "push" and "--delete" in call]
+    assert delete_calls == [(
+        "push", f"--force-with-lease=refs/heads/feature/z:{expected_remote_tip}",
+        "--delete", "--", "origin", "refs/heads/feature/z",
+    )]
+
+
+def test_remote_delete_timeout_is_verified_after_the_merge(work_repo, other_repo, monkeypatch):
+    _git(work_repo, "switch", "-c", "feature/timeout-delete")
+    (work_repo / "timeout.txt").write_text("work\n")
+    _git(work_repo, "add", "timeout.txt")
+    _git(work_repo, "commit", "-m", "timeout delete work")
+    _git(work_repo, "push", "origin", "feature/timeout-delete")
+    _git(work_repo, "switch", "main")
+    original = git_workflow.run_git_command
+
+    def timeout_after_remote_delete(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if args[0] == "push" and "--delete" in args:
+            raise subprocess.TimeoutExpired(["git", *args], timeout=30)
+        return result
+
+    monkeypatch.setattr(git_workflow, "run_git_command", timeout_after_remote_delete)
+    result = complete_feature_workflow(
+        "feature/timeout-delete", repo_path=str(work_repo), squash=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["remote_branch_deleted"] is True
+    assert result["remote_branch_delete_status"] == "deleted"
+    assert _git(work_repo.parent / "origin.git", "for-each-ref", "--format=%(refname)", "refs/heads/feature") == ""
 
 
 def test_no_branch_is_deleted_when_not_requested(work_repo, other_repo):
@@ -407,6 +447,135 @@ def test_failed_release_restores_symlink_target_without_replacing_link(work_repo
     assert _git(work_repo, "branch", "--show-current") == "main"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+def test_release_commits_symlink_target_bytes_not_unchanged_link(work_repo, other_repo):
+    target = work_repo / "version.data"
+    target.write_text("1.2.0\n")
+    link = work_repo / "VERSION"
+    link.symlink_to("version.data")
+    _git(work_repo, "add", "VERSION", "version.data")
+    _git(work_repo, "commit", "-m", "add linked version file")
+    _git(work_repo, "push", "origin", "main")
+
+    result = release_workflow(
+        "1.3.0", base_branch="main", repo_path=str(work_repo), auto_push=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["committed_files"] == ["version.data"]
+    assert _git(work_repo, "show", "HEAD:version.data") == "1.3.0"
+    assert _git(work_repo, "show", "HEAD:VERSION") == "version.data"
+    assert link.is_symlink() and os.readlink(link) == "version.data"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+def test_version_symlink_target_must_stay_inside_repository(tmp_path):
+    external = tmp_path / "external-version.data"
+    external.write_text("1.0.0\n")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "VERSION").symlink_to(external)
+
+    with pytest.raises(ValueError, match="resolves outside the repository"):
+        _update_version_files("1.2.0", str(repo))
+
+    assert external.read_text() == "1.0.0\n"
+
+
+def test_version_update_requires_atomic_sibling_before_editing(tmp_path, monkeypatch):
+    version = tmp_path / "VERSION"
+    version.write_text("1.0.0\n")
+
+    def deny_atomic_write(*args, **kwargs):
+        raise PermissionError("cannot create sibling temporary file")
+
+    monkeypatch.setattr(git_workflow, "atomic_write_path", deny_atomic_write)
+    with pytest.raises(PermissionError, match="cannot create sibling"):
+        _update_version_files("1.2.0", str(tmp_path))
+
+    assert version.read_text() == "1.0.0\n"
+
+
+def test_release_rejects_precommit_hook_paths_outside_release_set_and_preserves_index(
+    work_repo, other_repo,
+):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    (work_repo / "notes.txt").write_text("caller staged work\n")
+    _git(work_repo, "add", "notes.txt")
+    index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
+    if not index_path.is_absolute():
+        index_path = work_repo / index_path
+    original_index = index_path.read_bytes()
+    surprise = work_repo / "surprise.txt"
+    surprise.write_text("hook-added content\n")
+    hook = work_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\ngit add surprise.txt\n")
+    hook.chmod(0o755)
+
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "pending_push", result
+    assert "outside the version-file set" in result["error"]
+    assert index_path.read_bytes() == original_index
+    assert "A  notes.txt" in _git(work_repo, "status", "--porcelain")
+    assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml\nsurprise.txt"
+    assert _git(work_repo, "branch", "--show-current") == "release/1.2.0"
+    assert _release_heads(work_repo) == ""
+
+
+def test_release_reports_timeout_after_verified_commit_as_success(
+    work_repo, other_repo, monkeypatch, warnings,
+):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    original = git_workflow.run_git_command
+    timed_out = False
+
+    def timeout_after_commit(*args, **kwargs):
+        nonlocal timed_out
+        result = original(*args, **kwargs)
+        if args[0] == "commit" and not timed_out:
+            timed_out = True
+            raise subprocess.TimeoutExpired(["git", *args], timeout=30)
+        return result
+
+    monkeypatch.setattr(git_workflow, "run_git_command", timeout_after_commit)
+    result = release_workflow(
+        "1.2.0", base_branch="main", repo_path=str(work_repo), auto_push=False,
+    )
+
+    assert result["status"] == "success", result
+    assert result["committed_files"] == ["pyproject.toml"]
+    assert _git(work_repo, "show", "HEAD:pyproject.toml") != PYPROJECT
+    assert any("timed out after HEAD advanced" in message for message in warnings)
+
+
+def test_release_timeout_before_commit_rolls_back_without_touching_caller_index(
+    work_repo, other_repo, monkeypatch,
+):
+    _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
+    (work_repo / "notes.txt").write_text("caller staged work\n")
+    _git(work_repo, "add", "notes.txt")
+    index_path = Path(_git(work_repo, "rev-parse", "--git-path", "index"))
+    if not index_path.is_absolute():
+        index_path = work_repo / index_path
+    original_index = index_path.read_bytes()
+    original = git_workflow.run_git_command
+
+    def timeout_before_commit(*args, **kwargs):
+        if args[0] == "commit":
+            raise subprocess.TimeoutExpired(["git", *args], timeout=30)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(git_workflow, "run_git_command", timeout_before_commit)
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
+
+    assert result["status"] == "failed", result
+    assert index_path.read_bytes() == original_index
+    assert "A  notes.txt" in _git(work_repo, "status", "--porcelain")
+    assert _git(work_repo, "branch", "--show-current") == "main"
+    assert _release_heads(work_repo) == ""
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
 def test_failed_release_preserves_executable_version_file_mode(work_repo, other_repo):
     _commit_and_push(work_repo, {
@@ -478,16 +647,15 @@ def test_failed_release_is_retryable_and_preserves_ignored_version_and_staged_wo
     assert _release_heads(work_repo) == ""
 
 
-@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
-                    reason="root ignores file modes")
-def test_unwritable_version_file_fails_the_release(work_repo, other_repo):
+def test_unwritable_version_file_fails_the_release(work_repo, other_repo, monkeypatch):
     _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT})
     before = _git(work_repo, "rev-parse", "HEAD")
-    (work_repo / "pyproject.toml").chmod(0o444)
-    try:
-        result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
-    finally:
-        (work_repo / "pyproject.toml").chmod(0o644)
+
+    def deny_atomic_write(*args, **kwargs):
+        raise PermissionError("cannot create sibling temporary file")
+
+    monkeypatch.setattr(git_workflow, "atomic_write_path", deny_atomic_write)
+    result = release_workflow("1.2.0", base_branch="main", repo_path=str(work_repo))
 
     assert result["status"] == "failed", result
     assert (work_repo / "pyproject.toml").read_text() == PYPROJECT
@@ -670,6 +838,10 @@ TOML_CORPUS = {
         '[project]\r\nname = "demo"\r\nversion = "1.0.0"\r\n\r\n'
         '[tool.mypy]\r\npython_version = "3.11"\r\n',
     ),
+    "quoted standalone project version key": (
+        "bump",
+        '[project]\nname = "demo"\n"version" = "1.0.0"\n',
+    ),
     "other keys ending in version inside [project]": (
         "bump",
         '[project]\nname = "demo"\nmin_version = "0.1"\napi-version = "2"\n'
@@ -694,8 +866,8 @@ def _leaves(value, prefix=""):
 
 def test_corpus_has_the_reviews_29_valid_inputs():
     valid = [name for name, (expected, _) in TOML_CORPUS.items() if expected != "invalid"]
-    assert len(TOML_CORPUS) == 31
-    assert len(valid) == 29
+    assert len(TOML_CORPUS) == 32
+    assert len(valid) == 30
 
 
 @pytest.mark.parametrize("name", sorted(TOML_CORPUS))
@@ -718,6 +890,10 @@ def test_pyproject_corpus(tmp_path, name):
         return
 
     after = path.read_bytes().decode("utf-8")
+    if name == "CRLF line endings":
+        assert path.read_bytes() == original.replace(
+            'version = "1.0.0"', 'version = "9.9.9"'
+        ).encode("utf-8")
     before_values = dict(_leaves(tomllib.loads(original)))
     after_values = dict(_leaves(tomllib.loads(after)))
     differing = {key for key in before_values.keys() | after_values.keys()

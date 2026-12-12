@@ -84,14 +84,20 @@ def test_atomic_write_path_publishes_requested_mode(tmp_path):
     assert stat.S_IMODE(target.stat().st_mode) == 0o751
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
 def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monkeypatch):
     target = tmp_path / "version-file"
     monkeypatch.delattr(operations.os, "fchmod", raising=False)
-
-    with operations.atomic_write_path(target, mode=0o644) as temporary:
-        temporary.write_bytes(b"version")
+    previous_mask = os.umask(0o277)
+    try:
+        with operations.atomic_write_path(target, mode=0o644) as temporary:
+            assert stat.S_IMODE(temporary.stat().st_mode) == 0o600
+            temporary.write_bytes(b"version")
+    finally:
+        os.umask(previous_mask)
 
     assert target.read_bytes() == b"version"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
 
 
 @pytest.mark.skipif(not hasattr(os, "fchmod"), reason="fchmod cleanup semantics")

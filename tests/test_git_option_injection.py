@@ -21,6 +21,7 @@ class GitRecorder:
         self.calls = []
         self.refs = {"refs/heads/feature/x", "refs/heads/release/1.2"}
         self.index_path = index_path
+        self.head = "a" * 40
 
     def __call__(self, *args, **kwargs):
         self.calls.append(args)
@@ -32,12 +33,21 @@ class GitRecorder:
         if args == ("branch", "-r"):
             return "\n".join(ref.removeprefix("refs/remotes/") for ref in self.refs
                              if ref.startswith("refs/remotes/"))
+        if args[:2] == ("rev-parse", "--verify") and args[-1] == "HEAD":
+            return self.head
         if args[:2] == ("rev-parse", "--verify"):
             return "a" * 40 if args[-1] in self.refs else ""
         if args == ("remote",):
             return "origin"
         if args == ("rev-parse", "--git-path", "index"):
             return str(self.index_path)
+        if args[0] == "commit":
+            self.head = "b" * 40
+            return ""
+        if args[:2] == ("diff-tree", "--no-commit-id"):
+            return "VERSION\0"
+        if args[:2] == ("ls-tree", "-z"):
+            return f"100644 blob {'c' * 40}\tVERSION\0"
         return ""
 
 
@@ -123,6 +133,11 @@ LIBRARY_OPTIONS = {
     "fetch": {"--no-tags", "--"},
     "rev-parse": {"--verify", "--git-path"},
     "rev-list": {"--oneline"},
+    "diff-index": {"--cached", "--name-only", "-z", "--"},
+    "diff-tree": {"--no-commit-id", "--name-only", "-r", "-z"},
+    "ls-tree": {"-z", "--"},
+    "update-index": {"--add", "--cacheinfo"},
+    "read-tree": set(),
     "switch": {"--", "-c", "--track", "--no-guess"},
     "push": {"--", "-u", "--force-with-lease", "--delete"},
     "pull": {"--", "--rebase"},
