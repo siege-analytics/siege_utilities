@@ -7,6 +7,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `release_workflow` now advances the real checkout index with the base branch
+  before creating its isolated release index. This keeps the caller's staged
+  work while avoiding stale staged reversions for files changed by the pull.
+  Repository, Git index, and version-file paths are resolved from the target
+  repository, including relative paths and directory symlinks. If a hook stages
+  an unexpected path into the release commit, that commit is reported as
+  `pending_push` only after the caller index is reconciled to its tree (#2145).
+
+- The public `spatial_data.download_dataset` wrapper (also exported as
+  `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
+  It called a `CensusDataSource.download_dataset` method that does not exist,
+  so every call raised `AttributeError`. It now delegates to
+  `fetch_geographic_boundaries`, so `state_fips` accepts a FIPS code,
+  abbreviation or name and the result is in the requested `crs`; on a
+  retrieval failure it logs the failed stage and message and returns `None`,
+  like `get_geographic_boundaries` (#1493).
+### BREAKING
+
+- `release_workflow` commits only the version files it changed (`VERSION`,
+  `version.txt`, `setup.py`, `pyproject.toml`, `package.json`) and returns
+  them as `committed_files`. Through 7.0.0 it ran `git add .`, so every
+  untracked file that `.gitignore` did not exclude (for example `.env` or
+  scratch output) and every change the caller had already staged in other
+  files went into the release commit and, with the default `auto_push=True`,
+  was pushed to `origin/release/<version>`. A changed version file that
+  `.gitignore` excludes is rewritten but not committed, with a warning. The
+  call returns `status: failed`, with no release commit and no push, when no
+  committable version file changes, when a version file cannot be read or
+  written (through 7.0.0 a write failure was only logged), or when
+  `pyproject.toml` is not valid TOML or its version cannot be rewritten
+  exactly (see Fixed). The workflow creates its `release/<version>` branch only
+  after it has prepared the version changes and confirmed that at least one
+  non-ignored version file can be committed. A failure before the release
+  commit restores the version-file and index state and removes a branch it
+  created; a push failure after commit leaves the branch available for retry.
+  **Migration:** commit any other changes the release needs before calling
+  `release_workflow`, and read `committed_files` (#1554).
+
+- `complete_feature_workflow` reports `status: success` when the merge and push
+  succeed but `git branch -d` refuses to delete the local feature branch (for
+  example after a squash merge, which `branch -d` does not count as merged).
+  The result has new `branch_deleted` and `remote_branch_deleted` keys. When
+  the local delete is refused, `origin/<feature_branch>` is **not** deleted,
+  because it may hold commits the merge did not include. When local deletion
+  succeeds, the workflow fetches the current remote tip and deletes it only if
+  that tip is included in the target branch, using a lease tied to the fetched
+  SHA so a newer teammate push is preserved. Deletion failures are logged as
+  warnings. Through 7.0.0 the call returned `status: failed`
+  although the target branch had already been pushed, and a retry could never
+  succeed. **Migration:** check `branch_deleted` and `remote_branch_deleted`,
+  and delete the branches yourself, once their commits are merged, when they
+  are `False` (#1554).
+
+### Fixed
+
+- `release_workflow` now stages its version update in an isolated Git index,
+  so unrelated caller staging and files added by hooks cannot silently enter
+  the release commit. It verifies the committed path set before pushing,
+  preserves symlink targets and line endings when updating version files, and
+  reports a commit timeout according to whether `HEAD` actually advanced.
+  `complete_feature_workflow` also returns its completed merge result when
+  remote branch cleanup times out, and reports whether cleanup was confirmed.
+
+- `release_workflow` (through `_update_version_files`) changes only
+  `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
+  rewritten in place on the line that assigns it, keeping its quote style and
+  any trailing comment, and the result is checked with `tomllib`: the rewrite
+  is used only if those keys, and nothing else, changed. Through 7.0.0 an
+  unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
+  `target-version` (ruff and black), and `version` keys in any other table,
+  including `[[array]]` tables and text inside multi-line strings. A version
+  that is `dynamic`, absent, or declared inside an inline table is not
+  rewritten (the last fails the release). In `setup.py`, keywords that end in
+  `version=` (such as `python_version=`) are no longer rewritten (#1554).
+
+### Security
+
+- Through 7.0.0, `release_workflow` committed and, by default, pushed every
+  untracked file that `.gitignore` did not exclude (see BREAKING). If it was
+  run with secrets or other private files present in the working tree, check
+  the `release/*` branches it created on the remote, and rotate any credential
+  found there (#1554).
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
