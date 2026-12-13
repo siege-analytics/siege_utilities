@@ -39,8 +39,10 @@ def test_storeminder_tokens_match_brand():
     assert theme.label == "StoreMinder"
     assert theme.color.primary == PRIMARY
     assert theme.color.surface == SURFACE
-    assert theme.typography.sans == "Alexandria"
-    assert theme.typography.mono == "Roboto Mono"
+    assert theme.typography.sans == "Arial"  # base body/data family
+    assert theme.typography.display == "Alexandria"  # headings / wordmark
+    assert theme.typography.callout == "Sora"  # callouts / emphasis
+    assert theme.typography.mono is None  # brand has no monospace face
     # Component-style hooks and template refs are carried, not just colours.
     assert theme.components.table.header_text == "#FFFFFF"
     assert theme.components.chart.palette == "Blues"
@@ -88,7 +90,9 @@ def test_to_branding_config_shape_and_values():
     assert bc["colors"]["primary"] == PRIMARY
     assert bc["colors"]["background"] == SURFACE
     assert bc["colors"]["text_color"] == theme.color.text_primary
-    assert bc["fonts"]["default_font"] == "Alexandria"
+    assert bc["fonts"]["default_font"] == "Arial"  # body/data
+    assert bc["fonts"]["display_font"] == "Alexandria"  # headings
+    assert bc["fonts"]["callout_font"] == "Sora"  # callouts
     body = bc["fonts"]["BodyText"]
     assert body["font_size"] == 11
     # leading = round(size * line_height) = round(11 * 1.4) = 15
@@ -109,11 +113,11 @@ def test_to_branding_model_builds_valid_brandingconfig():
     model = theme.to_branding_model()
     assert model.primary_color == PRIMARY
     assert model.background_color == SURFACE
-    assert model.secondary_font == "Roboto Mono"
+    assert model.secondary_font == "Sora"  # callout family
     assert model.chart_color_palette == "Blues"
     # The typed accessors reflect the theme.
     assert model.get_color_scheme()["primary"] == PRIMARY
-    assert model.get_typography_scheme()["primary_font"] == "Alexandria"
+    assert model.get_typography_scheme()["primary_font"] == "Arial"
 
 
 # ------------------------------------------------- end-to-end chart render ---
