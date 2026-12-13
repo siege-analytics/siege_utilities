@@ -31,6 +31,7 @@ _register([
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
 ], '.chart_generator')
 _register(['ClientBrandingManager'], '.client_branding')
+_register(['Theme', 'get_theme', 'list_themes'], '.theming')
 _register(['AnalyticsReportGenerator'], '.analytics_reports')
 _register(['SocialMediaReportGenerator'], '.social_media_reports')
 _register(['PowerPointGenerator'], '.powerpoint_generator')
@@ -84,6 +85,8 @@ __all__ = [
     'generate_chart_from_dataframe',
     # Branding
     'ClientBrandingManager',
+    # Theming
+    'Theme', 'get_theme', 'list_themes',
     # Image utilities
     'decode_rl_image', 'show_rl_image', 'save_rl_image',
     # Analytics

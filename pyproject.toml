@@ -399,6 +399,8 @@ siege_utilities = [
     # Hydra config dir (config/hydra_manager.py, enhanced_config.py, migration.py)
     "configs/*/*.yaml",
     "configs/*/*/*.yaml",
+    # reporting.theming.registry loads bundled theme token artifacts
+    "reporting/theming/tokens/*.theme.json",
 ]
 
 [tool.pytest.ini_options]

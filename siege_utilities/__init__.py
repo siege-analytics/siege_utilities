@@ -382,6 +382,10 @@ _register_lazy([
     'export_branding_config', 'import_branding_config', 'export_chart_type_config',
 ], '.reporting', deps=['matplotlib', 'reportlab'])
 
+# Theming layer is pydantic-only (no matplotlib/reportlab), so it stays
+# importable in core-only installs.
+_register_lazy(['Theme', 'get_theme', 'list_themes'], '.reporting.theming')
+
 _register_lazy(['ChartTypeRegistry'], '.reporting.chart_types', deps=['matplotlib'])
 _register_lazy(['PollingAnalyzer'], '.reporting.analytics.polling_analyzer', deps=['matplotlib'])
 
@@ -597,6 +601,10 @@ __all__ = [
     'generate_chart_from_dataframe',
     'get_report_output_directory',
     'import_branding_config',
+    # theming layer (pydantic-only; see .reporting.theming)
+    'Theme',
+    'get_theme',
+    'list_themes',
     # databricks (18 symbols, batch 3)
     # NOTE: `quote_ident` is intentionally not a top-level symbol.
     # Both `.databricks.lakehouse_federation` and `.trino.federation`
