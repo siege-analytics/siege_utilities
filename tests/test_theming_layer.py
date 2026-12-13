@@ -17,8 +17,8 @@ from pydantic import ValidationError
 
 from siege_utilities.reporting.theming import Theme, get_theme, list_themes
 
-SIGNAL_GREEN = "#97C148"
-SURFACE = "#0c0c0c"
+PRIMARY = "#1A2D7A"  # StoreMinder deep indigo
+SURFACE = "#FFFFFF"  # white page surface
 
 
 # ---------------------------------------------------------------- registry ---
@@ -37,17 +37,17 @@ def test_storeminder_tokens_match_brand():
     theme = get_theme("storeminder")
     assert theme.name == "storeminder"
     assert theme.label == "StoreMinder"
-    assert theme.color.primary == SIGNAL_GREEN
+    assert theme.color.primary == PRIMARY
     assert theme.color.surface == SURFACE
-    assert theme.typography.sans == "Inter"
-    assert theme.typography.mono == "JetBrains Mono"
+    assert theme.typography.sans == "Alexandria"
+    assert theme.typography.mono == "Roboto Mono"
     # Component-style hooks and template refs are carried, not just colours.
-    assert theme.components.table.header_text == SIGNAL_GREEN
-    assert theme.components.chart.palette == "Greens"
+    assert theme.components.table.header_text == "#FFFFFF"
+    assert theme.components.chart.palette == "Blues"
     assert theme.components.badge.radius == pytest.approx(8.0)
-    assert theme.templates.logo == "ourselves/storeminder/logo-wordmark"
-    # Chart series palette leads with the brand green.
-    assert theme.chart_series()[0] == SIGNAL_GREEN
+    assert theme.templates.logo == "ourselves/storeminder/logos/logo-wordmark"
+    # Chart series palette leads with the brand indigo.
+    assert theme.chart_series()[0] == PRIMARY
 
 
 def test_bundled_theme_is_portable_json_round_trips():
@@ -85,10 +85,10 @@ def test_to_branding_config_shape_and_values():
     theme = get_theme("storeminder")
     bc = theme.to_branding_config()
     assert bc["name"] == "StoreMinder"
-    assert bc["colors"]["primary"] == SIGNAL_GREEN
+    assert bc["colors"]["primary"] == PRIMARY
     assert bc["colors"]["background"] == SURFACE
     assert bc["colors"]["text_color"] == theme.color.text_primary
-    assert bc["fonts"]["default_font"] == "Inter"
+    assert bc["fonts"]["default_font"] == "Alexandria"
     body = bc["fonts"]["BodyText"]
     assert body["font_size"] == 11
     # leading = round(size * line_height) = round(11 * 1.4) = 15
@@ -107,13 +107,13 @@ def test_to_branding_config_is_readable_by_existing_brand_colors_seam():
 def test_to_branding_model_builds_valid_brandingconfig():
     theme = get_theme("storeminder")
     model = theme.to_branding_model()
-    assert model.primary_color == SIGNAL_GREEN
+    assert model.primary_color == PRIMARY
     assert model.background_color == SURFACE
-    assert model.secondary_font == "JetBrains Mono"
-    assert model.chart_color_palette == "Greens"
+    assert model.secondary_font == "Roboto Mono"
+    assert model.chart_color_palette == "Blues"
     # The typed accessors reflect the theme.
-    assert model.get_color_scheme()["primary"] == SIGNAL_GREEN
-    assert model.get_typography_scheme()["primary_font"] == "Inter"
+    assert model.get_color_scheme()["primary"] == PRIMARY
+    assert model.get_typography_scheme()["primary_font"] == "Alexandria"
 
 
 # ------------------------------------------------- end-to-end chart render ---
@@ -144,7 +144,7 @@ def test_storeminder_theme_drives_bar_chart_colour():
                                    "name", "value")
     bars = fig.axes[0].patches
     assert bars, "expected bar artists"
-    expected = mcolors.to_rgba(SIGNAL_GREEN)
+    expected = mcolors.to_rgba(PRIMARY)
     for bar in bars:
         assert mcolors.to_rgba(bar.get_facecolor()) == pytest.approx(expected)
 
@@ -162,5 +162,5 @@ def test_grouped_bars_lead_with_theme_primary():
     fig = harness.create_bar_chart(data, "name", "value", group_by="series")
     first_series_bar = fig.axes[0].patches[0]
     assert mcolors.to_rgba(first_series_bar.get_facecolor()) == pytest.approx(
-        mcolors.to_rgba(SIGNAL_GREEN)
+        mcolors.to_rgba(PRIMARY)
     )
