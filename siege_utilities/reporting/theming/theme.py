@@ -86,12 +86,26 @@ class ColorTokens(BaseModel):
 
 
 class TypographyScale(BaseModel):
-    """Font families and a point-size scale for print renderers."""
+    """Font families and a point-size scale for print renderers.
+
+    Families carry up to three brand roles: ``sans`` is the base body/data
+    family, ``display`` an optional heading/display family, and ``callout`` an
+    optional emphasis/callout family. ``display`` and ``callout`` fall back to
+    ``sans`` when unset, so a one-family theme still renders.
+    """
 
     model_config = {"extra": "forbid"}
 
-    sans: str = Field(min_length=1, description="Sans/body & heading family")
-    mono: str = Field(min_length=1, description="Monospace family for data & code")
+    sans: str = Field(min_length=1, description="Base body & data family")
+    display: Optional[str] = Field(
+        default=None, description="Display/heading family (falls back to sans)"
+    )
+    callout: Optional[str] = Field(
+        default=None, description="Callout/emphasis family (falls back to sans)"
+    )
+    mono: Optional[str] = Field(
+        default=None, description="Optional monospace family for data & code"
+    )
     serif: Optional[str] = Field(default=None, description="Optional serif family")
     hero: int = Field(default=44, ge=8, le=200)
     h1: int = Field(default=28, ge=8, le=120)
@@ -101,6 +115,14 @@ class TypographyScale(BaseModel):
     label: int = Field(default=9, ge=5, le=36)
     small: int = Field(default=8, ge=5, le=36)
     line_height: float = Field(default=1.4, gt=0.0, le=4.0)
+
+    def display_family(self) -> str:
+        """Heading/display family, falling back to the base ``sans`` family."""
+        return self.display or self.sans
+
+    def callout_family(self) -> str:
+        """Callout/emphasis family, falling back to the base ``sans`` family."""
+        return self.callout or self.sans
 
 
 class SpacingScale(BaseModel):
@@ -267,6 +289,8 @@ class Theme(BaseModel):
             },
             "fonts": {
                 "default_font": typo.sans,
+                "display_font": typo.display_family(),
+                "callout_font": typo.callout_family(),
                 "h1": {"font_size": typo.h1, "leading": _leading(typo.h1)},
                 "h2": {"font_size": typo.h2, "leading": _leading(typo.h2)},
                 "h3": {"font_size": typo.h3, "leading": _leading(typo.h3)},
@@ -297,7 +321,7 @@ class Theme(BaseModel):
             text_color=colour.text_primary,
             background_color=colour.surface,
             primary_font=typo.sans,
-            secondary_font=typo.mono,
+            secondary_font=typo.callout_family(),
             title_font_size=_clamp(typo.h1, 12, 72),
             subtitle_font_size=_clamp(typo.h2, 10, 48),
             body_font_size=_clamp(typo.body, 8, 24),

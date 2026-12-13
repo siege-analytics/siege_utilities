@@ -13,8 +13,10 @@
     "series": ["#1A2D7A", "#32B4E1", "#167C77", "#1572BD", "#D5DCF6"]
   },
   "typography": {
-    "sans": "Alexandria",
-    "mono": "Roboto Mono",
+    "sans": "Arial",
+    "display": "Alexandria",
+    "callout": "Sora",
+    "mono": null,
     "serif": null,
     "hero": 40,
     "h1": 24,
