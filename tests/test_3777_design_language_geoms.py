@@ -202,6 +202,13 @@ def test_histogram_draws_p50_and_p90_markers_by_default():
     assert len(verticals) == 2, "default percentiles p50 and p90 each draw a marker"
 
 
+def test_histogram_p50_uses_linear_quantile_for_even_sized_input():
+    ax, _ = _capture_axes("create_histogram", {"o": [1, 2]},
+                          value_column="o", percentiles=(50,))
+    marker = next(ln for ln in ax.lines if ln.get_linestyle() == "--")
+    assert list(marker.get_xdata()) == [1.5, 1.5]
+
+
 def test_histogram_percentiles_can_be_disabled():
     ax, _ = _capture_axes("create_histogram", {"o": list(range(1, 101))},
                           value_column="o", percentiles=())
@@ -254,6 +261,19 @@ def test_stacked_series_use_okabe_ito_colours():
         seen.append(faces.pop())
     expected = [mcolors.to_rgba(OKABE_ITO[i]) for i in range(len(seen))]
     assert seen == expected
+
+
+def test_stacked_mixed_sign_segments_use_separate_baselines():
+    frame = pd.DataFrame({
+        "cat": ["x", "x", "x", "x"],
+        "grp": ["a", "b", "c", "d"],
+        "val": [2.0, -3.0, 4.0, -1.0],
+    })
+    ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
+                          y_column="val", group_by="grp", chart_type="stacked")
+    patches = [container.patches[0] for container in ax.containers]
+    assert [patch.get_height() for patch in patches] == [2.0, -3.0, 4.0, -1.0]
+    assert [patch.get_y() for patch in patches] == [0.0, 0.0, 2.0, -3.0]
 
 
 def test_stacked_requires_group_by():
@@ -340,6 +360,14 @@ def test_status_strip_pads_short_rows_with_unknown_not_a_state():
     grid = ax.images[0].get_array()
     unknown_index = [c for c, _, _ in STATUS_STRIP_LEGEND].index("?")
     assert list(grid[1]) == [0, 0, unknown_index, unknown_index]
+
+
+def test_status_strip_ticks_are_centered_on_image_cells():
+    ax, _ = _capture_axes("create_status_strip",
+                          [{"name": "box", "slots": "UUUD"}],
+                          ticks=[(0, "00:00"), (3, "03:00")])
+    assert list(ax.get_xticks()) == [0, 3]
+    assert tuple(ax.images[0].get_extent()) == (-0.5, 3.5, 0.5, -0.5)
 
 
 def test_status_strip_custom_legend_must_include_unknown():

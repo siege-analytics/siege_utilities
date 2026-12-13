@@ -337,10 +337,9 @@ class DesignGeomsMixin:
             ax.hist(observations, bins=bins, color=primary,
                     edgecolor="white", linewidth=0.5)
 
-            srt = sorted(observations)
-            for idx, p in enumerate(percentiles or ()):
+            for p in percentiles or ():
                 colour = "#1a202c" if p <= 50 else accent
-                pos = srt[min(len(srt) - 1, round(p / 100 * (len(srt) - 1)))]
+                pos = float(np.percentile(observations, p, method="linear"))
                 ax.axvline(pos, color=colour, linewidth=2.2, linestyle="--")
                 ax.text(pos, ax.get_ylim()[1],
                         f" p{p} {_mpl(self._fmt(pos, value_format))}",
@@ -461,7 +460,7 @@ class DesignGeomsMixin:
                       cmap=ListedColormap([colours[c] for c in codes]))
             ax.set_yticks(range(len(kept)))
             ax.set_yticklabels([_mpl(r.get("name") or "") for r in kept], fontsize=6.5)
-            ax.set_xticks([i - 0.5 for i, _ in ticks])
+            ax.set_xticks([i for i, _ in ticks])
             ax.set_xticklabels([_mpl(lab) for _, lab in ticks], fontsize=7)
             ax.set_xlim(-0.5, strip_width - 0.5)
             for i in range(len(kept) + 1):
@@ -503,10 +502,12 @@ class DesignGeomsMixin:
         """Render a stacked bar chart (the ``chart_type="stacked"`` mode of
         ``create_bar_chart``).
 
-        Segments stack per category, one colour per series (Okabe-Ito), and the
-        column *total* is labelled on top. A missing (``None``/``NaN``)
-        category/series value contributes nothing — a gap, not a zero segment —
-        and a category with no data at all is not labelled.
+        Segments stack per category, one colour per series (Okabe-Ito), with
+        positive and negative values accumulated from separate zero baselines.
+        The column net *total* is labelled above the positive stack (or below an
+        all-negative stack). A missing (``None``/``NaN``) category/series value
+        contributes nothing — a gap, not a zero segment — and a category with
+        no data at all is not labelled.
 
         Requires ``group_by`` (the series dimension), mirroring the grouped-bar
         data model of ``create_bar_chart``.
@@ -553,25 +554,31 @@ class DesignGeomsMixin:
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
             fig.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1)
             positions = np.arange(len(grouped))
-            bottom = np.zeros(len(grouped))
+            positive_bottom = np.zeros(len(grouped))
+            negative_bottom = np.zeros(len(grouped))
             any_value = np.zeros(len(grouped), dtype=bool)
             for i, group in enumerate(grouped.columns):
                 values = grouped[group].to_numpy(dtype=float)
                 present = np.isfinite(values)       # NaN = gap, never a 0 segment
                 heights = np.where(present, values, 0.0)
-                ax.bar(positions, heights, width=0.6, bottom=bottom,
+                bottoms = np.where(heights >= 0, positive_bottom, negative_bottom)
+                ax.bar(positions, heights, width=0.6, bottom=bottoms,
                        color=OKABE_ITO[i % len(OKABE_ITO)], label=str(group))
-                bottom = bottom + heights
+                positive_bottom = positive_bottom + np.where(heights > 0, heights, 0.0)
+                negative_bottom = negative_bottom + np.where(heights < 0, heights, 0.0)
                 any_value = any_value | present
 
-            label_values = [b for b in bottom]
+            label_values = positive_bottom + negative_bottom
             if value_format is None:
                 value_format = self._default_value_format(
                     [b for b, ok in zip(label_values, any_value) if ok] or [0.0])
-            for xi, total, ok in zip(positions, label_values, any_value):
+            for xi, total, positive, negative, ok in zip(
+                    positions, label_values, positive_bottom, negative_bottom, any_value):
                 if ok:
-                    ax.text(xi, total, _mpl(format(total, value_format)),
-                            ha="center", va="bottom", fontsize=7.5, color="#1a202c")
+                    label_y = positive if positive > 0 else negative
+                    va = "bottom" if positive > 0 else "top"
+                    ax.text(xi, label_y, _mpl(format(total, value_format)),
+                            ha="center", va=va, fontsize=7.5, color="#1a202c")
 
             ax.set_xticks(positions)
             ax.set_xticklabels([_mpl(c) for c in grouped.index],
