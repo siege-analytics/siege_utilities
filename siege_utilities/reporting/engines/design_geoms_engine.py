@@ -194,9 +194,10 @@ class DesignGeomsMixin:
 
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e
 
     # ---- Cleveland dot plot ---------------------------------------------
 
@@ -222,8 +223,8 @@ class DesignGeomsMixin:
             width: Chart width in inches.
             height: Chart height in inches.
             value_format: Optional Python format spec for labels.
-            sort: Sort ascending so the largest reads at the top after the
-                y-axis is inverted.
+            sort: Sort by descending value so the largest reads at the top
+                after the y-axis is inverted.
             direct_labels: Place the value beside each dot.
 
         Returns:
@@ -253,7 +254,7 @@ class DesignGeomsMixin:
                 return self._create_placeholder_chart(
                     width, height, text="No data to plot")
             if sort:
-                pairs.sort(key=lambda p: p[1])
+                pairs.sort(key=lambda p: p[1], reverse=True)
 
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
             primary = self.default_colors['primary']
@@ -282,9 +283,10 @@ class DesignGeomsMixin:
 
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e
 
     # ---- histogram -------------------------------------------------------
 
@@ -355,9 +357,10 @@ class DesignGeomsMixin:
 
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e
 
     # ---- status panel ----------------------------------------------------
 
@@ -394,9 +397,10 @@ class DesignGeomsMixin:
             fig.patch.set_facecolor("#F7FAFC")
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, AttributeError, OSError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e
 
     # ---- availability / status strip ------------------------------------
 
@@ -428,8 +432,10 @@ class DesignGeomsMixin:
         Returns:
             ReportLab Image object, or a placeholder when there are no rows.
         """
-        kept = [r for r in (rows or []) if (r or {}).get("slots")]
-        if not kept:
+        kept = [r for r in (rows or []) if r]
+        slot_values = [str(r.get("slots") or "") for r in kept]
+        strip_width = max((len(slots) for slots in slot_values), default=0)
+        if not strip_width:
             return self._create_placeholder_chart(
                 width, height or 1.4, text="No rows to plot")
         if not MATPLOTLIB_AVAILABLE:
@@ -447,10 +453,9 @@ class DesignGeomsMixin:
                 raise ValueError("status strip legend must include the '?' (unknown) code")
             colours = {c: col for c, _, col in palette}
             unknown = codes.index("?")
-            strip_width = max(len(str(r["slots"])) for r in kept)
             grid = [[codes.index(c) if c in codes else unknown
-                     for c in str(r["slots"]).ljust(strip_width, "?")]
-                    for r in kept]
+                     for c in slots.ljust(strip_width, "?")]
+                    for slots in slot_values]
 
             if height is None:
                 height = 0.24 * len(kept) + 1.3
@@ -478,18 +483,19 @@ class DesignGeomsMixin:
                 spine.set_visible(False)
             ax.tick_params(axis="y", length=0)
 
+            fig.subplots_adjust(bottom=0.3)
             ax.legend(handles=[Patch(color=col, label=lab) for _c, lab, col in palette],
-                      loc="upper center",
-                      bbox_to_anchor=(0.5, -0.6 / max(1, len(kept)) - 0.04),
+                      loc="upper center", bbox_to_anchor=(0.5, -0.16),
                       ncol=len(palette), fontsize=7, frameon=False)
             if title:
                 ax.set_title(_mpl(title), fontsize=10)
 
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e
 
     # ---- stacked bar (chart_type="stacked" on create_bar_chart) ----------
 
@@ -602,6 +608,7 @@ class DesignGeomsMixin:
 
             return self._matplotlib_to_reportlab_image(fig, width, height)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError("Chart generation failed") from e
+        finally:
             if fig is not None:
                 plt.close(fig)
-            raise RuntimeError("Chart generation failed") from e

@@ -1,15 +1,20 @@
 {
   "added_symbols": [
     "CensusServerError",
-    "s2_cell_id_to_int64",
     "DEFAULT_ORS_BASE_URL",
     "DEFAULT_VALHALLA_BASE_URL",
-    "build_isochrone_request",
-    "get_isochrone",
-    "isochrone_to_geodataframe",
     "Theme",
+    "build_isochrone_request",
+    "create_dot_plot",
+    "create_histogram",
+    "create_sparkline",
+    "create_status_panel",
+    "create_status_strip",
+    "get_isochrone",
     "get_theme",
-    "list_themes"
+    "isochrone_to_geodataframe",
+    "list_themes",
+    "s2_cell_id_to_int64"
   ],
   "removed_symbols": [
     "user_config",

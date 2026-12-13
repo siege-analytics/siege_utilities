@@ -107,6 +107,36 @@ def _capture_axes(method, *args, **kwargs):
 
 # ── create_sparkline ─────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("method, args, kwargs", [
+    ("create_sparkline", ({"v": [1, 2]},), {"value_column": "v"}),
+    ("create_dot_plot", ({"name": ["A", "B"], "v": [1, 2]},),
+     {"label_column": "name", "value_column": "v"}),
+    ("create_histogram", ({"v": [1, 2]},), {"value_column": "v"}),
+    ("create_status_panel", ("A", "unavailable"), {}),
+    ("create_status_strip", ([{"name": "A", "slots": "U"}],), {}),
+    ("create_bar_chart", (pd.DataFrame({
+        "cat": ["A"], "grp": ["x"], "v": [1],
+    }),), {
+        "x_column": "cat", "y_column": "v", "group_by": "grp",
+        "chart_type": "stacked",
+    }),
+])
+@pytest.mark.parametrize("failure", [ImportError, RuntimeError])
+def test_conversion_failure_closes_figure_and_preserves_original_error(
+        monkeypatch, method, args, kwargs, failure):
+    import matplotlib.pyplot as plt
+
+    def fail_conversion(self, fig, width, height, **options):
+        raise failure("conversion failed")
+
+    monkeypatch.setattr(
+        ChartGenerator, "_matplotlib_to_reportlab_image", fail_conversion)
+    before = set(plt.get_fignums())
+    with pytest.raises(failure, match="conversion failed"):
+        getattr(ChartGenerator(), method)(*args, **kwargs)
+    assert set(plt.get_fignums()) == before
+
+
 def test_sparkline_renders_real_chart():
     _assert_real_png(_render_png("create_sparkline", {"v": [3, 5, 4, 8, 7]},
                                  value_column="v"))
@@ -164,12 +194,18 @@ def test_dot_plot_drops_none_category_instead_of_plotting_a_zero():
     assert len(full_ax.collections[0].get_offsets()) == 3
 
 
-def test_dot_plot_sorts_ascending_for_top_down_read():
+def test_dot_plot_sorts_largest_value_to_the_top():
     ax, _ = _capture_axes(
         "create_dot_plot", {"store": ["A", "B", "C"], "sales": [30, 10, 20]},
         label_column="store", value_column="sales", sort=True)
-    # Sorted ascending then y-axis inverted => largest reads at the top.
-    assert [t.get_text() for t in ax.get_yticklabels()] == ["B", "C", "A"]
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["A", "C", "B"]
+
+
+def test_dot_plot_preserves_input_order_when_sort_is_disabled():
+    ax, _ = _capture_axes(
+        "create_dot_plot", {"store": ["C", "A", "B"], "sales": [20, 30, 10]},
+        label_column="store", value_column="sales", sort=False)
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["C", "A", "B"]
 
 
 # ── create_histogram ─────────────────────────────────────────────────────
@@ -261,6 +297,20 @@ def test_stacked_series_use_okabe_ito_colours():
         seen.append(faces.pop())
     expected = [mcolors.to_rgba(OKABE_ITO[i]) for i in range(len(seen))]
     assert seen == expected
+
+
+def test_stacked_missing_category_has_no_total_but_real_zero_is_labeled():
+    frame = pd.DataFrame({
+        "cat": ["missing", "zero"],
+        "grp": ["a", "a"],
+        "val": [None, 0.0],
+    })
+    ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
+                          y_column="val", group_by="grp", chart_type="stacked")
+    labels = [tick.get_text() for tick in ax.get_xticklabels()]
+    totals = [(text.get_position()[0], text.get_text()) for text in ax.texts]
+    assert labels == ["missing", "zero"]
+    assert totals == [(1, "0")]
 
 
 def test_stacked_mixed_sign_segments_use_separate_baselines():
@@ -362,6 +412,23 @@ def test_status_strip_pads_short_rows_with_unknown_not_a_state():
     assert list(grid[1]) == [0, 0, unknown_index, unknown_index]
 
 
+def test_status_strip_one_lane_legend_fits_inside_figure_canvas():
+    ax, _ = _capture_axes("create_status_strip", [{"name": "A", "slots": "U"}])
+    legend = ax.get_legend()
+    assert legend is not None
+    fig = ax.figure
+    # Some supported Matplotlib configurations expose FigureCanvasBase here,
+    # which has no renderer. Use Agg explicitly because this assertion measures
+    # rendered geometry and does not depend on the active GUI backend.
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    bounds = legend.get_window_extent(canvas.get_renderer()).transformed(fig.transFigure.inverted())
+    assert bounds.x0 >= 0 and bounds.x1 <= 1
+    assert bounds.y0 >= 0 and bounds.y1 <= 1
+
+
 def test_status_strip_ticks_are_centered_on_image_cells():
     ax, _ = _capture_axes("create_status_strip",
                           [{"name": "box", "slots": "UUUD"}],
@@ -378,12 +445,24 @@ def test_status_strip_custom_legend_must_include_unknown():
     assert isinstance(exc.value.__cause__, ValueError)
 
 
-def test_status_strip_no_rows_returns_placeholder_not_an_error():
-    # The empty-rows branch returns a ReportLab placeholder image, so this one
-    # path genuinely needs reportlab (absent from the core / geo-no-GDAL envs).
+@pytest.mark.parametrize("rows", [[], [{"name": "empty", "slots": ""}]])
+def test_status_strip_without_any_slot_width_returns_placeholder(rows):
+    # The no-width branch returns a ReportLab placeholder image, so this path
+    # genuinely needs reportlab (absent from the core / geo-no-GDAL envs).
     pytest.importorskip("reportlab")
-    img = create_status_strip([])
+    img = create_status_strip(rows)
     _png_bytes(img)  # still a valid image (placeholder), not an exception
+
+
+def test_status_strip_keeps_empty_lane_as_unknown_when_other_lane_has_width():
+    ax, _ = _capture_axes("create_status_strip", [
+        {"name": "A", "slots": "UU"},
+        {"name": "B", "slots": ""},
+    ])
+    assert [tick.get_text() for tick in ax.get_yticklabels()] == ["A", "B"]
+    grid = ax.images[0].get_array()
+    unknown_index = [code for code, _, _ in STATUS_STRIP_LEGEND].index("?")
+    assert list(grid[1]) == [unknown_index, unknown_index]
 
 
 # ── public top-level wrappers ─────────────────────────────────────────────
