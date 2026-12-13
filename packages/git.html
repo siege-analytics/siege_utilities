@@ -9593,7 +9593,15 @@ and invalid git references.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.git.complete_feature_workflow">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.git.</span></span><span class="sig-name descname"><span class="pre">complete_feature_workflow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">feature_branch</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'main'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">squash</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delete_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/git_workflow.html#complete_feature_workflow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git.complete_feature_workflow" title="Link to this definition"></a></dt>
-<dd><p>Complete a feature workflow; reject invalid feature/target branch names.</p>
+<dd><p>Merge a feature branch into the target branch and push the target.</p>
+<p>Rejects invalid feature/target branch names before any git command. With
+<code class="docutils literal notranslate"><span class="pre">delete_branch</span></code>, the local feature branch is deleted with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">branch</span>
+<span class="pre">-d</span></code>; only when that succeeds is <code class="docutils literal notranslate"><span class="pre">origin/&lt;feature_branch&gt;</span></code> deleted too.
+A refused local delete (for example after a squash merge, which <code class="docutils literal notranslate"><span class="pre">-d</span></code>
+does not count as merged) is logged as a warning. Before deleting the
+remote branch, its current tip is fetched and checked against the pushed
+target; the remote delete uses a lease so a concurrent push is preserved.
+The result reports <code class="docutils literal notranslate"><span class="pre">branch_deleted</span></code> and <code class="docutils literal notranslate"><span class="pre">remote_branch_deleted</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -9632,7 +9640,17 @@ and invalid git references.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.git.release_workflow">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.git.</span></span><span class="sig-name descname"><span class="pre">release_workflow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'main'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auto_push</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/git_workflow.html#release_workflow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git.release_workflow" title="Link to this definition"></a></dt>
-<dd><p>Start a release workflow; reject invalid base branch names.</p>
+<dd><p>Create <code class="docutils literal notranslate"><span class="pre">release/&lt;version&gt;</span></code> from the base branch with a version commit.</p>
+<p>Rejects invalid base branch names and versions before any git command.
+The version is written to the version files present in <code class="docutils literal notranslate"><span class="pre">repo_path</span></code>
+(<code class="docutils literal notranslate"><span class="pre">VERSION</span></code>, <code class="docutils literal notranslate"><span class="pre">version.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">setup.py</span></code>, <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>,
+<code class="docutils literal notranslate"><span class="pre">package.json</span></code>), and only the changed files that git does not ignore
+are staged and committed; they are returned as <code class="docutils literal notranslate"><span class="pre">committed_files</span></code>.
+Changed files that <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> excludes are rewritten but not
+committed, with a warning. The result is <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">failed</span></code>, with no
+release commit and no push, when a version file cannot be read or
+written, when <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s version cannot be rewritten exactly,
+or when no committable version file changes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -9643,7 +9661,7 @@ and invalid git references.</p>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a> | <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]]</p>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a> | <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -10292,7 +10310,15 @@ Standardized workflows for feature development, releases, and hotfixes.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.git.git_workflow.complete_feature_workflow">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.git.git_workflow.</span></span><span class="sig-name descname"><span class="pre">complete_feature_workflow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">feature_branch</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'main'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">squash</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delete_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/git_workflow.html#complete_feature_workflow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git.git_workflow.complete_feature_workflow" title="Link to this definition"></a></dt>
-<dd><p>Complete a feature workflow; reject invalid feature/target branch names.</p>
+<dd><p>Merge a feature branch into the target branch and push the target.</p>
+<p>Rejects invalid feature/target branch names before any git command. With
+<code class="docutils literal notranslate"><span class="pre">delete_branch</span></code>, the local feature branch is deleted with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">branch</span>
+<span class="pre">-d</span></code>; only when that succeeds is <code class="docutils literal notranslate"><span class="pre">origin/&lt;feature_branch&gt;</span></code> deleted too.
+A refused local delete (for example after a squash merge, which <code class="docutils literal notranslate"><span class="pre">-d</span></code>
+does not count as merged) is logged as a warning. Before deleting the
+remote branch, its current tip is fetched and checked against the pushed
+target; the remote delete uses a lease so a concurrent push is preserved.
+The result reports <code class="docutils literal notranslate"><span class="pre">branch_deleted</span></code> and <code class="docutils literal notranslate"><span class="pre">remote_branch_deleted</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -10331,7 +10357,17 @@ Standardized workflows for feature development, releases, and hotfixes.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.git.git_workflow.release_workflow">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.git.git_workflow.</span></span><span class="sig-name descname"><span class="pre">release_workflow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_branch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'main'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auto_push</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/git_workflow.html#release_workflow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git.git_workflow.release_workflow" title="Link to this definition"></a></dt>
-<dd><p>Start a release workflow; reject invalid base branch names.</p>
+<dd><p>Create <code class="docutils literal notranslate"><span class="pre">release/&lt;version&gt;</span></code> from the base branch with a version commit.</p>
+<p>Rejects invalid base branch names and versions before any git command.
+The version is written to the version files present in <code class="docutils literal notranslate"><span class="pre">repo_path</span></code>
+(<code class="docutils literal notranslate"><span class="pre">VERSION</span></code>, <code class="docutils literal notranslate"><span class="pre">version.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">setup.py</span></code>, <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>,
+<code class="docutils literal notranslate"><span class="pre">package.json</span></code>), and only the changed files that git does not ignore
+are staged and committed; they are returned as <code class="docutils literal notranslate"><span class="pre">committed_files</span></code>.
+Changed files that <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> excludes are rewritten but not
+committed, with a warning. The result is <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">failed</span></code>, with no
+release commit and no push, when a version file cannot be read or
+written, when <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s version cannot be rewritten exactly,
+or when no committable version file changes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -10342,7 +10378,7 @@ Standardized workflows for feature development, releases, and hotfixes.</p>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a> | <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]]</p>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a> | <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -10612,7 +10648,7 @@ Standardized workflows for feature development, releases, and hotfixes.</p>
 <p id="module-siege_utilities.git._utils">Shared internal helpers for the git sub-package.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.git._utils.run_git_command">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.git._utils.</span></span><span class="sig-name descname"><span class="pre">run_git_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/_utils.html#run_git_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git._utils.run_git_command" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.git._utils.</span></span><span class="sig-name descname"><span class="pre">run_git_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/git/_utils.html#run_git_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.git._utils.run_git_command" title="Link to this definition"></a></dt>
 <dd><p>Run a git command and return stdout.</p>
 <p>When <code class="docutils literal notranslate"><span class="pre">check=True</span></code> (default), raises <code class="docutils literal notranslate"><span class="pre">GitError</span></code> on non-zero exit.
 When <code class="docutils literal notranslate"><span class="pre">check=False</span></code>, returns <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> on failure.</p>
@@ -10635,6 +10671,7 @@ space that <code class="docutils literal notranslate"><span class="pre">.strip()
 <li><p><strong>repo_path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
 <li><p><strong>check</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
 <li><p><strong>strip</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
+<li><p><strong>env</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>

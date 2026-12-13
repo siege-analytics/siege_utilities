@@ -10343,7 +10343,7 @@ result is always a non-empty string and the operation is idempotent
 
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.files.operations.atomic_write_path">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.files.operations.</span></span><span class="sig-name descname"><span class="pre">atomic_write_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/files/operations.html#atomic_write_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.files.operations.atomic_write_path" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.files.operations.</span></span><span class="sig-name descname"><span class="pre">atomic_write_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/files/operations.html#atomic_write_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.files.operations.atomic_write_path" title="Link to this definition"></a></dt>
 <dd><p>Context manager that yields a temporary path for writing, then
 atomically replaces the target on successful exit.</p>
 <p>Usage:</p>
@@ -10353,12 +10353,17 @@ atomically replaces the target on successful exit.</p>
 </pre></div>
 </div>
 <p>If writing or syncing the file raises, the temp file is cleaned up and
-the target is left unchanged. Files use mode 0666 filtered by the process
-umask, including replacements. This is for data, not credentials: use
-<code class="docutils literal notranslate"><span class="pre">secure_write_text</span></code> for secrets. Flush and close writers before exit.</p>
+the target is left unchanged. By default, files use mode 0666 filtered by
+the process umask, including replacements. Pass <code class="docutils literal notranslate"><span class="pre">mode</span></code> to atomically
+publish with an explicit permission mode. This is for data, not
+credentials: use <code class="docutils literal notranslate"><span class="pre">secure_write_text</span></code> for secrets. Flush and close
+writers before exit.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>target</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference internal" href="conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a>)</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>target</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference internal" href="conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a>)</p></li>
+<li><p><strong>mode</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Generator" title="(in Python v3.15)"><em>Generator</em></a>[<a class="reference internal" href="conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a>, None, None]</p>

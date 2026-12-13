@@ -9144,7 +9144,9 @@
 <span class="w">    </span><span class="sd">"""Reproject *gdf* to *crs* if it differs from the GeoDataFrame's current CRS.</span>
 
 <span class="sd">    If *crs* is ``None``, uses :func:`get_default_crs`.</span>
-<span class="sd">    Returns the GeoDataFrame unchanged if it is already in *crs* or is empty.</span>
+<span class="sd">    Returns the GeoDataFrame unchanged if it is already in *crs*. Empty</span>
+<span class="sd">    GeoDataFrames retain their rows (none) while their CRS metadata is still</span>
+<span class="sd">    normalized to the requested target.</span>
 
 <span class="sd">    When the GeoDataFrame has no CRS (``gdf.crs is None``) and a target is</span>
 <span class="sd">    specified, the target CRS is **set** (not reprojected) on the assumption</span>
@@ -9154,7 +9156,7 @@
     <span class="k">if</span> <span class="n">gdf</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="n">target</span> <span class="o">=</span> <span class="n">crs</span> <span class="ow">or</span> <span class="n">get_default_crs</span><span class="p">()</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">target</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">target</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">gdf</span>
     <span class="k">if</span> <span class="n">gdf</span><span class="o">.</span><span class="n">crs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>

@@ -9115,7 +9115,9 @@ Pure-Python modules (census_constants, geoid_utils) are importable without geopa
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.</span></span><span class="sig-name descname"><span class="pre">reproject_if_needed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">gdf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/crs.html#reproject_if_needed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.reproject_if_needed" title="Link to this definition"></a></dt>
 <dd><p>Reproject <em>gdf</em> to <em>crs</em> if it differs from the GeoDataFrame’s current CRS.</p>
 <p>If <em>crs</em> is <code class="docutils literal notranslate"><span class="pre">None</span></code>, uses <a class="reference internal" href="#siege_utilities.geo.get_default_crs" title="siege_utilities.geo.get_default_crs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_default_crs()</span></code></a>.
-Returns the GeoDataFrame unchanged if it is already in <em>crs</em> or is empty.</p>
+Returns the GeoDataFrame unchanged if it is already in <em>crs</em>. Empty
+GeoDataFrames retain their rows (none) while their CRS metadata is still
+normalized to the requested target.</p>
 <p>When the GeoDataFrame has no CRS (<code class="docutils literal notranslate"><span class="pre">gdf.crs</span> <span class="pre">is</span> <span class="pre">None</span></code>) and a target is
 specified, the target CRS is <strong>set</strong> (not reprojected) on the assumption
 that the data is already in the target CRS. A warning is logged because
@@ -10935,18 +10937,25 @@ Historical <code class="docutils literal notranslate"><span class="pre">List[str
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.geo.download_dataset">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.</span></span><span class="sig-name descname"><span class="pre">download_dataset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">year</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geographic_level</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_fips</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">crs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/spatial_data.html#download_dataset"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.download_dataset" title="Link to this definition"></a></dt>
-<dd><p>Download Census dataset.</p>
+<dd><p>Download Census TIGER/Line boundaries via <a class="reference internal" href="#siege_utilities.geo.fetch_geographic_boundaries" title="siege_utilities.geo.fetch_geographic_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">fetch_geographic_boundaries()</span></code></a>.</p>
+<p>Returns the boundary GeoDataFrame, or None when retrieval fails; the
+failure is logged with its stage and message. Use
+<a class="reference internal" href="#siege_utilities.geo.fetch_geographic_boundaries" title="siege_utilities.geo.fetch_geographic_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">fetch_geographic_boundaries()</span></code></a> directly for structured diagnostics.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Census year.</p></li>
-<li><p><strong>geographic_level</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geographic level.</p></li>
-<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – State FIPS code.</p></li>
+<li><p><strong>geographic_level</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geographic level (state, county, tract, etc.).</p></li>
+<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – State FIPS code, abbreviation or name (required for
+state-scoped levels such as tract).</p></li>
 <li><p><strong>crs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Output CRS. Defaults to <a class="reference internal" href="#siege_utilities.geo.crs.get_default_crs" title="siege_utilities.geo.crs.get_default_crs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_default_crs()</span></code></a>.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.html#geopandas.GeoDataFrame" title="(in GeoPandas v1.2.1)">geopandas.GeoDataFrame</a> | None</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>GeoDataFrame with boundaries in <em>crs</em>, or None if retrieval failed.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.html#geopandas.GeoDataFrame" title="(in GeoPandas v1.2.1)">geopandas.GeoDataFrame</a> | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -17036,18 +17045,25 @@ or None when the source reports no data.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.geo.spatial_data.download_dataset">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.spatial_data.</span></span><span class="sig-name descname"><span class="pre">download_dataset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">year</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geographic_level</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_fips</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">crs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/spatial_data.html#download_dataset"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.spatial_data.download_dataset" title="Link to this definition"></a></dt>
-<dd><p>Download Census dataset.</p>
+<dd><p>Download Census TIGER/Line boundaries via <a class="reference internal" href="#siege_utilities.geo.spatial_data.fetch_geographic_boundaries" title="siege_utilities.geo.spatial_data.fetch_geographic_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">fetch_geographic_boundaries()</span></code></a>.</p>
+<p>Returns the boundary GeoDataFrame, or None when retrieval fails; the
+failure is logged with its stage and message. Use
+<a class="reference internal" href="#siege_utilities.geo.spatial_data.fetch_geographic_boundaries" title="siege_utilities.geo.spatial_data.fetch_geographic_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">fetch_geographic_boundaries()</span></code></a> directly for structured diagnostics.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Census year.</p></li>
-<li><p><strong>geographic_level</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geographic level.</p></li>
-<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – State FIPS code.</p></li>
+<li><p><strong>geographic_level</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geographic level (state, county, tract, etc.).</p></li>
+<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – State FIPS code, abbreviation or name (required for
+state-scoped levels such as tract).</p></li>
 <li><p><strong>crs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Output CRS. Defaults to <a class="reference internal" href="#siege_utilities.geo.crs.get_default_crs" title="siege_utilities.geo.crs.get_default_crs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_default_crs()</span></code></a>.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.html#geopandas.GeoDataFrame" title="(in GeoPandas v1.2.1)">geopandas.GeoDataFrame</a> | None</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>GeoDataFrame with boundaries in <em>crs</em>, or None if retrieval failed.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.html#geopandas.GeoDataFrame" title="(in GeoPandas v1.2.1)">geopandas.GeoDataFrame</a> | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -18304,7 +18320,9 @@ subtle source of transposed lat/lon bugs.</p>
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.crs.</span></span><span class="sig-name descname"><span class="pre">reproject_if_needed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">gdf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/crs.html#reproject_if_needed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.crs.reproject_if_needed" title="Link to this definition"></a></dt>
 <dd><p>Reproject <em>gdf</em> to <em>crs</em> if it differs from the GeoDataFrame’s current CRS.</p>
 <p>If <em>crs</em> is <code class="docutils literal notranslate"><span class="pre">None</span></code>, uses <a class="reference internal" href="#siege_utilities.geo.crs.get_default_crs" title="siege_utilities.geo.crs.get_default_crs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_default_crs()</span></code></a>.
-Returns the GeoDataFrame unchanged if it is already in <em>crs</em> or is empty.</p>
+Returns the GeoDataFrame unchanged if it is already in <em>crs</em>. Empty
+GeoDataFrames retain their rows (none) while their CRS metadata is still
+normalized to the requested target.</p>
 <p>When the GeoDataFrame has no CRS (<code class="docutils literal notranslate"><span class="pre">gdf.crs</span> <span class="pre">is</span> <span class="pre">None</span></code>) and a target is
 specified, the target CRS is <strong>set</strong> (not reprojected) on the assumption
 that the data is already in the target CRS. A warning is logged because

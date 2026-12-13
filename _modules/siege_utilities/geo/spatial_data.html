@@ -11733,16 +11733,32 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">crs</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">GeoDataFrame</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Download Census dataset.</span>
+<span class="w">    </span><span class="sd">"""Download Census TIGER/Line boundaries via :func:`fetch_geographic_boundaries`.</span>
+
+<span class="sd">    Returns the boundary GeoDataFrame, or None when retrieval fails; the</span>
+<span class="sd">    failure is logged with its stage and message. Use</span>
+<span class="sd">    :func:`fetch_geographic_boundaries` directly for structured diagnostics.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        year: Census year.</span>
-<span class="sd">        geographic_level: Geographic level.</span>
-<span class="sd">        state_fips: State FIPS code.</span>
+<span class="sd">        geographic_level: Geographic level (state, county, tract, etc.).</span>
+<span class="sd">        state_fips: State FIPS code, abbreviation or name (required for</span>
+<span class="sd">            state-scoped levels such as tract).</span>
 <span class="sd">        crs: Output CRS. Defaults to :func:`~siege_utilities.geo.crs.get_default_crs`.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        GeoDataFrame with boundaries in *crs*, or None if retrieval failed.</span>
 <span class="sd">    """</span>
-    <span class="n">gdf</span> <span class="o">=</span> <span class="n">_get_census_source</span><span class="p">()</span><span class="o">.</span><span class="n">download_dataset</span><span class="p">(</span><span class="n">year</span><span class="p">,</span> <span class="n">geographic_level</span><span class="p">,</span> <span class="n">state_fips</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">reproject_if_needed</span><span class="p">(</span><span class="n">gdf</span><span class="p">,</span> <span class="n">crs</span><span class="p">)</span></div>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">fetch_geographic_boundaries</span><span class="p">(</span>
+        <span class="n">year</span><span class="o">=</span><span class="n">year</span><span class="p">,</span>
+        <span class="n">geographic_level</span><span class="o">=</span><span class="n">geographic_level</span><span class="p">,</span>
+        <span class="n">state_fips</span><span class="o">=</span><span class="n">state_fips</span><span class="p">,</span>
+        <span class="n">crs</span><span class="o">=</span><span class="n">crs</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">geodataframe</span>
+    <span class="n">log</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Boundary retrieval failed at stage '</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">error_stage</span><span class="si">}</span><span class="s2">': </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">message</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span></div>
 
 
 <span class="c1"># Lazy singletons — avoid network I/O on module import.</span>
