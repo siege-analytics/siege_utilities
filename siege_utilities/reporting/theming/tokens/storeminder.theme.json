@@ -1,28 +1,28 @@
 {
   "name": "storeminder",
   "label": "StoreMinder",
-  "description": "StoreMinder deck/report theme: Signal Green on a dark tactical surface, Inter + JetBrains Mono. Seeded from the Siege Analytics design language.",
+  "description": "StoreMinder brand theme derived from the StoreMinder master deck: deep indigo (#1A2D7A) on a white surface, steel-blue / teal / cyan accents, pale-blue card surfaces and slate-grey supporting text. Display type is Alexandria (wordmark, headings, the 'Run better stores. Automatically.' tagline), body/data type is Arial with Sora for callouts. Replaces the seeded Siege Signal-Green placeholder.",
   "color": {
-    "primary": "#97C148",
-    "secondary": "#dee583",
-    "accent": "#a8d454",
-    "surface": "#0c0c0c",
-    "surface_raised": "#141414",
-    "text_primary": "#e0e0e0",
-    "text_secondary": "#a0a0a0",
-    "series": ["#97C148", "#a8d454", "#dee583", "#3c5a3a", "#c8e6a0"]
+    "primary": "#1A2D7A",
+    "secondary": "#164E83",
+    "accent": "#167C77",
+    "surface": "#FFFFFF",
+    "surface_raised": "#ECF0FA",
+    "text_primary": "#1F1E1E",
+    "text_secondary": "#56677A",
+    "series": ["#1A2D7A", "#32B4E1", "#167C77", "#1572BD", "#D5DCF6"]
   },
   "typography": {
-    "sans": "Inter",
-    "mono": "JetBrains Mono",
+    "sans": "Alexandria",
+    "mono": "Roboto Mono",
     "serif": null,
-    "hero": 44,
-    "h1": 28,
-    "h2": 20,
-    "h3": 16,
+    "hero": 40,
+    "h1": 24,
+    "h2": 18,
+    "h3": 14,
     "body": 11,
     "label": 9,
-    "small": 8,
+    "small": 7,
     "line_height": 1.4
   },
   "spacing": {
@@ -35,33 +35,33 @@
   },
   "components": {
     "table": {
-      "header_bg": "#141414",
-      "header_text": "#97C148",
-      "row_bg": "#0c0c0c",
-      "row_bg_alt": "#141414",
-      "grid": "#2a2a2a",
-      "text": "#e0e0e0"
+      "header_bg": "#1A2D7A",
+      "header_text": "#FFFFFF",
+      "row_bg": "#FFFFFF",
+      "row_bg_alt": "#ECF0FA",
+      "grid": "#D5DCF6",
+      "text": "#1F1E1E"
     },
     "badge": {
-      "bg": "#1f2d16",
-      "text": "#c8e6a0",
+      "bg": "#E9F1FC",
+      "text": "#1A2D7A",
       "radius": 8.0
     },
     "card": {
-      "bg": "#141414",
-      "border": "#2a2a2a",
-      "radius": 6.0
+      "bg": "#F6F8FC",
+      "border": "#D5DCF6",
+      "radius": 8.0
     },
     "chart": {
-      "palette": "Greens",
-      "background": "#0c0c0c",
-      "grid": "#2a2a2a"
+      "palette": "Blues",
+      "background": "#FFFFFF",
+      "grid": "#D5DCF6"
     }
   },
   "templates": {
-    "slide_master": "storeminder-dark",
+    "slide_master": "storeminder-light",
     "page_template": "storeminder-report",
-    "logo": "ourselves/storeminder/logo-wordmark",
-    "brand_mark": "ourselves/storeminder/icon-mark"
+    "logo": "ourselves/storeminder/logos/logo-wordmark",
+    "brand_mark": "ourselves/storeminder/logos/icon-mark"
   }
 }
