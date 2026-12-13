@@ -386,6 +386,12 @@ _register_lazy([
 # importable in core-only installs.
 _register_lazy(['Theme', 'get_theme', 'list_themes'], '.reporting.theming')
 
+# Design-asset registry (pydantic + pyyaml only; resolves a Theme's logo /
+# brand-mark asset keys to local files). Core-only safe, like the theming layer.
+_register_lazy(
+    ['AssetRegistry', 'get_asset', 'list_assets'], '.reporting.theming.assets'
+)
+
 _register_lazy(['ChartTypeRegistry'], '.reporting.chart_types', deps=['matplotlib'])
 _register_lazy(['PollingAnalyzer'], '.reporting.analytics.polling_analyzer', deps=['matplotlib'])
 
@@ -605,6 +611,10 @@ __all__ = [
     'Theme',
     'get_theme',
     'list_themes',
+    # design-asset registry (see .reporting.theming.assets)
+    'AssetRegistry',
+    'get_asset',
+    'list_assets',
     # databricks (18 symbols, batch 3)
     # NOTE: `quote_ident` is intentionally not a top-level symbol.
     # Both `.databricks.lakehouse_federation` and `.trino.federation`
