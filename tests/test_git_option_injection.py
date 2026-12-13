@@ -22,6 +22,8 @@ class GitRecorder:
         self.refs = {"refs/heads/feature/x", "refs/heads/release/1.2"}
         self.index_path = index_path
         self.head = "a" * 40
+        self.remote_tips = ["d" * 40]
+        self.remote_tip_lookups = 0
 
     def __call__(self, *args, **kwargs):
         self.calls.append(args)
@@ -35,8 +37,15 @@ class GitRecorder:
                              if ref.startswith("refs/remotes/"))
         if args[:2] == ("rev-parse", "--verify") and args[-1] == "HEAD":
             return self.head
+        if args[:2] == ("rev-parse", "--verify") and args[-1] == "refs/remotes/origin/feature/x":
+            tip = self.remote_tips[min(self.remote_tip_lookups, len(self.remote_tips) - 1)]
+            self.remote_tip_lookups += 1
+            return tip
         if args[:2] == ("rev-parse", "--verify"):
             return "a" * 40 if args[-1] in self.refs else ""
+        if args[0] == "fetch":
+            self.refs.add("refs/remotes/origin/feature/x")
+            return ""
         if args == ("remote",):
             return "origin"
         if args == ("rev-parse", "--git-path", "index"):
@@ -216,3 +225,23 @@ def test_empty_branch_name_keeps_current_branch_push_and_pull(monkeypatch):
     operations.push_branch(branch_name="")
     operations.pull_branch(branch_name="")
     assert calls == [("push", "--", "origin"), ("pull", "--", "origin")]
+
+
+def test_remote_branch_delete_uses_the_captured_tip_lease(recorder):
+    captured_tip = "f" * 40
+    recorder.remote_tips = [captured_tip, "g" * 40]
+
+    result = workflow.complete_feature_workflow(
+        "feature/x", target_branch="develop", delete_branch=True,
+    )
+
+    assert result["status"] == "success", result
+    assert result["remote_branch_deleted"] is True
+    assert (
+        "fetch", "--no-tags", "--", "origin",
+        "+refs/heads/feature/x:refs/remotes/origin/feature/x",
+    ) in recorder.calls
+    assert (
+        "push", "--force-with-lease=refs/heads/feature/x:" + captured_tip,
+        "--delete", "--", "origin", "refs/heads/feature/x",
+    ) in recorder.calls
