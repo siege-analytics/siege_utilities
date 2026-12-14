@@ -12,7 +12,12 @@
     "list_themes",
     "AssetRegistry",
     "get_asset",
-    "list_assets"
+    "list_assets",
+    "create_dot_plot",
+    "create_histogram",
+    "create_sparkline",
+    "create_status_panel",
+    "create_status_strip"
   ],
   "removed_symbols": [
     "user_config",

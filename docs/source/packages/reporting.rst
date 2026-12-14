@@ -31,6 +31,32 @@ Charts and Visualization
    :members:
    :show-inheritance:
 
+Design-language charts
+~~~~~~~~~~~~~~~~~~~~~~
+
+These opt-in chart methods return ReportLab images. Install the ``reporting``
+extra for Matplotlib and ReportLab. The five ``create_*`` methods below also
+have top-level ``siege_utilities`` wrappers.
+
+* ``create_sparkline`` draws a compact trend, marking the last observation.
+  Missing values break the line rather than dipping to zero.
+* ``create_dot_plot`` ranks categories by a single numeric value, omitting
+  missing observations. Pass ``sort=False`` to retain input order.
+* ``create_histogram`` bins raw observations, excluding missing values. The
+  default p50 and p90 markers use linear interpolation; pass
+  ``percentiles=()`` to hide them.
+* ``create_status_panel`` renders a title and a message in place of a chart,
+  for example when a metric was not collected.
+* ``create_status_strip`` uses one lane per entity. Supply rows with ``name``
+  and a string of one-character ``slots``. The default codes are ``U`` (up),
+  ``D`` (down), ``M`` (maintenance), and ``?`` (unknown). Short lanes are
+  padded with ``?``; custom legends must include it.
+
+For composition, pass ``chart_type="stacked"`` and a ``group_by`` column to
+``create_bar_chart``. Positive and negative segments stack independently; the
+label shows the net total. An all-missing category has no total label, unlike
+a category with a real zero. Existing bar modes are unchanged.
+
 Chart Engines
 -------------
 
