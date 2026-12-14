@@ -5,7 +5,7 @@ Supports multiple chart types, maps, and data sources including pandas and Spark
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Any, Optional, Union
+from typing import Dict, List, Any, Mapping, Optional, Sequence, Tuple, Union
 
 # Core plotting libraries. seaborn is optional and guarded separately so a
 # missing seaborn never disables matplotlib (#2041).
@@ -553,7 +553,7 @@ def create_sparkline(data: Union['pd.DataFrame', Dict[str, Any]],
                      title: str = "",
                      width: float = 4.0,
                      height: float = 1.0,
-                     **kwargs) -> 'Image':
+                     **kwargs: Any) -> 'Image':
     """Standalone function to create an axis-free micro-trend sparkline.
 
     Args:
@@ -583,7 +583,7 @@ def create_dot_plot(data: Union['pd.DataFrame', Dict[str, Any]],
                     title: str = "",
                     width: float = 6.0,
                     height: float = 4.0,
-                    **kwargs) -> 'Image':
+                    **kwargs: Any) -> 'Image':
     """Standalone function to create a Cleveland dot plot.
 
     Args:
@@ -613,7 +613,7 @@ def create_histogram(data: Union['pd.DataFrame', Dict[str, Any]],
                     title: str = "",
                     width: float = 6.0,
                     height: float = 4.0,
-                    **kwargs) -> 'Image':
+                    **kwargs: Any) -> 'Image':
     """Standalone function to create a first-class histogram with percentile markers.
 
     Args:
@@ -641,7 +641,7 @@ def create_status_panel(title: str,
                        message: str,
                        width: float = 6.0,
                        height: float = 1.4,
-                       **kwargs) -> 'Image':
+                       **kwargs: Any) -> 'Image':
     """Standalone function to create a captioned absence-is-not-zero placeholder.
 
     Args:
@@ -661,12 +661,12 @@ def create_status_panel(title: str,
     )
 
 
-def create_status_strip(rows: List[Dict[str, Any]],
-                       ticks: Optional[List] = None,
+def create_status_strip(rows: Sequence[Mapping[str, Any]],
+                       ticks: Optional[Sequence[Tuple[int, str]]] = None,
                        title: Optional[str] = None,
                        width: float = 7.5,
                        height: Optional[float] = None,
-                       **kwargs) -> 'Image':
+                       **kwargs: Any) -> 'Image':
     """Standalone function to create a categorical availability/status strip.
 
     Args:

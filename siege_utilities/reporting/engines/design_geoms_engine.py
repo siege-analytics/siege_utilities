@@ -134,9 +134,9 @@ class DesignGeomsMixin:
     # ---- sparkline -------------------------------------------------------
 
     def create_sparkline(self, data: Union["pd.DataFrame", Dict[str, Any]],
-                         value_column: str = None, title: str = "",
+                         value_column: Optional[str] = None, title: str = "",
                          width: float = 4.0, height: float = 1.0,
-                         value_format: str = None,
+                         value_format: Optional[str] = None,
                          show_last_label: bool = True) -> Image:
         """Create an axis-free micro-trend sparkline from one numeric series.
 
@@ -202,9 +202,9 @@ class DesignGeomsMixin:
     # ---- Cleveland dot plot ---------------------------------------------
 
     def create_dot_plot(self, data: Union["pd.DataFrame", Dict[str, Any]],
-                        label_column: str = None, value_column: str = None,
+                        label_column: Optional[str] = None, value_column: Optional[str] = None,
                         title: str = "", width: float = 6.0, height: float = 4.0,
-                        value_format: str = None, sort: bool = True,
+                        value_format: Optional[str] = None, sort: bool = True,
                         direct_labels: bool = True) -> Image:
         """Create a Cleveland dot plot: sorted categories, a leader line to a
         dot, and a direct value label (distinct from ``create_scatter_plot``,
@@ -291,10 +291,10 @@ class DesignGeomsMixin:
     # ---- histogram -------------------------------------------------------
 
     def create_histogram(self, data: Union["pd.DataFrame", Dict[str, Any]],
-                        value_column: str = None, title: str = "",
+                        value_column: Optional[str] = None, title: str = "",
                         width: float = 6.0, height: float = 4.0,
-                        bins: int = None, percentiles: Sequence[int] = (50, 90),
-                        value_format: str = None) -> Image:
+                        bins: Optional[int] = None, percentiles: Sequence[int] = (50, 90),
+                        value_format: Optional[str] = None) -> Image:
         """Create a first-class histogram of one raw numeric series, with
         optional percentile markers (p50/p90 by default).
 
@@ -406,9 +406,9 @@ class DesignGeomsMixin:
 
     def create_status_strip(self, rows: Sequence[Mapping[str, Any]],
                            ticks: Sequence[Tuple[int, str]] = (),
-                           title: str = None,
-                           legend: Sequence[Tuple[str, str, str]] = None,
-                           width: float = 7.5, height: float = None) -> Image:
+                           title: Optional[str] = None,
+                           legend: Optional[Sequence[Tuple[str, str, str]]] = None,
+                           width: float = 7.5, height: Optional[float] = None) -> Image:
         """Create a categorical state strip: one horizontal lane per entity, each
         cell a coloured state over time, with a legend.
 
@@ -500,11 +500,11 @@ class DesignGeomsMixin:
     # ---- stacked bar (chart_type="stacked" on create_bar_chart) ----------
 
     def _render_stacked_bar(self, data: Union["pd.DataFrame", Dict[str, Any]],
-                           x_column: str = None, y_column: str = None,
-                           group_by: str = None, title: str = "",
+                           x_column: Optional[str] = None, y_column: Optional[str] = None,
+                           group_by: Optional[str] = None, title: str = "",
                            width: float = 6.0, height: float = 4.0,
                            show_legend: bool = True, legend_position: str = "best",
-                           value_format: str = None) -> Image:
+                           value_format: Optional[str] = None) -> Image:
         """Render a stacked bar chart (the ``chart_type="stacked"`` mode of
         ``create_bar_chart``).
 
