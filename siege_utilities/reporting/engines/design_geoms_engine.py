@@ -552,8 +552,11 @@ class DesignGeomsMixin:
                 'category': x_values, 'group': df[group_by].tolist(), 'value': y_values,
             }).groupby(['category', 'group'], sort=False, dropna=False,
                        observed=True)['value'].sum(min_count=1).unstack('group')
-            grouped = grouped.reindex(index=pd.Index(x_values).unique(),
-                                      columns=pd.unique(df[group_by]))
+            category_order = [np.nan if pd.isna(value) else value
+                              for value in pd.Index(x_values).unique()]
+            group_order = [np.nan if pd.isna(value) else value
+                           for value in pd.unique(df[group_by])]
+            grouped = grouped.reindex(index=category_order, columns=group_order)
             if grouped.empty:
                 raise ValueError("No grouped values found in data for bar chart")
 
@@ -599,10 +602,13 @@ class DesignGeomsMixin:
             if show_legend:
                 handles, labels = ax.get_legend_handles_labels()
                 if legend_position == "outside":
-                    ax.legend(handles, labels, bbox_to_anchor=(1.05, 1), loc='upper left')
+                    fig.subplots_adjust(right=0.68)
+                    fig.legend(handles, labels, bbox_to_anchor=(0.72, 0.5),
+                               loc='center left', frameon=False)
                 elif legend_position == "bottom":
-                    ax.legend(handles, labels, bbox_to_anchor=(0.5, -0.15),
-                              loc='upper center', ncol=min(3, len(labels)))
+                    fig.subplots_adjust(bottom=0.25)
+                    fig.legend(handles, labels, bbox_to_anchor=(0.5, 0.02),
+                               loc='lower center', ncol=min(3, len(labels)), frameon=False)
                 else:
                     ax.legend(handles, labels, loc='best')
 

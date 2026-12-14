@@ -326,6 +326,41 @@ def test_stacked_mixed_sign_segments_use_separate_baselines():
     assert [patch.get_y() for patch in patches] == [0.0, 0.0, 2.0, -3.0]
 
 
+def test_stacked_nullable_series_key_is_preserved():
+    frame = pd.DataFrame({
+        "cat": ["A", "B"],
+        "grp": pd.Series(["a", pd.NA], dtype="string"),
+        "val": [1.0, 2.0],
+    })
+    ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
+                          y_column="val", group_by="grp", chart_type="stacked")
+    assert len(ax.containers) == 2
+    assert [[patch.get_height() for patch in container.patches]
+            for container in ax.containers] == [[1.0, 0.0], [0.0, 2.0]]
+
+
+@pytest.mark.parametrize("legend_position", ["bottom", "outside"])
+def test_stacked_external_legend_fits_inside_saved_figure(legend_position):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    frame = pd.DataFrame({
+        "cat": ["A", "A", "B", "B"],
+        "grp": ["series one", "series two"] * 2,
+        "val": [1.0, 2.0, 3.0, 4.0],
+    })
+    ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
+                          y_column="val", group_by="grp", chart_type="stacked",
+                          legend_position=legend_position)
+    fig = ax.figure
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    legend = fig.legends[0]
+    bounds = legend.get_window_extent(canvas.get_renderer()).transformed(
+        fig.transFigure.inverted())
+    assert bounds.x0 >= 0 and bounds.x1 <= 1
+    assert bounds.y0 >= 0 and bounds.y1 <= 1
+
+
 def test_stacked_requires_group_by():
     cg = ChartGenerator()
     with pytest.raises(RuntimeError, match="Chart generation failed") as exc:
