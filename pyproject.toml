@@ -401,6 +401,8 @@ siege_utilities = [
     "configs/*/*/*.yaml",
     # reporting.theming.registry loads bundled theme token artifacts
     "reporting/theming/tokens/*.theme.json",
+    # reporting.theming.assets.registry loads bundled asset catalogs
+    "reporting/theming/assets/*.assets.yaml",
 ]
 
 [tool.pytest.ini_options]

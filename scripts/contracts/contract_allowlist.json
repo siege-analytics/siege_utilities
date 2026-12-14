@@ -9,7 +9,10 @@
     "isochrone_to_geodataframe",
     "Theme",
     "get_theme",
-    "list_themes"
+    "list_themes",
+    "AssetRegistry",
+    "get_asset",
+    "list_assets"
   ],
   "removed_symbols": [
     "user_config",
@@ -103,7 +106,8 @@
     "write_df_to_parquet",
     "export_prepared_df_as_csv_to_path_using_delimiter",
     "ReportGenerator",
-    "AnalyticsReportGenerator"
+    "AnalyticsReportGenerator",
+    "PowerPointGenerator"
   ],
   "kind_changes": [
     "BaseReportTemplate",
