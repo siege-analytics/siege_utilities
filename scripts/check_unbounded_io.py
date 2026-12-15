@@ -37,8 +37,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import re
 import sys
+import tokenize
 from pathlib import Path
 from typing import Iterator
 
@@ -73,22 +75,66 @@ def _attr_chain(node: ast.AST) -> str | None:
     return None
 
 
-def _import_aliases(tree: ast.AST) -> dict[str, str]:
-    """Map each name bound by an import in *tree* to its dotted origin."""
+SCOPE_NODES = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
+    return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _nearest_scope(node: ast.AST, parents: dict[ast.AST, ast.AST], *, skip_classes: bool = False) -> ast.AST | None:
+    parent = parents.get(node)
+    while parent is not None:
+        if isinstance(parent, SCOPE_NODES) and not (skip_classes and isinstance(parent, ast.ClassDef)):
+            return parent
+        parent = parents.get(parent)
+    return None
+
+
+def _scope_imports(scope: ast.AST, parents: dict[ast.AST, ast.AST]) -> tuple[dict[str, str], set[str]]:
+    """Return imports and locally bound names, excluding nested scopes."""
     aliases: dict[str, str] = {}
-    for node in ast.walk(tree):
+    bound: set[str] = set()
+    for node in ast.walk(scope):
+        if node is scope or _nearest_scope(node, parents) is not scope:
+            continue
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:
                     aliases[alias.asname] = alias.name
+                    bound.add(alias.asname)
                 else:
                     top = alias.name.split(".")[0]
                     aliases[top] = top
+                    bound.add(top)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for alias in node.names:
                 if alias.name != "*":
-                    aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
-    return aliases
+                    name = alias.asname or alias.name
+                    aliases[name] = f"{node.module}.{alias.name}"
+                    bound.add(name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+    return aliases, bound
+
+
+def _scope_aliases(scope: ast.AST, parents: dict[ast.AST, ast.AST], memo: dict[ast.AST, dict[str, str]]) -> dict[str, str]:
+    if scope in memo:
+        return memo[scope]
+    parent_scope = _nearest_scope(scope, parents, skip_classes=True)
+    inherited = _scope_aliases(parent_scope, parents, memo).copy() if parent_scope is not None else {}
+    imports, bound = _scope_imports(scope, parents)
+    # A parameter, assignment or local import shadows an enclosing import for
+    # the whole lexical scope. Only an import in this scope has a known origin.
+    for name in bound:
+        inherited.pop(name, None)
+    inherited.update(imports)
+    memo[scope] = inherited
+    return inherited
 
 
 def _canonical(func: ast.AST, aliases: dict[str, str]) -> str | None:
@@ -104,27 +150,134 @@ def _canonical(func: ast.AST, aliases: dict[str, str]) -> str | None:
 def _has_timeout(call: ast.Call, positional_slot: int | None = None) -> bool:
     if any(kw.arg == "timeout" for kw in call.keywords):
         return True  # explicit timeout present (incl. timeout=None)
-    return positional_slot is not None and len(call.args) >= positional_slot
+    if positional_slot is None:
+        return False
+    known = 0
+    for arg in call.args:
+        if isinstance(arg, ast.Starred):
+            # An expansion may contribute zero or several arguments; it cannot
+            # prove a particular timeout slot unless that slot was already
+            # reached by explicit positional arguments.
+            return known >= positional_slot
+        known += 1
+        if known >= positional_slot:
+            return True
+    return False
 
 
-def _popen_receivers(tree: ast.AST, aliases: dict[str, str]) -> set[str]:
-    """Return the dotted names bound to a ``subprocess.Popen(...)`` call."""
-    receivers: set[str] = set()
+def _assigned_names(target: ast.AST) -> set[str]:
+    chain = _attr_chain(target)
+    if chain:
+        return {chain}
+    return {node.id for node in ast.walk(target) if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del))}
 
-    def is_popen(value: ast.AST | None) -> bool:
-        return isinstance(value, ast.Call) and _canonical(value.func, aliases) == POPEN
 
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and is_popen(node.value):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            receivers.update(c for c in map(_attr_chain, targets) if c)
-        elif isinstance(node, (ast.With, ast.AsyncWith)):
-            for item in node.items:
-                if is_popen(item.context_expr) and item.optional_vars is not None:
-                    chain = _attr_chain(item.optional_vars)
-                    if chain:
-                        receivers.add(chain)
-    return receivers
+class _ScopeScanner(ast.NodeVisitor):
+    """Scan one lexical scope with path-local Popen receiver bindings."""
+
+    def __init__(self, aliases: dict[str, str], parent_map: dict[ast.AST, ast.AST], scope: ast.AST):
+        self.aliases = aliases
+        self.parent_map = parent_map
+        self.scope = scope
+        self.receivers: set[str] = set()
+        self.hits: list[tuple[int, str]] = []
+
+    def _is_popen(self, value: ast.AST | None) -> bool:
+        return isinstance(value, ast.Call) and _canonical(value.func, self.aliases) == POPEN
+
+    def _bind(self, target: ast.AST | None, popen: bool) -> None:
+        if target is None:
+            return
+        names = _assigned_names(target)
+        self.receivers.difference_update(names)
+        if popen:
+            chain = _attr_chain(target)
+            if chain:
+                self.receivers.add(chain)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        label = _check_call(node, self.aliases, self.receivers)
+        if label is not None:
+            self.hits.append((node.lineno, label))
+        self.generic_visit(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        self.visit(node.value)
+        popen = self._is_popen(node.value)
+        for target in node.targets:
+            self._bind(target, popen)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        if node.value is not None:
+            self.visit(node.value)
+        self._bind(node.target, self._is_popen(node.value))
+        self.visit(node.annotation)
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        self.visit(node.value)
+        self._bind(node.target, False)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self.visit(node.value)
+        self._bind(node.target, self._is_popen(node.value))
+
+    def visit_Delete(self, node: ast.Delete) -> None:
+        for target in node.targets:
+            self._bind(target, False)
+
+    def visit_With(self, node: ast.With) -> None:
+        for item in node.items:
+            self.visit(item.context_expr)
+            self._bind(item.optional_vars, self._is_popen(item.context_expr))
+        for statement in node.body:
+            self.visit(statement)
+
+    visit_AsyncWith = visit_With
+
+    def visit_For(self, node: ast.For) -> None:
+        self.visit(node.iter)
+        self._bind(node.target, False)
+        for statement in node.body:
+            self.visit(statement)
+        for statement in node.orelse:
+            self.visit(statement)
+
+    visit_AsyncFor = visit_For
+
+    def visit_If(self, node: ast.If) -> None:
+        self.visit(node.test)
+        before = self.receivers.copy()
+        body_scanner = self._branch(before)
+        for statement in node.body:
+            body_scanner.visit(statement)
+        else_scanner = self._branch(before)
+        for statement in node.orelse:
+            else_scanner.visit(statement)
+        self.hits.extend(body_scanner.hits)
+        self.hits.extend(else_scanner.hits)
+        self.receivers = body_scanner.receivers & else_scanner.receivers if node.orelse else before
+
+    def _branch(self, receivers: set[str]) -> _ScopeScanner:
+        branch = _ScopeScanner(self.aliases, self.parent_map, self.scope)
+        branch.receivers = receivers.copy()
+        return branch
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._bind(ast.Name(id=node.name, ctx=ast.Store()), False)
+        for expression in [*node.decorator_list, *node.args.defaults, *[d for d in node.args.kw_defaults if d]]:
+            self.visit(expression)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._bind(ast.Name(id=node.name, ctx=ast.Store()), False)
+        for expression in [*node.decorator_list, *node.bases, *node.keywords]:
+            self.visit(expression)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        # Its body is analyzed in its own lexical scope by scan_file.
+        for expression in [*node.args.defaults, *[d for d in node.args.kw_defaults if d]]:
+            self.visit(expression)
 
 
 def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
@@ -150,18 +303,23 @@ def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
 def scan_file(path: Path) -> Iterator[tuple[int, str]]:
     source = path.read_text()
     tree = ast.parse(source, filename=str(path))
-    lines = source.splitlines()
-    aliases = _import_aliases(tree)
-    receivers = _popen_receivers(tree, aliases)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            label = _check_call(node, aliases, receivers)
-            if label is None:
-                continue
-            line = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
-            if WAIVER.search(line):
-                continue
-            yield node.lineno, label
+    parents = _parents(tree)
+    aliases_memo: dict[ast.AST, dict[str, str]] = {}
+    comment_lines = {
+        token.start[0]
+        for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type == tokenize.COMMENT and WAIVER.search(token.string)
+    }
+    scopes = [node for node in ast.walk(tree) if isinstance(node, SCOPE_NODES)]
+    for scope in scopes:
+        aliases = _scope_aliases(scope, parents, aliases_memo)
+        scanner = _ScopeScanner(aliases, parents, scope)
+        body = scope.body if not isinstance(scope, ast.Lambda) else [scope.body]
+        for statement in body:
+            scanner.visit(statement)
+        for lineno, label in scanner.hits:
+            if lineno not in comment_lines:
+                yield lineno, label
 
 
 def main(argv: list[str] | None = None) -> int:

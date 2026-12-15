@@ -186,9 +186,10 @@ def check_consumer_present(extras: Dict[str, List[str]], imported: Set[str],
             continue
         for spec in deps:
             name = pkg_name(spec)
-            import_name = canonical_import(name)
-            if is_consumed(import_name, imported):
+            import_names = (canonical_import(name), *ADDITIONAL_IMPORTS.get(name, ()))
+            if any(is_consumed(import_name, imported) for import_name in import_names):
                 continue
+            import_name = canonical_import(name)
             unconsumed.add(name)
             if name not in allowed:
                 violations.append(
