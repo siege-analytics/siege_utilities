@@ -148,11 +148,8 @@ def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
 
 
 def scan_file(path: Path) -> Iterator[tuple[int, str]]:
-    try:
-        source = path.read_text()
-        tree = ast.parse(source, filename=str(path))
-    except (SyntaxError, UnicodeDecodeError):
-        return
+    source = path.read_text()
+    tree = ast.parse(source, filename=str(path))
     lines = source.splitlines()
     aliases = _import_aliases(tree)
     receivers = _popen_receivers(tree, aliases)

@@ -38,6 +38,7 @@ CHANGED = f"scripts/check_lint_ratchet.py\n{SCRIPTS / 'check_lint_ratchet.py'}\n
 
 
 def _fake_run(flake8_rc=0, flake8_stdout="", flake8_stderr=""):
+    """Capture flake8_rc, flake8_stdout and flake8_stderr for the fake runner."""
     def run(cmd):
         if cmd[0] == "git":
             return subprocess.CompletedProcess(cmd, 0, CHANGED, "")
@@ -84,6 +85,15 @@ def test_flake8_that_cannot_start_fails(ratchet, monkeypatch, capsys):
 
     assert rc == 1
     assert "could not be run" in capsys.readouterr().out
+
+
+def test_flake8_timeout_fails(ratchet, monkeypatch):
+    def run(cmd):
+        raise subprocess.TimeoutExpired(cmd, timeout=1)
+    monkeypatch.setattr(ratchet, "run", run)
+
+    with pytest.raises(ratchet.Flake8Failed, match="could not be run"):
+        ratchet.flake8_fingerprints(["file.py"], "E9,F,E722")
 
 
 VIOLATION = "pkg/mod.py::F841::local variable 'x' is assigned to but never used"
@@ -225,6 +235,14 @@ def test_lazy_map_package_names_are_checked_from_source(lazy_checker, lazy_pkg):
     assert any("'Thing' verified" in s for s in static), static
 
 
+def test_lazy_static_check_fails_on_unparseable_source(lazy_checker, tmp_path):
+    source = tmp_path / "broken.py"
+    source.write_text("def broken(:\n", encoding="utf-8")
+
+    with pytest.raises(lazy_checker.SourceInspectionError, match="cannot inspect"):
+        lazy_checker._static_defines(source, "missing")
+
+
 # --- Unbounded I/O: import aliases and Popen objects ------------------------------
 
 UNBOUNDED_FIXTURE = '''\
@@ -281,6 +299,15 @@ def test_unbounded_io_keeps_plain_module_calls(tmp_path):
     assert set(scanner.scan_file(path)) == {(2, "subprocess.run")}
 
 
+def test_unbounded_io_does_not_skip_unparseable_source(tmp_path):
+    scanner = _load("check_unbounded_io")
+    path = tmp_path / "broken.py"
+    path.write_text("if True print('broken')\n", encoding="utf-8")
+
+    with pytest.raises(SyntaxError):
+        list(scanner.scan_file(path))
+
+
 # --- Extras coherence: every package, undeclared imports -------------------------
 
 @pytest.fixture
@@ -326,6 +353,14 @@ def test_google_namespace_does_not_hide_an_undeclared_distribution(extras_checke
 
     assert len(violations) == 1
     assert "'google'" in violations[0]
+
+
+def test_extras_coherence_does_not_skip_unparseable_source(extras_checker, tmp_path):
+    source = tmp_path / "broken.py"
+    source.write_text("if True print('broken')\n", encoding="utf-8")
+
+    with pytest.raises(SyntaxError):
+        extras_checker.library_imports(tmp_path)
 
 
 def test_declared_google_namespace_parent_is_provided(extras_checker):

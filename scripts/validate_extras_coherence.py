@@ -147,10 +147,7 @@ def library_imports(package_dir: Path) -> Set[str]:
     """
     imported: Set[str] = set()
     for path in sorted(package_dir.rglob("*.py")):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        except (SyntaxError, UnicodeDecodeError):
-            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 imported.update(alias.name for alias in node.names)
@@ -305,7 +302,7 @@ def main() -> int:
               f"package to UNCONSUMED_ALLOWED / UNDECLARED_ALLOWED with a reason.")
         return 1
 
-    print(f"\nOK: all {len(extras)} extras coherent — every package of each "
+    print(f"\nOK: all {len(extras)} extras coherent - every package of each "
           f"non-exempt extra has a library consumer or a listed reason; no "
           f"version conflicts; every third-party import is declared or listed "
           f"({len(UNCONSUMED_ALLOWED)} unconsumed and {len(UNDECLARED_ALLOWED)} "

@@ -30,6 +30,10 @@ import sys
 from pathlib import Path
 
 
+class SourceInspectionError(RuntimeError):
+    """A required source file could not be inspected; never treat it as a skip."""
+
+
 def _module_source(resolved_modpath: str) -> Path | None:
     """Return the source file of a module under an importable top package.
 
@@ -91,8 +95,8 @@ def _static_defines(source: Path, attr_name: str) -> bool | None:
     """
     try:
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
-    except (OSError, SyntaxError, UnicodeDecodeError):
-        return None
+    except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+        raise SourceInspectionError(f"cannot inspect {source}: {exc}") from exc
     star_import = False
     dynamic_getattr = False
     for node in _top_level_statements(tree.body):
@@ -148,7 +152,11 @@ def _check_statically(pkg_name: str, name: str, modpath: str, resolved_modpath: 
     define is registry drift whatever is installed.
     """
     source = _module_source(resolved_modpath)
-    verdict = _static_defines(source, attr_name) if source is not None else None
+    try:
+        verdict = _static_defines(source, attr_name) if source is not None else None
+    except SourceInspectionError as exc:
+        failures.append(f"{pkg_name}: {name!r} source check failed: {exc}")
+        return
     if verdict is True:
         static_checks.append(f"{pkg_name}: {name!r} verified from source ({reason})")
     elif verdict is False:
@@ -214,7 +222,7 @@ def _check_package_statically(pkg_name: str, reason: str, failures: list[str],
     try:
         public_all, registry = _static_registry(source)
     except (OSError, SyntaxError, UnicodeDecodeError) as exc:
-        optional_skips.append(f"{pkg_name}: package import skipped; {reason}; source unreadable: {exc}")
+        failures.append(f"{pkg_name}: package source check failed; {reason}; {exc}")
         return
     registered = set()
     for name, modpath, attr_name in registry:
@@ -231,7 +239,11 @@ def _check_package_statically(pkg_name: str, reason: str, failures: list[str],
     for name in public_all:
         if name in registered:
             continue
-        verdict = _static_defines(source, name)
+        try:
+            verdict = _static_defines(source, name)
+        except SourceInspectionError as exc:
+            failures.append(f"{pkg_name}: __all__ {name!r} source check failed: {exc}")
+            continue
         if verdict is True:
             static_checks.append(f"{pkg_name}: __all__ {name!r} verified from source ({reason})")
         elif verdict is False:
@@ -390,7 +402,11 @@ def _check_package(pkg_name: str, quiet: bool,
                                       reason, failures, optional_skips, static_checks)
                     continue
                 source = _module_source(pkg_name)
-                verdict = _static_defines(source, name) if source is not None else None
+                try:
+                    verdict = _static_defines(source, name) if source is not None else None
+                except SourceInspectionError as exc:
+                    failures.append(f"{pkg_name}: __all__ {name!r} source check failed: {exc}")
+                    continue
                 if verdict is True:
                     static_checks.append(f"{pkg_name}: __all__ {name!r} verified from source ({reason})")
                 elif verdict is False:

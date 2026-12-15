@@ -37,7 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     declared `google.analytics` client cannot mask another undeclared
     `google.*` dependency. Direct `google-api-core` and `google-cloud-storage`
     requirements are included with the analytics and reporting features that
-    import them.
+    import them. The static registry, import-coherence and I/O scanners also
+    fail on unparseable source instead of silently skipping it.
 
 ### Added
 
