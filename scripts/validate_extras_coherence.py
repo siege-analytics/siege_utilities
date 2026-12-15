@@ -98,6 +98,8 @@ IMPORT_NAME: Dict[str, str] = {
     "pillow": "PIL",
     "pyyaml": "yaml",
     "google-auth": "google.auth",
+    "google-api-core": "google.api_core",
+    "google-cloud-storage": "google.cloud.storage",
     "google-analytics-data": "google.analytics.data_v1beta",
     "google-analytics-admin": "google.analytics.admin_v1alpha",
     "databricks-sdk": "databricks.sdk",
@@ -119,6 +121,15 @@ IMPORT_NAME: Dict[str, str] = {
     "pytest-cov": "pytest_cov",
     "pytest-mock": "pytest_mock",
     "pytest-django": "pytest_django",
+}
+
+# A distribution can provide several import roots. Keep namespace-package
+# providers explicit so one ``google.*`` distribution cannot mask unrelated
+# imports under the shared ``google`` namespace.
+ADDITIONAL_IMPORTS: Dict[str, tuple[str, ...]] = {
+    "google-auth": ("google.oauth2",),
+    "google-api-core": ("google.api_core",),
+    "google-cloud-storage": ("google.cloud.storage",),
 }
 
 
@@ -200,15 +211,32 @@ def check_undeclared_imports(core: List[str], extras: Dict[str, List[str]],
     """Check 3: every third-party module imported is provided by a declared package."""
     declared = {pkg_name(spec) for spec in core}
     declared.update(pkg_name(spec) for deps in extras.values() for spec in deps)
-    provided = {canonical_import(name).split(".")[0] for name in declared}
-    tops = {name.split(".")[0] for name in imported}
-    undeclared = {
-        top for top in tops
-        if top not in sys.stdlib_module_names
-        and top != "siege_utilities"
-        and not top.startswith("_")
-        and top not in provided
+    # Compare full import roots, not only top-level names. Several unrelated
+    # distributions share namespace packages (notably ``google``); declaring
+    # google-analytics-data must not make an undeclared google.cloud import
+    # appear to have a provider. Parent namespace imports (``google`` and
+    # ``google.analytics``) are covered when they are ancestors of a declared
+    # provider, and imports beneath that provider are covered as descendants.
+    provided = {
+        import_root
+        for name in declared
+        for import_root in (canonical_import(name), *ADDITIONAL_IMPORTS.get(name, ()))
     }
+
+    def has_provider(module: str) -> bool:
+        return any(
+            module == root or module.startswith(root + ".") or root.startswith(module + ".")
+            for root in provided
+        )
+
+    undeclared = set()
+    for module in imported:
+        top = module.split(".", 1)[0]
+        if (top not in sys.stdlib_module_names
+                and top != "siege_utilities"
+                and not top.startswith("_")
+                and not has_provider(module)):
+            undeclared.add(top)
     violations = [
         f"  import '{top}' is not provided by any package in [project.dependencies] "
         f"or an extra. Declare it, or add it to UNDECLARED_ALLOWED with a reason."

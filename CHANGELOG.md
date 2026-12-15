@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- CI gates now detect what they claim to check (#1612). These are
-  development tooling changes; no library behaviour changes.
+- CI gates now detect what they claim to check (#1612). The changes add CI
+  tooling and declare the optional Google packages used by reporting and
+  analytics; they add no public API changes.
   - **Lint ratchet** (phases 2-4): fails when flake8 exits with a code other
     than 0 or 1, writes to stderr, or cannot be run, instead of reading that as
     "no violations". Phase 4 fingerprints carry a per-file occurrence number,
@@ -32,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Coverage:** settings moved from `pytest.ini`, which coverage.py does not
     read, to `pyproject.toml`, so the `omit` list (the in-package test
     modules) now takes effect.
+  - The extras check resolves full import roots for shared namespaces, so a
+    declared `google.analytics` client cannot mask another undeclared
+    `google.*` dependency. Direct `google-api-core` and `google-cloud-storage`
+    requirements are included with the analytics and reporting features that
+    import them.
 
 ### Added
 

@@ -318,6 +318,25 @@ def test_undeclared_imports_are_reported(extras_checker):
     assert "'mystery'" in violations[0]
 
 
+def test_google_namespace_does_not_hide_an_undeclared_distribution(extras_checker):
+    violations = extras_checker.check_undeclared_imports(
+        [], {"analytics": ["google-analytics-data>=0.18"]},
+        {"google.analytics.data_v1beta", "google.cloud.storage"}, allowed={},
+    )
+
+    assert len(violations) == 1
+    assert "'google'" in violations[0]
+
+
+def test_declared_google_namespace_parent_is_provided(extras_checker):
+    violations = extras_checker.check_undeclared_imports(
+        [], {"analytics": ["google-analytics-data>=0.18"]},
+        {"google", "google.analytics", "google.analytics.data_v1beta"}, allowed={},
+    )
+
+    assert violations == []
+
+
 def test_allowed_undeclared_imports_pass_and_stale_entries_fail(extras_checker):
     assert extras_checker.check_undeclared_imports(
         [], {}, {"py4j.protocol"}, allowed={"py4j": "pyspark"}) == []
