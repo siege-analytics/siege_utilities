@@ -62,6 +62,17 @@ def test_static_ast_checks_parse_and_compile(tmp_path):
         lazy._static_registry(path)
 
 
+def test_django_app_configuration_error_is_recognized_without_django_import():
+    error_type = type(
+        "ImproperlyConfigured",
+        (Exception,),
+        {"__module__": "django.core.exceptions"},
+    )
+
+    assert lazy._is_django_configuration_error(error_type("not configured"))
+    assert not lazy._is_django_configuration_error(RuntimeError("other"))
+
+
 def test_incomplete_declarations_keep_literal_names_and_report_uncertainty(tmp_path):
     path = write(
         tmp_path / "pkg" / "__init__.py",

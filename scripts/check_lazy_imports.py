@@ -398,6 +398,12 @@ def _is_local_import_error(exc: ImportError, pkg_name: str) -> bool:
             or f'No module named "{pkg_name}' in message)
 
 
+def _is_django_configuration_error(exc: Exception) -> bool:
+    """Recognize Django's unconfigured-app error without requiring Django."""
+    return (type(exc).__name__ == "ImproperlyConfigured"
+            and type(exc).__module__ == "django.core.exceptions")
+
+
 def _check_package_statically(pkg_name: str, reason: str, failures: list[str],
                               optional_skips: list[str], static_checks: list[str]) -> None:
     """Check a package whose ``__init__`` cannot be imported here, from source."""
@@ -478,7 +484,7 @@ def _check_package(pkg_name: str, quiet: bool,
         failures.append(f"{pkg_name}: package import failed: {exc!r}")
         return failures, optional_skips
     except Exception as exc:
-        if ".django" in pkg_name:
+        if ".django" in pkg_name and _is_django_configuration_error(exc):
             optional_skips.append(f"{pkg_name}: package import skipped; optional GIS/Django dependency failed: {exc!r}")
             return failures, optional_skips
         raise
@@ -569,6 +575,16 @@ def _check_package(pkg_name: str, quiet: bool,
                                   f"attribute lookup failed on an optional import: {exc}",
                                   failures, optional_skips, static_checks)
                 continue
+            except Exception as exc:
+                if ".django" in pkg_name and _is_django_configuration_error(exc):
+                    optional_skips.append(
+                        f"{pkg_name}: {name!r} skipped; Django settings are not configured"
+                    )
+                    continue
+                failures.append(
+                    f"{pkg_name}: attribute lookup failed for {name!r}: {exc!r}"
+                )
+                continue
             if not resolved:
                 failures.append(
                     f"{pkg_name}: registry maps {name!r} -> {modpath!r}, "
@@ -617,6 +633,16 @@ def _check_package(pkg_name: str, quiet: bool,
                     optional_skips.append(
                         f"{pkg_name}: __all__ {name!r} skipped; {reason}; not decidable from source"
                     )
+                continue
+            except Exception as exc:
+                if ".django" in pkg_name and _is_django_configuration_error(exc):
+                    optional_skips.append(
+                        f"{pkg_name}: {name!r} skipped; Django settings are not configured"
+                    )
+                    continue
+                failures.append(
+                    f"{pkg_name}: public attribute lookup failed for {name!r}: {exc!r}"
+                )
                 continue
             failures.append(
                 f"{pkg_name}: __all__ contains {name!r} but it's neither "
