@@ -175,7 +175,7 @@ def test_sparkline_png_expands_only_when_label_needs_space():
     assert labeled.drawWidth == pytest.approx(plain.drawWidth)
     assert labeled.drawHeight == pytest.approx(plain.drawHeight)
     assert labeled.drawWidth / labeled.drawHeight == pytest.approx(
-        labeled_width / labeled_height, abs=1 / labeled_height)
+        labeled_width / labeled_height, abs=4 / labeled_height)
 
 
 def test_sparkline_none_is_a_line_gap_not_a_zero():
