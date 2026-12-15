@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Natural breaks uses the float64 partition for up to 128 finite values,
+  avoiding incorrect map classes for tightly grouped, offset values (#2043).
+  The backend field reports `numpy` when that partition produced the breaks.
 - `release_workflow` now advances the real checkout index with the base branch
   before creating its isolated release index. This keeps the caller's staged
   work while avoiding stale staged reversions for files changed by the pull.
