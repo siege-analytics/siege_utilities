@@ -81,6 +81,20 @@ def test_incomplete_declarations_keep_literal_names_and_report_uncertainty(tmp_p
     assert any("_LAZY_IMPORTS is modified" in item for item in uncertainty)
 
 
+def test_unresolved_mutating_declaration_is_reported_as_uncertain(tmp_path):
+    path = write(
+        tmp_path / "pkg" / "__init__.py",
+        "__all__ = get_public_names()\n_LAZY_IMPORTS = make_registry()\n",
+    )
+
+    public_all, registry, uncertainty = lazy._static_registry(path)
+
+    assert public_all == []
+    assert registry == []
+    assert any("__all__ declaration" in item for item in uncertainty)
+    assert any("_LAZY_IMPORTS declaration" in item for item in uncertainty)
+
+
 def test_registry_tuple_positions_and_literal_renames_are_preserved(tmp_path):
     path = write(
         tmp_path / "pkg" / "__init__.py",
@@ -141,5 +155,32 @@ def test_local_transitive_import_failure_is_not_static_success(tmp_path, monkeyp
     failures, skips = lazy._check_package("localfailpkg", quiet=True, static_checks=static)
 
     assert any("local import dependency is missing" in item for item in failures)
+    assert not any("'Thing' verified from source" in item for item in static)
+    assert not skips
+
+
+def test_local_missing_symbol_import_is_not_static_success(tmp_path, monkeypatch):
+    pkg_dir = tmp_path / "localmissingpkg"
+    write(
+        pkg_dir / "__init__.py",
+        """
+        _LAZY_IMPORTS = {"Thing": (".heavy", "Thing", ["optional"])}
+        __all__ = ["Thing"]
+        def __getattr__(name):
+            import importlib
+            module, attr, _deps = _LAZY_IMPORTS[name]
+            return getattr(importlib.import_module(module, __package__), attr)
+        """,
+    )
+    write(pkg_dir / "helpers.py", "Present = 1\n")
+    write(pkg_dir / "heavy.py", "from .helpers import Missing\nThing = 1\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for name in [n for n in sys.modules if n == "localmissingpkg" or n.startswith("localmissingpkg.")]:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    static: list[str] = []
+
+    failures, skips = lazy._check_package("localmissingpkg", quiet=True, static_checks=static)
+
+    assert any("local import failed" in item for item in failures)
     assert not any("'Thing' verified from source" in item for item in static)
     assert not skips
