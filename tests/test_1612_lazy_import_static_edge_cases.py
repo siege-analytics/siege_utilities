@@ -106,6 +106,19 @@ def test_unresolved_mutating_declaration_is_reported_as_uncertain(tmp_path):
     assert any("_LAZY_IMPORTS declaration" in item for item in uncertainty)
 
 
+def test_literal_all_extend_is_preserved_but_marked_as_mutated(tmp_path):
+    path = write(
+        tmp_path / "pkg" / "__init__.py",
+        "__all__ = []\n__all__.extend([\"Ghost\"])\n",
+    )
+
+    public_all, registry, uncertainty = lazy._static_registry(path)
+
+    assert public_all == ["Ghost"]
+    assert registry == []
+    assert any("__all__ is modified by extend()" in item for item in uncertainty)
+
+
 def test_registry_tuple_positions_and_literal_renames_are_preserved(tmp_path):
     path = write(
         tmp_path / "pkg" / "__init__.py",

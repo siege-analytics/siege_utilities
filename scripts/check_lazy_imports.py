@@ -335,6 +335,28 @@ def _static_registry(source: Path) -> tuple[list[str], list[tuple[str, str, str]
         if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
                 and isinstance(node.value.func, ast.Attribute)
                 and isinstance(node.value.func.value, ast.Name)
+                and node.value.func.value.id == "__all__"):
+            method = node.value.func.attr
+            args = node.value.args
+            if not certain:
+                uncertain.append(f"{source}: conditional __all__ mutation is not proven to run")
+            elif method == "append" and args:
+                value = args[0]
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    public_all.append(value.value)
+                else:
+                    uncertain.append(f"{source}: __all__.append value is not a literal string")
+            elif method == "extend" and args:
+                entries, complete = _string_list_complete(args[0])
+                public_all.extend(entries)
+                if not complete:
+                    uncertain.append(f"{source}: __all__.extend operand is not fully statically enumerable")
+            else:
+                uncertain.append(f"{source}: __all__ is modified by unsupported {method}()")
+            uncertain.append(f"{source}: __all__ is modified by {method}()")
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and isinstance(node.value.func.value, ast.Name)
                 and node.value.func.value.id == "_LAZY_IMPORTS"
                 and node.value.func.attr == "update"):
             args = node.value.args
