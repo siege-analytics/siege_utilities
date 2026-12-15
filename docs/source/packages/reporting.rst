@@ -52,10 +52,14 @@ have top-level ``siege_utilities`` wrappers.
   ``D`` (down), ``M`` (maintenance), and ``?`` (unknown). Short lanes are
   padded with ``?``; custom legends must include it.
 
-For composition, pass ``chart_type="stacked"`` and a ``group_by`` column to
-``create_bar_chart``. Positive and negative segments stack independently; the
-label shows the net total. An all-missing category has no total label, unlike
-a category with a real zero. Existing bar modes are unchanged.
+For composition, pass ``chart_type="stacked"`` to ``create_bar_chart`` with
+``group_by`` naming the series column and ``y_column`` naming the measure, for
+example ``chart_type="stacked", group_by="series_id", y_column="count"``.
+If omitted, ``y_column`` defaults to the first numeric column, which could be
+the series ID rather than the measure. Positive and negative segments stack
+independently; the label shows the net total. Missing and non-finite values
+are excluded before summing; an all-missing category has no total label,
+unlike a category with a real zero. Existing bar modes are unchanged.
 
 Chart Engines
 -------------

@@ -18,7 +18,11 @@ to :meth:`DesignGeomsMixin._render_stacked_bar` here.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.figure import Figure
 
 # Core plotting libraries. seaborn is optional and guarded separately so a
 # missing seaborn never disables matplotlib (#2041).
@@ -131,6 +135,24 @@ class DesignGeomsMixin:
             value_format = self._default_value_format([value])
         return format(value, value_format)
 
+    def _image_with_visible_artist(self, fig: Figure, width: float, height: float,
+                                   artist: Optional[Artist]) -> Image:
+        """Extend the PNG bounds only for an artist that would be clipped."""
+        if artist is not None:
+            from matplotlib.transforms import Bbox
+
+            fig.draw_without_rendering()
+            extent = artist.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
+            canvas = fig.bbox_inches
+            if (extent.x0 < canvas.x0 or extent.x1 > canvas.x1
+                    or extent.y0 < canvas.y0 or extent.y1 > canvas.y1):
+                bounds = Bbox.union([canvas, extent.padded(0.05)])
+                # Keep the PDF image inside its requested dimensions without distortion.
+                scale = min(width / bounds.width, height / bounds.height)
+                return self._matplotlib_to_reportlab_image(
+                    fig, bounds.width * scale, bounds.height * scale, bbox_inches=bounds)
+        return self._matplotlib_to_reportlab_image(fig, width, height)
+
     # ---- sparkline -------------------------------------------------------
 
     def create_sparkline(self, data: Union["pd.DataFrame", Dict[str, Any]],
@@ -176,13 +198,14 @@ class DesignGeomsMixin:
             ys = [v if v is not None else float("nan") for v in values]
             ax.plot(x, ys, linewidth=1.4, color=primary)
 
+            value_label = None
             real = [(i, v) for i, v in enumerate(values) if v is not None]
             if real:
                 li, lv = real[-1]
                 ax.plot(li, lv, marker="o", markersize=3.0, color=accent)
                 if show_last_label:
-                    ax.text(li, lv, f" {_mpl(self._fmt(lv, value_format))}",
-                            va="center", ha="left", fontsize=7, color="#1a202c")
+                    value_label = ax.text(li, lv, f" {_mpl(self._fmt(lv, value_format))}",
+                                          va="center", ha="left", fontsize=7, color="#1a202c")
 
             ax.set_xticks([])
             ax.set_yticks([])
@@ -192,7 +215,7 @@ class DesignGeomsMixin:
             if title:
                 ax.set_title(_mpl(title), fontsize=9)
 
-            return self._matplotlib_to_reportlab_image(fig, width, height)
+            return self._image_with_visible_artist(fig, width, height, value_label)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             raise RuntimeError("Chart generation failed") from e
         finally:
@@ -548,15 +571,18 @@ class DesignGeomsMixin:
                     raise ValueError("No numeric columns found in data for bar chart")
                 y_values = df[numeric_cols[0]].tolist()
 
-            grouped = pd.DataFrame({
+            observations = pd.DataFrame({
                 'category': x_values, 'group': df[group_by].tolist(), 'value': y_values,
-            }).groupby(['category', 'group'], sort=False, dropna=False,
-                       observed=True)['value'].sum(min_count=1).unstack('group')
-            category_order = [np.nan if pd.isna(value) else value
-                              for value in pd.Index(x_values).unique()]
-            group_order = [np.nan if pd.isna(value) else value
-                           for value in pd.unique(df[group_by])]
-            grouped = grouped.reindex(index=category_order, columns=group_order)
+            })
+            for name in ('category', 'group'):
+                keys = observations[name].astype(object)
+                observations[name] = keys.where(keys.notna(), np.nan)
+            values = pd.to_numeric(observations['value'], errors='coerce')
+            observations['value'] = values.where(np.isfinite(values))
+            grouped = observations.groupby(['category', 'group'], sort=False,
+                                           dropna=False, observed=True)['value']
+            grouped = grouped.sum(min_count=1).unstack('group').reindex(
+                index=observations['category'].unique(), columns=observations['group'].unique())
             if grouped.empty:
                 raise ValueError("No grouped values found in data for bar chart")
 
@@ -599,20 +625,23 @@ class DesignGeomsMixin:
             ax.grid(True, axis="y", alpha=0.3)
             ax.set_axisbelow(True)
 
+            external_legend = None
             if show_legend:
                 handles, labels = ax.get_legend_handles_labels()
                 if legend_position == "outside":
                     fig.subplots_adjust(right=0.68)
-                    fig.legend(handles, labels, bbox_to_anchor=(0.72, 0.5),
-                               loc='center left', frameon=False)
+                    external_legend = fig.legend(
+                        handles, labels, bbox_to_anchor=(0.72, 0.5),
+                        loc='center left', frameon=False)
                 elif legend_position == "bottom":
                     fig.subplots_adjust(bottom=0.25)
-                    fig.legend(handles, labels, bbox_to_anchor=(0.5, 0.02),
-                               loc='lower center', ncol=min(3, len(labels)), frameon=False)
+                    external_legend = fig.legend(
+                        handles, labels, bbox_to_anchor=(0.5, 0.02),
+                        loc='lower center', ncol=min(3, len(labels)), frameon=False)
                 else:
                     ax.legend(handles, labels, loc='best')
 
-            return self._matplotlib_to_reportlab_image(fig, width, height)
+            return self._image_with_visible_artist(fig, width, height, external_legend)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             raise RuntimeError("Chart generation failed") from e
         finally:

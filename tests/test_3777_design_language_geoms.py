@@ -92,8 +92,9 @@ def _capture_axes(method, *args, **kwargs):
     cg = ChartGenerator()
     captured = {}
 
-    def fake(fig, width, height, **_):
+    def fake(fig, width, height, **options):
         captured["fig"] = fig
+        captured["save_bbox"] = options.get("bbox_inches")
         return "IMG"
 
     cg._matplotlib_to_reportlab_image = fake
@@ -140,6 +141,41 @@ def test_conversion_failure_closes_figure_and_preserves_original_error(
 def test_sparkline_renders_real_chart():
     _assert_real_png(_render_png("create_sparkline", {"v": [3, 5, 4, 8, 7]},
                                  value_column="v"))
+
+
+def _assert_artist_fits_png(artist, capture):
+    fig = capture["fig"]
+    fig.draw_without_rendering()
+    extent = artist.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
+    saved = capture["save_bbox"] or fig.bbox_inches
+    assert saved.x0 <= extent.x0 < extent.x1 <= saved.x1
+    assert saved.y0 <= extent.y0 < extent.y1 <= saved.y1
+
+
+def test_sparkline_long_value_label_fits_saved_png():
+    ax, capture = _capture_axes(
+        "create_sparkline", {"v": [123000, 123456.78]}, value_column="v",
+        value_format=",.2f",
+    )
+    assert ax.texts[0].get_text().strip() == "123,456.78"
+    _assert_artist_fits_png(ax.texts[0], capture)
+
+
+def test_sparkline_png_expands_only_when_label_needs_space():
+    pytest.importorskip("reportlab")
+    chart = ChartGenerator()
+    data = {"v": [123000, 123456.78]}
+    labeled = chart.create_sparkline(data, value_column="v", value_format=",.2f")
+    plain = chart.create_sparkline(data, value_column="v", show_last_label=False)
+    labeled_width, labeled_height = _png_dimensions(_png_bytes(labeled))
+    plain_width, plain_height = _png_dimensions(_png_bytes(plain))
+    assert (plain_width, plain_height) == (4 * chart.default_dpi, chart.default_dpi)
+    assert labeled_width > plain_width
+    assert labeled_height == plain_height
+    assert labeled.drawWidth == pytest.approx(plain.drawWidth)
+    assert labeled.drawHeight < plain.drawHeight
+    assert labeled.drawWidth / labeled.drawHeight == pytest.approx(
+        labeled_width / labeled_height, abs=1 / labeled_height)
 
 
 def test_sparkline_none_is_a_line_gap_not_a_zero():
@@ -339,26 +375,47 @@ def test_stacked_nullable_series_key_is_preserved():
             for container in ax.containers] == [[1.0, 0.0], [0.0, 2.0]]
 
 
-@pytest.mark.parametrize("legend_position", ["bottom", "outside"])
-def test_stacked_external_legend_fits_inside_saved_figure(legend_position):
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-    frame = pd.DataFrame({
-        "cat": ["A", "A", "B", "B"],
-        "grp": ["series one", "series two"] * 2,
-        "val": [1.0, 2.0, 3.0, 4.0],
-    })
+@pytest.mark.parametrize("key", ["cat", "grp"])
+def test_stacked_normalizes_mixed_missing_keys_before_deduplication(key):
+    labels = ["first", None, float("nan"), pd.NA, "last"]
+    frame = pd.DataFrame({"cat": ["item"] * 5, "grp": ["series"] * 5,
+                          "val": [1.0, 2.0, 3.0, 4.0, 5.0]})
+    frame[key] = pd.Series(labels, dtype=object)
     ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
-                          y_column="val", group_by="grp", chart_type="stacked",
-                          legend_position=legend_position)
-    fig = ax.figure
-    canvas = FigureCanvasAgg(fig)
-    canvas.draw()
-    legend = fig.legends[0]
-    bounds = legend.get_window_extent(canvas.get_renderer()).transformed(
-        fig.transFigure.inverted())
-    assert bounds.x0 >= 0 and bounds.x1 <= 1
-    assert bounds.y0 >= 0 and bounds.y1 <= 1
+                          y_column="val", group_by="grp", chart_type="stacked")
+    if key == "cat":
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ["first", "nan", "last"]
+        assert [patch.get_height() for patch in ax.containers[0].patches] == [1, 9, 5]
+    else:
+        assert [container.get_label() for container in ax.containers] == ["first", "nan", "last"]
+        assert [container.patches[0].get_height() for container in ax.containers] == [1, 9, 5]
+
+
+@pytest.mark.parametrize("gap", [float("nan"), float("inf"), -float("inf")])
+def test_stacked_sums_finite_observations_only(gap):
+    frame = pd.DataFrame({"cat": ["mixed", "mixed", "missing"],
+                          "grp": ["series"] * 3, "val": [1.0, gap, gap]})
+    ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
+                          y_column="val", group_by="grp", chart_type="stacked")
+    assert [patch.get_height() for patch in ax.containers[0].patches] == [1, 0]
+    assert [(text.get_position()[0], text.get_text()) for text in ax.texts] == [(0, "1")]
+
+
+@pytest.mark.parametrize("legend_position", ["bottom", "outside"])
+@pytest.mark.parametrize("groups", [
+    ["series one", "series two"],
+    ["Maintenance and scheduled downtime", "Unavailable due to upstream service delay",
+     "In progress with additional dependencies"],
+])
+def test_stacked_external_legend_fits_inside_saved_figure(legend_position, groups):
+    frame = pd.DataFrame({"cat": ["A"] * len(groups), "grp": groups,
+                          "val": [1.0] * len(groups)})
+    ax, capture = _capture_axes("create_bar_chart", frame, x_column="cat",
+                                y_column="val", group_by="grp", chart_type="stacked",
+                                legend_position=legend_position)
+    legend = ax.figure.legends[0]
+    assert [text.get_text() for text in legend.get_texts()] == groups
+    _assert_artist_fits_png(legend, capture)
 
 
 def test_stacked_requires_group_by():
