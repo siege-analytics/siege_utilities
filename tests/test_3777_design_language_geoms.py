@@ -376,11 +376,12 @@ def test_stacked_nullable_series_key_is_preserved():
 
 
 @pytest.mark.parametrize("key", ["cat", "grp"])
-def test_stacked_normalizes_mixed_missing_keys_before_deduplication(key):
+@pytest.mark.parametrize("dtype", [object, pd.CategoricalDtype(["first", "last", "unused"])])
+def test_stacked_normalizes_mixed_missing_keys_before_deduplication(key, dtype):
     labels = ["first", None, float("nan"), pd.NA, "last"]
     frame = pd.DataFrame({"cat": ["item"] * 5, "grp": ["series"] * 5,
                           "val": [1.0, 2.0, 3.0, 4.0, 5.0]})
-    frame[key] = pd.Series(labels, dtype=object)
+    frame[key] = pd.Series(labels, dtype=dtype)
     ax, _ = _capture_axes("create_bar_chart", frame, x_column="cat",
                           y_column="val", group_by="grp", chart_type="stacked")
     if key == "cat":
@@ -399,6 +400,16 @@ def test_stacked_sums_finite_observations_only(gap):
                           y_column="val", group_by="grp", chart_type="stacked")
     assert [patch.get_height() for patch in ax.containers[0].patches] == [1, 0]
     assert [(text.get_position()[0], text.get_text()) for text in ax.texts] == [(0, "1")]
+
+
+def test_stacked_rejects_nonnumeric_measures_instead_of_showing_partial_total():
+    frame = pd.DataFrame({"cat": ["A", "A"], "grp": ["series", "series"],
+                          "val": [1, "not measured"]})
+    with pytest.raises(RuntimeError, match="Chart generation failed") as exc:
+        ChartGenerator().create_bar_chart(frame, x_column="cat", y_column="val",
+                                          group_by="grp", chart_type="stacked")
+    assert isinstance(exc.value.__cause__, ValueError)
+    assert "not measured" in str(exc.value.__cause__)
 
 
 @pytest.mark.parametrize("legend_position", ["bottom", "outside"])

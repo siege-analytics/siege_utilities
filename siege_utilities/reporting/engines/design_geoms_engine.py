@@ -577,7 +577,7 @@ class DesignGeomsMixin:
             for name in ('category', 'group'):
                 keys = observations[name].astype(object)
                 observations[name] = keys.where(keys.notna(), np.nan)
-            values = pd.to_numeric(observations['value'], errors='coerce')
+            values = pd.to_numeric(observations['value'])
             observations['value'] = values.where(np.isfinite(values))
             grouped = observations.groupby(['category', 'group'], sort=False,
                                            dropna=False, observed=True)['value']
