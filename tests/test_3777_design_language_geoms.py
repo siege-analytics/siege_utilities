@@ -161,6 +161,19 @@ def test_sparkline_long_value_label_fits_saved_png():
     _assert_artist_fits_png(ax.texts[0], capture)
 
 
+@pytest.mark.parametrize("show_last_label", [False, True])
+def test_sparkline_title_and_optional_label_fit_saved_png(show_last_label):
+    title = "Weekly sales across all participating locations and time periods"
+    ax, capture = _capture_axes(
+        "create_sparkline", {"v": [123000, 123456.78]}, value_column="v",
+        value_format=",.2f", title=title, show_last_label=show_last_label,
+    )
+    assert ax.get_title() == title
+    _assert_artist_fits_png(ax.title, capture)
+    if show_last_label:
+        _assert_artist_fits_png(ax.texts[0], capture)
+
+
 def test_sparkline_png_expands_only_when_label_needs_space():
     pytest.importorskip("reportlab")
     chart = ChartGenerator()
@@ -429,6 +442,17 @@ def test_stacked_external_legend_fits_inside_saved_figure(legend_position, group
     _assert_artist_fits_png(legend, capture)
 
 
+@pytest.mark.parametrize("position", ["best", "bottom", "outside"])
+def test_stacked_legend_displays_literal_currency(position):
+    ax, _ = _capture_axes(
+        "create_bar_chart", {"cat": ["A"], "grp": ["$10-$20"], "val": [1]},
+        x_column="cat", y_column="val", group_by="grp", chart_type="stacked",
+        legend_position=position,
+    )
+    legend = ax.get_legend() if position == "best" else ax.figure.legends[0]
+    assert legend.get_texts()[0].get_text() == r"\$10-\$20"
+
+
 def test_stacked_requires_group_by():
     cg = ChartGenerator()
     with pytest.raises(RuntimeError, match="Chart generation failed") as exc:
@@ -538,6 +562,14 @@ def test_status_strip_ticks_are_centered_on_image_cells():
                           ticks=[(0, "00:00"), (3, "03:00")])
     assert list(ax.get_xticks()) == [0, 3]
     assert tuple(ax.images[0].get_extent()) == (-0.5, 3.5, 0.5, -0.5)
+
+
+def test_status_strip_custom_legend_displays_literal_currency():
+    ax, _ = _capture_axes(
+        "create_status_strip", [{"name": "A", "slots": "P?"}],
+        legend=[("P", "$10-$20", "green"), ("?", "Unknown", "gray")],
+    )
+    assert ax.get_legend().get_texts()[0].get_text() == r"\$10-\$20"
 
 
 def test_status_strip_custom_legend_must_include_unknown():

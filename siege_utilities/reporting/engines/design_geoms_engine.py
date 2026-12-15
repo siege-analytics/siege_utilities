@@ -135,14 +135,16 @@ class DesignGeomsMixin:
             value_format = self._default_value_format([value])
         return format(value, value_format)
 
-    def _image_with_visible_artist(self, fig: Figure, width: float, height: float,
-                                   artist: Optional[Artist]) -> Image:
-        """Extend the PNG bounds only for an artist that would be clipped."""
-        if artist is not None:
+    def _image_with_visible_artists(self, fig: Figure, width: float, height: float,
+                                    *artists: Optional[Artist]) -> Image:
+        """Extend the PNG bounds only for artists that would be clipped."""
+        visible = [artist for artist in artists if artist is not None]
+        if visible:
             from matplotlib.transforms import Bbox
 
             fig.draw_without_rendering()
-            extent = artist.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
+            extent = Bbox.union([artist.get_window_extent() for artist in visible])
+            extent = extent.transformed(fig.dpi_scale_trans.inverted())
             canvas = fig.bbox_inches
             if (extent.x0 < canvas.x0 or extent.x1 > canvas.x1
                     or extent.y0 < canvas.y0 or extent.y1 > canvas.y1):
@@ -214,10 +216,9 @@ class DesignGeomsMixin:
             for spine in ax.spines.values():
                 spine.set_visible(False)
             ax.margins(x=0.02, y=0.15)
-            if title:
-                ax.set_title(_mpl(title), fontsize=9)
+            title_artist = ax.set_title(_mpl(title), fontsize=9) if title else None
 
-            return self._image_with_visible_artist(fig, width, height, value_label)
+            return self._image_with_visible_artists(fig, width, height, value_label, title_artist)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             raise RuntimeError("Chart generation failed") from e
         finally:
@@ -509,7 +510,7 @@ class DesignGeomsMixin:
             ax.tick_params(axis="y", length=0)
 
             fig.subplots_adjust(bottom=0.3)
-            ax.legend(handles=[Patch(color=col, label=lab) for _c, lab, col in palette],
+            ax.legend(handles=[Patch(color=col, label=_mpl(lab)) for _c, lab, col in palette],
                       loc="upper center", bbox_to_anchor=(0.5, -0.16),
                       ncol=len(palette), fontsize=7, frameon=False)
             if title:
@@ -630,6 +631,7 @@ class DesignGeomsMixin:
             external_legend = None
             if show_legend:
                 handles, labels = ax.get_legend_handles_labels()
+                labels = [_mpl(label) for label in labels]
                 if legend_position == "outside":
                     fig.subplots_adjust(right=0.68)
                     external_legend = fig.legend(
@@ -643,7 +645,7 @@ class DesignGeomsMixin:
                 else:
                     ax.legend(handles, labels, loc='best')
 
-            return self._image_with_visible_artist(fig, width, height, external_legend)
+            return self._image_with_visible_artists(fig, width, height, external_legend)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             raise RuntimeError("Chart generation failed") from e
         finally:
