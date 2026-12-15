@@ -171,9 +171,9 @@ def test_sparkline_png_expands_only_when_label_needs_space():
     plain_width, plain_height = _png_dimensions(_png_bytes(plain))
     assert (plain_width, plain_height) == (4 * chart.default_dpi, chart.default_dpi)
     assert labeled_width > plain_width
-    assert labeled_height == plain_height
+    assert labeled_height > plain_height
     assert labeled.drawWidth == pytest.approx(plain.drawWidth)
-    assert labeled.drawHeight < plain.drawHeight
+    assert labeled.drawHeight == pytest.approx(plain.drawHeight)
     assert labeled.drawWidth / labeled.drawHeight == pytest.approx(
         labeled_width / labeled_height, abs=1 / labeled_height)
 

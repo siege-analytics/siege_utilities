@@ -147,10 +147,12 @@ class DesignGeomsMixin:
             if (extent.x0 < canvas.x0 or extent.x1 > canvas.x1
                     or extent.y0 < canvas.y0 or extent.y1 > canvas.y1):
                 bounds = Bbox.union([canvas, extent.padded(0.05)])
-                # Keep the PDF image inside its requested dimensions without distortion.
-                scale = min(width / bounds.width, height / bounds.height)
-                return self._matplotlib_to_reportlab_image(
-                    fig, bounds.width * scale, bounds.height * scale, bbox_inches=bounds)
+                # Pad to the requested aspect ratio so ReportLab can keep both
+                # display dimensions without stretching the PNG.
+                scale = max(bounds.width / width, bounds.height / height)
+                bounds = bounds.expanded(width * scale / bounds.width,
+                                         height * scale / bounds.height)
+                return self._matplotlib_to_reportlab_image(fig, width, height, bbox_inches=bounds)
         return self._matplotlib_to_reportlab_image(fig, width, height)
 
     # ---- sparkline -------------------------------------------------------
