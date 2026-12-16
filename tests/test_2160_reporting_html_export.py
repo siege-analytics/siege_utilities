@@ -301,6 +301,73 @@ class TestDeckIdiom:
         assert "<b>x</b>" not in html and "&lt;b&gt;" in html
 
 
+class TestSecurity:
+    def test_javascript_url_neutralized(self):
+        arg = _argument(links=[ReportLink("click", "javascript:alert(document.cookie)")])
+        html = render_html_report([arg], title="T")
+        assert "javascript:alert" not in html
+        assert 'href="javascript' not in html
+        # label still shown, just not as a live link
+        assert "click" in html
+
+    def test_data_uri_url_neutralized(self):
+        arg = _argument(links=[ReportLink("x", "data:text/html,<script>alert(1)</script>")])
+        html = render_html_report([arg], title="T")
+        assert 'href="data:' not in html
+
+    def test_http_and_mailto_and_relative_allowed(self):
+        arg = _argument(links=[
+            ReportLink("a", "https://example.test/p"),
+            ReportLink("b", "mailto:x@example.test"),
+            ReportLink("c", "/relative/path"),
+            ReportLink("d", "#anchor"),
+        ])
+        html = render_html_report([arg], title="T")
+        assert 'href="https://example.test/p"' in html
+        assert 'href="mailto:x@example.test"' in html
+        assert 'href="/relative/path"' in html
+        assert 'href="#anchor"' in html
+
+    def test_csv_formula_injection_neutralized(self):
+        df = pd.DataFrame({"a": ["=1+1", "@cmd", "-2+3", "safe"]})
+        text = export_table(df, "csv").decode("utf-8")
+        assert "'=1+1" in text and "'@cmd" in text and "'-2+3" in text
+        # a benign value is untouched
+        assert "safe" in text
+
+    def test_xlsx_formula_injection_neutralized(self):
+        import openpyxl
+
+        df = pd.DataFrame({"a": ["=1+1", "safe"]})
+        wb = openpyxl.load_workbook(io.BytesIO(export_table(df, "xlsx")))
+        values = [c.value for row in wb[wb.sheetnames[0]].iter_rows() for c in row]
+        assert "'=1+1" in values  # stored as text, not a live formula
+        assert "safe" in values
+
+    def test_theme_css_injection_neutralized(self):
+        branding = {"colors": {"primary": "#123456"},
+                    "fonts": {"default_font": "Arial</style><script>alert(1)</script>"}}
+        html = render_html_report([_argument()], title="T", theme=branding)
+        assert "<script>alert(1)" not in html
+        assert "</style><script" not in html
+
+    def test_unknown_theme_logs_warning(self, caplog):
+        import logging
+
+        with caplog.at_level(logging.WARNING):
+            render_html_report([_argument()], title="T", theme="no-such-theme-xyz")
+        assert any("theme" in r.message.lower() for r in caplog.records)
+
+    def test_xlsx_emphasis_stripped(self):
+        import openpyxl
+
+        df = pd.DataFrame({"opt": ["A", "B"], EMPHASIS_COLUMN: ["chosen", "dim"]})
+        wb = openpyxl.load_workbook(io.BytesIO(export_table(df, "xlsx")))
+        values = [c.value for row in wb[wb.sheetnames[0]].iter_rows() for c in row]
+        assert "opt" in values
+        assert "__emphasis__" not in values and "chosen" not in values
+
+
 class TestFonts:
     def test_no_dir_is_noop(self):
         assert register_report_fonts(None) == []

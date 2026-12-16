@@ -141,13 +141,29 @@ def export_arguments(
 
 # --------------------------------------------------------------------------- csv
 
+# Spreadsheet formula-injection triggers: a cell whose text starts with one of
+# these is prefixed with a single quote so Excel/Sheets treat it as text, not a
+# live formula (CWE-1236). Applied to both CSV and XLSX output.
+_FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _formula_guard(value: Any) -> Any:
+    if isinstance(value, str) and value[:1] in _FORMULA_TRIGGERS:
+        return "'" + value
+    return value
+
+
+def _guard_row(values) -> list:
+    return [_formula_guard(v) for v in values]
+
+
 def _dataframe_csv_bytes(df) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     if not df.empty:
-        writer.writerow([str(c) for c in df.columns])
+        writer.writerow(_guard_row(str(c) for c in df.columns))
         for row in df.itertuples(index=False, name=None):
-            writer.writerow(list(row))
+            writer.writerow(_guard_row(row))
     return buffer.getvalue().encode("utf-8")
 
 
@@ -159,17 +175,17 @@ def _arguments_csv_bytes(args: List["Argument"]) -> bytes:
             writer.writerow([])
         headline = getattr(arg, "headline", None)
         if headline:
-            writer.writerow([headline])
+            writer.writerow(_guard_row([headline]))
         narrative = getattr(arg, "narrative", None)
         if narrative:
-            writer.writerow([narrative])
+            writer.writerow(_guard_row([narrative]))
         df, _ = split_emphasis(table_to_dataframe(arg.table))
         if not df.empty:
-            writer.writerow([str(c) for c in df.columns])
+            writer.writerow(_guard_row(str(c) for c in df.columns))
             for row in df.itertuples(index=False, name=None):
-                writer.writerow(list(row))
+                writer.writerow(_guard_row(row))
         for link in (getattr(arg, "links", None) or []):
-            writer.writerow([f"{link.kind or 'link'}: {link.label}", link.url])
+            writer.writerow(_guard_row([f"{link.kind or 'link'}: {link.label}", link.url]))
     return buffer.getvalue().encode("utf-8")
 
 
@@ -199,7 +215,7 @@ def _write_dataframe_sheet(sheet, df, Font) -> None:
         return
     headers = [str(c) for c in df.columns]
     for col, header in enumerate(headers, start=1):
-        cell = sheet.cell(row=1, column=col, value=header)
+        cell = sheet.cell(row=1, column=col, value=_formula_guard(header))
         cell.font = Font(bold=True)
     row_cursor = 2
     for record in df.itertuples(index=False, name=None):
@@ -211,14 +227,16 @@ def _write_dataframe_sheet(sheet, df, Font) -> None:
 def _cell_value(value: Any, pd) -> Any:
     if value is None:
         return None
-    if isinstance(value, (int, float, str, bool)):
+    if isinstance(value, str):
+        return _formula_guard(value)
+    if isinstance(value, (int, float, bool)):
         return value
     try:
         if pd.isna(value):
             return None
     except (TypeError, ValueError):
         pass
-    return str(value)
+    return _formula_guard(str(value))
 
 
 def _safe_sheet_title(raw: Any, index: int, used: set) -> str:

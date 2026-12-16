@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
+import re
 from html import escape
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Union
 
@@ -25,7 +27,41 @@ from .tabular_export import split_emphasis, table_to_dataframe
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .pages.page_models import Argument
 
+log = logging.getLogger(__name__)
+
 __all__ = ["render_html_report", "figure_to_data_uri", "DEFAULT_HTML_BRANDING"]
+
+# Schemes allowed on a rendered anchor; anything else (javascript:, data:, ...)
+# is neutralized to a non-link so a ReportLink URL cannot execute script.
+_SAFE_URL_SCHEMES = frozenset({"http", "https", "mailto"})
+_URL_SCHEME_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]*):")
+# Characters a theme-supplied value must not carry into a <style> block: they
+# could close the element (</style>) or break out of a CSS declaration.
+_CSS_UNSAFE_RE = re.compile(r"""[<>{};"'\\\n\r]""")
+
+
+def _safe_href(url: Any) -> Optional[str]:
+    """Return ``url`` if safe to use as an ``href``, else ``None``.
+
+    Allows relative URLs (no scheme, or starting ``/`` ``#`` ``?``) and the
+    http/https/mailto schemes. Control characters and whitespace are stripped
+    before scheme inspection because browsers ignore them inside a scheme
+    (e.g. ``java\\tscript:`` → ``javascript:``).
+    """
+    if not url:
+        return None
+    cleaned = re.sub(r"[\x00-\x20]+", "", str(url))
+    if not cleaned:
+        return None
+    match = _URL_SCHEME_RE.match(cleaned)
+    if match is None:
+        return str(url)  # no scheme → relative, safe
+    return str(url) if match.group(1).lower() in _SAFE_URL_SCHEMES else None
+
+
+def _css_token(value: Any) -> str:
+    """Strip characters that could break out of a CSS value / ``<style>``."""
+    return _CSS_UNSAFE_RE.sub("", str(value))
 
 #: Neutral fallback branding when no theme is supplied.
 DEFAULT_HTML_BRANDING: Dict[str, Any] = {
@@ -59,7 +95,8 @@ def figure_to_data_uri(fig: Any, fmt: str = "png", dpi: int = 150) -> str:
             buffer, format=fmt, dpi=dpi, bbox_inches="tight",
             facecolor="white", edgecolor="none",
         )
-    except Exception:
+    except Exception as exc:
+        log.warning("figure_to_data_uri: chart savefig failed, omitting image: %s", exc)
         return ""
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return f"data:{_IMAGE_MIME[fmt]};base64,{encoded}"
@@ -111,14 +148,17 @@ def render_html_report(
     branding = _resolve_branding(theme)
     colors = branding.get("colors", {})
     fonts = branding.get("fonts", {})
+    # Theme values are interpolated into a <style> block, so strip any
+    # CSS/element-breakout characters first (a hostile theme font value like
+    # "Arial</style><script>..." must not escape the stylesheet).
     palette = {
-        "primary": colors.get("primary", "#1F2A44"),
-        "secondary": colors.get("secondary", "#5B6B8C"),
-        "accent": colors.get("accent", "#2E7D6B"),
-        "text": colors.get("text_color", "#1A1A1A"),
-        "background": colors.get("background", "#FFFFFF"),
+        "primary": _css_token(colors.get("primary", "#1F2A44")),
+        "secondary": _css_token(colors.get("secondary", "#5B6B8C")),
+        "accent": _css_token(colors.get("accent", "#2E7D6B")),
+        "text": _css_token(colors.get("text_color", "#1A1A1A")),
+        "background": _css_token(colors.get("background", "#FFFFFF")),
     }
-    font_family = fonts.get("default_font", "Helvetica, Arial, sans-serif")
+    font_family = _css_token(fonts.get("default_font", "Helvetica, Arial, sans-serif"))
 
     parts: List[str] = []
     parts.append("<!DOCTYPE html>")
@@ -159,7 +199,12 @@ def _resolve_branding(theme: Any) -> Dict[str, Any]:
             from .theming import get_theme
 
             return get_theme(theme).to_branding_config()
-        except Exception:
+        except Exception as exc:
+            log.warning(
+                "render_html_report: unknown theme %r (%s); using default branding. "
+                "The report will render UNBRANDED — check the theme name.",
+                theme, exc,
+            )
             return dict(DEFAULT_HTML_BRANDING)
     return dict(DEFAULT_HTML_BRANDING)
 
@@ -264,7 +309,8 @@ def _argument_html(arg: Any, chart_format: str) -> str:
             kind = escape(str(getattr(link, "kind", "") or ""))
             label = escape(str(getattr(link, "label", "")))
             url = getattr(link, "url", None)
-            anchor = f'<a href="{escape(str(url))}">{label}</a>' if url else f"<span>{label}</span>"
+            href = _safe_href(url)
+            anchor = f'<a href="{escape(href)}">{label}</a>' if href else f"<span>{label}</span>"
             out.append(f'<li><span class="kind">{kind}</span> {anchor}</li>')
         out.append("</ul>")
 
