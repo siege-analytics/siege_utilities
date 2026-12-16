@@ -27,6 +27,9 @@ def provider(monkeypatch):
 
     def get_boundary(level, identifier=None, **kwargs):
         calls.append((level, identifier, kwargs.get("year")))
+        if level == "cd":
+            districts = COUNTIES.assign(geoid=["0601", "0602", "4801"])
+            return districts if identifier is None else districts[districts["statefp"] == identifier].copy()
         if identifier is None:
             return COUNTIES.copy()
         frame = COUNTIES[COUNTIES["statefp"] == identifier].copy()
@@ -110,6 +113,41 @@ def test_malformed_state_scope_raises_before_fetch(provider, tmp_path, bad_code)
     with pytest.raises(ValueError, match="one or two ASCII digits"):
         boundary_sources.stage_census_boundaries(PandasEngine(), "tract", 2020, str(tmp_path), state_fips=bad_code)
     assert provider == []
+
+
+@pytest.mark.parametrize("year", [2021, 2022, 2024])
+def test_cd_round_trip_uses_vintage_scope(provider, tmp_path, year):
+    engine = PandasEngine()
+    base = str(tmp_path)
+    scoped = year >= 2022
+    path = boundary_sources.stage_census_boundaries(engine, "cd", year, base, state_fips="6" if scoped else None)
+    loaded = boundary_sources.load_census_boundaries(engine, "cd", year, state_fips="06", s3_base=base)
+    assert provider == [("cd", "06" if scoped else None, year)]
+    assert path == f"{base}/cd/{year}/" + ("state-06/" if scoped else "") + "data.parquet"
+    assert loaded["geoid"].tolist() == ["0601", "0602"]
+
+
+def test_cd_scope_rejected_before_fetch_or_load(provider, tmp_path):
+    engine = PandasEngine()
+    with pytest.raises(ValueError, match="national layer"):
+        boundary_sources.stage_census_boundaries(engine, "cd", 2021, str(tmp_path), state_fips="06")
+    with pytest.raises(ValueError, match="per state"):
+        boundary_sources.stage_census_boundaries(engine, "cd", 2022, str(tmp_path))
+    with pytest.raises(ValueError, match="per state"):
+        boundary_sources.load_census_boundaries(engine, "cd", 2022, s3_base=str(tmp_path))
+    assert not provider
+
+
+def test_spark_modern_cd_round_trip(provider, real_spark_session, tmp_path):
+    engine = SparkEngine(spark=real_spark_session)
+    base = str(tmp_path)
+    path = boundary_sources.stage_census_boundaries(engine, "cd", 2024, base, state_fips="48")
+    loaded = boundary_sources.load_census_boundaries(engine, "cd", 2024, state_fips="48", s3_base=base)
+    assert provider == [("cd", "48", 2024)]
+    assert path == f"{base}/cd/2024/state-48/data.parquet"
+    assert [tuple(row) for row in loaded.select("geoid", "state_fips", "crs").collect()] == [
+        ("4801", "48", "EPSG:5070")
+    ]
 
 
 def test_national_type_with_state_fips_at_stage_raises(provider, tmp_path):

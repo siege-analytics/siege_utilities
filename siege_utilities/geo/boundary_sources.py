@@ -76,9 +76,16 @@ def _staged_path(base: str, boundary_type: str, year: int, state_fips: Optional[
     return f"{base}/{boundary_type}/{year}/state-{state_fips}/data.parquet"
 
 
-def _state_scope(boundary_type: str, state_fips: Optional[str], action: str) -> Optional[str]:
-    """Return the 2-digit state for a state-scoped type, or None for a national type."""
-    if boundary_type not in _STATE_SCOPED_TYPES:
+def _state_scope(boundary_type: str, year: int, state_fips: Optional[str], action: str) -> Optional[str]:
+    """Resolve the staged dataset's scope; a national load can still filter by state."""
+    # TIGER last published a national congressional district file in 2021.
+    per_state = boundary_type in _STATE_SCOPED_TYPES or (boundary_type == "cd" and year >= 2022)
+    if not per_state:
+        if action == "stage" and state_fips is not None:
+            raise ValueError(
+                f"{boundary_type!r} is a national layer for {year}: stage it without state_fips and "
+                f"filter with load_census_boundaries(..., state_fips=...)"
+            )
         return None
     if not state_fips:
         raise ValueError(
@@ -117,7 +124,8 @@ def load_census_boundaries(
         on its state column (``state_fips``, or TIGER's ``statefp`` /
         ``statefp20`` / ``statefp10``); a layer without one raises
         ``ValueError``. State-scoped types (tract, block_group, block, place,
-        sldu, sldl, vtd) are staged per state and require it.
+        sldu, sldl, vtd, and cd from 2022 onward) require it. CD vintages
+        through 2021 are staged nationally and may be filtered on load.
     s3_base : str
         Base path for staged GeoParquet, the same one given to
         :func:`stage_census_boundaries`.
@@ -127,7 +135,7 @@ def load_census_boundaries(
     Engine-native DataFrame with geometry column.
     """
     boundary_type = _canonical_boundary_type(boundary_type)
-    scoped_state = _state_scope(boundary_type, state_fips, "load")
+    scoped_state = _state_scope(boundary_type, year, state_fips, "load")
     path = _staged_path(s3_base, boundary_type, year, scoped_state)
 
     try:
@@ -235,8 +243,8 @@ def stage_census_boundaries(
         temporary file instead (see Returns).
     state_fips : str, keyword-only
         Required for state-scoped types (tract, block_group, block, place,
-        sldu, sldl, vtd), which TIGER publishes per state; rejected for
-        national types, which are staged whole and filtered on load.
+        sldu, sldl, vtd, and cd from 2022 onward). National layers, including
+        cd through 2021, are staged whole without this argument and filtered on load.
     overwrite : bool, keyword-only
         By default an existing staged dataset is not replaced: Spark writes
         with mode ``errorifexists`` and a durable local write raises
@@ -249,16 +257,12 @@ def stage_census_boundaries(
         or a new temporary file (whose temporary directory the caller owns).
         Non-Spark output is GeoParquet, so the source CRS is kept; Spark
         output stores geometry as WKT with the source CRS in a ``crs`` column.
+        Use matching writer and reader formats; the Spark WKT dataset is not GeoParquet.
     """
     from siege_utilities.geo.providers.boundary_providers import CensusTIGERProvider
 
     boundary_type = _canonical_boundary_type(boundary_type)
-    if state_fips is not None and boundary_type not in _STATE_SCOPED_TYPES:
-        raise ValueError(
-            f"{boundary_type!r} is a national layer: stage it without state_fips and "
-            f"filter with load_census_boundaries(..., state_fips=...)"
-        )
-    scoped_state = _state_scope(boundary_type, state_fips, "stage")
+    scoped_state = _state_scope(boundary_type, year, state_fips, "stage")
     target = _staged_path(s3_base, boundary_type, year, scoped_state)
 
     provider = CensusTIGERProvider()

@@ -31,9 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     is GeoParquet, so the CRS is kept (the temporary file was WKT text with
     no CRS); Spark output keeps WKT and adds a `crs` column.
   - State-scoped types (`tract`, `block_group`, `block`, `place`, `sldu`,
-    `sldl`, `vtd`) take a keyword-only `state_fips` and are staged and loaded
-    under `{year}/state-{NN}/`; without it both functions raise
-    `ValueError`, and `state_fips` with a national type raises at staging.
+    `sldl`, `vtd`, and `cd` from 2022 onward) require `state_fips` at staging
+    and loading. They use `{year}/state-{NN}/`; without a state both functions raise
+    `ValueError`. Congressional districts through 2021 remain national:
+    omit `state_fips` at staging and optionally filter by state on load.
   - `CENSUS_BOUNDARY_TYPES` names `block_group` (as `CensusDataSource`
     does) instead of `blockgroup`; `blockgroup` is still accepted.
 
