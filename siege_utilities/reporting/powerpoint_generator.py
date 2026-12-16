@@ -30,6 +30,21 @@ __all__ = [
     "PowerPointGenerator",
 ]
 
+
+def _coerce_ppt_theme(theme: Any) -> Any:
+    """Return a ``Theme`` from a ``Theme`` instance or a theme-name string.
+
+    ``None`` passes through; a string is looked up with
+    :func:`~siege_utilities.reporting.theming.get_theme`.
+    """
+    if theme is None:
+        return None
+    if isinstance(theme, str):
+        from .theming import get_theme
+        return get_theme(theme)
+    return theme
+
+
 # Chart positions for each chart slide layout, as (left, top, width, height)
 # in inches. A layout holds as many charts as it has positions; further
 # charts continue on "<title> (continued)" slides with the same layout.
@@ -100,21 +115,41 @@ class PowerPointGenerator:
     presentation was emitted by greping logs.
     """
 
-    def __init__(self, client_name: str, output_dir: Optional[Path] = None):
+    def __init__(self, client_name: str, output_dir: Optional[Path] = None,
+                 theme: Optional[Any] = None, asset_registry: Optional[Any] = None):
         """
         Initialize the PowerPoint generator.
-        
+
         Args:
             client_name: Name of the client for branding
             output_dir: Directory for output presentations
+            theme: Optional :class:`~siege_utilities.reporting.theming.theme.Theme`
+                or theme-name string. When given, its ``logo`` and
+                ``brand_mark`` asset keys are resolved to local files through
+                the design-asset registry and placed on the title slide.
+            asset_registry: Optional
+                :class:`~siege_utilities.reporting.theming.assets.AssetRegistry`
+                used to resolve the theme's asset keys. Defaults to the bundled
+                registry (configurable via ``SIEGE_DESIGN_ASSETS_*`` env vars).
         """
         if not PPTX_AVAILABLE:
             raise ImportError("python-pptx package is required for PowerPoint generation. Install with: pip install python-pptx")
-        
+
         self.client_name = client_name
         self.output_dir = output_dir or Path.cwd() / "presentations"
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        
+
+        # Resolve the theme's brand assets (logo / brand mark) to local files
+        # once, up front; the title slide places the logo when present.
+        self.theme = _coerce_ppt_theme(theme)
+        self.theme_logo_path: Optional[Path] = None
+        self.theme_brand_mark_path: Optional[Path] = None
+        if self.theme is not None:
+            from .theming.assets import resolve_theme_assets
+            resolved = resolve_theme_assets(self.theme, registry=asset_registry)
+            self.theme_logo_path = resolved.get("logo")
+            self.theme_brand_mark_path = resolved.get("brand_mark")
+
         # Default slide layouts
         self.slide_layouts = {
             'title': 0,
@@ -651,6 +686,14 @@ class PowerPointGenerator:
         # Set subtitle
         subtitle_shape = slide.placeholders[1]
         subtitle_shape.text = f"Generated on {datetime.now().strftime('%B %d, %Y')}\n{self.client_name}"
+
+        # Place the themed brand logo (top-left) when a theme resolved one.
+        if self.theme_logo_path is not None and Inches is not None:
+            logo = Path(self.theme_logo_path)
+            if logo.is_file():
+                slide.shapes.add_picture(
+                    str(logo), Inches(0.4), Inches(0.3), height=Inches(0.8)
+                )
 
         # Apply formatting
         self._format_title_slide(slide)

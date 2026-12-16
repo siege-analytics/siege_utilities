@@ -6,7 +6,18 @@
     "DEFAULT_VALHALLA_BASE_URL",
     "build_isochrone_request",
     "get_isochrone",
-    "isochrone_to_geodataframe"
+    "isochrone_to_geodataframe",
+    "Theme",
+    "get_theme",
+    "list_themes",
+    "AssetRegistry",
+    "get_asset",
+    "list_assets",
+    "create_dot_plot",
+    "create_histogram",
+    "create_sparkline",
+    "create_status_panel",
+    "create_status_strip"
   ],
   "removed_symbols": [
     "user_config",
@@ -100,7 +111,8 @@
     "write_df_to_parquet",
     "export_prepared_df_as_csv_to_path_using_delimiter",
     "ReportGenerator",
-    "AnalyticsReportGenerator"
+    "AnalyticsReportGenerator",
+    "PowerPointGenerator"
   ],
   "kind_changes": [
     "BaseReportTemplate",
