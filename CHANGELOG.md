@@ -14,9 +14,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `{s3_base}/{boundary_type}/{year}/data.parquet` with mode `overwrite`
   unconditionally; it now uses `errorifexists`, so staging to a path that
   already holds data fails, and the new keyword-only `overwrite=True`
-  replaces it (#1841). Other engines write a new temporary file on every
-  call, as before, and ignore the flag. **Migration:** to re-stage
-  boundaries over an existing Spark dataset, pass `overwrite=True`.
+  replaces it (#1841). Non-Spark writes to a local staging directory also
+  require explicit overwrite (see #1569 below); temporary files remain unique.
+  **Migration:** to re-stage over an existing dataset, pass `overwrite=True`.
+- `geo.boundary_sources` staging and loading now compose (#1569):
+  - `load_census_boundaries(..., state_fips=...)` filters a national layer on
+    its state column (`state_fips`, or TIGER's `statefp` / `statefp20` /
+    `statefp10`) instead of a `state_fips` column that staged data never had,
+    and raises `ValueError` when there is none instead of returning every
+    state. It reads the staged file as GeoParquet
+    (`load_polygons(path, format="parquet")`).
+  - `stage_census_boundaries` adds a canonical `state_fips` column. With a
+    local `s3_base`, non-Spark engines write durably to the path
+    `load_census_boundaries` reads, creating parent directories, and honour
+    `overwrite` (an existing file raises `FileExistsError`). Non-Spark output
+    is GeoParquet, so the CRS is kept (the temporary file was WKT text with
+    no CRS); Spark output keeps WKT and adds a `crs` column.
+  - State-scoped types (`tract`, `block_group`, `block`, `place`, `sldu`,
+    `sldl`, `vtd`, and `cd` from 2022 onward) require `state_fips` at staging
+    and loading. They use `{year}/state-{NN}/`; without a state both functions raise
+    `ValueError`. Congressional districts through 2021 remain national:
+    omit `state_fips` at staging and optionally filter by state on load.
+  - `CENSUS_BOUNDARY_TYPES` names `block_group` (as `CensusDataSource`
+    does) instead of `blockgroup`; `blockgroup` is still accepted.
+
+  **Migration:** pass `state_fips=` when staging or loading a state-scoped
+  type; read non-Spark staged files with `geopandas.read_parquet` (geometry
+  is no longer a WKT text column); custom engines must accept a `format`
+  keyword in `load_polygons`; check membership against `block_group`.
 
 ## [7.0.0] - 2026-12-15
 
