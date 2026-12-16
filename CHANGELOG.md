@@ -1249,9 +1249,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     unknown (`?`) cell colour that is never the up/down colour.
 
   Across every geom, a `None`/`NaN` input is a gap (not instrumented, no data),
-  never a plotted or counted zero.
+  never a plotted or counted zero. For a sparkline with an all-missing
+  series, pass `value_column` explicitly if no numeric column can be inferred.
 
-- Reporting themes can be selected at render time. The bundled StoreMinder
+- Select a reporting theme when constructing `ReportGenerator`. To render
+  with another theme, construct another generator. The bundled StoreMinder
   theme provides design tokens and font settings; the design-asset registry
   resolves catalog keys through local or object-store backends (#2151–#2154).
 
