@@ -23,12 +23,38 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 __all__ = [
     "SUPPORTED_TABULAR_FORMATS",
+    "EMPHASIS_COLUMN",
     "table_to_dataframe",
+    "split_emphasis",
     "export_table",
     "export_arguments",
 ]
 
 SUPPORTED_TABULAR_FORMATS = ("csv", "xlsx")
+
+#: Reserved DataFrame column carrying a per-row emphasis hint for the HTML
+#: renderer (values like "chosen" / "dim"). It is a rendering hint, not data, so
+#: it is stripped from CSV/XLSX exports and from the displayed HTML table.
+EMPHASIS_COLUMN = "__emphasis__"
+
+
+def split_emphasis(df):
+    """Split a DataFrame into (display_df, emphasis_list).
+
+    If the reserved :data:`EMPHASIS_COLUMN` is present, it is removed from the
+    returned DataFrame and its normalized lowercase values are returned as a
+    per-row list; otherwise the list is ``None``.
+    """
+    if EMPHASIS_COLUMN not in df.columns:
+        return df, None
+    emphasis = []
+    for value in df[EMPHASIS_COLUMN].tolist():
+        # None, or a float NaN (``value != value``), means "no emphasis".
+        if value is None or (isinstance(value, float) and value != value):
+            emphasis.append(None)
+        else:
+            emphasis.append(str(value).strip().lower() or None)
+    return df.drop(columns=[EMPHASIS_COLUMN]), emphasis
 
 
 def table_to_dataframe(table: Any):
@@ -73,7 +99,7 @@ def export_table(
         The document bytes.
     """
     fmt = _check_fmt(fmt)
-    df = table_to_dataframe(table)
+    df, _ = split_emphasis(table_to_dataframe(table))
     if fmt == "csv":
         data = _dataframe_csv_bytes(df)
     else:
@@ -105,7 +131,8 @@ def export_arguments(
     if fmt == "csv":
         data = _arguments_csv_bytes(args)
     else:
-        sheets = [(getattr(a, "headline", None) or f"Item {i}", table_to_dataframe(a.table))
+        sheets = [(getattr(a, "headline", None) or f"Item {i}",
+                   split_emphasis(table_to_dataframe(a.table))[0])
                   for i, a in enumerate(args, start=1)]
         data = _dataframes_xlsx_bytes(sheets)
     _maybe_write(data, path)
@@ -136,7 +163,7 @@ def _arguments_csv_bytes(args: List["Argument"]) -> bytes:
         narrative = getattr(arg, "narrative", None)
         if narrative:
             writer.writerow([narrative])
-        df = table_to_dataframe(arg.table)
+        df, _ = split_emphasis(table_to_dataframe(arg.table))
         if not df.empty:
             writer.writerow([str(c) for c in df.columns])
             for row in df.itertuples(index=False, name=None):

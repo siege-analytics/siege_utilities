@@ -40,7 +40,7 @@ _register(['PowerPointGenerator'], '.powerpoint_generator')
 _register(['decode_rl_image', 'show_rl_image', 'save_rl_image'], '.image_utils')
 _register(['ChartTypeRegistry'], '.chart_types')
 _register(['PollingAnalyzer'], '.analytics.polling_analyzer')
-_register(['Argument', 'TableType', 'ReportLink'], '.pages.page_models')
+_register(['Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS'], '.pages.page_models')
 
 # HTML rendering + tabular export + font registration (additive, SU#2160)
 _register(['render_html_report', 'figure_to_data_uri'], '.html_report')
@@ -104,7 +104,7 @@ __all__ = [
     # Analytics
     'PollingAnalyzer',
     # Page models
-    'Argument', 'TableType', 'ReportLink',
+    'Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS',
     # HTML rendering + tabular export + fonts (SU#2160)
     'render_html_report', 'figure_to_data_uri',
     'export_arguments', 'export_table', 'table_to_dataframe',

@@ -11,13 +11,16 @@ import pandas as pd
 import pytest
 
 from siege_utilities.reporting.pages.page_models import (
+    HONESTY_TAGS,
     Argument,
     ReportLink,
     TableType,
 )
 from siege_utilities.reporting.tabular_export import (
+    EMPHASIS_COLUMN,
     export_arguments,
     export_table,
+    split_emphasis,
     table_to_dataframe,
 )
 from siege_utilities.reporting.html_report import (
@@ -216,6 +219,87 @@ class TestFigureToDataUri:
 
 
 # --------------------------------------------------------------------------- fonts
+
+class TestDeckIdiom:
+    def test_honesty_tags_constant(self):
+        assert set(HONESTY_TAGS) == {"MEASURED", "PROXY", "PLANNED", "VERDICT"}
+
+    def test_argument_caption_and_tag_default_none(self):
+        arg = _argument()
+        assert arg.caption is None and arg.honesty_tag is None
+
+    def test_argument_caption_and_tag_set(self):
+        arg = _argument(caption="Fig 1. Sales", honesty_tag="MEASURED")
+        assert arg.caption == "Fig 1. Sales"
+        assert arg.honesty_tag == "MEASURED"
+
+    def test_honesty_pill_rendered_with_known_class(self):
+        html = render_html_report([_argument(honesty_tag="VERDICT")], title="T")
+        assert "honesty-tag tag-verdict" in html
+        assert "VERDICT" in html
+
+    def test_unknown_honesty_tag_uses_other_class(self):
+        html = render_html_report([_argument(honesty_tag="GUESS")], title="T")
+        assert "tag-other" in html and "GUESS" in html
+
+    def test_caption_rendered(self):
+        html = render_html_report([_argument(caption="Fig 1. Sales by day")], title="T")
+        assert 'class="caption"' in html and "Fig 1. Sales by day" in html
+
+    def test_numeric_columns_right_aligned(self):
+        html = render_html_report([_argument()], title="T")
+        # 'value' is numeric -> num class; 'metric' is text -> no num class
+        assert '<th class="num">value</th>' in html
+        assert "<th>metric</th>" in html
+        assert '<td class="num">1200</td>' in html
+
+    def test_emphasis_column_drives_row_class_and_is_hidden(self):
+        df = pd.DataFrame({
+            "option": ["A", "B"],
+            "score": [10, 20],
+            EMPHASIS_COLUMN: ["chosen", "dim"],
+        })
+        arg = _argument(table=df)
+        html = render_html_report([arg], title="T")
+        assert '<tr class="chosen">' in html
+        assert '<tr class="dim">' in html
+        # reserved column not shown as a data column
+        assert "__emphasis__" not in html
+
+    def test_emphasis_stripped_from_csv(self):
+        df = pd.DataFrame({"option": ["A"], EMPHASIS_COLUMN: ["chosen"]})
+        text = export_table(df, "csv").decode("utf-8")
+        assert "option" in text
+        assert "__emphasis__" not in text and "chosen" not in text
+
+    def test_split_emphasis_without_column(self):
+        clean, emph = split_emphasis(pd.DataFrame({"a": [1]}))
+        assert emph is None and list(clean.columns) == ["a"]
+
+    def test_executive_summary_section(self):
+        html = render_html_report([_argument()], title="T",
+                                  executive_summary="Winner is A.\n\nRunner-up is B.")
+        assert 'class="exec-summary"' in html
+        assert "Executive summary" in html
+        assert "Winner is A." in html and "Runner-up is B." in html
+        # the exec-summary section appears before the first exhibit section
+        assert html.index('class="exec-summary"') < html.index('class="report-item"')
+
+    def test_glossary_section_pairs_and_mappings(self):
+        html = render_html_report(
+            [_argument()], title="T",
+            glossary=[("Footfall", "visitors counted"),
+                      {"term": "Conversion", "definition": "purchases / visitors"}],
+        )
+        assert 'class="glossary"' in html and "How to read this" in html
+        assert "Footfall" in html and "visitors counted" in html
+        assert "Conversion" in html
+
+    def test_executive_summary_escaped(self):
+        html = render_html_report([_argument()], title="T",
+                                  executive_summary="<b>x</b>")
+        assert "<b>x</b>" not in html and "&lt;b&gt;" in html
+
 
 class TestFonts:
     def test_no_dir_is_noop(self):

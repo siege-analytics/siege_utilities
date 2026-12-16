@@ -13,12 +13,18 @@ from .._markup import _escape_paragraph
 __all__ = [
     'TableType',
     'ReportLink',
+    'HONESTY_TAGS',
     'Argument',
     'Page',
     'TitlePage',
     'TableOfContentsPage',
     'ContentPage',
 ]
+
+# Provenance labels an Argument may carry (``Argument.honesty_tag``), rendered as
+# a small pill by the HTML renderer. Free-form strings are accepted; these are
+# the conventional set and style variants the renderer knows about.
+HONESTY_TAGS = ("MEASURED", "PROXY", "PLANNED", "VERDICT")
 
 # ---------------------------------------------------------------------------
 # Table type taxonomy
@@ -79,6 +85,8 @@ class Argument:
     source_note: Optional[str] = None
     tags: List[str] = field(default_factory=list)
     links: Optional[List["ReportLink"]] = None  # optional anchors; None = no links
+    caption: Optional[str] = None          # figure caption shown beneath the chart
+    honesty_tag: Optional[str] = None      # provenance pill; see HONESTY_TAGS
 
     def __post_init__(self):
         if self.layout == "auto":
