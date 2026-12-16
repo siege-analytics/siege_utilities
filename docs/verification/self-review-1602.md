@@ -47,3 +47,39 @@ Assumptions:
 - flake8: CI selection 0; ratchet rules on the changed Python files 0.
 - Public API contract against `b81b876c`: PASS, with 0 added, 0 removed, 0 signature and 0 kind changes. Only private helpers were added.
 - **Callers.** In the README, live notebooks and library code, every `add_table_section` call with sorting passes `headers=` or a DataFrame. The notebooks' other `sort_by` calls go to the CRM `tabular_adapter`, which is unrelated. `ContentPageTemplate.add_table` already passed `has_header=bool(headers)`.
+
+
+## Local integration verification (2026-12-16)
+
+This is implementation evidence, not independent approval. Original PR head
+`0997326729078c73cee9e3fd936798154f4ac8a4` was merged additively with pinned
+develop `eea5729c888ad38b5133dc839f16020ac0d9a2b0` at local merge `2d9e671c`.
+Only CHANGELOG conflicted; both #1841 and #1569 entries are retained, and the
+released 7.0.0 section onward is byte-identical to develop and released main.
+No release version changes or new public symbols/signatures.
+
+Additional coverage exercises stable equal amounts and interleaved
+None/NaN/NaT/pandas NA in both directions, plus DataFrame-inferred headers.
+Twelve cases serialize and reopen real PDFs/PPTX files from the report builder,
+PowerPoint builder and content template, with/without explicit headers and in
+both directions. Extracted row tokens assert the actual output ordering.
+Pinned-develop sources loaded in memory (no other checkout touched) fail 25
+of the initial 28 scoped cases; the integrated implementation passes them.
+Final focused file has 32 cases (four additional DataFrame checks).
+
+Installed environment: geo31111, Python 3.11.11. Local results:
+- Reporting sorting/builders/rendering/markup/facades: 260 passed, 1 skipped.
+- Adjacent table layout: 209 passed.
+- API-contract tooling, exception-contract regressions, notebook hygiene,
+  notebook coverage and reports01 truth: 314 passed.
+- Runtime safety lint: zero; test hygiene and exception guard pass, with
+  215 flagged handlers, zero unlisted and zero stale entries.
+- Notebook inventory passes: 30 live / 12 archived, zero path leaks.
+  Live reporting notebook call sites do not use sort_by/sort_order; their
+  explicit headers/DataFrame paths remain compatible, so no notebook edits.
+- No full-repository tests, hosted CI, live services, release or publication
+  were attempted. Pytest warns that pytest-django is absent; PyPDF2 emits its
+  installed deprecation warning. Neither affects these reporting results.
+
+Durable command logs and red harness are in the implementing session's
+`data/` directory; the local handback records exact paths and final SHA.

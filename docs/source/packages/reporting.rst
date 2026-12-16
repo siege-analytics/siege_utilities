@@ -91,6 +91,23 @@ Chart Engines
 Reports and Documents
 ---------------------
 
+Sorted tables
+~~~~~~~~~~~~~
+
+``ReportGenerator.add_table_section``, ``PowerPointGenerator.add_table_slide``
+and ``ContentPageTemplate.add_table`` accept ``sort_by`` and ``sort_order``.
+Supply row-list column labels separately with ``headers=[...]``; without
+``headers`` every row is sorted as data. DataFrames use their column names.
+When migrating a row list that embeds its own header, move that first row to
+``headers`` before sorting by column name.
+
+Currency symbols (``$ € £ ¥ ₹ ₩``), comma thousands separators, percentages,
+accounting negatives such as ``($1,200)`` and Unicode minus ``−`` sort by
+numeric value. Decimal points use ``.``; locale-specific decimal commas are
+not supported. Equal values retain input order. ``None``, NaN, pandas NA and
+NaT remain last, in input order, for both ``asc`` and ``desc``.
+
+
 ``SocialMediaReportGenerator`` and ``AnalyticsReportGenerator`` write PDFs
 under their ``output_dir`` and return a ``pathlib.Path`` after rendering
 succeeds. Each call uses a unique filename derived from the report title.

@@ -59,8 +59,8 @@ def sort_table_data(
 
     Numbers sort by value, including text such as ``"$1,200"``,
     ``"(1,234)"`` (negative), ``"−5"`` or ``"45%"``; other text sorts after
-    numbers, case-insensitively. Rows whose value is None or NaN always
-    come last, in input order, whichever the sort order.
+    numbers in ascending order, case-insensitively. Rows whose value is None
+    or NaN always come last, in input order, whichever the sort order.
 
     Returns:
         A new list with rows sorted. The header row (if present) stays first.
