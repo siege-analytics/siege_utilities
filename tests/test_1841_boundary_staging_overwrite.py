@@ -67,7 +67,7 @@ def test_overwrite_must_be_passed_by_keyword(tiger):
 
 
 def test_spark_second_default_stage_fails_and_overwrite_replaces(tiger, real_spark_session, tmp_path):
-    from pyspark.errors import AnalysisException
+    from pyspark.sql.utils import AnalysisException
 
     engine = MagicMock()
     engine._session = real_spark_session
