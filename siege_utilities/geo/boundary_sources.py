@@ -24,6 +24,7 @@ Usage::
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
 from pathlib import Path
 from typing import Any, Optional
@@ -70,7 +71,9 @@ def _staged_path(base: str, boundary_type: str, year: int, state_fips: Optional[
     """Staging location: one dataset per type and year, per state for state-scoped types."""
     if state_fips is None:
         return f"{base}/{boundary_type}/{year}/data.parquet"
-    return f"{base}/{boundary_type}/{year}/state_fips={state_fips}/data.parquet"
+    # Avoid Hive-style key=value directories: Arrow would infer an integer
+    # partition that conflicts with the zero-padded string column in the file.
+    return f"{base}/{boundary_type}/{year}/state-{state_fips}/data.parquet"
 
 
 def _state_scope(boundary_type: str, state_fips: Optional[str], action: str) -> Optional[str]:
@@ -81,7 +84,10 @@ def _state_scope(boundary_type: str, state_fips: Optional[str], action: str) -> 
         raise ValueError(
             f"{boundary_type!r} boundaries are published per state: pass state_fips to {action} them"
         )
-    return str(state_fips).zfill(2)
+    code = str(state_fips)
+    if not (code.isascii() and code.isdigit() and len(code) <= 2):
+        raise ValueError("state_fips must be one or two ASCII digits")
+    return code.zfill(2)
 
 
 def _is_remote(base: str) -> bool:
@@ -211,7 +217,7 @@ def stage_census_boundaries(
     Fetches from Census API via CensusTIGERProvider and writes them where
     :func:`load_census_boundaries` with the same ``s3_base`` reads them:
     ``{s3_base}/{boundary_type}/{year}/data.parquet``, or
-    ``.../{year}/state_fips={NN}/data.parquet`` for a state-scoped type.
+    ``.../{year}/state-{NN}/data.parquet`` for a state-scoped type.
     A canonical ``state_fips`` column is added when the layer has a TIGER
     state column (``statefp`` / ``statefp20`` / ``statefp10``).
 
@@ -285,13 +291,26 @@ def stage_census_boundaries(
         from siege_utilities.files.operations import atomic_write_path
 
         local_path = Path(target)
-        if local_path.exists() and not overwrite:
-            raise FileExistsError(
-                f"Census boundaries are already staged at {local_path}; "
-                f"pass overwrite=True to replace them"
-            )
-        with atomic_write_path(local_path) as temporary:
-            gdf.to_parquet(temporary)
+        if overwrite:
+            with atomic_write_path(local_path) as temporary:
+                gdf.to_parquet(temporary)
+        else:
+            from siege_utilities.files.validation import reject_unsafe_new_file_path
+
+            reject_unsafe_new_file_path(local_path)
+            local_path.parent.mkdir(parents=True, exist_ok=True)
+            # Publish the finished file only if the name is still unused. A
+            # pre-write exists() check alone can lose another writer's data.
+            with tempfile.TemporaryDirectory(dir=local_path.parent) as staging:
+                ready = Path(staging) / "data.parquet"
+                gdf.to_parquet(ready)
+                try:
+                    os.link(ready, local_path)
+                except FileExistsError as exc:
+                    raise FileExistsError(
+                        f"Census boundaries are already staged at {local_path}; "
+                        f"pass overwrite=True to replace them"
+                    ) from exc
         output_path = str(local_path)
     else:
         local_dir = Path(tempfile.mkdtemp(prefix="siege_boundaries_"))

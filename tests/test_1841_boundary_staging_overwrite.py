@@ -67,17 +67,23 @@ def test_overwrite_must_be_passed_by_keyword(tiger):
 
 
 def test_spark_second_default_stage_fails_and_overwrite_replaces(tiger, real_spark_session, tmp_path):
+    from pyspark.sql.utils import AnalysisException
+
     engine = MagicMock()
     engine._session = real_spark_session
     base = str(tmp_path / "tiger")
 
     first = boundary_sources.stage_census_boundaries(engine, "state", year=2020, s3_base=base)
-    with pytest.raises(Exception, match="(?i)already exists"):
-        boundary_sources.stage_census_boundaries(engine, "state", year=2020, s3_base=base)
-    second = boundary_sources.stage_census_boundaries(engine, "state", year=2020, s3_base=base, overwrite=True)
+    # A different source value distinguishes preservation/replacement from a no-op.
+    tiger.loc[0, "GEOID"] = "48"
 
+    with pytest.raises(AnalysisException, match="(?i)already exists"):
+        boundary_sources.stage_census_boundaries(engine, "state", year=2020, s3_base=base)
+    assert [row.GEOID for row in real_spark_session.read.parquet(first).select("GEOID").collect()] == ["06"]
+
+    second = boundary_sources.stage_census_boundaries(engine, "state", year=2020, s3_base=base, overwrite=True)
     assert first == second
-    assert real_spark_session.read.parquet(second).count() == 1
+    assert [row.GEOID for row in real_spark_session.read.parquet(second).select("GEOID").collect()] == ["48"]
 
 
 def test_local_staging_writes_a_new_file_and_ignores_overwrite(tiger):

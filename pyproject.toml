@@ -139,6 +139,7 @@ reporting = [
     "pillow>=10.0.0",
     "fonttools>=4.40.0",
     "python-pptx>=1.0.0",
+    "google-cloud-storage>=2.18.0",
     "geopandas>=0.13.2",
     "pandas>=2.0.0,<3.0",
     "scipy>=1.11.0",
@@ -149,6 +150,7 @@ analytics = [
     "google-auth-oauthlib>=1.2.2",
     "google-auth-httplib2>=0.2.0",
     "google-api-python-client>=2.181.0",
+    "google-api-core>=2.19.0",
     "google-analytics-data>=0.18.19",
     "google-analytics-admin>=0.25.0",
     "pandas>=2.0.0,<3.0",
@@ -324,11 +326,13 @@ all = [
     "pillow>=10.0.0",
     "fonttools>=4.40.0",
     "python-pptx>=1.0.0",
+    "google-cloud-storage>=2.18.0",
     # analytics
     "google-auth>=2.40.3",
     "google-auth-oauthlib>=1.2.2",
     "google-auth-httplib2>=0.2.0",
     "google-api-python-client>=2.181.0",
+    "google-api-core>=2.19.0",
     "google-analytics-data>=0.18.19",
     "google-analytics-admin>=0.25.0",
     "facebook-business>=20.0.0",
@@ -399,6 +403,10 @@ siege_utilities = [
     # Hydra config dir (config/hydra_manager.py, enhanced_config.py, migration.py)
     "configs/*/*.yaml",
     "configs/*/*/*.yaml",
+    # reporting.theming.registry loads bundled theme token artifacts
+    "reporting/theming/tokens/*.theme.json",
+    # reporting.theming.assets.registry loads bundled asset catalogs
+    "reporting/theming/assets/*.assets.yaml",
 ]
 
 [tool.pytest.ini_options]
@@ -485,5 +493,21 @@ fail-under = 70
 exclude = ["tests", "scripts", "docs"]
 verbose = 0
 
+[tool.coverage.run]
+source = ["siege_utilities"]
+omit = ["*/tests/*", "*/test_*"]
+
 [tool.coverage.report]
 fail_under = 20
+exclude_lines = [
+    'pragma: no cover',
+    'def __repr__',
+    'if self.debug:',
+    'if settings.DEBUG',
+    'raise AssertionError',
+    'raise NotImplementedError',
+    'if 0:',
+    'if __name__ == .__main__.:',
+    'class .*\bProtocol\):',
+    '@(abc\.)?abstractmethod',
+]

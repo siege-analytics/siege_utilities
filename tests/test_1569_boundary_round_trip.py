@@ -10,7 +10,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import box
 
-from siege_utilities.engines.dataframe_engine import PandasEngine
+from siege_utilities.engines.dataframe_engine import PandasEngine, SparkEngine
 from siege_utilities.geo import boundary_sources
 
 # Projected (EPSG:5070, metres) fixture geometry, so a lost or wrong CRS shows up.
@@ -89,8 +89,9 @@ def test_state_scoped_types_stage_and_load_per_state(provider, tmp_path, boundar
     path = boundary_sources.stage_census_boundaries(engine, boundary_type, 2020, base, state_fips="6")
     loaded = boundary_sources.load_census_boundaries(engine, boundary_type, 2020, state_fips="06", s3_base=base)
 
+    assert loaded["state_fips"].tolist() == ["06", "06"]
     assert provider == [(canonical, "06", 2020)]
-    assert path == f"{base}/{canonical}/2020/state_fips=06/data.parquet"
+    assert path == f"{base}/{canonical}/2020/state-06/data.parquet"
     assert loaded["geoid"].tolist() == ["06001", "06037"]
 
 
@@ -104,6 +105,13 @@ def test_state_scoped_type_without_state_fips_raises(provider, tmp_path, call):
             boundary_sources.load_census_boundaries(engine, "tract", 2020, s3_base=str(tmp_path))
 
 
+@pytest.mark.parametrize("bad_code", ["006", "CA"])
+def test_malformed_state_scope_raises_before_fetch(provider, tmp_path, bad_code):
+    with pytest.raises(ValueError, match="one or two ASCII digits"):
+        boundary_sources.stage_census_boundaries(PandasEngine(), "tract", 2020, str(tmp_path), state_fips=bad_code)
+    assert provider == []
+
+
 def test_national_type_with_state_fips_at_stage_raises(provider, tmp_path):
     with pytest.raises(ValueError, match="national layer"):
         boundary_sources.stage_census_boundaries(PandasEngine(), "county", 2020, str(tmp_path), state_fips="06")
@@ -113,13 +121,25 @@ def test_durable_local_stage_is_not_overwritten_unless_asked(provider, tmp_path)
     engine = PandasEngine()
     base = str(tmp_path / "tiger")
     path = boundary_sources.stage_census_boundaries(engine, "county", 2020, base)
+    COUNTIES.iloc[:1].to_parquet(path)  # distinguish preservation from replacement
 
     with pytest.raises(FileExistsError, match="overwrite=True"):
         boundary_sources.stage_census_boundaries(engine, "county", 2020, base)
+    assert gpd.read_parquet(path)["geoid"].tolist() == ["06001"]
     again = boundary_sources.stage_census_boundaries(engine, "county", 2020, base, overwrite=True)
 
     assert again == path
+    assert gpd.read_parquet(path)["geoid"].tolist() == COUNTIES["geoid"].tolist()
     assert sorted(p.name for p in (tmp_path / "tiger" / "county" / "2020").iterdir()) == ["data.parquet"]
+
+
+def test_spark_round_trip_filters_national_layer_and_keeps_crs(provider, real_spark_session, tmp_path):
+    engine = SparkEngine(spark=real_spark_session)
+    base = str(tmp_path / "tiger")
+    boundary_sources.stage_census_boundaries(engine, "county", 2020, base)
+    loaded = boundary_sources.load_census_boundaries(engine, "county", 2020, state_fips="48", s3_base=base)
+    rows = loaded.select("geoid", "state_fips", "crs").collect()
+    assert [tuple(row) for row in rows] == [("48201", "48", "EPSG:5070")]
 
 
 def test_spark_staging_keeps_state_and_crs_columns(provider):
@@ -128,7 +148,7 @@ def test_spark_staging_keeps_state_and_crs_columns(provider):
     path = boundary_sources.stage_census_boundaries(engine, "tract", 2020, "s3a://b/tiger", state_fips="48")
 
     staged = engine._session.createDataFrame.call_args.args[0]
-    assert path == "s3a://b/tiger/tract/2020/state_fips=48/data.parquet"
+    assert path == "s3a://b/tiger/tract/2020/state-48/data.parquet"
     assert staged["state_fips"].tolist() == ["48"]
     assert staged["crs"].tolist() == ["EPSG:5070"]
     assert staged["geometry"].str.startswith("POLYGON").all()
