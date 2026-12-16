@@ -7,88 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [7.0.0] - 2026-12-15
 
-- CI gates now detect what they claim to check (#1612). The changes add CI
-  tooling and declare the optional Google packages used by reporting and
-  analytics; they add no public API changes.
-  - **Lint ratchet** (phases 2-4): fails when flake8 exits with a code other
-    than 0 or 1, writes to stderr, or cannot be run, instead of reading that as
-    "no violations". Phase 4 fingerprints carry a per-file occurrence number,
-    so a second copy of a baselined violation is new.
-  - **Lazy-import integrity:** a registry entry whose module cannot be
-    imported because an optional dependency is missing is now checked from
-    the module's source instead of skipped. That covers packages whose own
-    `__init__` needs an optional dependency, and packages that keep their
-    lazy map in `_LAZY`. In CI's no-extras job, 551 names that were skipped
-    are now verified, and a name the source does not define fails.
-  - **Unbounded-I/O scanner:** resolves import aliases (`import subprocess as
-    sp`, `from subprocess import run`) and flags `communicate()`/`wait()`
-    without a timeout on `subprocess.Popen` objects. A reviewed exception is
-    waived with `# unbounded-io: ok -- <reason>` on the call's line.
-  - **Extras coherence:** checks every package of each extra, not one per
-    extra, and reports third-party imports that no declared package
-    provides. Known exceptions are listed with a reason, and an entry that no
-    longer matches a finding fails.
-  - **Coverage:** settings moved from `pytest.ini`, which coverage.py does not
-    read, to `pyproject.toml`, so the `omit` list (the in-package test
-    modules) now takes effect.
-  - The extras check resolves full import roots for shared namespaces, so a
-    declared `google.analytics` client cannot mask another undeclared
-    `google.*` dependency. Direct `google-api-core` and `google-cloud-storage`
-    requirements are included with the analytics and reporting features that
-    import them. The static registry, import-coherence and I/O scanners also
-    fail on unparseable source instead of silently skipping it.
-
-### Added
-
-- Design-language geoms on `ChartGenerator` (and matching top-level
-  `create_*` wrappers), all additive and opt-in — existing charts and
-  signatures are unchanged (#3777):
-  - `create_sparkline` — an axis-free micro-trend line with an accent marker
-    and label on the last real point.
-  - `create_dot_plot` — a Cleveland dot plot (sorted, leader line to a dot,
-    direct value label), distinct from `create_scatter_plot`.
-  - `create_bar_chart(chart_type="stacked")` — a stacked-composition mode that
-    stacks one Okabe–Ito segment per `group_by` series and labels the column
-    total; the `bar`/`horizontal` paths are untouched.
-  - `create_histogram` — a first-class histogram of one raw series with
-    optional percentile markers (p50/p90 by default).
-  - `create_status_panel` — a captioned "absence is not zero" placeholder for
-    a section with nothing to plot.
-  - `create_status_strip` — a categorical availability/status strip (one lane
-    per entity, coloured state cells over time, legend), with a dedicated
-    unknown (`?`) cell colour that is never the up/down colour.
-
-  Across every geom, a `None`/`NaN` input is a gap (not instrumented, no data),
-  never a plotted or counted zero.
-
-### Fixed
-
-- Natural breaks uses the float64 partition for up to 128 finite values,
-  avoiding incorrect map classes for tightly grouped, offset values (#2043).
-  The backend field reports `numpy` when that partition produced the breaks.
-- `release_workflow` now advances the real checkout index with the base branch
-  before creating its isolated release index. This keeps the caller's staged
-  work while avoiding stale staged reversions for files changed by the pull.
-  Repository, Git index, and version-file paths are resolved from the target
-  repository, including relative paths and directory symlinks. If a hook stages
-  an unexpected path into the release commit, that commit is reported as
-  `pending_push` only after the caller index is reconciled to its tree (#2145).
-
-- The public `spatial_data.download_dataset` wrapper (also exported as
-  `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
-  It called a `CensusDataSource.download_dataset` method that does not exist,
-  so every call raised `AttributeError`. It now delegates to
-  `fetch_geographic_boundaries`, so `state_fips` accepts a FIPS code,
-  abbreviation or name and the result is in the requested `crs`; on a
-  retrieval failure it logs the failed stage and message and returns `None`,
-  like `get_geographic_boundaries` (#1493).
 ### BREAKING
 
 - `release_workflow` commits only the version files it changed (`VERSION`,
   `version.txt`, `setup.py`, `pyproject.toml`, `package.json`) and returns
-  them as `committed_files`. Through 7.0.0 it ran `git add .`, so every
+  them as `committed_files`. Before 7.0.0 it ran `git add .`, so every
   untracked file that `.gitignore` did not exclude (for example `.env` or
   scratch output) and every change the caller had already staged in other
   files went into the release commit and, with the default `auto_push=True`,
@@ -96,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.gitignore` excludes is rewritten but not committed, with a warning. The
   call returns `status: failed`, with no release commit and no push, when no
   committable version file changes, when a version file cannot be read or
-  written (through 7.0.0 a write failure was only logged), or when
+  written (before 7.0.0 a write failure was only logged), or when
   `pyproject.toml` is not valid TOML or its version cannot be rewritten
   exactly (see Fixed). The workflow creates its `release/<version>` branch only
   after it has prepared the version changes and confirmed that at least one
@@ -115,45 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   succeeds, the workflow fetches the current remote tip and deletes it only if
   that tip is included in the target branch, using a lease tied to the fetched
   SHA so a newer teammate push is preserved. Deletion failures are logged as
-  warnings. Through 7.0.0 the call returned `status: failed`
+  warnings. Before 7.0.0 the call returned `status: failed`
   although the target branch had already been pushed, and a retry could never
   succeed. **Migration:** check `branch_deleted` and `remote_branch_deleted`,
   and delete the branches yourself, once their commits are merged, when they
   are `False` (#1554).
-
-### Fixed
-
-- `release_workflow` now stages its version update in an isolated Git index,
-  so unrelated caller staging and files added by hooks cannot silently enter
-  the release commit. It verifies the committed path set before pushing,
-  preserves symlink targets and line endings when updating version files, and
-  reports a commit timeout according to whether `HEAD` actually advanced.
-  `complete_feature_workflow` also returns its completed merge result when
-  remote branch cleanup times out, and reports whether cleanup was confirmed.
-
-- `release_workflow` (through `_update_version_files`) changes only
-  `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
-  rewritten in place on the line that assigns it, keeping its quote style and
-  any trailing comment, and the result is checked with `tomllib`: the rewrite
-  is used only if those keys, and nothing else, changed. Through 7.0.0 an
-  unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
-  `target-version` (ruff and black), and `version` keys in any other table,
-  including `[[array]]` tables and text inside multi-line strings. A version
-  that is `dynamic`, absent, or declared inside an inline table is not
-  rewritten (the last fails the release). In `setup.py`, keywords that end in
-  `version=` (such as `python_version=`) are no longer rewritten (#1554).
-
-### Security
-
-- Through 7.0.0, `release_workflow` committed and, by default, pushed every
-  untracked file that `.gitignore` did not exclude (see BREAKING). If it was
-  run with secrets or other private files present in the working tree, check
-  the `release/*` branches it created on the remote, and rotate any credential
-  found there (#1554).
-
-## [7.0.0] - 2026-12-01
-
-### BREAKING
 
 - `LongitudinalAligner.align` falls back to areal interpolation only when the
   crosswalk client raises the new `CrosswalkUnavailable` (a `ValueError`
@@ -1271,6 +1162,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI gates now detect what they claim to check (#1612). The changes add CI
+  tooling and declare the optional Google packages used by reporting and
+  analytics; they add no public API changes.
+  - **Lint ratchet** (phases 2-4): fails when flake8 exits with a code other
+    than 0 or 1, writes to stderr, or cannot be run, instead of reading that as
+    "no violations". Phase 4 fingerprints carry a per-file occurrence number,
+    so a second copy of a baselined violation is new.
+  - **Lazy-import integrity:** a registry entry whose module cannot be
+    imported because an optional dependency is missing is now checked from
+    the module's source instead of skipped. That covers packages whose own
+    `__init__` needs an optional dependency, and packages that keep their
+    lazy map in `_LAZY`. In CI's no-extras job, 551 names that were skipped
+    are now verified, and a name the source does not define fails.
+  - **Unbounded-I/O scanner:** resolves import aliases (`import subprocess as
+    sp`, `from subprocess import run`) and flags `communicate()`/`wait()`
+    without a timeout on `subprocess.Popen` objects. A reviewed exception is
+    waived with `# unbounded-io: ok -- <reason>` on the call's line.
+  - **Extras coherence:** checks every package of each extra, not one per
+    extra, and reports third-party imports that no declared package
+    provides. Known exceptions are listed with a reason, and an entry that no
+    longer matches a finding fails.
+  - **Coverage:** settings moved from `pytest.ini`, which coverage.py does not
+    read, to `pyproject.toml`, so the `omit` list (the in-package test
+    modules) now takes effect.
+  - The extras check resolves full import roots for shared namespaces, so a
+    declared `google.analytics` client cannot mask another undeclared
+    `google.*` dependency. Direct `google-api-core` and `google-cloud-storage`
+    requirements are included with the analytics and reporting features that
+    import them. The static registry, import-coherence and I/O scanners also
+    fail on unparseable source instead of silently skipping it.
+
 - `scripts/check_exception_contracts.py`, the exception-contract guard that CI
   runs, no longer exempts a broad handler (bare `except:`, `except Exception`,
   `except BaseException`) because it raises on some path. Its body must end in
@@ -1307,6 +1229,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CI installs it so the Dynamics tests execute instead of skipping (#1449).
 
 ### Added
+
+- Design-language geoms on `ChartGenerator` (and matching top-level
+  `create_*` wrappers), all additive and opt-in — existing charts and
+  signatures are unchanged (#3777):
+  - `create_sparkline` — an axis-free micro-trend line with an accent marker
+    and label on the last real point.
+  - `create_dot_plot` — a Cleveland dot plot (sorted, leader line to a dot,
+    direct value label), distinct from `create_scatter_plot`.
+  - `create_bar_chart(chart_type="stacked")` — a stacked-composition mode that
+    stacks one Okabe–Ito segment per `group_by` series and labels the column
+    total; the `bar`/`horizontal` paths are untouched.
+  - `create_histogram` — a first-class histogram of one raw series with
+    optional percentile markers (p50/p90 by default).
+  - `create_status_panel` — a captioned "absence is not zero" placeholder for
+    a section with nothing to plot.
+  - `create_status_strip` — a categorical availability/status strip (one lane
+    per entity, coloured state cells over time, legend), with a dedicated
+    unknown (`?`) cell colour that is never the up/down colour.
+
+  Across every geom, a `None`/`NaN` input is a gap (not instrumented, no data),
+  never a plotted or counted zero.
+
+- Reporting themes can be selected at render time. The bundled StoreMinder
+  theme provides design tokens and font settings; the design-asset registry
+  resolves catalog keys through local or object-store backends (#2151–#2154).
 
 - `ReportGenerator(..., branding_config=...)` takes a branding dictionary
   directly, so charts, tables and the page template share one brand without
@@ -1352,6 +1299,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one (#1818).
 
 ### Fixed
+
+- Natural breaks uses the float64 partition for up to 128 finite values,
+  avoiding incorrect map classes for tightly grouped, offset values (#2043).
+  The backend field reports `numpy` when that partition produced the breaks.
+- `release_workflow` now advances the real checkout index with the base branch
+  before creating its isolated release index. This keeps the caller's staged
+  work while avoiding stale staged reversions for files changed by the pull.
+  Repository, Git index, and version-file paths are resolved from the target
+  repository, including relative paths and directory symlinks. If a hook stages
+  an unexpected path into the release commit, that commit is reported as
+  `pending_push` only after the caller index is reconciled to its tree (#2145).
+
+- The public `spatial_data.download_dataset` wrapper (also exported as
+  `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
+  It called a `CensusDataSource.download_dataset` method that does not exist,
+  so every call raised `AttributeError`. It now delegates to
+  `fetch_geographic_boundaries`, so `state_fips` accepts a FIPS code,
+  abbreviation or name and the result is in the requested `crs`; on a
+  retrieval failure it logs the failed stage and message and returns `None`,
+  like `get_geographic_boundaries` (#1493).
+
+- `release_workflow` now stages its version update in an isolated Git index,
+  so unrelated caller staging and files added by hooks cannot silently enter
+  the release commit. It verifies the committed path set before pushing,
+  preserves symlink targets and line endings when updating version files, and
+  reports a commit timeout according to whether `HEAD` actually advanced.
+  `complete_feature_workflow` also returns its completed merge result when
+  remote branch cleanup times out, and reports whether cleanup was confirmed.
+
+- `release_workflow` (through `_update_version_files`) changes only
+  `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
+  rewritten in place on the line that assigns it, keeping its quote style and
+  any trailing comment, and the result is checked with `tomllib`: the rewrite
+  is used only if those keys, and nothing else, changed. Before 7.0.0 an
+  unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
+  `target-version` (ruff and black), and `version` keys in any other table,
+  including `[[array]]` tables and text inside multi-line strings. A version
+  that is `dynamic`, absent, or declared inside an inline table is not
+  rewritten (the last fails the release). In `setup.py`, keywords that end in
+  `version=` (such as `python_version=`) are no longer rewritten (#1554).
+
+- Empty geographic boundary results retain the requested CRS (#2148).
+- Atomic writes clean up temporary files and descriptors if permission setup
+  fails, and preserve fallback file permissions (#2147).
 
 - `atomic_write_with_staging` resolves its paths with the Spark session's
   Hadoop configuration, the one `df.write.save` uses (#2082). The #1574
@@ -1577,6 +1568,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   below 1% no longer create county conflicts that block name confirmation (#1433).
 
 ### Security
+
+- Before 7.0.0, `release_workflow` committed and, by default, pushed every
+  untracked file that `.gitignore` did not exclude (see BREAKING). If it was
+  run with secrets or other private files present in the working tree, check
+  the `release/*` branches it created on the remote, and rotate any credential
+  found there (#1554).
 
 - **Documented behavior change from v6.0.0:** config exports with
   `exclude_sensitive=True` redact fields whose internal name or any Pydantic
