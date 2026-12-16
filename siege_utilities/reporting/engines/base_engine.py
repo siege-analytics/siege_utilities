@@ -13,6 +13,7 @@ from .._markup import _escape_paragraph
 
 if TYPE_CHECKING:
     import geopandas as gpd
+    from matplotlib.transforms import BboxBase
 
 # Core plotting libraries. seaborn is optional styling only: it is guarded
 # separately so a missing seaborn never disables matplotlib (#2041).
@@ -307,7 +308,8 @@ class BaseChartEngine:
                                        max_width: Optional[float] = None,
                                        max_height: Optional[float] = None,
                                        vector_export_path: Optional[Union[str, Path]] = None,
-                                       vector_format: str = 'svg') -> Image:
+                                       vector_format: str = 'svg',
+                                       *, bbox_inches: Optional['BboxBase'] = None) -> Image:
         """
         Convert matplotlib figure to ReportLab Image with size optimization.
 
@@ -323,6 +325,7 @@ class BaseChartEngine:
             max_height: Per-call max height override for ``_scale_dimensions``.
             vector_export_path: If provided, save a vector copy to this path.
             vector_format: Format for vector export (``'svg'``, ``'eps'``, ``'pdf'``).
+            bbox_inches: Optional explicit PNG export bounds in figure inches.
 
         Returns:
             ReportLab Image object
@@ -339,7 +342,8 @@ class BaseChartEngine:
             # Save figure to bytes buffer with optimized settings
             img_buffer = io.BytesIO()
             fig.savefig(img_buffer, format='png', dpi=optimal_dpi,
-                       facecolor='white', edgecolor='none', pad_inches=0.1)
+                       facecolor='white', edgecolor='none', pad_inches=0.1,
+                       bbox_inches=bbox_inches)
             img_buffer.seek(0)
 
             # Check if image is still too large
@@ -348,7 +352,8 @@ class BaseChartEngine:
                 log.warning(f"Image size {img_size/1024/1024:.1f}MB exceeds limit, reducing quality")
                 img_buffer.seek(0)
                 fig.savefig(img_buffer, format='png', dpi=100,
-                           facecolor='white', edgecolor='none', pad_inches=0.1)
+                           facecolor='white', edgecolor='none', pad_inches=0.1,
+                           bbox_inches=bbox_inches)
                 img_buffer.seek(0)
 
             # Encode as base64

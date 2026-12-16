@@ -6,5 +6,7 @@ recursive-include siege_utilities *.py
 include siege_utilities/py.typed
 recursive-include siege_utilities/political/migrations *.sql
 recursive-include siege_utilities/configs *.yaml
+recursive-include siege_utilities/reporting/theming/tokens *.theme.json
+recursive-include siege_utilities/reporting/theming/assets *.assets.yaml
 recursive-exclude * __pycache__
 recursive-exclude * *.py[co]
