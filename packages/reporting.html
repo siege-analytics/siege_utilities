@@ -8004,6 +8004,11 @@
 <li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_histogram"><code class="docutils literal notranslate"><span class="pre">create_histogram()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#siege_utilities.reporting.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.ClientBrandingManager.__init__"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.__init__()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.ClientBrandingManager.create_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_client_branding()</span></code></a></li>
@@ -8101,12 +8106,17 @@
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_histogram"><code class="docutils literal notranslate"><span class="pre">create_histogram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_pie_chart"><code class="docutils literal notranslate"><span class="pre">create_pie_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_generator.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_types.ChartCreationError"><code class="docutils literal notranslate"><span class="pre">ChartCreationError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.chart_types.ChartParameterError"><code class="docutils literal notranslate"><span class="pre">ChartParameterError</span></code></a></li>
@@ -8186,6 +8196,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.image_utils.decode_rl_image"><code class="docutils literal notranslate"><span class="pre">decode_rl_image()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.image_utils.show_rl_image"><code class="docutils literal notranslate"><span class="pre">show_rl_image()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.image_utils.save_rl_image"><code class="docutils literal notranslate"><span class="pre">save_rl_image()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#design-language-charts">Design-language charts</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#module-siege_utilities.reporting.engines">Chart Engines</a><ul>
@@ -8227,6 +8238,14 @@
 <li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_sparkline"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin.create_sparkline()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin.create_dot_plot()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_histogram"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin.create_histogram()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_status_panel"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin.create_status_panel()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_status_strip"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin.create_status_strip()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
@@ -9399,7 +9418,7 @@ items wrap) instead of silently dropping the items that did not fit.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="siege_utilities.reporting.ChartGenerator">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">ChartGenerator</span></span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#ChartGenerator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.ChartGenerator" title="Link to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="#siege_utilities.reporting.engines.base_engine.BaseChartEngine" title="siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.bar_engine.BarChartMixin" title="siege_utilities.reporting.engines.bar_engine.BarChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">BarChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.map_engine.MapChartMixin" title="siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.stats_engine.StatsChartMixin" title="siege_utilities.reporting.engines.stats_engine.StatsChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">StatsChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin" title="siege_utilities.reporting.engines.composite_engine.CompositeChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">CompositeChartMixin</span></code></a></p>
+<dd><p>Bases: <a class="reference internal" href="#siege_utilities.reporting.engines.base_engine.BaseChartEngine" title="siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.bar_engine.BarChartMixin" title="siege_utilities.reporting.engines.bar_engine.BarChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">BarChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.map_engine.MapChartMixin" title="siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.stats_engine.StatsChartMixin" title="siege_utilities.reporting.engines.stats_engine.StatsChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">StatsChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin" title="siege_utilities.reporting.engines.composite_engine.CompositeChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">CompositeChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin" title="siege_utilities.reporting.engines.design_geoms_engine.DesignGeomsMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a></p>
 <p>Generates charts and visualizations for reports using matplotlib, seaborn, plotly, and folium.
 Supports pandas DataFrames, Spark DataFrames, and various data sources.</p>
 <p>All chart methods are provided by engine mixins:</p>
@@ -9409,6 +9428,8 @@ Supports pandas DataFrames, Spark DataFrames, and various data sources.</p>
 <li><p><strong>MapChartMixin</strong> — choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps</p></li>
 <li><p><strong>StatsChartMixin</strong> — statistical heatmap, scatter plot, text heatmap</p></li>
 <li><p><strong>CompositeChartMixin</strong> — convergence diagram, dashboard, summary charts, subplots</p></li>
+<li><p><strong>DesignGeomsMixin</strong> — sparkline, Cleveland dot plot, stacked bar mode,
+first-class histogram, status panel, availability/status strip</p></li>
 </ul>
 </dd></dl>
 
@@ -9935,6 +9956,138 @@ Chart generation errors propagate to the caller.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.create_sparkline">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">create_sparkline</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_sparkline"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.create_sparkline" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create an axis-free micro-trend sparkline.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column to plot (first numeric column if omitted). A
+<code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> entry is a gap (the line breaks), never a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">value_format</span></code>,
+<code class="docutils literal notranslate"><span class="pre">show_last_label</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.create_dot_plot">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">create_dot_plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_dot_plot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.create_dot_plot" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a Cleveland dot plot.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>label_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of category labels.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of magnitudes (first numeric column if omitted).
+A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> value is a gap (the category is dropped), never a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">sort</span></code>, <code class="docutils literal notranslate"><span class="pre">direct_labels</span></code>,
+<code class="docutils literal notranslate"><span class="pre">value_format</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.create_histogram">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">create_histogram</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_histogram"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.create_histogram" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a first-class histogram with percentile markers.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of observations (first numeric column if omitted).
+A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> observation is excluded (a gap), never binned as a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">bins</span></code>, <code class="docutils literal notranslate"><span class="pre">percentiles</span></code>,
+<code class="docutils literal notranslate"><span class="pre">value_format</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.create_status_panel">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">create_status_panel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">title</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.4</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_status_panel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.create_status_panel" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a captioned absence-is-not-zero placeholder.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Bold heading.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Caption explaining why there is nothing to plot.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.create_status_strip">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.</span></span><span class="sig-name descname"><span class="pre">create_status_strip</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ticks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">7.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_status_strip"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.create_status_strip" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a categorical availability/status strip.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>rows</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><em>Mapping</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em><em>]</em>) – Sequence of <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;,</span> <span class="pre">&quot;slots&quot;,</span> <span class="pre">&quot;note&quot;}</span></code> mappings; <code class="docutils literal notranslate"><span class="pre">slots</span></code> is a
+string of one-character state codes, one per time slot.</p></li>
+<li><p><strong>ticks</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em><em>] </em><em>| </em><em>None</em>) – <code class="docutils literal notranslate"><span class="pre">(slot</span> <span class="pre">index,</span> <span class="pre">label)</span></code> pairs for the x axis.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>) – Chart height in inches (auto-sized from row count if omitted).</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">legend</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -11008,7 +11161,7 @@ Supports multiple chart types, maps, and data sources including pandas and Spark
 <dl class="py class">
 <dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.ChartGenerator">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">ChartGenerator</span></span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#ChartGenerator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.ChartGenerator" title="Link to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="#siege_utilities.reporting.engines.base_engine.BaseChartEngine" title="siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.bar_engine.BarChartMixin" title="siege_utilities.reporting.engines.bar_engine.BarChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">BarChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.map_engine.MapChartMixin" title="siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.stats_engine.StatsChartMixin" title="siege_utilities.reporting.engines.stats_engine.StatsChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">StatsChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin" title="siege_utilities.reporting.engines.composite_engine.CompositeChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">CompositeChartMixin</span></code></a></p>
+<dd><p>Bases: <a class="reference internal" href="#siege_utilities.reporting.engines.base_engine.BaseChartEngine" title="siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.bar_engine.BarChartMixin" title="siege_utilities.reporting.engines.bar_engine.BarChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">BarChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.map_engine.MapChartMixin" title="siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.stats_engine.StatsChartMixin" title="siege_utilities.reporting.engines.stats_engine.StatsChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">StatsChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin" title="siege_utilities.reporting.engines.composite_engine.CompositeChartMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">CompositeChartMixin</span></code></a>, <a class="reference internal" href="#siege_utilities.reporting.engines.DesignGeomsMixin" title="siege_utilities.reporting.engines.design_geoms_engine.DesignGeomsMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a></p>
 <p>Generates charts and visualizations for reports using matplotlib, seaborn, plotly, and folium.
 Supports pandas DataFrames, Spark DataFrames, and various data sources.</p>
 <p>All chart methods are provided by engine mixins:</p>
@@ -11018,6 +11171,8 @@ Supports pandas DataFrames, Spark DataFrames, and various data sources.</p>
 <li><p><strong>MapChartMixin</strong> — choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps</p></li>
 <li><p><strong>StatsChartMixin</strong> — statistical heatmap, scatter plot, text heatmap</p></li>
 <li><p><strong>CompositeChartMixin</strong> — convergence diagram, dashboard, summary charts, subplots</p></li>
+<li><p><strong>DesignGeomsMixin</strong> — sparkline, Cleveland dot plot, stacked bar mode,
+first-class histogram, status panel, availability/status strip</p></li>
 </ul>
 </dd></dl>
 
@@ -11185,6 +11340,34 @@ Chart generation errors propagate to the caller.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_dot_plot">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_dot_plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_dot_plot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_dot_plot" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a Cleveland dot plot.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>label_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of category labels.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of magnitudes (first numeric column if omitted).
+A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> value is a gap (the category is dropped), never a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">sort</span></code>, <code class="docutils literal notranslate"><span class="pre">direct_labels</span></code>,
+<code class="docutils literal notranslate"><span class="pre">value_format</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_flow_map">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_flow_map</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin_lat_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin_lon_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dest_lat_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dest_lon_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flow_value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_flow_map"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_flow_map" title="Link to this definition"></a></dt>
 <dd><p>Standalone function to create a flow map.</p>
@@ -11228,6 +11411,33 @@ Chart generation errors propagate to the caller.</p>
 <li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches</p></li>
 <li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches</p></li>
 <li><p><strong>**kwargs</strong> – Additional arguments to pass to create_heatmap</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_histogram">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_histogram</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_histogram"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_histogram" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a first-class histogram with percentile markers.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column of observations (first numeric column if omitted).
+A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> observation is excluded (a gap), never binned as a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">bins</span></code>, <code class="docutils literal notranslate"><span class="pre">percentiles</span></code>,
+<code class="docutils literal notranslate"><span class="pre">value_format</span></code>).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -11344,6 +11554,83 @@ Chart generation errors propagate to the caller.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_sparkline">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_sparkline</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_sparkline"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_sparkline" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create an axis-free micro-trend sparkline.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>pd.DataFrame</em><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – DataFrame or data dictionary.</p></li>
+<li><p><strong>value_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Column to plot (first numeric column if omitted). A
+<code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> entry is a gap (the line breaks), never a zero.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">value_format</span></code>,
+<code class="docutils literal notranslate"><span class="pre">show_last_label</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_status_panel">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_status_panel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">title</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.4</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_status_panel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_status_panel" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a captioned absence-is-not-zero placeholder.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Bold heading.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Caption explaining why there is nothing to plot.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="siege_utilities.reporting.chart_generator.create_status_strip">
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.chart_generator.</span></span><span class="sig-name descname"><span class="pre">create_status_strip</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ticks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">7.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/chart_generator.html#create_status_strip"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.chart_generator.create_status_strip" title="Link to this definition"></a></dt>
+<dd><p>Standalone function to create a categorical availability/status strip.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>rows</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><em>Mapping</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em><em>]</em>) – Sequence of <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;,</span> <span class="pre">&quot;slots&quot;,</span> <span class="pre">&quot;note&quot;}</span></code> mappings; <code class="docutils literal notranslate"><span class="pre">slots</span></code> is a
+string of one-character state codes, one per time slot.</p></li>
+<li><p><strong>ticks</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em><em>] </em><em>| </em><em>None</em>) – <code class="docutils literal notranslate"><span class="pre">(slot</span> <span class="pre">index,</span> <span class="pre">label)</span></code> pairs for the x axis.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>) – Chart height in inches (auto-sized from row count if omitted).</p></li>
+<li><p><strong>**kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – Additional chart parameters (e.g. <code class="docutils literal notranslate"><span class="pre">legend</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object (including dependency placeholders).
+Chart generation errors propagate to the caller.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -12145,6 +12432,35 @@ original object if it is not a base64 data URI image.</p>
 </dl>
 </dd></dl>
 
+<section id="design-language-charts">
+<h3>Design-language charts<a class="headerlink" href="#design-language-charts" title="Link to this heading"></a></h3>
+<p>These opt-in chart methods return ReportLab images. Install the <code class="docutils literal notranslate"><span class="pre">reporting</span></code>
+extra for Matplotlib and ReportLab. The five <code class="docutils literal notranslate"><span class="pre">create_*</span></code> methods below also
+have top-level <code class="docutils literal notranslate"><span class="pre">siege_utilities</span></code> wrappers.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">create_sparkline</span></code> draws a compact trend, marking the last observation.
+Missing values break the line rather than dipping to zero.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">create_dot_plot</span></code> ranks categories by a single numeric value, omitting
+missing observations. Pass <code class="docutils literal notranslate"><span class="pre">sort=False</span></code> to retain input order.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">create_histogram</span></code> bins raw observations, excluding missing values. The
+default p50 and p90 markers use linear interpolation; pass
+<code class="docutils literal notranslate"><span class="pre">percentiles=()</span></code> to hide them.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">create_status_panel</span></code> renders a title and a message in place of a chart,
+for example when a metric was not collected.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">create_status_strip</span></code> uses one lane per entity. Supply rows with <code class="docutils literal notranslate"><span class="pre">name</span></code>
+and a string of one-character <code class="docutils literal notranslate"><span class="pre">slots</span></code>. The default codes are <code class="docutils literal notranslate"><span class="pre">U</span></code> (up),
+<code class="docutils literal notranslate"><span class="pre">D</span></code> (down), <code class="docutils literal notranslate"><span class="pre">M</span></code> (maintenance), and <code class="docutils literal notranslate"><span class="pre">?</span></code> (unknown). Short lanes are
+padded with <code class="docutils literal notranslate"><span class="pre">?</span></code>; custom legends must include it.</p></li>
+</ul>
+<p>For composition, pass <code class="docutils literal notranslate"><span class="pre">chart_type=&quot;stacked&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">create_bar_chart</span></code> with
+<code class="docutils literal notranslate"><span class="pre">group_by</span></code> naming the series column and <code class="docutils literal notranslate"><span class="pre">y_column</span></code> naming the measure, for
+example <code class="docutils literal notranslate"><span class="pre">chart_type=&quot;stacked&quot;,</span> <span class="pre">group_by=&quot;series_id&quot;,</span> <span class="pre">y_column=&quot;count&quot;</span></code>.
+If omitted, <code class="docutils literal notranslate"><span class="pre">y_column</span></code> defaults to the first numeric column, which could be
+the series ID rather than the measure. Positive and negative segments stack
+independently; the label shows the net total. Missing and non-finite values
+are excluded before summing; an all-missing category has no total label,
+unlike a category with a real zero. Existing bar modes are unchanged.</p>
+</section>
 </section>
 <section id="module-siege_utilities.reporting.engines">
 <span id="chart-engines"></span><h2>Chart Engines<a class="headerlink" href="#module-siege_utilities.reporting.engines" title="Link to this heading"></a></h2>
@@ -12320,7 +12636,10 @@ bivariate maps use geo_data, location_column and value_columns
 <li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title</p></li>
 <li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches</p></li>
 <li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches</p></li>
-<li><p><strong>chart_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Type of chart (‘bar’, ‘horizontal’)</p></li>
+<li><p><strong>chart_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Type of chart (‘bar’, ‘horizontal’, ‘stacked’). The
+‘stacked’ mode stacks one segment per <code class="docutils literal notranslate"><span class="pre">group_by</span></code> series
+(Okabe-Ito colours) with the column total labelled; a missing
+series value is a gap, never a zero segment.</p></li>
 <li><p><strong>group_by</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Column for side-by-side series: one bar per category
 and group value, in first-seen order, with a legend entry per
 group. Repeated category/group pairs are summed; missing
@@ -12875,6 +13194,183 @@ value without a lowercase <code class="docutils literal notranslate"><span class
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">siege_utilities.reporting.engines.</span></span><span class="sig-name descname"><span class="pre">DesignGeomsMixin</span></span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>Sparkline, Cleveland dot plot, stacked bar, histogram, status panel/strip.</p>
+<p>All methods return a ReportLab <code class="xref py py-class docutils literal notranslate"><span class="pre">Image</span></code> (or a
+dependency placeholder) exactly like the other chart mixins, and reuse the
+base engine’s <code class="docutils literal notranslate"><span class="pre">_matplotlib_to_reportlab_image</span></code> / <code class="docutils literal notranslate"><span class="pre">_create_placeholder_chart</span></code>
+helpers. They are mixed into <code class="docutils literal notranslate"><span class="pre">ChartGenerator</span></code> alongside the existing engines.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin.create_sparkline">
+<span class="sig-name descname"><span class="pre">create_sparkline</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_format</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">show_last_label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin.create_sparkline"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_sparkline" title="Link to this definition"></a></dt>
+<dd><p>Create an axis-free micro-trend sparkline from one numeric series.</p>
+<p>No axes, ticks, or spines — just the trend line (primary colour) with an
+accent marker on the last real point and, by default, its value label.
+A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> entry is a GAP: the line breaks there (absence is not
+a zero dip).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>Union</em><em>[</em><em>'pd.DataFrame'</em><em>, </em><em>Dict</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Any</em><em>]</em><em>]</em>) – DataFrame or dictionary with data.</p></li>
+<li><p><strong>value_column</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Column to plot (first numeric column if omitted).</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Optional small title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>value_format</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Optional Python format spec for the last-point label
+(defaults to the bar engine’s label rule).</p></li>
+<li><p><strong>show_last_label</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Label the last real point when <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – “Chart generation failed” for invalid data, chained
+    from the underlying error.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin.create_dot_plot">
+<span class="sig-name descname"><span class="pre">create_dot_plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_format</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sort</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direct_labels</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin.create_dot_plot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_dot_plot" title="Link to this definition"></a></dt>
+<dd><p>Create a Cleveland dot plot: sorted categories, a leader line to a
+dot, and a direct value label (distinct from <code class="docutils literal notranslate"><span class="pre">create_scatter_plot</span></code>,
+which plots two numeric axes).</p>
+<p>Lower data-ink than a bar chart for the same “which category is highest”
+read (Tufte). A <code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> value is a GAP: that category is dropped
+rather than drawn as a zero-length row.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>Union</em><em>[</em><em>'pd.DataFrame'</em><em>, </em><em>Dict</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Any</em><em>]</em><em>]</em>) – DataFrame or dictionary with data.</p></li>
+<li><p><strong>label_column</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Column of category labels (first non-value column if
+omitted).</p></li>
+<li><p><strong>value_column</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Column of magnitudes (first numeric column if omitted).</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>value_format</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Optional Python format spec for labels.</p></li>
+<li><p><strong>sort</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Sort by descending value so the largest reads at the top
+after the y-axis is inverted.</p></li>
+<li><p><strong>direct_labels</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Place the value beside each dot.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – “Chart generation failed” for invalid data, chained
+    from the underlying error.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin.create_histogram">
+<span class="sig-name descname"><span class="pre">create_histogram</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bins</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">percentiles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(50,</span> <span class="pre">90)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_format</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin.create_histogram"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_histogram" title="Link to this definition"></a></dt>
+<dd><p>Create a first-class histogram of one raw numeric series, with
+optional percentile markers (p50/p90 by default).</p>
+<p><code class="docutils literal notranslate"><span class="pre">value_column</span></code> holds <em>observations</em> (not label-&gt;value pairs). A
+<code class="docutils literal notranslate"><span class="pre">None</span></code>/<code class="docutils literal notranslate"><span class="pre">NaN</span></code> observation is a GAP: it is excluded from the
+distribution, never binned as a 0. The percentile markers are dashed
+vertical lines (p50 in ink, later percentiles in the accent colour).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>Union</em><em>[</em><em>'pd.DataFrame'</em><em>, </em><em>Dict</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>Any</em><em>]</em><em>]</em>) – DataFrame or dictionary with data.</p></li>
+<li><p><strong>value_column</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Column of observations (first numeric column if omitted).</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+<li><p><strong>bins</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>]</em>) – Number of bins (defaults to a sqrt-of-n rule, 5..20).</p></li>
+<li><p><strong>percentiles</strong> (<em>Sequence</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>]</em>) – Percentile markers to draw (empty disables them).</p></li>
+<li><p><strong>value_format</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Optional Python format spec for marker labels.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – “Chart generation failed” for invalid data, chained
+    from the underlying error.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>Image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin.create_status_panel">
+<span class="sig-name descname"><span class="pre">create_status_panel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">title</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.4</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin.create_status_panel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_status_panel" title="Link to this definition"></a></dt>
+<dd><p>Create a captioned placeholder for a section with nothing to plot —
+not instrumented, not applicable, unavailable, or a real zero-event day.</p>
+<p>This is the explicit <strong>absence is not zero</strong> geom: it always renders, so
+a report’s chart set stays stable and the <em>reason</em> there is no chart is
+visible rather than being silently shown as an empty or zero chart.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Bold heading (e.g. the section name).</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Caption explaining why there is nothing to plot.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="siege_utilities.reporting.engines.DesignGeomsMixin.create_status_strip">
+<span class="sig-name descname"><span class="pre">create_status_strip</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ticks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">legend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">7.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/engines/design_geoms_engine.html#DesignGeomsMixin.create_status_strip"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.engines.DesignGeomsMixin.create_status_strip" title="Link to this definition"></a></dt>
+<dd><p>Create a categorical state strip: one horizontal lane per entity, each
+cell a coloured state over time, with a legend.</p>
+<p>Each row is a mapping with <code class="docutils literal notranslate"><span class="pre">name</span></code> (lane label), <code class="docutils literal notranslate"><span class="pre">slots</span></code> (a string of
+one-character state codes, one per time slot), and optional <code class="docutils literal notranslate"><span class="pre">note</span></code>
+(right-margin annotation). Rows are padded with the unknown code to the
+longest <code class="docutils literal notranslate"><span class="pre">slots</span></code>. The default legend maps <code class="docutils literal notranslate"><span class="pre">U</span></code>/<code class="docutils literal notranslate"><span class="pre">D</span></code>/<code class="docutils literal notranslate"><span class="pre">M</span></code>/<code class="docutils literal notranslate"><span class="pre">?</span></code> to
+up/down/maintenance/unknown; <code class="docutils literal notranslate"><span class="pre">?</span></code> has its OWN pale colour and is never
+red or green, so an un-instrumented slot never reads as a state
+(absence is not zero). A custom <code class="docutils literal notranslate"><span class="pre">legend</span></code> must include <code class="docutils literal notranslate"><span class="pre">?</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>rows</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><em>Mapping</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em><em>]</em>) – Sequence of <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;,</span> <span class="pre">&quot;slots&quot;,</span> <span class="pre">&quot;note&quot;}</span></code> mappings.</p></li>
+<li><p><strong>ticks</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em><em>]</em>) – <code class="docutils literal notranslate"><span class="pre">(slot</span> <span class="pre">index,</span> <span class="pre">label)</span></code> pairs for the x axis.</p></li>
+<li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional title.</p></li>
+<li><p><strong>legend</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><em>Sequence</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em><em>] </em><em>| </em><em>None</em>) – <code class="docutils literal notranslate"><span class="pre">(code,</span> <span class="pre">label,</span> <span class="pre">colour)</span></code> triples; defaults to
+<code class="xref py py-data docutils literal notranslate"><span class="pre">STATUS_STRIP_LEGEND</span></code>.</p></li>
+<li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches.</p></li>
+<li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>) – Chart height in inches (auto-sized from row count if omitted).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ReportLab Image object, or a placeholder when there are no rows.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 <p id="module-siege_utilities.reporting.engines.base_engine">Base engine mixin — <code class="docutils literal notranslate"><span class="pre">__init__</span></code>, scaling, placeholder, and conversion helpers.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="siege_utilities.reporting.engines.base_engine.BaseChartEngine">
@@ -13045,7 +13541,10 @@ bivariate maps use geo_data, location_column and value_columns
 <li><p><strong>title</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Chart title</p></li>
 <li><p><strong>width</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart width in inches</p></li>
 <li><p><strong>height</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Chart height in inches</p></li>
-<li><p><strong>chart_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Type of chart (‘bar’, ‘horizontal’)</p></li>
+<li><p><strong>chart_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Type of chart (‘bar’, ‘horizontal’, ‘stacked’). The
+‘stacked’ mode stacks one segment per <code class="docutils literal notranslate"><span class="pre">group_by</span></code> series
+(Okabe-Ito colours) with the column total labelled; a missing
+series value is a gap, never a zero segment.</p></li>
 <li><p><strong>group_by</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Column for side-by-side series: one bar per category
 and group value, in first-seen order, with a legend entry per
 group. Repeated category/group pairs are summed; missing
@@ -13628,7 +14127,7 @@ Orchestrates the creation of comprehensive reports with charts, tables, and bran
 Integrates templates, charts, and data sources.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.reporting.report_generator.ReportGenerator.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branding_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch_remote_assets</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/report_generator.html#ReportGenerator.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.report_generator.ReportGenerator.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branding_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch_remote_assets</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theme</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset_registry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/report_generator.html#ReportGenerator.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.report_generator.ReportGenerator.__init__" title="Link to this definition"></a></dt>
 <dd><p>Initialize the report generator.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -13646,6 +14145,16 @@ empty dict gives an unbranded report even for a known client.</p></li>
 branding when building a PDF. Off by default, so PDF builds
 make no network calls: remote logos are left out (logged once
 per document) and local logo paths still work.</p></li>
+<li><p><strong>theme</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em> | </em><em>None</em>) – Optional <code class="xref py py-class docutils literal notranslate"><span class="pre">Theme</span></code>
+or theme-name string. When given and <code class="docutils literal notranslate"><span class="pre">branding_config</span></code> is
+<code class="docutils literal notranslate"><span class="pre">None</span></code> the theme supplies the branding config; its <code class="docutils literal notranslate"><span class="pre">logo</span></code>
+asset key is resolved to a local file through the design-asset
+registry and placed in the branding <code class="docutils literal notranslate"><span class="pre">logo</span></code> slot (unless the
+branding already carries a logo <code class="docutils literal notranslate"><span class="pre">image_url</span></code>).</p></li>
+<li><p><strong>asset_registry</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em> | </em><em>None</em>) – Optional
+<code class="xref py py-class docutils literal notranslate"><span class="pre">AssetRegistry</span></code>
+used to resolve the theme’s logo key. Defaults to the bundled
+registry (configurable via <code class="docutils literal notranslate"><span class="pre">SIEGE_DESIGN_ASSETS_*</span></code> env vars).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -14171,13 +14680,21 @@ by inspecting the return value, and an auditor can confirm a
 presentation was emitted by greping logs.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/powerpoint_generator.html#PowerPointGenerator.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theme</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset_registry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/reporting/powerpoint_generator.html#PowerPointGenerator.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__" title="Link to this definition"></a></dt>
 <dd><p>Initialize the PowerPoint generator.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>client_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Name of the client for branding</p></li>
 <li><p><strong>output_dir</strong> (<a class="reference internal" href="conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a><em> | </em><em>None</em>) – Directory for output presentations</p></li>
+<li><p><strong>theme</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em> | </em><em>None</em>) – Optional <code class="xref py py-class docutils literal notranslate"><span class="pre">Theme</span></code>
+or theme-name string. When given, its <code class="docutils literal notranslate"><span class="pre">logo</span></code> and
+<code class="docutils literal notranslate"><span class="pre">brand_mark</span></code> asset keys are resolved to local files through
+the design-asset registry and placed on the title slide.</p></li>
+<li><p><strong>asset_registry</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em> | </em><em>None</em>) – Optional
+<code class="xref py py-class docutils literal notranslate"><span class="pre">AssetRegistry</span></code>
+used to resolve the theme’s asset keys. Defaults to the bundled
+registry (configurable via <code class="docutils literal notranslate"><span class="pre">SIEGE_DESIGN_ASSETS_*</span></code> env vars).</p></li>
 </ul>
 </dd>
 </dl>
