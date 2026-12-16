@@ -83,3 +83,32 @@ Installed environment: geo31111, Python 3.11.11. Local results:
 
 Durable command logs and red harness are in the implementing session's
 `data/` directory; the local handback records exact paths and final SHA.
+
+
+## Scoped repair after independent FAIL (2026-12-16)
+
+Independent review of `779a963f` found B1 (parsed text NaN enters numeric sort
+keys) and B2 (embedded currency `1$2` becomes 12). Both were reproduced red
+before repair: expanded scoped file gave **37 failed, 44 passed**.
+
+- Currency is removed only at the edges of an amount (including a currency
+  prefix following its sign). Embedded currency remains ordinary text.
+  Existing documented currency, accounting, Unicode minus, percent, trailing
+  seconds and currency-suffix forms are guarded explicitly.
+- A single classification pass parses each sort cell once and partitions
+  missing rows before sorting. Parsed NaN joins None/numeric NaN/NaT/pandas
+  NA in stable input order at the end, in both directions.
+- New direct tests assert exact expected rows for `[3, 'NaN', 1, 2]` and
+  `[20, '1$2', 4]`, plus signed/mixed-case/trimmed NaN among other missing
+  values. Parser tests guard all six supported currencies and embedded forms.
+  The real serialized PDF/PPTX/template matrix now exercises both review
+  findings in both directions, with and without explicit headers.
+- Corrected docs: DataFrame-derived headers are supported by ReportGenerator
+  and PowerPointGenerator; ContentPageTemplate accepts row lists only.
+- Neighboring reporting suite after repair: **309 passed, 1 skipped**.
+  Exception guard remains 215 flagged, zero unlisted/stale; no allowlist
+  weakening or fingerprint change needed. No public API or version changes.
+
+This is repair evidence only; exact repaired head still requires independent
+re-review. See implementing session `data/repair-red.log`, `repair-green.log`
+and the repair handback for exact commands, final SHA and remaining guards.

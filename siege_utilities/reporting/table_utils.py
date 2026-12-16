@@ -6,7 +6,7 @@ from typing import Any, List, Optional, Union
 
 __all__ = ["sort_table_data"]
 
-# Currency symbols removed before a formatted number is parsed (#1602).
+# Currency symbols accepted at the edges of formatted amounts (#1602).
 _CURRENCY_SYMBOLS = "$€£¥₹₩"  # $ € £ ¥ ₹ ₩
 _UNICODE_MINUS = "−"
 
@@ -14,17 +14,21 @@ _UNICODE_MINUS = "−"
 def _number_from_text(text: str) -> Optional[float]:
     """Parse a formatted number such as ``"$1,200"``, ``"(1,234)"`` or ``"45%"``.
 
-    Accepts currency symbols, thousands separators, a percent sign, the
-    Unicode minus sign and accounting negatives in parentheses. Returns
-    None for text that is not a number.
+    Accepts currency symbols around an amount, thousands separators, a
+    percent sign, Unicode minus and accounting negatives in parentheses.
+    Embedded currency symbols remain text. Returns None for text that is not
+    a number; float spellings of NaN return NaN for missing classification.
     """
     cleaned = text.strip().replace(_UNICODE_MINUS, "-")
     negative = cleaned.startswith("(") and cleaned.endswith(")")
     if negative:
         cleaned = cleaned[1:-1]
-    for symbol in _CURRENCY_SYMBOLS + ",%":
+    for symbol in ",%":
         cleaned = cleaned.replace(symbol, "")
-    cleaned = cleaned.strip().rstrip("s")
+    cleaned = cleaned.strip().rstrip("s").strip()
+    cleaned = cleaned.strip(_CURRENCY_SYMBOLS).strip()
+    if cleaned.startswith(("+", "-")):
+        cleaned = cleaned[0] + cleaned[1:].strip().lstrip(_CURRENCY_SYMBOLS).strip()
     try:
         value = float(cleaned)
     except ValueError:
@@ -60,7 +64,9 @@ def sort_table_data(
     Numbers sort by value, including text such as ``"$1,200"``,
     ``"(1,234)"`` (negative), ``"−5"`` or ``"45%"``; other text sorts after
     numbers in ascending order, case-insensitively. Rows whose value is None
-    or NaN always come last, in input order, whichever the sort order.
+    or NaN (including parsed text such as ``"NaN"``) always come last, in
+    input order, whichever the sort order. Embedded currency such as
+    ``"1$2"`` remains text.
 
     Returns:
         A new list with rows sorted. The header row (if present) stays first.
@@ -111,15 +117,24 @@ def sort_table_data(
         val = row[col_idx]
         if isinstance(val, str):
             number = _number_from_text(val)
-            return (1, val.lower()) if number is None else (0, number)
-        return (0, val)
+            if number is None:
+                return (1, val.lower())
+            return None if _is_missing(number) else (0, number)
+        return None if _is_missing(val) else (0, val)
 
-    # Missing values are kept out of the sort and always go last, in both
-    # directions; reversing a key that puts them last would put them first,
-    # and NaN compares false with everything (#1602).
-    present = [row for row in rows if not _is_missing(row[col_idx])]
-    missing = [row for row in rows if _is_missing(row[col_idx])]
-    sorted_rows = sorted(present, key=_sort_key, reverse=(sort_order == "desc")) + missing
+    # Classify each cell once, excluding missing values (including parsed
+    # text NaN) before sorting. A reversed key cannot keep them last (#1602).
+    present = []
+    missing = []
+    for row in rows:
+        key = _sort_key(row)
+        if key is None:
+            missing.append(row)
+        else:
+            present.append((key, row))
+    sorted_rows = [row for _, row in sorted(
+        present, key=lambda item: item[0], reverse=(sort_order == "desc")
+    )] + missing
 
     if header is not None:
         return [header] + sorted_rows

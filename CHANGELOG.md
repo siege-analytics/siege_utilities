@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
-  - Rows whose value is `None` or NaN always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort.
+  - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
 
 ## [7.0.0] - 2026-12-15
 

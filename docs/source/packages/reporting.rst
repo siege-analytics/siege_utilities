@@ -97,7 +97,9 @@ Sorted tables
 ``ReportGenerator.add_table_section``, ``PowerPointGenerator.add_table_slide``
 and ``ContentPageTemplate.add_table`` accept ``sort_by`` and ``sort_order``.
 Supply row-list column labels separately with ``headers=[...]``; without
-``headers`` every row is sorted as data. DataFrames use their column names.
+``headers`` every row is sorted as data. The report and PowerPoint builders
+accept DataFrames and use their column names as headers;
+``ContentPageTemplate.add_table`` accepts row lists, not DataFrames.
 When migrating a row list that embeds its own header, move that first row to
 ``headers`` before sorting by column name.
 
@@ -105,7 +107,10 @@ Currency symbols (``$ € £ ¥ ₹ ₩``), comma thousands separators, percenta
 accounting negatives such as ``($1,200)`` and Unicode minus ``−`` sort by
 numeric value. Decimal points use ``.``; locale-specific decimal commas are
 not supported. Equal values retain input order. ``None``, NaN, pandas NA and
-NaT remain last, in input order, for both ``asc`` and ``desc``.
+NaT remain last, in input order, for both ``asc`` and ``desc``. Standard
+float spellings of text NaN (case-insensitive, with optional whitespace/sign)
+are also missing. Embedded currency such as ``1$2`` remains ordinary text,
+after numbers in ascending order and before them in descending order.
 
 
 ``SocialMediaReportGenerator`` and ``AnalyticsReportGenerator`` write PDFs

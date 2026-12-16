@@ -110,7 +110,9 @@ def test_missing_and_equal_amount_rows_are_stable(sort_order):
 @pytest.mark.parametrize("sort_order", ["asc", "desc"])
 @pytest.mark.parametrize("with_headers", [False, True])
 @pytest.mark.parametrize("consumer", ["pdf", "pptx", "template"])
-def test_sorted_amounts_reach_serialized_consumers(tmp_path, consumer, with_headers, sort_order):
+@pytest.mark.parametrize("review_case", ["amounts", "textnan", "embedded_currency"])
+def test_sorted_amounts_reach_serialized_consumers(
+        tmp_path, consumer, with_headers, sort_order, review_case):
     rows = [["midtoken", "$900"], ["hightoken", "$1,200"],
             ["lowtoken", "($20)"], ["minustoken", "−$5"],
             ["missingtoken", None], ["equaltoken", "$900"]]
@@ -119,6 +121,17 @@ def test_sorted_amounts_reach_serialized_consumers(tmp_path, consumer, with_head
                 if sort_order == "asc" else
                 ["hightoken", "midtoken", "equaltoken", "minustoken", "lowtoken"])
     expected += ["missingtoken"]
+    if review_case == "textnan":
+        rows = [["threetoken", 3], ["textnantoken", " NaN "],
+                ["nonetoken", None], ["onetoken", 1], ["twotoken", 2],
+                ["lowernantoken", "nan"]]
+        expected = (["onetoken", "twotoken", "threetoken"] if sort_order == "asc"
+                    else ["threetoken", "twotoken", "onetoken"])
+        expected += ["textnantoken", "nonetoken", "lowernantoken"]
+    elif review_case == "embedded_currency":
+        rows = [["twentytoken", 20], ["texttoken", "1$2"], ["fourtoken", 4]]
+        expected = (["fourtoken", "twentytoken", "texttoken"] if sort_order == "asc"
+                    else ["texttoken", "twentytoken", "fourtoken"])
     sort = {"headers": headers, "sort_by": "Amount" if with_headers else 1,
             "sort_order": sort_order}
     if consumer == "pptx":
@@ -184,3 +197,49 @@ def test_dataframe_headers_and_missing_values(builder, sort_order, tmp_path):
                 else ["first", "equal", "low", "missing"])
     assert [row[0] for row in table["data"]] == ["Name"] + expected
     assert list(frame["Name"]) == ["missing", "first", "low", "equal"]
+
+
+@pytest.mark.parametrize("sort_order, expected", [
+    ("asc", [1, 2, 3, "NaN"]),
+    ("desc", [3, 2, 1, "NaN"]),
+])
+def test_parsed_nan_never_enters_numeric_sort(sort_order, expected):
+    result = sort_table_data([[3], ["NaN"], [1], [2]], sort_by=0,
+                             has_header=False, sort_order=sort_order)
+    assert result == [[value] for value in expected]
+
+
+@pytest.mark.parametrize("sort_order, expected", [
+    ("asc", [4, 20, "1$2"]),
+    ("desc", ["1$2", 20, 4]),
+])
+def test_embedded_currency_remains_text(sort_order, expected):
+    result = sort_table_data([[20], ["1$2"], [4]], sort_by=0,
+                             has_header=False, sort_order=sort_order)
+    assert result == [[value] for value in expected]
+
+
+@pytest.mark.parametrize("sort_order", ["asc", "desc"])
+def test_text_nan_is_stable_with_other_missing_values(sort_order):
+    pd = pytest.importorskip("pandas")
+    rows = [["three", 3], ["textnan", " NaN "], ["none", None],
+            ["one", 1], ["signednan", "+nAn"], ["nan", NAN],
+            ["two", 2], ["minusnan", "−NAN"], ["nat", pd.NaT], ["na", pd.NA]]
+    expected = (["one", "two", "three"] if sort_order == "asc"
+                else ["three", "two", "one"])
+    expected += ["textnan", "none", "signednan", "nan", "minusnan", "nat", "na"]
+    result = sort_table_data(rows, sort_by=1, has_header=False, sort_order=sort_order)
+    assert [row[0] for row in result] == expected
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("$1,200", 1200), ("(£20)", -20), ("−€5", -5), ("-$3", -3),
+    ("$-3", -3), ("45%", 45), ("(12%)", -12), ("3s", 3),
+    ("12€", 12), ("₹5", 5), ("₩6", 6), ("¥7", 7),
+    ("1$2", None), ("1€2", None), ("1£2", None), ("1¥2", None),
+    ("1₹2", None), ("1₩2", None), ("1e$2", None),
+])
+def test_currency_parser_preserves_valid_forms(value, expected):
+    from siege_utilities.reporting.table_utils import _number_from_text
+
+    assert _number_from_text(value) == expected
