@@ -143,6 +143,8 @@ reporting = [
     "geopandas>=0.13.2",
     "pandas>=2.0.0,<3.0",
     "scipy>=1.11.0",
+    # xlsx export in reporting.tabular_export (SU#2160)
+    "openpyxl>=3.1.0",
 ]
 # Analytics connectors (GA, Facebook, Snowflake)
 analytics = [
