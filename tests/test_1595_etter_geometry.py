@@ -80,12 +80,31 @@ class TestConfidenceDoesNotFailOpen:
 
 class TestRealGeoQueryContract:
     def test_from_geoquery_against_real_etter(self):
-        etter = pytest.importorskip("etter")
-        gq_cls = getattr(etter, "GeoQuery", None)
-        if gq_cls is None:
-            pytest.skip("etter.GeoQuery not exposed")
-        # If etter is installed, exercise the real field mapping (#1595 item 3b).
-        gq = gq_cls(spatial_relation="near", reference_location="Lausanne")
-        f = ef.EtterFilter.from_geoquery("near Lausanne", gq)
-        assert isinstance(f.spatial_relation, (str, type(None)))
-        assert isinstance(f.reference_location, (str, type(None)))
+        # #1595 item 3b / #1361: exercise from_geoquery against the REAL etter
+        # GeoQuery, not an invented shape. etter >= 0.12 nests the fields in
+        # sub-models (SpatialRelation.relation, ReferenceLocation.name,
+        # BufferConfig.distance_m, ConfidenceScore.overall); from_geoquery must
+        # flatten them to the documented str/float surface.
+        pytest.importorskip("etter")
+        from etter.models import (
+            BufferConfig,
+            ConfidenceScore,
+            GeoQuery,
+            ReferenceLocation,
+            SpatialRelation,
+        )
+
+        gq = GeoQuery(
+            spatial_relation=SpatialRelation(relation="near", category="buffer"),
+            reference_location=ReferenceLocation(name="Lausanne"),
+            buffer_config=BufferConfig(distance_m=5000.0, buffer_from="center"),
+            confidence_breakdown=ConfidenceScore(
+                overall=0.9, location_confidence=0.92, relation_confidence=0.88
+            ),
+            original_query="5 km near Lausanne",
+        )
+        f = ef.EtterFilter.from_geoquery("5 km near Lausanne", gq)
+        assert f.spatial_relation == "near"
+        assert f.reference_location == "Lausanne"
+        assert f.buffer_distance_m == 5000.0
+        assert f.confidence == 0.9

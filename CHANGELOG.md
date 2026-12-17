@@ -109,7 +109,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   azimuthal-equidistant CRS so the N-S and E-W reach match the requested
   distance within ~1%. `EtterFilter` no longer fails open to confidence 1.0
   when the upstream reports no confidence — it is `None` (unknown), which
-  `strict_mode` now rejects.
+  `strict_mode` now rejects. `from_geoquery` also now flattens the real
+  `etter` (>= 0.12) nested models — `SpatialRelation.relation`,
+  `ReferenceLocation.name`, `BufferConfig.distance_m`, and
+  `ConfidenceScore.overall` — to the documented str/float surface instead of
+  storing the sub-model objects or missing the score (verified against a real
+  `etter.GeoQuery`).
 
 - `trend_classifier` now treats missing change values consistently with
   `classify_trends` and no longer crashes on ties (#1518). `classify_by_zscore`

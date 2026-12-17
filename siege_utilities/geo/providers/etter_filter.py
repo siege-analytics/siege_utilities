@@ -105,32 +105,51 @@ class EtterFilter:
         Tolerant of upstream field-name drift — uses ``getattr`` with
         defaults rather than positional unpacking.
         """
-        # Buffer is published by upstream as a sub-model; flatten to meters.
+        # Upstream (etter >= 0.12) publishes nested models, not flat strings
+        # (#1595 item 3b, verified against etter 0.12.0): spatial_relation is a
+        # SpatialRelation(.relation), reference_location a ReferenceLocation
+        # (.name), buffer_config a BufferConfig(.distance_m, already metres),
+        # and the score lives in confidence_breakdown.overall (there is no
+        # overall_confidence field). Extract via getattr with a self-fallback
+        # so a plain-string/flat object (or a future rename) still maps.
+        sr = getattr(geo_query, "spatial_relation", None)
+        spatial_relation = getattr(sr, "relation", sr)
+        rl = getattr(geo_query, "reference_location", None)
+        reference_location = getattr(rl, "name", rl)
+
+        # Buffer: prefer the metres field published by the sub-model; fall back
+        # to a legacy distance/unit pair.
         buffer = getattr(geo_query, "buffer_config", None)
         buffer_m: Optional[float] = None
         if buffer is not None:
-            distance = getattr(buffer, "distance", None)
-            unit = getattr(buffer, "unit", None) or "m"
-            if distance is not None:
-                buffer_m = _to_meters(float(distance), str(unit))
+            distance_m = getattr(buffer, "distance_m", None)
+            if distance_m is not None:
+                buffer_m = float(distance_m)
+            else:
+                distance = getattr(buffer, "distance", None)
+                unit = getattr(buffer, "unit", None) or "m"
+                if distance is not None:
+                    buffer_m = _to_meters(float(distance), str(unit))
 
-        # Confidence: upstream exposes a per-field breakdown plus an
-        # overall score — pick whichever is present.
         # Confidence must NOT fail open: a result whose confidence the upstream
         # never reported is `None` (unknown), so strict_mode can reject it
-        # instead of treating it as fully confident (#1595).
-        confidence = getattr(geo_query, "overall_confidence", None)
+        # instead of treating it as fully confident (#1595). Prefer the
+        # breakdown's overall score, then a flat overall_confidence, then the
+        # most-conservative numeric in the breakdown, else None.
+        breakdown = getattr(geo_query, "confidence_breakdown", None)
+        confidence = getattr(breakdown, "overall", None)
         if confidence is None:
-            breakdown = getattr(geo_query, "confidence_breakdown", None)
+            confidence = getattr(geo_query, "overall_confidence", None)
+        if confidence is None and breakdown is not None and hasattr(breakdown, "__dict__"):
             values = [
                 v for v in vars(breakdown).values() if isinstance(v, (int, float))
-            ] if breakdown is not None and hasattr(breakdown, "__dict__") else []
+            ]
             confidence = min(values) if values else None
 
         return cls(
             original_query=original_query,
-            spatial_relation=getattr(geo_query, "spatial_relation", None),
-            reference_location=getattr(geo_query, "reference_location", None),
+            spatial_relation=spatial_relation,
+            reference_location=reference_location,
             buffer_distance_m=buffer_m,
             confidence=float(confidence) if confidence is not None else None,
             raw=geo_query,
