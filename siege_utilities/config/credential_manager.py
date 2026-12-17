@@ -189,6 +189,54 @@ def _op_edit_refusal_reason(item: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+#: Environment opt-out. When set to a truthy value, the external secret-store
+#: backends (1Password and the macOS keychain) are never probed or looked up,
+#: everywhere — including through the module-level helpers that build a default
+#: manager. The test suite sets it by default (see tests/conftest.py).
+DISABLE_EXTERNAL_BACKENDS_ENV = "SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS"
+
+_EXTERNAL_BACKENDS = ("1password", "keychain")
+
+
+def _external_backends_disabled() -> bool:
+    """True when the external-backend opt-out env var is set to a truthy value."""
+    return os.environ.get(DISABLE_EXTERNAL_BACKENDS_ENV, "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
+
+class _LazyBackendAvailability(dict):
+    """A backend-availability map that probes external backends lazily.
+
+    ``files``/``env``/``prompt`` are always available and stored eagerly.
+    ``1password``/``keychain`` are probed the first time they are read (not at
+    construction), and the result is cached. Explicitly assigning a value
+    (``mgr.available_backends['1password'] = True`` or ``.update(...)``) records
+    it directly and suppresses probing for that key, so callers and tests can
+    still force a backend on or off.
+    """
+
+    def __init__(self, manager: "CredentialManager"):
+        super().__init__(files=True, env=True, prompt=True)
+        self._manager = manager
+
+    def _resolve(self, key):
+        if key in _EXTERNAL_BACKENDS and not dict.__contains__(self, key):
+            dict.__setitem__(self, key, self._manager._probe_backend(key))
+
+    def __getitem__(self, key):
+        self._resolve(key)
+        return dict.__getitem__(self, key)
+
+    def __contains__(self, key):
+        self._resolve(key)
+        return dict.__contains__(self, key)
+
+    def get(self, key, default=None):
+        self._resolve(key)
+        return dict.get(self, key, default)
+
+
 class CredentialManager:
     """
     Unified credential management system with fallback hierarchy.
@@ -218,8 +266,13 @@ class CredentialManager:
             default_vault: Default 1Password vault to use
             default_account: Default 1Password account shorthand or UUID
             credential_paths: Additional paths to search for credential files.
-            detect_backends: When False, do not probe external secret-manager
-                tools such as 1Password or Keychain during construction.
+            detect_backends: When False, the external secret-manager backends
+                (1Password, Keychain) are treated as unavailable and never
+                probed. When True (default) they are detected lazily — the
+                first time that backend's availability is read or it is actually
+                consulted for a credential — never during construction. The
+                SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS env var forces
+                them off regardless.
             include_default_paths: When False, do not add the current working
                 directory or home credential directories to the file search path.
             create_default_paths: When False, do not create credential
@@ -233,12 +286,30 @@ class CredentialManager:
             include_default_paths=include_default_paths,
             create_default_paths=create_default_paths,
         )
-        self.available_backends = self._detect_available_backends(
-            detect_external=detect_backends
-        )
+        # External backends (1Password, keychain) are detected lazily on first
+        # access, not here — constructing a manager must run no subprocess.
+        self._detect_backends = detect_backends
+        self.available_backends = _LazyBackendAvailability(self)
 
-        log_info(f"Credential manager initialized with backends: {self.available_backends}")
+        log_info(
+            "Credential manager initialized; external backend detection is "
+            f"{'disabled' if not detect_backends else 'lazy'}"
+        )
         log_info(f"Credential search paths: {self.credential_paths}")
+
+    def _probe_backend(self, name: str) -> bool:
+        """Probe a single external backend's availability (may run a CLI).
+
+        Honours the ``detect_backends`` flag and the environment opt-out; both
+        short-circuit to ``False`` without running any subprocess.
+        """
+        if not self._detect_backends or _external_backends_disabled():
+            return False
+        if name == "1password":
+            return self._check_1password_available()
+        if name == "keychain":
+            return self._check_keychain_available()
+        return False
 
     def _setup_credential_paths(
         self,
@@ -280,7 +351,7 @@ class CredentialManager:
             '1password': False,
             'keychain': False,
         }
-        if detect_external:
+        if detect_external and not _external_backends_disabled():
             backends['1password'] = self._check_1password_available()
             backends['keychain'] = self._check_keychain_available()
 
@@ -300,6 +371,12 @@ class CredentialManager:
         except subprocess.TimeoutExpired:
             log_warning("1Password availability probe timed out after 5 seconds; backend unavailable")
             return False
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A probe that errors means the backend is not usable right now;
+            # treat it as unavailable rather than letting the error escape the
+            # (now lazy) detection path. Log the type only, never the output.
+            log_warning(f"1Password availability probe failed ({type(exc).__name__}); backend unavailable")
+            return False
 
     def _check_keychain_available(self) -> bool:
         """Check if Apple Keychain is available (macOS only)."""
@@ -314,6 +391,12 @@ class CredentialManager:
             return False
         except subprocess.TimeoutExpired:
             log_warning("Keychain availability probe timed out after 5 seconds; backend unavailable")
+            return False
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A probe that errors means the backend is not usable right now;
+            # treat it as unavailable rather than letting the error escape the
+            # (now lazy) detection path. Log the type only, never the output.
+            log_warning(f"Keychain availability probe failed ({type(exc).__name__}); backend unavailable")
             return False
 
     def _build_op_flags(self, vault: Optional[str] = None,

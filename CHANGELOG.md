@@ -26,6 +26,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<target>.backup` before copying, destroying the only prior backup). And
   `validate_profile_location()` is now a side-effect-free predicate — it no
   longer creates the directory or writes/removes a `.write_test` probe.
+- `CredentialManager` no longer runs the 1Password or macOS keychain CLIs at
+  construction (#2134). External backends (`1password`, `keychain`) are now
+  detected lazily — the first time that backend's availability is read or it is
+  actually consulted for a credential — so constructing a manager, or an
+  env-only / file-only lookup, spawns no subprocess. A new env opt-out,
+  `SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS`, forces both external
+  backends off everywhere (including through the module-level helpers). The
+  lazy availability probe is now fail-safe: any `OSError`/`SubprocessError`
+  from the probe is treated as "backend unavailable" instead of escaping.
+  Explicitly assigning `available_backends['1password']`/`['keychain']` still
+  overrides detection. BREAKING for callers that read `available_backends`
+  immediately after construction expecting it to be fully populated — the
+  external entries are now resolved on first access.
 - Crosswalk relationship classification now ignores non-material (zero land
   overlap) rows, so a tract that merely borders water or a lake is no longer
   reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`
