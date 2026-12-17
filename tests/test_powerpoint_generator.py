@@ -29,7 +29,16 @@ def gen(tmp_path):
 
 
 @pytest.fixture
-def report_data():
+def chart_png(tmp_path):
+    """A real chart image: chart and trend slides embed one or raise (#1607)."""
+    from PIL import Image
+    path = tmp_path / "chart.png"
+    Image.new("RGB", (64, 48), "navy").save(path)
+    return str(path)
+
+
+@pytest.fixture
+def report_data(chart_png):
     return {
         "executive_summary": "Q4 was excellent. Revenue up 15%.",
         "metrics": {
@@ -37,7 +46,7 @@ def report_data():
             "Users": {"value": "846", "status": "+23%"},
         },
         "charts": [
-            {"title": "Revenue by Quarter", "type": "bar"},
+            {"title": "Revenue by Quarter", "type": "bar", "image_path": chart_png},
         ],
         "tables": [
             {
@@ -54,12 +63,12 @@ def report_data():
 
 
 @pytest.fixture
-def performance_data():
+def performance_data(chart_png):
     return {
         "overview": "All targets exceeded in FY 2025.",
         "revenue": {"current": "$68.5M", "target": "$65.0M", "achievement": "105%"},
         "customers": {"current": "8460", "target": "7500", "achievement": "113%"},
-        "trends": {"Revenue": "Upward", "Growth": "Accelerating"},
+        "trends": {"Revenue": chart_png, "Growth": {"image_path": chart_png}},
         "recommendations": [
             "Increase investment in West region",
             "Launch customer loyalty program",

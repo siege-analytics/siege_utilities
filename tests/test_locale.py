@@ -377,6 +377,137 @@ class TestClassifyPolygon:
         assert abs(total - 1.0) < 0.01  # fractions sum to ~1
 
 
+class TestClassifyPolygonDecisionTree:
+    """Polygon fragments must follow the same NCES decision tree as
+    classify_point, not the hard-coded 21/31/43 of the pre-#1446 code.
+    """
+
+    def test_inside_principal_city_is_city_not_suburb(self):
+        """Falsifier (#1446): a polygon wholly inside a principal city of a
+        large UA is City-Large (11), not Suburb-Large (21)."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        pc = _make_principal_cities((-78, 38, -76, 40), pop=300_000)
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=pc,
+            place_populations={"2400100": 300_000},
+            ua_populations={"00001": 500_000},
+        )
+        poly = box(-77.5, 38.5, -76.5, 39.5)  # fully inside UA + principal city
+        majority = classifier.classify_polygon(poly, method="majority")
+        assert majority["locale_code"] == 11
+        dist = classifier.classify_polygon(poly, method="distribution")
+        assert dist.get(11, 0.0) > 0.99  # essentially all City-Large
+        assert 21 not in dist
+
+    def test_point_and_polygon_agree_in_city(self):
+        """classify_point and classify_polygon must not disagree on the same
+        city territory (they did: point 11, polygon 21)."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        pc = _make_principal_cities((-78, 38, -76, 40), pop=300_000)
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=pc,
+            place_populations={"2400100": 300_000},
+            ua_populations={"00001": 500_000},
+        )
+        point = classifier.classify_point(-77.0, 39.0)
+        poly = box(-77.5, 38.5, -76.5, 39.5)
+        majority = classifier.classify_polygon(poly, method="majority")
+        assert point.code == 11
+        assert majority["locale_code"] == point.code
+
+    def test_suburb_when_in_ua_outside_principal_city(self):
+        """In a large UA but outside its principal city -> Suburb-Large (21)."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        pc = _make_principal_cities((-77.2, 39.2, -76.8, 39.8), pop=300_000)
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=pc,
+            place_populations={"2400100": 300_000},
+            ua_populations={"00001": 500_000},
+        )
+        # Polygon inside the UA but clear of the principal-city box.
+        poly = box(-77.9, 38.1, -77.5, 38.5)
+        majority = classifier.classify_polygon(poly, method="majority")
+        assert majority["locale_code"] == 21
+
+    def test_one_mile_outside_ua_is_rural_fringe(self):
+        """A polygon ~1 mile outside a UA (no UC) is Rural-Fringe (41),
+        not Rural-Remote (43). NCES 5-mile rule."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=_empty_gdf(),
+            place_populations={},
+            ua_populations={"00001": 500_000},
+        )
+        # ~1-1.5 mi east of the -76 edge at lat 39 (1 deg lon ~= 53 mi there).
+        poly = box(-75.975, 38.95, -75.965, 39.05)
+        point = classifier.classify_point(-75.97, 39.0)
+        majority = classifier.classify_polygon(poly, method="majority")
+        assert point.code == 41  # sanity: the point rule agrees
+        assert majority["locale_code"] == 41
+
+    def test_remote_town_is_town_remote_not_fringe(self):
+        """A polygon inside a UC far (>35 mi) from any UA is Town-Remote (33),
+        not Town-Fringe (31)."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        uc = _make_uc((-60, 20, -59.9, 20.1))  # far from the UA
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=uc,
+            principal_cities=_empty_gdf(),
+            place_populations={},
+            ua_populations={"00001": 500_000},
+        )
+        poly = box(-59.97, 20.02, -59.93, 20.08)  # inside the UC
+        point = classifier.classify_point(-59.95, 20.05)
+        majority = classifier.classify_polygon(poly, method="majority")
+        assert point.code == 33
+        assert majority["locale_code"] == 33
+
+    def test_overlapping_uas_fractions_do_not_exceed_one(self):
+        """Overlapping UA layers must be dissolved; fractions must not sum to
+        >1 (the pre-#1446 code summed overlaps and returned {21: 2.0})."""
+        ua = gpd.GeoDataFrame(
+            {"UACE20": ["00001", "00002"], "POP20": [500_000, 500_000]},
+            geometry=[box(-78, 38, -76, 40), box(-77, 39, -75, 41)],
+            crs="EPSG:4269",
+        )
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=_empty_gdf(),
+            place_populations={},
+            ua_populations={"00001": 500_000, "00002": 500_000},
+        )
+        poly = box(-77.0, 39.0, -76.0, 40.0)  # inside BOTH UA boxes
+        dist = classifier.classify_polygon(poly, method="distribution")
+        assert abs(sum(dist.values()) - 1.0) < 0.01
+        assert all(v <= 1.0 + 1e-9 for v in dist.values())
+
+    def test_zero_area_polygon_raises(self):
+        """A zero-area polygon has no locale territory; classify_polygon
+        raises instead of returning a majority-shaped dict for every method."""
+        ua = _make_ua((-78, 38, -76, 40), pop=500_000)
+        classifier = NCESLocaleClassifier(
+            urbanized_areas=ua,
+            urban_clusters=None,
+            principal_cities=_empty_gdf(),
+            place_populations={},
+            ua_populations={"00001": 500_000},
+        )
+        degenerate = box(-77.0, 39.0, -77.0, 39.0)  # a point -> zero area
+        for method in ("majority", "distribution", "area_weighted"):
+            with pytest.raises(ValueError, match="zero-area"):
+                classifier.classify_polygon(degenerate, method=method)
+
+
 class TestLocaleIndex:
     """Tests for the LocaleIndex precomputed mapping."""
 

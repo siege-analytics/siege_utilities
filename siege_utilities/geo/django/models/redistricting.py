@@ -57,6 +57,10 @@ PLAN_TYPE_CHOICES = [
     ("commission", "Commission"),
 ]
 
+# Plan types that were never adopted: a new plan of these types starts with
+# status "proposed" rather than the field default "enacted" (#1599).
+NOT_ADOPTED_PLAN_TYPES = ("proposed", "alternative")
+
 PLAN_STATUS_CHOICES = [
     ("proposed", "Proposed"),
     ("enacted", "Enacted / In Effect"),
@@ -110,6 +114,12 @@ class RedistrictingPlanManager(models.Manager):
 
         If multiple plans overlap (shouldn't happen, but data quality), returns
         the most recently effective one.
+
+        A plan with no ``effective_from`` is never returned: its start date is
+        unknown, so it cannot be placed on a date (#1599). Plans loaded by
+        ``RDHLoaderService.load_enacted_plan`` get it from its
+        ``effective_from`` argument; set it on older or hand-made rows
+        before relying on this lookup.
 
         Returns None if no plan is found for the given date.
         """
@@ -256,6 +266,19 @@ class RedistrictingPlan(models.Model):
             models.Index(fields=["state_fips", "chamber", "effective_from"]),
             models.Index(fields=["effective_from", "effective_to"]),
         ]
+
+    def save(self, *args, **kwargs):
+        # The status default ("enacted") ignores plan_type. A new proposed or
+        # alternative plan was never adopted, so it starts as "proposed"
+        # instead of becoming active for for_date() and active() (#1599).
+        # Later status changes on an existing row are left to the caller.
+        if (
+            self._state.adding
+            and self.plan_status == "enacted"
+            and self.plan_type in NOT_ADOPTED_PLAN_TYPES
+        ):
+            self.plan_status = "proposed"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.plan_name} ({self.state_fips} {self.chamber} {self.cycle_year})"

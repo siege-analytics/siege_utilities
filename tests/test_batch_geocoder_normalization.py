@@ -101,7 +101,7 @@ def stubbed_backend(request, monkeypatch):
         def geocode(query):
             if query.startswith("2 Elm St"):
                 raise ValueError("stub rejects the blank-ZIP row")
-            return (42.36, -71.06)
+            return (42.36, -71.06, MatchQuality.EXACT.value)
 
         method = "_nominatim_request"
     else:
@@ -263,16 +263,23 @@ def test_composite_retains_errors_from_each_backend_after_fallback(monkeypatch):
     third = NominatimBatchGeocoder(rate_limit=0.0)
     monkeypatch.setattr(first, "_nominatim_request", Mock(side_effect=OSError("failed")))
     monkeypatch.setattr(second, "_tamu_request", Mock(side_effect=ValueError("failed")))
-    monkeypatch.setattr(third, "_nominatim_request", Mock(return_value=(42.36, -71.06)))
+    monkeypatch.setattr(
+        third, "_nominatim_request", Mock(return_value=(42.36, -71.06, MatchQuality.EXACT.value)))
     result = CompositeBatchGeocoder([first, second, third]).geocode([
         {"id": 42, "street": "1 Main St"},
     ])
     assert result.total == result.matched_count == 1
     assert result.results[0].input_id == 42  # caller IDs pass through unchanged (#1410)
     # Exact messages: a substring check could pass on a random library ID.
+    # The failed backends return error rows (#1411), so the composite also
+    # reports that a later backend's result replaced them.
     assert result.errors == [
         "Nominatim geocode failed for 42: OSError",
         "TAMU geocode failed for 42: ValueError",
+        "Backend nominatim returned an error result for input_id 42; "
+        "a non-error result from another backend was kept",
+        "Backend tamu returned an error result for input_id 42; "
+        "a non-error result from another backend was kept",
     ]
 
 

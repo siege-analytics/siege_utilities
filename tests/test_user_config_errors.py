@@ -168,23 +168,27 @@ def test_line_158_malformed_yaml_returns_default_profile(
     assert any("Failed to load user config" in r.message for r in caplog.records)
 
 
-def test_line_158_unknown_field_raises_type_error_returns_defaults(
+def test_line_158_unknown_field_is_kept_and_does_not_raise(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """L158: YAML with unknown UserProfile field triggers dataclass TypeError.
+    """L158: YAML with an unknown UserProfile field no longer raises (#1564).
 
-    TypeError is not in the except tuple (OSError/YAMLError/ValueError/KeyError).
-    The handler catches ValueError/KeyError shapes; TypeError propagates. This
-    test documents the current contract — the handler does NOT swallow every
-    error shape.
+    Before #1564 the dataclass raised TypeError, which escaped the except
+    tuple. The loader now builds the profile from known fields, warns with
+    the key name, and keeps the key for the next save. The except tuple is
+    unchanged; tests/test_1564_user_config_unknown_keys.py has the rest.
     """
     monkeypatch.setenv("SIEGE_USER_CONFIG_DIR", str(tmp_path))
     (tmp_path / "user_config.yaml").write_text("nonexistent_field: value\n")
 
-    with pytest.raises(TypeError):
-        UserConfigManager()
+    with caplog.at_level(logging.WARNING):
+        mgr = UserConfigManager()
+
+    assert isinstance(mgr.user_profile, UserProfile)
+    assert any("nonexistent_field" in r.message for r in caplog.records)
+    assert yaml.safe_load((tmp_path / "user_config.yaml").read_text())["nonexistent_field"] == "value"
 
 
 # ---------------------------------------------------------------------------

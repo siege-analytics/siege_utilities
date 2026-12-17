@@ -144,7 +144,8 @@ def create_bar_chart(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_bar_chart(
         data=data, x_column=x_column, y_column=y_column,
         title=title, width=width, height=height, **kwargs
@@ -175,7 +176,8 @@ def create_line_chart(data: Union['pd.DataFrame', Dict[str, Any]],
         Chart generation errors propagate to the caller.
     """
     y_columns = [y_column] if isinstance(y_column, str) else y_column
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_line_chart(
         data=data, x_column=x_column, y_columns=y_columns,
         title=title, width=width, height=height, **kwargs
@@ -205,7 +207,8 @@ def create_scatter_plot(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_scatter_plot(
         data=data, x_column=x_column, y_column=y_column,
         title=title, width=width, height=height, **kwargs
@@ -235,7 +238,8 @@ def create_pie_chart(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_pie_chart(
         data=data, labels_column=label_column, values_column=value_column,
         title=title, width=width, height=height, **kwargs
@@ -270,7 +274,8 @@ def create_bivariate_choropleth(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_bivariate_choropleth(
         data=data, geo_data=geo_data, location_column=geoid_column,
         value_column1=x_column, value_column2=y_column,
@@ -302,7 +307,8 @@ def create_heatmap(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_heatmap(
         data=data, x_column=x_column, y_column=y_column, value_column=value_column,
         title=title, width=width, height=height, **kwargs
@@ -338,7 +344,8 @@ def create_choropleth_map(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_choropleth_map(
         data=data, geo_data=geo_data, location_column=location_column,
         value_column=value_column, title=title, width=width, height=height,
@@ -377,7 +384,8 @@ def create_marker_map(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_marker_map(
         data=data, latitude_column=latitude_column, longitude_column=longitude_column,
         value_column=value_column, label_column=label_column,
@@ -415,7 +423,8 @@ def create_flow_map(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_flow_map(
         data=data, origin_lat_column=origin_lat_column, origin_lon_column=origin_lon_column,
         dest_lat_column=dest_lat_column, dest_lon_column=dest_lon_column,
@@ -450,7 +459,8 @@ def create_convergence_diagram(sources: List[Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_convergence_diagram(
         sources=sources,
         hub_label=hub_label,
@@ -481,7 +491,8 @@ def create_dashboard(charts: list,
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_dashboard(
         charts=charts, layout=layout, width=width, height=height, **kwargs
     )
@@ -506,7 +517,8 @@ def create_dataframe_summary_charts(df: 'pd.DataFrame',
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_dataframe_summary_charts(
         df=df, title=title, width=width, height=height, **kwargs
     )
@@ -541,7 +553,8 @@ def generate_chart_from_dataframe(df: 'pd.DataFrame',
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.generate_chart_from_dataframe(
         df=df, chart_type=chart_type, x_column=x_column, y_columns=y_columns,
         title=title, width=width, height=height, geo_data=geo_data, **kwargs
@@ -570,7 +583,8 @@ def create_sparkline(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_sparkline(
         data=data, value_column=value_column,
         title=title, width=width, height=height, **kwargs
@@ -601,7 +615,8 @@ def create_dot_plot(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_dot_plot(
         data=data, label_column=label_column, value_column=value_column,
         title=title, width=width, height=height, **kwargs
@@ -630,7 +645,8 @@ def create_histogram(data: Union['pd.DataFrame', Dict[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_histogram(
         data=data, value_column=value_column,
         title=title, width=width, height=height, **kwargs
@@ -655,7 +671,8 @@ def create_status_panel(title: str,
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_status_panel(
         title=title, message=message, width=width, height=height, **kwargs
     )
@@ -682,7 +699,8 @@ def create_status_strip(rows: Sequence[Mapping[str, Any]],
         ReportLab Image object (including dependency placeholders).
         Chart generation errors propagate to the caller.
     """
-    generator = ChartGenerator()
+    _image_output = kwargs.pop("output", "reportlab")
+    generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_status_strip(
         rows=rows, ticks=ticks or [], title=title,
         width=width, height=height, **kwargs
