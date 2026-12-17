@@ -42,8 +42,41 @@ class Sizing(str, enum.Enum):
     EQUAL = "equal"
     #: Hex area proportional to value.
     VALUE_PROPORTIONAL = "value_proportional"
-    #: Hex side proportional to ``√value`` (perception-correct).
+    #: Hex area proportional to ``√|value|`` ⇒ side ∝ ``|value|^(1/4)``,
+    #: perception-corrected for size encoding.
     VALUE_SQRT = "value_sqrt"
+
+
+#: Smallest scale a known (non-missing) value renders at. A zero or tiny
+#: magnitude would otherwise draw a zero-area hex that is invisible; this
+#: floor keeps every classified cell visible as an outline (#1540).
+_MIN_VISIBLE_SCALE = 0.15
+
+
+def _value_scale(value: float, v_absmax: float, sizing: "Sizing") -> float:
+    """Return the per-hex size scale for *value* under *sizing*.
+
+    Sizing is driven by magnitude (``abs(value)``) so negative values render
+    at the same size as their positive counterparts rather than collapsing to
+    zero. ``EQUAL`` is always ``1.0``; the proportional modes are floored at
+    :data:`_MIN_VISIBLE_SCALE` so a known zero (or near-zero) value still draws
+    a visible hex. A NaN value returns ``0.0`` (it is drawn in the missing
+    colour by the caller, not sized).
+    """
+    if value != value:  # NaN
+        return 0.0
+    if sizing == Sizing.EQUAL:
+        return 1.0
+    magnitude = abs(value) / v_absmax
+    if sizing == Sizing.VALUE_PROPORTIONAL:
+        # Area ∝ |value| → side ∝ √(|value| / max).
+        scale = math.sqrt(magnitude)
+    elif sizing == Sizing.VALUE_SQRT:
+        # Perception-correct: area ∝ √|value| ⇒ side ∝ |value|^(1/4).
+        scale = magnitude ** 0.25
+    else:  # pragma: no cover - exhaustive enum
+        raise ValueError(f"Unknown sizing mode: {sizing!r}")
+    return max(scale, _MIN_VISIBLE_SCALE)
 
 
 def hex_tile_map(
@@ -110,25 +143,13 @@ def hex_tile_map(
             # Avoid divide-by-zero in the normalizer.
             vmax = vmin + 1.0
 
-    # Sizing scale per hex.
-    if sizing == Sizing.EQUAL:
-        def scale_for(v: float) -> float:
-            return 1.0
-    elif sizing == Sizing.VALUE_PROPORTIONAL:
-        # Area ∝ value → side ∝ √(value / max). Tilegram-style; faithful
-        # to the data but the eye reads area non-linearly.
-        v_max = max(abs(vmax), 1e-9)
-        def scale_for(v: float) -> float:
-            return math.sqrt(max(v, 0.0) / v_max) if v == v else 0.0
-    elif sizing == Sizing.VALUE_SQRT:
-        # Perception-correct: human area perception scales sublinearly
-        # with true area, so to make perceived size track value linearly
-        # we want area ∝ √value ⇒ side ∝ value^(1/4).
-        v_max = max(abs(vmax), 1e-9)
-        def scale_for(v: float) -> float:
-            return (max(v, 0.0) / v_max) ** 0.25 if v == v else 0.0
-    else:  # pragma: no cover - exhaustive enum
-        raise ValueError(f"Unknown sizing mode: {sizing!r}")
+    # Size hexes by MAGNITUDE (|value|), using the largest magnitude in the
+    # data as the reference. Negative values (a margin, a change, a swing)
+    # and the all-negative case used to clamp to zero and vanish (#1540).
+    v_absmax = max(float(finite.abs().max()), 1e-9) if len(finite) else 1.0
+
+    def scale_for(v: float) -> float:
+        return _value_scale(v, v_absmax, sizing)
 
     norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
     cmap_obj = plt.get_cmap(cmap)
