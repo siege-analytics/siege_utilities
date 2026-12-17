@@ -744,10 +744,24 @@ _SLUG_LEVEL_LABELS = {
     'sldu': 'sldu',
     'sldl': 'sldl',
     'vtd': 'vtd',
+    'vtd20': 'vtd20',
+    'cousub': 'cousub',
+    'puma': 'puma',
+    'cbsa': 'cbsa',
+    'region': 'region',
+    'division': 'division',
+    'nation': 'nation',
+    'tabblock10': 'tabblock10',
+    'tabblock20': 'tabblock20',
 }
 
 # Reverse: slug label → canonical level
 _SLUG_LABEL_TO_LEVEL = {v: k for k, v in _SLUG_LEVEL_LABELS.items()}
+
+# Levels whose GEOID does not begin with a state FIPS, so their slug carries no
+# state abbreviation (e.g. CBSA 35620 is nationwide, not "nm-..."). They encode
+# as "<label>-<geoid>", like ZCTA (#1489).
+_NON_STATE_SLUG_LEVELS = frozenset({'cbsa', 'region', 'division', 'nation'})
 
 
 def geoid_to_slug(geoid: str, geography_level: str) -> str:
@@ -778,14 +792,18 @@ def geoid_to_slug(geoid: str, geography_level: str) -> str:
     geoid = normalize_geoid(geoid, geography_level)
     level_label = _SLUG_LEVEL_LABELS.get(geography_lower, geography_lower)
 
+    if geography_lower == 'zcta':
+        return f"zcta-{geoid}"
+
+    # Levels with no state prefix must not borrow geoid[:2] as a state FIPS.
+    if geography_lower in _NON_STATE_SLUG_LEVELS:
+        return f"{level_label}-{geoid}"
+
     state_fips = geoid[:2]
     state_abbr = FIPS_TO_STATE.get(state_fips, state_fips).lower()
 
     if geography_lower == 'state':
         return state_abbr
-
-    if geography_lower == 'zcta':
-        return f"zcta-{geoid}"
 
     # Parse the remaining components after state
     remainder = geoid[2:]
@@ -843,14 +861,23 @@ def slug_to_geoid(slug: str) -> str:
     """
     from siege_utilities.config.census_constants import STATE_FIPS_CODES
 
-    parts = slug.lower().split("-")
+    # Do NOT lowercase the whole slug: alphanumeric VTD/SLD codes are
+    # case-significant (``0100500008A``) and must survive the round trip
+    # (#1489). The state abbreviation and level label are matched
+    # case-insensitively below instead.
+    parts = slug.split("-")
 
     if not parts:
         raise ValueError(f"Empty slug: '{slug}'")
 
     # ZCTA: "zcta-90210"
-    if parts[0] == "zcta":
+    if parts[0].lower() == "zcta":
         return "".join(parts[1:])
+
+    # Non-state-prefixed levels encode as "<label>-<geoid>" (CBSA, region,
+    # division, nation): no state abbreviation to resolve.
+    if parts[0].lower() in _NON_STATE_SLUG_LEVELS:
+        return "".join(parts[1:]).upper()
 
     # State abbreviation is always first
     state_abbr = parts[0].upper()
@@ -862,12 +889,12 @@ def slug_to_geoid(slug: str) -> str:
     if len(parts) == 1:
         return state_fips
 
-    # Find the level label in the parts
+    # Find the level label in the parts (case-insensitive)
     level_label = None
     level_idx = None
     for i, part in enumerate(parts[1:], 1):
-        if part in _SLUG_LABEL_TO_LEVEL:
-            level_label = part
+        if part.lower() in _SLUG_LABEL_TO_LEVEL:
+            level_label = part.lower()
             level_idx = i
             break
 
@@ -908,10 +935,11 @@ def slug_to_geoid(slug: str) -> str:
             return state_fips + district
         elif geography_lower == 'vtd':
             county = parts[level_idx - 1]
-            vtd = parts[level_idx + 1]
+            # VTD codes may be alphanumeric (e.g. "00008A"); restore case.
+            vtd = parts[level_idx + 1].upper()
             return state_fips + county + vtd
         else:
-            remainder = "".join(parts[level_idx + 1:])
+            remainder = "".join(parts[level_idx + 1:]).upper()
             return state_fips + remainder
     except IndexError:
         raise ValueError(
