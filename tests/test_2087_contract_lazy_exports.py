@@ -165,7 +165,7 @@ def test_wrapper_only_changes_are_reported(contracts, compare):
     # The runtime records are identical (*args, **kwargs) wrappers on both sides.
     assert base["symbols"]["write_table"]["signature"] == cand["symbols"]["write_table"]["signature"]
     assert diff.signature_changes == {"write_table", "make_chart", "Reporter"}
-    ok, errors = compare.evaluate(compare.apply_allowlist(diff, {}), "major")
+    ok, errors = compare.evaluate(compare.apply_allowlist(diff, {}, base, cand)[0], "major")
     assert not ok
     assert any("write_table" in error for error in errors)
 
@@ -182,7 +182,7 @@ def test_unchanged_package_passes(generate, compare, tmp_path, monkeypatch):
     diff = compare.diff_contracts(base, cand)
     assert diff.signature_changes == set()
     assert diff.unverified_symbols == set()
-    assert compare.evaluate(compare.apply_allowlist(diff, {}), "patch") == (True, [])
+    assert compare.evaluate(compare.apply_allowlist(diff, {}, base, cand)[0], "patch") == (True, [])
 
 
 def test_unverifiable_wrapper_fails_unless_allowlisted(compare):
@@ -193,9 +193,9 @@ def test_unverifiable_wrapper_fails_unless_allowlisted(compare):
 
     assert diff.unverified_symbols == {"g"}
     for impact in ("patch", "minor", "major"):
-        ok, errors = compare.evaluate(compare.apply_allowlist(diff, {}), impact)
+        ok, errors = compare.evaluate(compare.apply_allowlist(diff, {}, base, cand)[0], impact)
         assert not ok and any("cannot be verified" in e for e in errors), impact
-    ok, _ = compare.evaluate(compare.apply_allowlist(diff, {"unverified_symbols": ["g"]}), "major")
+    ok, _ = compare.evaluate(compare.apply_allowlist(diff, {"unverified_symbols": ["g"]}, base, cand)[0], "major")
     assert ok
 
 
@@ -249,13 +249,15 @@ def test_unused_allowlist_entries_are_found_per_category(contracts, compare):
         "unverified_symbols": ["never_unverified"],
     }
 
-    assert compare.unused_allowlist_entries(raw, allowlist) == {
+    _, outcome = compare.apply_allowlist(raw, allowlist, base, cand)
+    assert outcome.unused == {
         "removed_symbols": ["old_name"],
         "signature_changes": ["gone_long_ago"],
         "kind_changes": ["write_table"],
         "unverified_symbols": ["never_unverified"],
     }
-    assert compare.unused_allowlist_entries(raw, {"signature_changes": ["write_table"]}) == {}
+    _, outcome2 = compare.apply_allowlist(raw, {"signature_changes": ["write_table"]}, base, cand)
+    assert outcome2.unused == {}
 
 
 def test_cli_warns_on_unused_entries_without_failing(contracts, tmp_path):
@@ -280,12 +282,24 @@ def test_cli_warns_on_unused_entries_without_failing(contracts, tmp_path):
     assert "API contract check: PASS" in result.stdout
 
 
+def _pinned(base, cand, name):
+    bs, cs = base["symbols"][name], cand["symbols"][name]
+    return {
+        "name": name,
+        "baseline": base.get("package_version"),
+        "before": {"runtime": bs.get("signature"), "static": bs.get("static_signature")},
+        "after": {"runtime": cs.get("signature"), "static": cs.get("static_signature")},
+    }
+
+
 def test_cli_prints_no_warning_when_every_entry_is_used(contracts, tmp_path):
     base, cand = contracts
     (tmp_path / "base.json").write_text(json.dumps(base), encoding="utf-8")
     (tmp_path / "cand.json").write_text(json.dumps(cand), encoding="utf-8")
+    # Pinned entries that match exactly exempt silently - no legacy/unused warning.
     (tmp_path / "allow.json").write_text(json.dumps(
-        {"signature_changes": ["write_table", "make_chart", "Reporter"]}), encoding="utf-8")
+        {"signature_changes": [_pinned(base, cand, n)
+                               for n in ("write_table", "make_chart", "Reporter")]}), encoding="utf-8")
 
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "compare_public_api_contracts.py"),
@@ -302,10 +316,20 @@ def test_cli_prints_no_warning_when_every_entry_is_used(contracts, tmp_path):
 
 def test_repository_allowlist_has_only_entries_a_category_can_use():
     allowlist = json.loads((SCRIPTS / "contract_allowlist.json").read_text(encoding="utf-8"))
-    assert set(allowlist) <= {"added_symbols", "removed_symbols", "signature_changes",
-                              "kind_changes", "unverified_symbols"}
-    for names in allowlist.values():
-        assert len(names) == len(set(names))
+    categories = {"added_symbols", "removed_symbols", "signature_changes",
+                  "kind_changes", "unverified_symbols"}
+    # Only the known categories (plus an optional "_comment" doc key).
+    assert set(allowlist) - {"_comment"} <= categories
+    for key in categories:
+        entries = allowlist.get(key, [])
+        # Names unique per category (entries may be plain names or pinned objects, #2107).
+        names = [e if isinstance(e, str) else e["name"] for e in entries]
+        assert len(names) == len(set(names)), key
+    # Pinned categories carry the exact baseline + before/after they permit.
+    for key in ("signature_changes", "kind_changes"):
+        for entry in allowlist.get(key, []):
+            if isinstance(entry, dict):
+                assert {"name", "baseline", "before", "after"} <= set(entry), entry
 
 
 def test_cli_fails_on_unallowlisted_wrapper_change(contracts, tmp_path):

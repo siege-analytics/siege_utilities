@@ -192,6 +192,16 @@ Because lazily exported names are now compared from their source, a PR that chan
 
 The comparison also lists allow-list entries that match no change against the current baseline, in a warning ("WARNING: N allow-list entries matched no change") that does not fail the check. Add only entries your change needs. Re-prune the allow-list in each release PR to the entries the new baseline still needs; the warning lists the ones to remove (see RELEASING.md).
 
+`signature_changes` and `kind_changes` entries are **pinned and expiring** (#2107): each is an object recording the exact `baseline` release and the `before`/`after` values it permits, e.g. `{"name": "create_bar_chart", "baseline": "6.0.0", "before": {"runtime": "...", "static": "..."}, "after": {...}}`. An entry exempts its name only against that baseline and only for that exact change — a *different* later change to the same name is reported as unallowlisted and fails. An entry written for any other baseline is reported as **expired** and no longer applies, so entries drop out automatically at the next release even if the re-prune is missed. You never write these by hand: generate them from a comparison run with `--emit-pinned` and paste the output:
+
+```bash
+python scripts/contracts/compare_public_api_contracts.py \
+  --baseline baseline_contract.json --candidate candidate_contract.json \
+  --release-impact major --emit-pinned
+```
+
+A plain string entry is still accepted (name-only, back-compat) but is reported as a legacy unpinned entry; convert it with `--emit-pinned`.
+
 ### Lint Ratchet
 
 The lint ratchet is a one-way quality gate — the total violation count can only go **down**, never up. If you touch a file, clean up any existing lint violations in that file before submitting.
