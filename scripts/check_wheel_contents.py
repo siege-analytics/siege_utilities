@@ -59,8 +59,6 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
         "siege_utilities/configs/*/*.yaml",
         "siege_utilities/configs/*/*/*.yaml",
     ),
-    # Writable directory created at runtime with mkdir(); no tracked files.
-    "siege_utilities/reporting/templates/page_templates.py": (),
     # theming.registry loads bundled <name>.theme.json token artifacts.
     "siege_utilities/reporting/theming/registry.py": (
         "siege_utilities/reporting/theming/tokens/*.theme.json",
