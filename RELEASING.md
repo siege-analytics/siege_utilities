@@ -53,7 +53,12 @@ publish job succeeds, with notes from `CHANGELOG.md`.
    "api, security and build" job lists such entries in a
    "WARNING: N allow-list entries matched no change" line; remove them,
    because an unused entry would still exempt a later change to the same name
-   (#2087).
+   (#2087). `signature_changes`/`kind_changes` entries are pinned to a baseline
+   and **auto-expire** once the baseline moves past them (#2107) — the job lists
+   them in an "Expired allow-list entries" line and they no longer exempt
+   anything, so this prune is a cleanup, not a correctness gate. Regenerate any
+   that the new baseline still needs with
+   `compare_public_api_contracts.py --emit-pinned`.
 2. Reconcile `develop` and `main` and merge `develop` into `main` through a
    pull request. This is an ops step at release time.
 3. Tag the merge commit on `main` and push **only that tag**:

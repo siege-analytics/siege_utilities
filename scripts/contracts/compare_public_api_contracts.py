@@ -18,6 +18,17 @@ Allow-listed changes still pass, but every one is printed with its baseline
 and candidate signatures, so a green check never hides that a signature
 changed.
 
+``signature_changes`` and ``kind_changes`` allow-list entries are PINNED and
+EXPIRING (#2107): each is an object recording the exact ``baseline`` release
+and the ``before``/``after`` values it permits. An entry exempts its name only
+against that baseline AND only for that exact change; a different later change
+to the same name is reported as unallowlisted and fails, and an entry written
+for any other baseline is reported as expired and no longer applies (so entries
+drop out automatically at the next release). A plain string is still accepted
+(name-only, never expires) but reported as legacy. Generate pinned entries with
+``--emit-pinned`` instead of writing them by hand. ``added_symbols``,
+``removed_symbols`` and ``unverified_symbols`` remain flat lists of names.
+
 An allow-list entry that matches no raw change in its category is unused:
 it was written for an earlier baseline but would still exempt a later change
 to that name. Unused entries are counted and listed in a WARNING line, and
@@ -97,46 +108,165 @@ def diff_contracts(baseline: Dict[str, Any], candidate: Dict[str, Any]) -> DiffR
     )
 
 
-def apply_allowlist(diff: DiffResult, allowlist: Dict[str, Any]) -> DiffResult:
-    added_ok = set(allowlist.get("added_symbols", []))
-    removed_ok = set(allowlist.get("removed_symbols", []))
-    signature_ok = set(allowlist.get("signature_changes", []))
-    kind_ok = set(allowlist.get("kind_changes", []))
-    unverified_ok = set(allowlist.get("unverified_symbols", []))
-
-    return DiffResult(
-        added_symbols=diff.added_symbols - added_ok,
-        removed_symbols=diff.removed_symbols - removed_ok,
-        signature_changes=diff.signature_changes - signature_ok,
-        kind_changes=diff.kind_changes - kind_ok,
-        unverified_symbols=diff.unverified_symbols - unverified_ok,
-    )
+# Categories whose entries are flat symbol names (an addition/removal/unverified
+# symbol is identified by name alone).
+FLAT_CATEGORIES = ("added_symbols", "removed_symbols", "unverified_symbols")
+# Categories whose entries are PINNED: each records the exact baseline release
+# and the before/after values it permits, and expires when the baseline moves
+# past it (#2107). A plain string is still accepted for back-compat (name-only,
+# never expires) but reported as legacy.
+PINNED_CATEGORIES = ("signature_changes", "kind_changes")
+ALLOWLIST_CATEGORIES = FLAT_CATEGORIES + PINNED_CATEGORIES
 
 
-ALLOWLIST_CATEGORIES = (
-    "added_symbols",
-    "removed_symbols",
-    "signature_changes",
-    "kind_changes",
-    "unverified_symbols",
-)
+def observed_signature(symbols: Dict[str, Any], name: str) -> Dict[str, Any]:
+    """The runtime and static signature a pinned signature entry is matched against."""
+    entry = symbols.get(name, {})
+    return {"runtime": entry.get("signature"), "static": entry.get("static_signature")}
 
 
-def unused_allowlist_entries(raw_diff: DiffResult, allowlist: Dict[str, Any]) -> Dict[str, List[str]]:
-    """Allow-list entries that match no raw change in their own category.
+def observed_kind(symbols: Dict[str, Any], name: str) -> Any:
+    return symbols.get(name, {}).get("kind")
 
-    An entry is only meaningful for the baseline it was written against; once
-    the baseline moves past it, it matches nothing but would still exempt any
-    later change to that name. Reported as a warning so the release PR can
-    prune the list (RELEASING.md), not as a failure.
+
+def _observed(category: str, symbols: Dict[str, Any], name: str) -> Any:
+    return observed_signature(symbols, name) if category == "signature_changes" else observed_kind(symbols, name)
+
+
+@dataclass
+class AllowlistOutcome:
+    """How each pinned category's allow-list entries resolved against the diff."""
+    applied: Dict[str, List[str]] = field(default_factory=dict)      # names exempted
+    expired: Dict[str, List[str]] = field(default_factory=dict)      # entry for another baseline
+    mismatched: Dict[str, List[str]] = field(default_factory=dict)   # name+baseline match, values differ
+    unused: Dict[str, List[str]] = field(default_factory=dict)       # matched no raw change
+    legacy: Dict[str, List[str]] = field(default_factory=dict)       # name-only (unpinned) entry applied
+
+
+def _entry_name(entry: Any) -> str:
+    return entry if isinstance(entry, str) else entry.get("name", "")
+
+
+def classify_pinned(
+    category: str,
+    raw_names: Set[str],
+    entries: List[Any],
+    baseline_version: Any,
+    baseline_symbols: Dict[str, Any],
+    candidate_symbols: Dict[str, Any],
+) -> tuple[Set[str], List[str], List[str], List[str], List[str]]:
+    """Resolve one pinned category's allow-list entries against the raw changes.
+
+    Returns (exempt_names, expired, mismatched, unused, legacy). An entry exempts
+    its name only when it is pinned to the current baseline AND its before/after
+    match the observed change; an entry for another baseline is expired (ignored,
+    so the name is checked as if unlisted); an entry whose pinned values differ
+    from the observed change is mismatched (also not exempted).
     """
-    unused: Dict[str, List[str]] = {}
-    for category in ALLOWLIST_CATEGORIES:
-        found = getattr(raw_diff, category)
-        stale = sorted(set(allowlist.get(category, [])) - found)
+    exempt: Set[str] = set()
+    expired: List[str] = []
+    mismatched: List[str] = []
+    unused: List[str] = []
+    legacy: List[str] = []
+    for entry in entries:
+        name = _entry_name(entry)
+        if isinstance(entry, str):
+            # Legacy name-only entry: exempts by name regardless of baseline/values.
+            if name in raw_names:
+                exempt.add(name)
+                legacy.append(name)
+            else:
+                unused.append(name)
+            continue
+        if entry.get("baseline") != baseline_version:
+            expired.append(name)
+            continue
+        if name not in raw_names:
+            unused.append(name)
+            continue
+        before = _observed(category, baseline_symbols, name)
+        after = _observed(category, candidate_symbols, name)
+        if entry.get("before") == before and entry.get("after") == after:
+            exempt.add(name)
+        else:
+            mismatched.append(name)
+    return exempt, sorted(expired), sorted(mismatched), sorted(unused), sorted(legacy)
+
+
+def apply_allowlist(
+    diff: DiffResult,
+    allowlist: Dict[str, Any],
+    baseline: Dict[str, Any],
+    candidate: Dict[str, Any],
+) -> tuple[DiffResult, AllowlistOutcome]:
+    """Subtract allow-listed changes from the diff and record how entries resolved.
+
+    Flat categories (added/removed/unverified) match by name. Pinned categories
+    (signature/kind) match by name + current baseline + exact before/after, and
+    expire for any other baseline (#2107).
+    """
+    baseline_version = baseline.get("package_version")
+    base_symbols = baseline.get("symbols", {})
+    cand_symbols = candidate.get("symbols", {})
+
+    flat_ok = {c: set(allowlist.get(c, [])) for c in FLAT_CATEGORIES}
+    outcome = AllowlistOutcome()
+    pinned_remaining: Dict[str, Set[str]] = {}
+    for category in PINNED_CATEGORIES:
+        raw = getattr(diff, category)
+        exempt, expired, mismatched, unused, legacy = classify_pinned(
+            category, raw, allowlist.get(category, []), baseline_version,
+            base_symbols, cand_symbols,
+        )
+        pinned_remaining[category] = raw - exempt
+        if expired:
+            outcome.expired[category] = expired
+        if mismatched:
+            outcome.mismatched[category] = mismatched
+        if unused:
+            outcome.unused[category] = unused
+        if legacy:
+            outcome.legacy[category] = legacy
+        if exempt:
+            outcome.applied[category] = sorted(exempt)
+
+    # Flat categories: subtract by name, record unused.
+    for category in FLAT_CATEGORIES:
+        raw = getattr(diff, category)
+        stale = sorted(flat_ok[category] - raw)
         if stale:
-            unused[category] = stale
-    return unused
+            outcome.unused[category] = stale
+
+    filtered = DiffResult(
+        added_symbols=diff.added_symbols - flat_ok["added_symbols"],
+        removed_symbols=diff.removed_symbols - flat_ok["removed_symbols"],
+        signature_changes=pinned_remaining["signature_changes"],
+        kind_changes=pinned_remaining["kind_changes"],
+        unverified_symbols=diff.unverified_symbols - flat_ok["unverified_symbols"],
+    )
+    return filtered, outcome
+
+
+def pinned_entries_for(
+    category: str,
+    raw_names: Set[str],
+    baseline_version: Any,
+    baseline_symbols: Dict[str, Any],
+    candidate_symbols: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Candidate pinned allow-list entries for the raw changes in a category.
+
+    Used by ``--emit-pinned`` so entries never have to be written by hand.
+    """
+    return [
+        {
+            "name": name,
+            "baseline": baseline_version,
+            "before": _observed(category, baseline_symbols, name),
+            "after": _observed(category, candidate_symbols, name),
+        }
+        for name in sorted(raw_names)
+    ]
 
 
 def evaluate(diff: DiffResult, release_impact: str) -> tuple[bool, list[str]]:
@@ -251,6 +381,12 @@ def parse_args() -> argparse.Namespace:
         default="scripts/contracts/contract_allowlist.json",
         help="Optional allowlist JSON path.",
     )
+    parser.add_argument(
+        "--emit-pinned",
+        action="store_true",
+        help="Print pinned allow-list entries for the current signature/kind changes "
+             "(copy them into contract_allowlist.json) and exit without enforcing.",
+    )
     return parser.parse_args()
 
 
@@ -259,14 +395,28 @@ def main() -> int:
     baseline = load_json(args.baseline)
     candidate = load_json(args.candidate)
 
+    raw_diff = diff_contracts(baseline, candidate)
+    baseline_version = baseline.get("package_version")
+
+    if args.emit_pinned:
+        # Generate copy-paste-ready pinned entries so they never need hand-writing.
+        emitted = {
+            category: pinned_entries_for(
+                category, getattr(raw_diff, category), baseline_version,
+                baseline.get("symbols", {}), candidate.get("symbols", {}),
+            )
+            for category in PINNED_CATEGORIES
+        }
+        print(json.dumps(emitted, indent=2))
+        return 0
+
     allowlist: Dict[str, Any] = {}
     try:
         allowlist = load_json(args.allowlist)
     except FileNotFoundError:
         allowlist = {}
 
-    raw_diff = diff_contracts(baseline, candidate)
-    filtered_diff = apply_allowlist(raw_diff, allowlist)
+    filtered_diff, outcome = apply_allowlist(raw_diff, allowlist, baseline, candidate)
     ok, errors = evaluate(filtered_diff, args.release_impact)
     allowlisted_signatures = sorted(raw_diff.signature_changes - filtered_diff.signature_changes)
 
@@ -297,14 +447,41 @@ def main() -> int:
             for line in describe_signature_change(name, baseline, candidate):
                 print(line)
 
+    # Expired pinned entries: written for another baseline, so they no longer
+    # apply (their name is checked as if unlisted). Reported, not a failure.
+    expired_count = sum(len(v) for v in outcome.expired.values())
+    if expired_count:
+        print(f"Expired allow-list entries ({expired_count}): pinned to a baseline other "
+              f"than {baseline_version!r}, so they no longer exempt their name:")
+        for category, names in outcome.expired.items():
+            print(f"  {category}: {names}")
+
+    # Mismatched pinned entries: name + baseline match, but the observed change
+    # differs from the pinned before/after — so the entry does NOT exempt it, and
+    # the name fails below as an unallowlisted change.
+    mismatched_count = sum(len(v) for v in outcome.mismatched.values())
+    if mismatched_count:
+        print(f"Mismatched allow-list entries ({mismatched_count}): the pinned signature/kind "
+              "no longer matches the observed change, so these are NOT exempt:")
+        for category, names in outcome.mismatched.items():
+            print(f"  {category}: {names}")
+
+    # Legacy name-only entries still work but are unpinned (never expire).
+    legacy_count = sum(len(v) for v in outcome.legacy.values())
+    if legacy_count:
+        print(f"WARNING: {legacy_count} legacy name-only allow-list entries applied "
+              "(unpinned; they never expire). Convert them to pinned entries with "
+              "`--emit-pinned` (RELEASING.md):")
+        for category, names in outcome.legacy.items():
+            print(f"  {category}: {names}")
+
     # Unused entries warn but never change the exit status (see module docstring).
-    unused = unused_allowlist_entries(raw_diff, allowlist)
-    unused_count = sum(len(names) for names in unused.values())
+    unused_count = sum(len(names) for names in outcome.unused.values())
     if unused_count:
         print(f"WARNING: {unused_count} allow-list entries matched no change against this "
               "baseline; each would still exempt a later change to the same name. "
               "Re-prune the allow-list in the release PR (RELEASING.md):")
-        for category, names in unused.items():
+        for category, names in outcome.unused.items():
             print(f"  {category}: {names}")
 
     if ok:

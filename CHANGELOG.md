@@ -57,6 +57,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Changed
+
+- API-contract allow-list `signature_changes`/`kind_changes` entries are now
+  **pinned and expiring** (#2107): each records the exact `baseline` release and
+  the `before`/`after` values it permits, so it exempts its name only for that
+  baseline and that exact change — a different later change to the same name
+  fails, and an entry written for any other baseline is reported as *expired*
+  and no longer applies (entries drop out automatically at the next release).
+  `compare_public_api_contracts.py --emit-pinned` generates the entries;
+  `added_symbols`/`removed_symbols`/`unverified_symbols` stay flat name lists;
+  plain-string entries are still accepted (legacy, name-only) but flagged. The
+  repository allow-list's 19 signature entries are migrated to pinned form for
+  baseline 6.0.0 (they auto-expire against the current 7.0.0 baseline).
 ### Fixed
 
 - Folium-based maps (`create_marker_map`, `create_heatmap_map`,
