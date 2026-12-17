@@ -591,7 +591,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#2079). numpy is imported under the pandas guard, so a missing-pandas/numpy
   install left the module `np` as `None` and `np.linspace` failed on it.
 
-## [7.0.0] - 2026-12-01
 
 ### BREAKING
 
