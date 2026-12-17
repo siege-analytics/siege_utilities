@@ -261,6 +261,7 @@ class NCESLocaleClassifier:
         # Lazily projected copies (created on first classify call)
         self._ua_proj = None
         self._uc_proj = None
+        self._pc_proj = None
 
     def _align_input_crs(self) -> None:
         """Reproject boundary layers to input CRS if mismatched."""
@@ -285,6 +286,12 @@ class NCESLocaleClassifier:
             self._ua_proj = self._ua.to_crs(crs_string)
         if self._uc_proj is None and self._uc is not None:
             self._uc_proj = self._uc.to_crs(crs_string)
+        if (
+            self._pc_proj is None
+            and self._principal_cities is not None
+            and len(self._principal_cities) > 0
+        ):
+            self._pc_proj = self._principal_cities.to_crs(crs_string)
 
     # ------------------------------------------------------------------
     # GEOID lookup
@@ -574,7 +581,6 @@ class NCESLocaleClassifier:
         self._ensure_projected()
         proj_crs = f"EPSG:{self._projection_crs}"
 
-        # Build locale territory by intersecting polygon with UA/UC layers
         poly_gdf = gpd.GeoDataFrame(
             {"id": [0]}, geometry=[polygon],
             crs=f"EPSG:{settings.INPUT_CRS}",
@@ -583,56 +589,204 @@ class NCESLocaleClassifier:
         total_area = poly_proj.area
 
         if total_area == 0:
-            return {"locale_code": 43, "locale_label": RURAL_REMOTE.label}
-
-        code_areas: Dict[int, float] = {}
+            # A zero-area polygon has no locale territory to distribute.
+            # Respect the contract by refusing rather than inventing a code
+            # (previously it returned a majority-shaped dict for every method).
+            raise ValueError(
+                "Cannot classify a zero-area polygon: it has no locale "
+                "territory to distribute (#1446)"
+            )
 
         if self._nces_proj is not None:
-            matches = self._nces_proj.sindex.query(poly_proj, predicate="intersects")
-            remaining = poly_proj
-            for position in sorted(matches):
-                row = self._nces_proj.iloc[position]
-                intersection = remaining.intersection(row.geometry)
-                if intersection.area > 0:
-                    code = int(row["locale_code"])
-                    code_areas[code] = code_areas.get(code, 0.0) + intersection.area
-                    # Apply the same first-row tie-break as point lookup.
-                    remaining = remaining.difference(row.geometry)
+            # Published NCES boundaries already carry locale codes; area-weight
+            # them directly (dissolving overlaps so fractions do not exceed 1).
+            code_areas = self._published_locale_areas(poly_proj, total_area)
+        else:
+            # Caller-supplied Census inputs: decompose the polygon into
+            # fragments with the SAME decision tree as classify_point.
+            code_areas = self._computed_locale_areas(poly_proj)
 
-        # Intersect with UA polygons
-        if self._ua_proj is not None and len(self._ua_proj) > 0:
-            for _, ua_row in self._ua_proj.iterrows():
-                intersection = poly_proj.intersection(ua_row.geometry)
-                if not intersection.is_empty:
-                    # Simplification: classify all UA intersections as suburb-large
-                    # A full implementation would check principal city overlap per fragment
-                    code_areas.setdefault(21, 0.0)
-                    code_areas[21] += intersection.area
-
-        # Intersect with UC polygons
-        if self._uc_proj is not None and len(self._uc_proj) > 0:
-            for _, uc_row in self._uc_proj.iterrows():
-                intersection = poly_proj.intersection(uc_row.geometry)
-                if not intersection.is_empty:
-                    code_areas.setdefault(31, 0.0)
-                    code_areas[31] += intersection.area
-
-        # Remaining area is rural
-        covered = sum(code_areas.values())
-        rural_area = max(0.0, total_area - covered)
-        if rural_area > 0:
-            code_areas[43] = code_areas.get(43, 0.0) + rural_area
-
-        # Normalize to fractions
-        distribution = {code: area / total_area for code, area in code_areas.items()}
+        # Normalize to fractions. Fragments are dissolved as they are assigned,
+        # so the fractions sum to ~1.0.
+        distribution = {
+            code: area / total_area
+            for code, area in code_areas.items()
+            if area > 0
+        }
 
         if method == "majority":
             majority_code = max(distribution, key=distribution.get)
             lc = locale_from_code(majority_code)
             return {"locale_code": majority_code, "locale_label": lc.label}
 
-        # "distribution" or "area_weighted"
+        # "distribution" or "area_weighted": both return the area-weighted
+        # fraction of the polygon in each locale code.
         return distribution
+
+    # ------------------------------------------------------------------
+    # Polygon fragment helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _city_code(pop: int) -> int:
+        """City subtype numeric code (11-13) by principal-city population."""
+        if pop >= POPULATION_THRESHOLDS["large_city"]:
+            return 11
+        if pop >= POPULATION_THRESHOLDS["midsize_city"]:
+            return 12
+        return 13
+
+    @staticmethod
+    def _suburb_code(pop: int) -> int:
+        """Suburb subtype numeric code (21-23) by Urbanized-Area population."""
+        if pop >= POPULATION_THRESHOLDS["large_city"]:
+            return 21
+        if pop >= POPULATION_THRESHOLDS["midsize_city"]:
+            return 22
+        return 23
+
+    @staticmethod
+    def _layer_union(layer: Any) -> Any:
+        """Dissolve a projected boundary layer to a single geometry, or None."""
+        if layer is None or len(layer) == 0:
+            return None
+        from shapely.ops import unary_union
+
+        union = unary_union(list(layer.geometry.values))
+        return None if union.is_empty else union
+
+    def _published_locale_areas(
+        self, poly_proj: Any, total_area: float,
+    ) -> Dict[int, float]:
+        """Area per locale code from published NCES locale polygons."""
+        code_areas: Dict[int, float] = {}
+        matches = self._nces_proj.sindex.query(poly_proj, predicate="intersects")
+        remaining = poly_proj
+        for position in sorted(matches):
+            row = self._nces_proj.iloc[position]
+            intersection = remaining.intersection(row.geometry)
+            if intersection.area > 0:
+                code = int(row["locale_code"])
+                code_areas[code] = code_areas.get(code, 0.0) + intersection.area
+                # First row wins shared area, matching the point lookup.
+                remaining = remaining.difference(row.geometry)
+        rural_area = max(0.0, total_area - sum(code_areas.values()))
+        if rural_area > 0:
+            code_areas[43] = code_areas.get(43, 0.0) + rural_area
+        return code_areas
+
+    def _computed_locale_areas(self, poly_proj: Any) -> Dict[int, float]:
+        """Decompose a projected polygon into NCES locale fragments.
+
+        Mirrors ``classify_point``: Urbanized-Area territory is City (inside a
+        principal city, sized by that city's population) or Suburb (sized by
+        the UA population); Urban-Cluster territory outside a UA is Town by
+        distance to the nearest UA (10/35 mi bands); the remainder is Rural by
+        distance to the nearest UA (5/25 mi) or UC (2.5/10 mi). Each fragment
+        is removed from the remaining area as it is assigned, so overlapping
+        UA/UC layers never push the fractions above 1.
+        """
+        code_areas: Dict[int, float] = {}
+
+        def add(code: int, geom: Any) -> None:
+            if geom is None or geom.is_empty:
+                return
+            area = geom.area
+            if area > 0:
+                code_areas[code] = code_areas.get(code, 0.0) + area
+
+        ua_union = self._layer_union(self._ua_proj)
+        uc_union = self._layer_union(self._uc_proj)
+
+        remaining = poly_proj
+
+        # Step 1: Urbanized-Area territory -> City / Suburb (subtype per feature).
+        if self._ua_proj is not None and len(self._ua_proj) > 0:
+            for position in range(len(self._ua_proj)):
+                ua_row = self._ua_proj.iloc[position]
+                frag = remaining.intersection(ua_row.geometry)
+                if frag.is_empty or frag.area <= 0:
+                    continue
+
+                # City fragments: parts of this UA inside a principal city,
+                # sized by each principal city's own population.
+                suburb_frag = frag
+                if self._pc_proj is not None and len(self._pc_proj) > 0:
+                    for pc_pos in range(len(self._pc_proj)):
+                        pc_row = self._pc_proj.iloc[pc_pos]
+                        city_frag = suburb_frag.intersection(pc_row.geometry)
+                        if city_frag.is_empty or city_frag.area <= 0:
+                            continue
+                        pop = self._get_place_population(
+                            self._pc_proj.iloc[[pc_pos]]
+                        )
+                        add(self._city_code(pop), city_frag)
+                        suburb_frag = suburb_frag.difference(pc_row.geometry)
+
+                # The rest of this UA fragment is Suburb, sized by UA population.
+                if not suburb_frag.is_empty and suburb_frag.area > 0:
+                    ua_pop = self._get_ua_population(self._ua_proj.iloc[[position]])
+                    add(self._suburb_code(ua_pop), suburb_frag)
+
+                remaining = remaining.difference(ua_row.geometry)
+                if remaining.is_empty or remaining.area <= 0:
+                    return code_areas
+
+        # Step 2: Urban-Cluster territory outside any UA -> Town by UA distance.
+        if uc_union is not None:
+            town_area = remaining.intersection(uc_union)
+            if not town_area.is_empty and town_area.area > 0:
+                if ua_union is None:
+                    add(33, town_area)  # no UA anywhere -> Town-Remote
+                else:
+                    # NCES Town bands: Fringe <=10 mi, Distant <=35 mi to a UA
+                    # (the same 10.0/35.0 literals _classify_town uses).
+                    b_fringe = ua_union.buffer(10.0 * _METERS_PER_MILE)
+                    b_distant = ua_union.buffer(35.0 * _METERS_PER_MILE)
+                    add(31, town_area.intersection(b_fringe))
+                    add(32, town_area.intersection(b_distant).difference(b_fringe))
+                    add(33, town_area.difference(b_distant))
+                remaining = remaining.difference(uc_union)
+
+        # Step 3: Everything left is Rural, by distance to nearest UA and UC.
+        if not remaining.is_empty and remaining.area > 0:
+            self._add_rural_bands(remaining, ua_union, uc_union, add)
+
+        return code_areas
+
+    @staticmethod
+    def _add_rural_bands(geom: Any, ua_union: Any, uc_union: Any, add) -> None:
+        """Split a rural geometry into Rural-Fringe/Distant/Remote (41/42/43).
+
+        Fringe = within 5 mi of a UA or 2.5 mi of a UC; Distant = within 25 mi
+        of a UA or 10 mi of a UC; Remote = beyond both. Matches
+        ``_classify_rural``.
+        """
+        fringe = None
+        distant = None
+        if ua_union is not None:
+            fringe = ua_union.buffer(
+                DISTANCE_THRESHOLDS["fringe_max"] * _METERS_PER_MILE
+            )
+            distant = ua_union.buffer(
+                DISTANCE_THRESHOLDS["distant_max"] * _METERS_PER_MILE
+            )
+        if uc_union is not None:
+            # NCES rural-by-UC bands: Fringe <=2.5 mi, Distant <=10 mi to a UC
+            # (the same 2.5/10.0 literals _classify_rural uses).
+            uc_fringe = uc_union.buffer(2.5 * _METERS_PER_MILE)
+            uc_distant = uc_union.buffer(10.0 * _METERS_PER_MILE)
+            fringe = uc_fringe if fringe is None else fringe.union(uc_fringe)
+            distant = uc_distant if distant is None else distant.union(uc_distant)
+
+        if fringe is None:
+            # No UA or UC anywhere within reach -> all Rural-Remote.
+            add(43, geom)
+            return
+
+        add(41, geom.intersection(fringe))
+        add(42, geom.intersection(distant).difference(fringe))
+        add(43, geom.difference(distant))
 
     def classify_polygons(
         self,

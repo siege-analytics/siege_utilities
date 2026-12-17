@@ -21,7 +21,8 @@ GEO_ID|B19013_E001|B19013_M001
 The seven-character whole-geography prefixes are `0400000` for states and
 `0500000` for counties. `04000A0US06` is a component of California and must not
 be included when requesting the state total. B01003's national row is
-`0100000US|333287562|-555555555`; its MOE sentinel must become NaN.
+`0100000US|333287562|-555555555`; its MOE sentinel marks a controlled
+estimate, which has no sampling error, so the MOE must become 0 (#1403).
 
 Tests serve these bytes through a mocked HTTP boundary. Synthetic rows used
 for tract/block-group/place and other sentinel edge cases are marked in the
