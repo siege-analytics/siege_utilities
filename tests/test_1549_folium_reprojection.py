@@ -69,3 +69,66 @@ def test_no_crs_warns_but_does_not_crash(engine, caplog):
         gj = engine._resolve_geo_data(gdf)
     assert gj["features"][0]["geometry"]["coordinates"]
     assert any("CRS" in rec.message for rec in caplog.records)
+
+
+# --- create_bivariate_choropleth (Folium) must also reproject (#1549) -------
+
+def _projected_grid_gdf():
+    """9 polygons spanning a US-ish extent, in Albers EPSG:5070 (metres)."""
+    rows = []
+    for i in range(3):
+        for j in range(3):
+            x0 = -100 + j  # degrees
+            y0 = 30 + i
+            rows.append({
+                "geoid": f"{i}{j}",
+                "v1": i * 3 + j,          # 0..8, enough variety for qcut
+                "v2": (j * 3 + i) * 1.5,  # distinct second variable
+                "geometry": box(x0, y0, x0 + 0.9, y0 + 0.9),
+            })
+    return gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:4326").to_crs("EPSG:5070")
+
+
+def test_bivariate_choropleth_reprojects_projected_crs(tmp_path, monkeypatch):
+    """The Folium create_bivariate_choropleth must reproject a projected CRS to
+    WGS84 before computing the view centre and serializing, else Leaflet gets
+    metre coordinates read as degrees (#1549)."""
+    pytest.importorskip("folium")
+    pytest.importorskip("reportlab")
+    from unittest import mock
+    import siege_utilities.reporting.engines.map_engine as me
+    from siege_utilities.reporting.chart_generator import ChartGenerator
+
+    captured = {}
+    real_map = me.folium.Map
+
+    def map_spy(location=None, **kw):
+        captured["center"] = location
+        return real_map(location=location, **kw)
+
+    def geojson_spy(data=None, *args, **kw):
+        captured["geojson"] = data
+        return mock.MagicMock()
+
+    monkeypatch.setattr(me.folium, "Map", map_spy)
+    monkeypatch.setattr(me.folium, "GeoJson", geojson_spy)
+    monkeypatch.setattr(me.folium, "LayerControl", lambda *a, **k: mock.MagicMock())
+
+    engine = ChartGenerator(output_dir=tmp_path)
+    engine.create_bivariate_choropleth(
+        _projected_grid_gdf(), geo_data=None,
+        value_column1="v1", value_column2="v2",
+    )
+
+    # View centre is WGS84 degrees, not metre bounds read as lat/lon.
+    center_lat, center_lon = captured["center"]
+    assert -90 <= center_lat <= 90, f"centre latitude {center_lat} not in degrees"
+    assert -180 <= center_lon <= 180, f"centre longitude {center_lon} not in degrees"
+    # The original extent was ~30-40N, ~-100W; the reprojected centre lands there.
+    assert 29 <= center_lat <= 41
+    assert -101 <= center_lon <= -89
+
+    # The serialized geometry handed to Leaflet is in degrees too.
+    ring = captured["geojson"]["features"][0]["geometry"]["coordinates"][0]
+    for lon, lat in ring:
+        assert -180 <= lon <= 180 and -90 <= lat <= 90
