@@ -206,10 +206,29 @@ class MapChartMixin:
 
             ) from e
 
+    @staticmethod
+    def _to_wgs84(gdf: 'gpd.GeoDataFrame') -> 'gpd.GeoDataFrame':
+        """Return ``gdf`` reprojected to EPSG:4326 for Folium/Leaflet.
+
+        Folium and Leaflet expect WGS84 longitude/latitude. GeoPandas'
+        ``to_json()`` does *not* reproject (``to_wgs84=False`` by default), so a
+        projected GeoDataFrame (e.g. Albers EPSG:5070) would be emitted in
+        metres and the map centred on metre bounds read as lat/lon (#1549).
+        A GeoDataFrame with no declared CRS is assumed to be in degrees already
+        and returned unchanged, with a warning.
+        """
+        if gdf.crs is None:
+            log.warning(
+                "GeoDataFrame has no CRS; assuming it is already EPSG:4326 "
+                "(WGS84 lon/lat). Set .crs to reproject correctly."
+            )
+            return gdf
+        return gdf.to_crs(epsg=4326)
+
     def _resolve_geo_data(self, geo_data) -> Union[str, Dict]:
         """Convert geo_data argument to a format Folium accepts (GeoJSON dict or path string)."""
         if GEOPANDAS_AVAILABLE and isinstance(geo_data, gpd.GeoDataFrame):
-            return json.loads(geo_data.to_json())
+            return json.loads(self._to_wgs84(geo_data).to_json())
         if isinstance(geo_data, (str, Path)):
             return str(geo_data)
         if isinstance(geo_data, dict):
@@ -1112,6 +1131,13 @@ class MapChartMixin:
             # Apply bivariate classification using existing helpers
             color_matrix = self._create_bivariate_color_matrix(color_scheme)
             gdf = self._apply_bivariate_colors(gdf, value_column1, value_column2, color_matrix)
+
+            # Reproject to WGS84 before computing the centre or serializing:
+            # Leaflet reads coordinates as lon/lat degrees, so a projected CRS
+            # (e.g. EPSG:5070 metres) would misplace both the layer and the
+            # view centre (#1549).
+            if GEOPANDAS_AVAILABLE and isinstance(gdf, gpd.GeoDataFrame):
+                gdf = self._to_wgs84(gdf)
 
             # Build a color lookup keyed by index for the style_function
             color_lookup = gdf['bivariate_color'].to_dict()
