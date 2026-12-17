@@ -18,6 +18,11 @@ __all__ = [
     "tabular_adapter",
 ]
 
+#: Stage label for records whose stage is missing (#1445).
+NO_STAGE_LABEL = "(no stage)"
+
+_PIPELINE_COLUMNS = ["stage", "count", "total_value", "avg_value"]
+
 
 def pipeline_adapter(
     df: pd.DataFrame,
@@ -31,28 +36,52 @@ def pipeline_adapter(
     Groups by *stage_column*, sums *value_column*, and orders stages
     by *stage_order* (or by descending value if not specified).
 
+    No record is dropped and no stage loses its label (#1445):
+
+    * records with a missing stage are grouped under ``"(no stage)"``
+      (:data:`NO_STAGE_LABEL`);
+    * with *stage_order*, every listed stage gets a row in that order,
+      including stages with no records (``count`` 0, ``total_value`` 0,
+      ``avg_value`` NaN); stages present in the data but not listed, and
+      ``"(no stage)"``, follow in descending ``total_value`` under their own
+      labels.
+
+    The ``stage`` column holds plain strings.
+
     Returns:
         DataFrame with columns: ``stage``, ``count``, ``total_value``,
         ``avg_value``.
     """
     if df.empty:
-        return pd.DataFrame(columns=["stage", "count", "total_value", "avg_value"])
+        return pd.DataFrame(columns=_PIPELINE_COLUMNS)
 
-    grouped = df.groupby(stage_column).agg(
-        count=(stage_column, "size"),
+    stages = df[stage_column].astype(object).where(df[stage_column].notna(), NO_STAGE_LABEL)
+    grouped = df.assign(_stage=stages).groupby("_stage", sort=False).agg(
+        count=("_stage", "size"),
         total_value=(value_column, "sum"),
         avg_value=(value_column, "mean"),
     ).reset_index()
-    grouped.columns = ["stage", "count", "total_value", "avg_value"]
+    grouped.columns = _PIPELINE_COLUMNS
 
-    if stage_order:
-        cat_type = pd.CategoricalDtype(categories=stage_order, ordered=True)
-        grouped["stage"] = grouped["stage"].astype(cat_type)
-        grouped = grouped.sort_values("stage").reset_index(drop=True)
-    else:
-        grouped = grouped.sort_values("total_value", ascending=False).reset_index(drop=True)
+    if not stage_order:
+        return grouped.sort_values("total_value", ascending=False).reset_index(drop=True)
 
-    return grouped
+    by_stage = grouped.set_index("stage")
+    listed = [
+        {
+            "stage": stage,
+            "count": int(by_stage.at[stage, "count"]) if stage in by_stage.index else 0,
+            "total_value": by_stage.at[stage, "total_value"] if stage in by_stage.index else 0.0,
+            "avg_value": by_stage.at[stage, "avg_value"] if stage in by_stage.index else float("nan"),
+        }
+        for stage in stage_order
+    ]
+    unlisted = grouped[~grouped["stage"].isin(stage_order)].sort_values(
+        "total_value", ascending=False,
+    )
+    return pd.concat(
+        [pd.DataFrame(listed, columns=_PIPELINE_COLUMNS), unlisted], ignore_index=True,
+    )
 
 
 def timeseries_adapter(
@@ -69,6 +98,12 @@ def timeseries_adapter(
     If *value_column* is None and *agg* is "count", counts records per
     period.
 
+    Timestamps are parsed as UTC (#1445), so values with different UTC
+    offsets, such as Zoho's org-local times across a daylight-saving change
+    or rows from several CRMs, are placed on one timeline; naive timestamps
+    are taken as UTC. Periods are UTC periods, and ``date`` is UTC-aware.
+    Unparseable timestamps are dropped.
+
     Returns:
         DataFrame with columns: ``date``, ``value``.
     """
@@ -76,7 +111,9 @@ def timeseries_adapter(
         return pd.DataFrame(columns=["date", "value"])
 
     work = df.copy()
-    work[timestamp_column] = pd.to_datetime(work[timestamp_column], errors="coerce")
+    work[timestamp_column] = pd.to_datetime(
+        work[timestamp_column], errors="coerce", utc=True,
+    )
     work = work.dropna(subset=[timestamp_column])
 
     if work.empty:

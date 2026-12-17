@@ -78,6 +78,85 @@ class ChartType:
     validate_function: Optional[Callable] = None
     customize_function: Optional[Callable] = None
 
+
+# Create functions for the built-in chart types (#1608). Each one maps the
+# registry's parameter names onto one ``ChartGenerator`` method and returns
+# that method's ReportLab Image. A keyword the method does not take raises
+# TypeError, which ``create_chart`` reports as ChartCreationError, so no
+# argument is silently ignored.
+
+def _chart_generator():
+    """Build a default ChartGenerator, imported lazily like the module helpers."""
+    from .chart_generator import ChartGenerator
+    return ChartGenerator()
+
+
+_BAR_ORIENTATIONS = {"vertical": "bar", "horizontal": "horizontal"}
+
+
+def _create_bar_chart(*, orientation: str = "vertical", **kwargs):
+    """Draw ``bar_chart``: ``orientation`` selects the engine's bar chart type."""
+    if orientation not in _BAR_ORIENTATIONS:
+        raise ValueError(
+            f"orientation must be one of {sorted(_BAR_ORIENTATIONS)}, got {orientation!r}"
+        )
+    return _chart_generator().create_bar_chart(
+        chart_type=_BAR_ORIENTATIONS[orientation], **kwargs
+    )
+
+
+def _create_line_chart(*, y_column: str, **kwargs):
+    """Draw ``line_chart``: the single ``y_column`` is the engine's one series."""
+    return _chart_generator().create_line_chart(y_columns=[y_column], **kwargs)
+
+
+def _create_scatter_plot(**kwargs):
+    """Draw ``scatter_plot`` with ``ChartGenerator.create_scatter_plot``."""
+    return _chart_generator().create_scatter_plot(**kwargs)
+
+
+def _create_bivariate_choropleth(*, data, geodata=None, **kwargs):
+    """Draw ``bivariate_choropleth`` as a static map.
+
+    ``geodata`` may be omitted when ``data`` is itself a GeoDataFrame.
+    """
+    if geodata is None:
+        if not (_GEOPANDAS_AVAILABLE and isinstance(data, gpd.GeoDataFrame)):
+            raise ValueError(
+                "bivariate_choropleth needs geodata (a GeoDataFrame or a path) "
+                "unless data is a GeoDataFrame"
+            )
+        geodata = data
+    return _chart_generator().create_bivariate_choropleth_matplotlib(
+        data=data, geodata=geodata, **kwargs
+    )
+
+
+def _create_marker_map(**kwargs):
+    """Draw ``marker_map`` with ``ChartGenerator.create_marker_map`` (Folium)."""
+    return _chart_generator().create_marker_map(**kwargs)
+
+
+def _create_3d_map(**kwargs):
+    """Draw ``3d_map`` with ``ChartGenerator.create_3d_map``."""
+    return _chart_generator().create_3d_map(**kwargs)
+
+
+def _create_heatmap_map(**kwargs):
+    """Draw ``heatmap_map`` with ``ChartGenerator.create_heatmap_map`` (Folium)."""
+    return _chart_generator().create_heatmap_map(**kwargs)
+
+
+def _create_cluster_map(**kwargs):
+    """Draw ``cluster_map`` with ``ChartGenerator.create_cluster_map`` (Folium)."""
+    return _chart_generator().create_cluster_map(**kwargs)
+
+
+def _create_flow_map(**kwargs):
+    """Draw ``flow_map`` with ``ChartGenerator.create_flow_map`` (Folium)."""
+    return _chart_generator().create_flow_map(**kwargs)
+
+
 class ChartTypeRegistry:
     """
     Registry for chart types and their implementations.
@@ -90,49 +169,50 @@ class ChartTypeRegistry:
         self._register_default_chart_types()
     
     def _register_default_chart_types(self):
-        """Register built-in default chart types."""
-        
+        """Register the built-in chart types.
+
+        Every built-in type is wired to one ``ChartGenerator`` method and
+        lists only the parameters that method takes (#1608). The Folium map
+        types save an HTML map under the generator's ``output_dir`` and
+        return a ReportLab Image noting where it was saved.
+        """
+
         # Geographic Chart Types
         self.register_chart_type(ChartType(
             name='bivariate_choropleth',
             category='geographic',
-            description='Two-variable choropleth map showing relationships between variables',
+            description=(
+                'Two-variable choropleth map (3x3 quantile classes) showing '
+                'relationships between variables; geodata may be omitted when '
+                'data is a GeoDataFrame'
+            ),
             required_parameters=['data', 'location_column', 'value_column1', 'value_column2'],
             optional_parameters={
                 'geodata': None,
                 'title': '',
                 'width': 12.0,
                 'height': 10.0,
-                'color_scheme': 'custom',
-                'classification': 'natural_breaks',
-                'bins': 5
+                'color_scheme': 'default',
             },
-            supports_interactive=True,
-            custom_options={
-                'map_projection': 'mercator',
-                'legend_position': 'right',
-                'boundary_style': 'solid'
-            }
+            create_function=_create_bivariate_choropleth,
         ))
         
         self.register_chart_type(ChartType(
             name='marker_map',
             category='geographic',
-            description='Point-based map with customizable markers',
+            description='Point-based map with a marker per row (Folium)',
             required_parameters=['data', 'latitude_column', 'longitude_column'],
             optional_parameters={
                 'value_column': None,
                 'label_column': None,
                 'title': '',
+                'width': 10.0,
+                'height': 8.0,
                 'map_style': 'open-street-map',
-                'zoom_level': 10
+                'zoom_level': 10,
             },
             supports_interactive=True,
-            custom_options={
-                'marker_style': 'circle',
-                'popup_content': True,
-                'cluster_markers': False
-            }
+            create_function=_create_marker_map,
         ))
         
         self.register_chart_type(ChartType(
@@ -142,70 +222,62 @@ class ChartTypeRegistry:
             required_parameters=['data', 'latitude_column', 'longitude_column', 'elevation_column'],
             optional_parameters={
                 'title': '',
+                'width': 12.0,
+                'height': 10.0,
                 'view_angle': 45,
-                'elevation_scale': 1.0
+                'elevation_scale': 1.0,
             },
             supports_3d=True,
-            custom_options={
-                'surface_type': 'triangulation',
-                'color_map': 'terrain',
-                'axis_labels': True
-            }
+            create_function=_create_3d_map,
         ))
         
         self.register_chart_type(ChartType(
             name='heatmap_map',
             category='geographic',
-            description='Density and intensity heatmap',
+            description='Density and intensity heatmap over a map (Folium)',
             required_parameters=['data', 'latitude_column', 'longitude_column', 'value_column'],
             optional_parameters={
                 'title': '',
+                'width': 10.0,
+                'height': 8.0,
                 'grid_size': 50,
-                'blur_radius': 0.5
+                'blur_radius': 0.5,
             },
             supports_interactive=True,
-            custom_options={
-                'color_gradient': 'blue_to_red',
-                'intensity_scale': 'logarithmic',
-                'smoothing': True
-            }
+            create_function=_create_heatmap_map,
         ))
         
         self.register_chart_type(ChartType(
             name='cluster_map',
             category='geographic',
-            description='Clustered point data visualization',
+            description='Clustered point data visualization (Folium MarkerCluster)',
             required_parameters=['data', 'latitude_column', 'longitude_column'],
             optional_parameters={
                 'cluster_column': None,
                 'label_column': None,
                 'title': '',
-                'max_cluster_radius': 80
+                'width': 10.0,
+                'height': 8.0,
+                'max_cluster_radius': 80,
             },
             supports_interactive=True,
-            custom_options={
-                'cluster_algorithm': 'kmeans',
-                'cluster_colors': True,
-                'expand_on_click': True
-            }
+            create_function=_create_cluster_map,
         ))
         
         self.register_chart_type(ChartType(
             name='flow_map',
             category='geographic',
-            description='Movement and connection flow visualization',
-            required_parameters=['data', 'origin_lat_column', 'origin_lon_column', 
-                              'dest_lat_column', 'dest_lon_column'],
+            description='Movement and connection flow visualization (Folium)',
+            required_parameters=['data', 'origin_lat_column', 'origin_lon_column',
+                                 'dest_lat_column', 'dest_lon_column'],
             optional_parameters={
                 'flow_value_column': None,
-                'title': ''
+                'title': '',
+                'width': 12.0,
+                'height': 10.0,
             },
             supports_interactive=True,
-            custom_options={
-                'flow_style': 'curved',
-                'arrow_heads': True,
-                'flow_colors': True
-            }
+            create_function=_create_flow_map,
         ))
         
         # Statistical Chart Types
@@ -216,14 +288,11 @@ class ChartTypeRegistry:
             required_parameters=['data', 'x_column', 'y_column'],
             optional_parameters={
                 'title': '',
+                'width': 6.0,
+                'height': 4.0,
                 'orientation': 'vertical',
-                'color': 'steelblue'
             },
-            custom_options={
-                'bar_width': 0.8,
-                'error_bars': False,
-                'stacked': False
-            }
+            create_function=_create_bar_chart,
         ))
         
         self.register_chart_type(ChartType(
@@ -233,14 +302,10 @@ class ChartTypeRegistry:
             required_parameters=['data', 'x_column', 'y_column'],
             optional_parameters={
                 'title': '',
-                'line_style': '-',
-                'markers': False
+                'width': 6.0,
+                'height': 4.0,
             },
-            custom_options={
-                'smooth_lines': False,
-                'confidence_interval': False,
-                'multiple_lines': False
-            }
+            create_function=_create_line_chart,
         ))
         
         self.register_chart_type(ChartType(
@@ -250,77 +315,18 @@ class ChartTypeRegistry:
             required_parameters=['data', 'x_column', 'y_column'],
             optional_parameters={
                 'title': '',
+                'width': 6.0,
+                'height': 4.0,
                 'color_column': None,
-                'size_column': None
             },
-            custom_options={
-                'trend_line': False,
-                'regression': False,
-                'density_contours': False
-            }
-        ))
-        
-        # Temporal Chart Types
-        self.register_chart_type(ChartType(
-            name='time_series',
-            category='temporal',
-            description='Time series visualization',
-            required_parameters=['data', 'time_column', 'value_column'],
-            optional_parameters={
-                'title': '',
-                'frequency': 'daily',
-                'rolling_window': None
-            },
-            custom_options={
-                'seasonal_decomposition': False,
-                'forecast': False,
-                'anomaly_detection': False
-            }
-        ))
-        
-        # Comparative Chart Types
-        self.register_chart_type(ChartType(
-            name='comparison_chart',
-            category='comparative',
-            description='Side-by-side comparison visualization',
-            required_parameters=['data', 'comparison_column', 'value_column'],
-            optional_parameters={
-                'title': '',
-                'chart_type': 'grouped_bar',
-                'baseline': None
-            },
-            custom_options={
-                'statistical_test': False,
-                'effect_size': False,
-                'confidence_intervals': True
-            }
+            create_function=_create_scatter_plot,
         ))
 
-        # CRM / Sales Chart Types
-        self.register_chart_type(ChartType(
-            name='sales_pipeline',
-            category='statistical',
-            description='Sales pipeline / funnel chart for CRM opportunity data',
-            required_parameters=['data', 'stage_column', 'value_column'],
-            optional_parameters={
-                'title': '',
-                'count_column': None,
-                'stage_order': None,
-                'orientation': 'horizontal',
-                'color_map': None,
-            },
-            custom_options={
-                'stage_colors': {
-                    'open': '#4A90D9',
-                    'won': '#27AE60',
-                    'lost': '#E74C3C',
-                },
-                'show_values': True,
-                'show_counts': True,
-                'funnel_style': False,
-            }
-        ))
-    
+        # time_series, comparison_chart and sales_pipeline were listed here
+        # before #1608 but no ChartGenerator method draws them, so create_chart
+        # always raised. They are no longer built in; register a ChartType with
+        # a create_function to provide one.
+
     def register_chart_type(self, chart_type: ChartType):
         """
         Register a new chart type.

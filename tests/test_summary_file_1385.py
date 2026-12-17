@@ -117,7 +117,8 @@ def test_real_sentinel_and_include_moe(source, download):
 
     assert list(with_moe) == ["GEOID", "NAME", "B01003_001E", "B01003_001M"]
     assert with_moe["B01003_001E"].tolist() == [1628997, 9721138, 3276208]
-    assert with_moe["B01003_001M"].isna().all()
+    # Every fixture MOE is -555555555, a controlled estimate: MOE 0 (#1403).
+    assert with_moe["B01003_001M"].tolist() == [0.0, 0.0, 0.0]
     assert with_moe["B01003_001M"].dtype == "float64"
     assert_frame_equal(estimates, with_moe.drop(columns="B01003_001M"))
     assert download.call_count == 1  # New columns are read from the cached raw table.
@@ -152,7 +153,12 @@ def test_synthetic_sentinels_preserve_valid_negative_values(source, monkeypatch,
             "0500000US06073|-42|0\n").encode()
     monkeypatch.setattr("requests.get", Mock(return_value=response_for(body)))
     frame, _ = source.fetch(**{**REQUEST, "variables": "B19013_001E", "include_moe": True})
-    assert frame.loc[0, ["B19013_001E", "B19013_001M"]].isna().all()
+    assert pd.isna(frame.loc[0, "B19013_001E"])
+    if sentinel == -555555555:
+        # A controlled estimate has no sampling error: its MOE is 0 (#1403).
+        assert frame.loc[0, "B19013_001M"] == 0.0
+    else:
+        assert pd.isna(frame.loc[0, "B19013_001M"])
     assert frame.loc[1, "B19013_001E"] == -42
     assert frame.loc[1, "B19013_001M"] == 0
 
