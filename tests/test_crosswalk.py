@@ -312,8 +312,10 @@ class TestCrosswalkClient:
             state_fips='06'
         )
 
-        # All GEOIDs should start with California FIPS
-        assert df['source_geoid'].str.startswith('06').all() or df['target_geoid'].str.startswith('06').all()
+        # A California (06) filter must leave every row on both sides in 06,
+        # not just one side (the `or` let a row through if either matched).
+        assert df['source_geoid'].str.startswith('06').all()
+        assert df['target_geoid'].str.startswith('06').all()
 
     def test_clear_cache(self, crosswalk_client, temp_cache_dir):
         """Test cache clearing."""
@@ -392,13 +394,54 @@ class TestCrosswalkProcessor:
         result = processor.transform(
             df=mock_source_data,
             geoid_column='GEOID',
-            value_columns=['population', 'median_income']
+            value_columns=['population', 'median_income'],
+            intensive_variables=['median_income'],
         )
 
         assert not result.empty
         assert 'GEOID' in result.columns
-        # Split tract should produce two rows with weighted values
-        assert len(result) >= len(mock_source_data)
+        # The 2010 split tract 06037010300 (pop 4000, median_income 45000)
+        # becomes 06037010301 (0.6) and 06037010302 (0.4).
+        assert len(result) == 4
+        by_geoid = result.set_index('GEOID')
+
+        # Unchanged one-to-one tracts keep their source values exactly.
+        assert by_geoid.loc['06037010100', 'population'] == pytest.approx(5000.0)
+        assert by_geoid.loc['06037010201', 'population'] == pytest.approx(3000.0)
+
+        # population is extensive: it is split by area weight (0.6 / 0.4).
+        assert by_geoid.loc['06037010301', 'population'] == pytest.approx(2400.0)
+        assert by_geoid.loc['06037010302', 'population'] == pytest.approx(1600.0)
+        assert (
+            by_geoid.loc['06037010301', 'population']
+            + by_geoid.loc['06037010302', 'population']
+        ) == pytest.approx(4000.0)
+
+        # median_income is intensive (a rate): it must NOT be scaled as a
+        # count. Both children carry the parent's 45000, not 27000 / 18000.
+        assert by_geoid.loc['06037010301', 'median_income'] == pytest.approx(45000.0)
+        assert by_geoid.loc['06037010302', 'median_income'] == pytest.approx(45000.0)
+
+    def test_transform_median_scaled_as_count_when_not_marked_intensive(
+        self, mock_crosswalk_df, mock_source_data,
+    ):
+        """Contrast: a rate left as a plain value column IS disaggregated like
+        a count (the #1409 item-4 trap). This documents why median_income must
+        be declared in intensive_variables."""
+        processor = CrosswalkProcessor(
+            crosswalk_df=mock_crosswalk_df,
+            source_year=2010,
+            target_year=2020,
+            geography_level='tract',
+        )
+        result = processor.transform(
+            df=mock_source_data,
+            geoid_column='GEOID',
+            value_columns=['median_income'],
+        ).set_index('GEOID')
+        # 0.6 * 45000 and 0.4 * 45000 — wrong for a rate, correct for a count.
+        assert result.loc['06037010301', 'median_income'] == pytest.approx(27000.0)
+        assert result.loc['06037010302', 'median_income'] == pytest.approx(18000.0)
 
     def test_transform_with_weighting(self, mock_crosswalk_df, mock_source_data):
         """Test transformation with proper weighting."""
@@ -416,10 +459,38 @@ class TestCrosswalkProcessor:
             weight_method=WeightMethod.AREA
         )
 
-        # The split tract (4000 population) should be distributed
-        # 0.6 * 4000 = 2400 and 0.4 * 4000 = 1600
+        # The split tract (4000 population) is distributed by area weight:
+        # 0.6 * 4000 = 2400 and 0.4 * 4000 = 1600.
         split_results = result[result['GEOID'].str.startswith('060370103')]
         assert len(split_results) == 2
+        by_geoid = split_results.set_index('GEOID')['population']
+        assert by_geoid['06037010301'] == pytest.approx(2400.0)
+        assert by_geoid['06037010302'] == pytest.approx(1600.0)
+        assert by_geoid.sum() == pytest.approx(4000.0)
+
+    def test_transform_equal_weight_divides_by_target_count(
+        self, mock_crosswalk_df, mock_source_data,
+    ):
+        """WeightMethod.EQUAL splits a source equally across its N targets, so
+        the per-target values sum to the source total (not N x the total,
+        the #1409 item-3 inflation bug)."""
+        processor = CrosswalkProcessor(
+            crosswalk_df=mock_crosswalk_df,
+            source_year=2010,
+            target_year=2020,
+            geography_level='tract',
+        )
+        result = processor.transform(
+            df=mock_source_data,
+            geoid_column='GEOID',
+            value_columns=['population'],
+            weight_method=WeightMethod.EQUAL,
+        ).set_index('GEOID')['population']
+        # Source 06037010300 (pop 4000) -> two targets, 2000 each (4000 / 2),
+        # NOT 4000 each (which summed to 8000).
+        assert result['06037010301'] == pytest.approx(2000.0)
+        assert result['06037010302'] == pytest.approx(2000.0)
+        assert result['06037010301'] + result['06037010302'] == pytest.approx(4000.0)
 
     def test_transform_missing_geoid_column(self, mock_crosswalk_df, mock_source_data):
         """Test error when GEOID column is missing."""
@@ -459,6 +530,12 @@ class TestConvenienceFunctions:
 
         assert not result.empty
         mock_get_crosswalk.assert_called_once()
+        # Concrete allocation, not just "non-empty": the split tract's
+        # population lands as 2400 / 1600 on its two 2020 children.
+        pop = result.set_index('GEOID')['population']
+        assert pop['06037010301'] == pytest.approx(2400.0)
+        assert pop['06037010302'] == pytest.approx(1600.0)
+        assert pop['06037010100'] == pytest.approx(5000.0)
 
     @patch('siege_utilities.geo.crosswalk.crosswalk_processor.get_crosswalk')
     def test_normalize_to_year_same_year(self, mock_get_crosswalk, mock_source_data):

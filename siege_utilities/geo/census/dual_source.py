@@ -313,7 +313,7 @@ class BulkFileSource:
                 )
             # Known ACS missing-value sentinels become NaN, matched by value so
             # padded, decimal and scientific encodings are masked too.
-            frame[variable] = _mask_acs_sentinels(parsed)
+            frame[variable] = _mask_acs_sentinels(parsed, variable)
         frame.insert(1, "NAME", None)
         frame = frame[["GEOID", "NAME", *concrete]]
         log.info("Read %s %s rows from %s Summary File tables", len(frame), geography, len(tables))
