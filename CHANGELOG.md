@@ -101,6 +101,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GADMProvider` built `gadm4.1_{ISO}_{level}.json` URLs, but GADM 4.1
+  publishes `gadm41_{ISO}_{level}.json` (version digits only in the filename,
+  dotted in the directory) with levels >= 1 zipped, so every international
+  boundary fetch 404'd (#1600). The URL now uses the digit-only prefix, reads
+  zipped levels through `/vsizip//vsicurl/`, upper-cases and validates the
+  ISO-3 code, and wraps fetch failures in `BoundaryFetchError`.
+
 - The Snowflake connector's per-call database/schema override
   (`upload_dataframe`, `get_table_info`, `list_tables`) issued
   `USE DATABASE` / `USE SCHEMA` on the shared session and never restored it,
