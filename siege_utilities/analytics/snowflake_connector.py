@@ -5,6 +5,7 @@ Provides seamless integration with Snowflake for data warehousing and analytics.
 """
 
 import logging
+from contextlib import contextmanager
 from typing import Optional, Dict, List, Any, Union
 from pathlib import Path
 import json
@@ -493,46 +494,46 @@ class SnowflakeConnector:
         # them (#1421); every statement and write_pandas use that form.
         table = _stored_object_name(table_name, "table name")
         try:
-            self._use_database_and_schema(database, schema)
+            with self._session_scope(database, schema):
 
-            if table != table_name and table == table_name.upper():
-                # A plain lower-case name was folded to upper case (#1421). A
-                # table stored in lower case, as 4.0.0 to 7.0.0 created one
-                # from this name, is not written by this call; say so.
-                self._warn_if_lowercase_table_exists(table_name, table)
+                if table != table_name and table == table_name.upper():
+                    # A plain lower-case name was folded to upper case (#1421). A
+                    # table stored in lower case, as 4.0.0 to 7.0.0 created one
+                    # from this name, is not written by this call; say so.
+                    self._warn_if_lowercase_table_exists(table_name, table)
 
-            if overwrite:
-                # Never drop or truncate the caller's table before the new
-                # rows are loaded (#1837): load a staging table first.
+                if overwrite:
+                    # Never drop or truncate the caller's table before the new
+                    # rows are loaded (#1837): load a staging table first.
+                    if auto_create_table:
+                        nrows = self._swap_in_dataframe(df, table)
+                    else:
+                        nrows = self._overwrite_rows_from_dataframe(df, table)
+                    log.info(f"Successfully uploaded {nrows} rows to table {table}")
+                    return
+
                 if auto_create_table:
-                    nrows = self._swap_in_dataframe(df, table)
-                else:
-                    nrows = self._overwrite_rows_from_dataframe(df, table)
-                log.info(f"Successfully uploaded {nrows} rows to table {table}")
-                return
+                    self._create_table_from_dataframe(df, table)
 
-            if auto_create_table:
-                self._create_table_from_dataframe(df, table)
+                # write_pandas quotes identifiers by default: the table name it is
+                # given (the stored name, so it addresses the same object as the
+                # SQL above) and the exact DataFrame column labels.
+                # _create_table_from_dataframe quotes columns to match, so the
+                # created columns line up with what write_pandas targets -- and an
+                # existing case-sensitive table (auto_create off) is still
+                # addressed correctly.
+                success, nchunks, nrows, _ = write_pandas(
+                    self.connection,
+                    df,
+                    table,
+                    auto_create_table=False,
+                    overwrite=False,
+                )
 
-            # write_pandas quotes identifiers by default: the table name it is
-            # given (the stored name, so it addresses the same object as the
-            # SQL above) and the exact DataFrame column labels.
-            # _create_table_from_dataframe quotes columns to match, so the
-            # created columns line up with what write_pandas targets -- and an
-            # existing case-sensitive table (auto_create off) is still
-            # addressed correctly.
-            success, nchunks, nrows, _ = write_pandas(
-                self.connection,
-                df,
-                table,
-                auto_create_table=False,
-                overwrite=False,
-            )
+                if not success:
+                    raise RuntimeError(f"write_pandas reported failure for table {table_name}")
 
-            if not success:
-                raise RuntimeError(f"write_pandas reported failure for table {table_name}")
-
-            log.info(f"Successfully uploaded {nrows} rows to table {table_name}")
+                log.info(f"Successfully uploaded {nrows} rows to table {table_name}")
 
         except (*_SF_QUERY_ERRORS, ValueError) as e:
             raise RuntimeError(f"DataFrame upload failed: {e}") from e
@@ -633,6 +634,51 @@ class SnowflakeConnector:
             self.cursor.execute(f'USE DATABASE {_quote_object_name(stored_database)}')
         if stored_schema:
             self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored_schema)}')
+
+    @contextmanager
+    def _session_scope(self, database: Optional[str], schema: Optional[str]):
+        """Apply a per-call database/schema override, then restore the
+        session's prior database and schema afterward — on success and on
+        failure (#2098).
+
+        ``USE DATABASE``/``USE SCHEMA`` mutate the shared session, so without
+        this a later call on the same connector would silently run in the
+        overridden context. With no override this is a no-op and the session
+        is left untouched.
+        """
+        if not database and not schema:
+            yield
+            return
+        self._use_database_and_schema(database, schema)
+        try:
+            yield
+        finally:
+            self._restore_default_database_and_schema()
+
+    def _restore_default_database_and_schema(self) -> None:
+        """Return the session to the connector's configured default database
+        and schema after a per-call override (#2098).
+
+        The session is shared, so an override left in place would silently
+        apply to the next call. Both are re-issued whenever a default is
+        configured (``USE DATABASE`` can itself reset the schema). A failure
+        here must not mask the caller's original error, so query errors are
+        logged rather than raised. When the connector has no configured
+        default there is nothing to restore to by name.
+        """
+        try:
+            if self.database:
+                stored = _stored_object_name(self.database, "database name")
+                self.cursor.execute(f'USE DATABASE {_quote_object_name(stored)}')
+            if self.schema:
+                stored = _stored_object_name(self.schema, "schema name")
+                self.cursor.execute(f'USE SCHEMA {_quote_object_name(stored)}')
+        except (*_SF_QUERY_ERRORS, ValueError) as exc:
+            log.warning(
+                "Could not restore Snowflake session to the connector's "
+                "default database/schema (%s/%s): %s",
+                self.database, self.schema, exc,
+            )
 
     def _warn_if_lowercase_table_exists(self, table_name: str, table: str) -> None:
         """Log a warning if a table is stored under the lower-case spelling.
@@ -1034,39 +1080,39 @@ class SnowflakeConnector:
 
         table = _stored_object_name(table_name, "table name")
         try:
-            self._use_database_and_schema(database, schema)
+            with self._session_scope(database, schema):
 
-            # The stored name, quoted: a plain lower-case name reaches the
-            # object an unquoted name would (#1421), and a mixed-case or
-            # quoted name reaches the object with exactly that case.
-            table_sql = _quote_object_name(table)
-            self.cursor.execute(f'DESCRIBE TABLE {table_sql}')
-            columns = self.cursor.fetchall()
+                # The stored name, quoted: a plain lower-case name reaches the
+                # object an unquoted name would (#1421), and a mixed-case or
+                # quoted name reaches the object with exactly that case.
+                table_sql = _quote_object_name(table)
+                self.cursor.execute(f'DESCRIBE TABLE {table_sql}')
+                columns = self.cursor.fetchall()
 
-            self.cursor.execute(f'SELECT COUNT(*) FROM {table_sql}')
-            row_count = self.cursor.fetchone()[0]
+                self.cursor.execute(f'SELECT COUNT(*) FROM {table_sql}')
+                row_count = self.cursor.fetchone()[0]
 
-            self.cursor.execute(
-                """
-                SELECT BYTES, ROWS
-                FROM INFORMATION_SCHEMA.TABLES
-                WHERE TABLE_NAME = %s
-                  AND TABLE_SCHEMA = CURRENT_SCHEMA()
-                  AND TABLE_CATALOG = CURRENT_DATABASE()
-                """,
-                (table,),
-            )
-            size_info = self.cursor.fetchone()
+                self.cursor.execute(
+                    """
+                    SELECT BYTES, ROWS
+                    FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_NAME = %s
+                      AND TABLE_SCHEMA = CURRENT_SCHEMA()
+                      AND TABLE_CATALOG = CURRENT_DATABASE()
+                    """,
+                    (table,),
+                )
+                size_info = self.cursor.fetchone()
 
-            table_info = {
-                'name': table_name,
-                'columns': [{'name': col[0], 'type': col[1], 'nullable': col[2]} for col in columns],
-                'row_count': row_count,
-                'bytes': size_info[0] if size_info else None,
-                'rows': size_info[1] if size_info else None
-            }
+                table_info = {
+                    'name': table_name,
+                    'columns': [{'name': col[0], 'type': col[1], 'nullable': col[2]} for col in columns],
+                    'row_count': row_count,
+                    'bytes': size_info[0] if size_info else None,
+                    'rows': size_info[1] if size_info else None
+                }
 
-            return table_info
+                return table_info
 
         except (*_SF_QUERY_ERRORS, ValueError, IndexError) as e:
             raise RuntimeError(f"Failed to get table info for {table_name}: {e}") from e
@@ -1093,12 +1139,11 @@ class SnowflakeConnector:
             self.connect()
 
         try:
-            self._use_database_and_schema(database, schema)
+            with self._session_scope(database, schema):
+                self.cursor.execute("SHOW TABLES")
+                tables = [row[1] for row in self.cursor.fetchall()]
 
-            self.cursor.execute("SHOW TABLES")
-            tables = [row[1] for row in self.cursor.fetchall()]
-
-            return tables
+                return tables
 
         except (*_SF_QUERY_ERRORS, ValueError, IndexError) as e:
             raise RuntimeError(f"Failed to list tables: {e}") from e
