@@ -151,10 +151,16 @@ def get_report_output_directory(client_code: str = None) -> Path:
         username = os.environ.get('SIEGE_USERNAME', os.environ.get('USER', 'default'))
         base_dir = get_download_directory(username)
         if client_code:
-            # Slugify before the path join so a client_code cannot inject
-            # path separators or escape base_dir (e.g. ``../../x``) (#1597).
-            from .client_branding import _slugify_client_name
-            return base_dir / _slugify_client_name(client_code) / "reports"
+            # Reduce client_code to a single safe path segment before the join
+            # so it cannot inject separators or escape base_dir (e.g. a
+            # ``../../x`` traversal) (#1597). Use the final path component,
+            # which can contain no separator and so is always a direct child;
+            # otherwise-valid characters such as hyphens are preserved
+            # (``client-a`` stays ``client-a``, not re-slugged).
+            segment = os.path.basename(str(client_code).replace('\\', '/').rstrip('/'))
+            if not segment or segment in ('.', '..'):
+                segment = 'client'
+            return base_dir / segment / "reports"
         return base_dir / "reports"
     except ImportError:
         import logging as _logging
