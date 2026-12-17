@@ -22,9 +22,9 @@ from siege_utilities.geo.django.models import CongressionalTerm
 __all__ = ['Command']
 
 
-# Senate class rotation: Class I elected in years ≡ 0 mod 6 (2000, 2006, ...),
-# Class II in years ≡ 2 mod 6, Class III in years ≡ 4 mod 6.
-# Within the Founding-era pattern, assign classes by Congress number.
+# Senate class rotation (matches the code below): Class III elected in years
+# ≡ 0 mod 6 (2000, 2006, ...), Class I in years ≡ 2 mod 6, Class II in years
+# ≡ 4 mod 6. Within the Founding-era pattern, assign classes by Congress number.
 def _senate_classes_up(election_year: int) -> list:
     """Determine which Senate classes are up for election in a given year."""
     mod = election_year % 6
@@ -48,7 +48,13 @@ def _generate_terms(through: int):
         if n <= 73:
             # Pre-20th Amendment: terms start March 4
             start = date(1789 + (n - 1) * 2, 3, 4)
-            end = date(1789 + n * 2 - 2 + 2, 3, 4)  # next Congress start
+            if n == 73:
+                # The 20th Amendment cut the 73rd Congress short: it ended
+                # 1935-01-03, when the 74th convened — not 1935-03-04, which
+                # would overlap the 74th by two months (#1629).
+                end = date(1935, 1, 3)
+            else:
+                end = date(1789 + n * 2 - 2 + 2, 3, 4)  # next Congress start
         else:
             # Post-20th Amendment: terms start January 3
             start_year = 1935 + (n - 73) * 2 - 2 + 1  # simplified

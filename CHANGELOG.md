@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `populate_congressional_terms` gave the 73rd Congress `end_date`
+  1935-03-04, overlapping the 74th (which starts 1935-01-03) by two months;
+  the 20th Amendment ended the 73rd on 1935-01-03, so terms no longer
+  overlap. Corrected the inverted Senate-class comment to match the code
+  (#1629).
+
 - `GADMProvider` built `gadm4.1_{ISO}_{level}.json` URLs, but GADM 4.1
   publishes `gadm41_{ISO}_{level}.json` (version digits only in the filename,
   dotted in the directory) with levels >= 1 zipped, so every international
