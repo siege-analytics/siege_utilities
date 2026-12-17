@@ -269,8 +269,16 @@ class IDMLExporter:
         """Build a valid IDML ZIP archive from scratch."""
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            # 1. mimetype (stored, not deflated — like EPUB/ODF convention)
-            zf.writestr("mimetype", "application/vnd.adobe.indesign-idml-package")
+            # 1. mimetype — MUST be the first entry and stored uncompressed.
+            # IDML follows Adobe's UCF container rules (as EPUB/ODF also do):
+            # the archive default here is ZIP_DEFLATED, so compress_type must
+            # be set explicitly or consumers that sniff the container type from
+            # the raw bytes at a fixed offset reject the package (#1573).
+            zf.writestr(
+                "mimetype",
+                "application/vnd.adobe.indesign-idml-package",
+                compress_type=zipfile.ZIP_STORED,
+            )
 
             # 2. META-INF/container.xml
             zf.writestr("META-INF/container.xml", self._build_container_xml())
@@ -525,6 +533,24 @@ class IDMLExporter:
 # Convenience function: export_report_idml
 # ============================================================================
 
+def _format_total(value: Any) -> str:
+    """Format a KPI total with thousands separators, or ``"N/A"`` when absent.
+
+    ``totals.get(key)`` is ``None`` for a missing or null total. Applying the
+    ``:,`` format to the old ``"N/A"`` string fallback raised
+    ``ValueError: Cannot specify ',' with 's'`` and produced no IDML at all
+    (#1573). A non-numeric but present value is rendered with ``str`` rather
+    than crashing.
+    """
+    if value is None:
+        return "N/A"
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        return f"{value:,}"
+    return str(value)
+
+
 def export_report_idml(
     ga_data: Dict[str, Any],
     output_path: str,
@@ -576,9 +602,9 @@ def export_report_idml(
         bounce_rate = totals.get('avg_bounce_rate')
         bounce_text = 'N/A' if bounce_rate is None else f"{bounce_rate:.1f}%"
         kpi_text = (
-            f"Users: {totals.get('users', 'N/A'):,}  "
-            f"Sessions: {totals.get('sessions', 'N/A'):,}  "
-            f"Pageviews: {totals.get('pageviews', 'N/A'):,}  "
+            f"Users: {_format_total(totals.get('users'))}  "
+            f"Sessions: {_format_total(totals.get('sessions'))}  "
+            f"Pageviews: {_format_total(totals.get('pageviews'))}  "
             f"Bounce Rate: {bounce_text}"
         )
         exporter.add_text_frame(
@@ -641,7 +667,7 @@ def export_report_idml(
     exporter.replace_placeholder("{{TITLE}}", title)
     exporter.replace_placeholder("{{DATE_RANGE}}", subtitle)
     if totals:
-        exporter.replace_placeholder("{{TOTAL_USERS}}", f"{totals.get('users', 'N/A'):,}")
-        exporter.replace_placeholder("{{TOTAL_SESSIONS}}", f"{totals.get('sessions', 'N/A'):,}")
+        exporter.replace_placeholder("{{TOTAL_USERS}}", _format_total(totals.get('users')))
+        exporter.replace_placeholder("{{TOTAL_SESSIONS}}", _format_total(totals.get('sessions')))
 
     return exporter.save(output_path)
