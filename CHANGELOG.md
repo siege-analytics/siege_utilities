@@ -26,7 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `country_codes` or `server_url` was stored without its scope; such a call
   now misses it once and fetches again.
 
-## [7.0.0] - 2026-12-01
 ### BREAKING
 
 - `PostGISConnector.execute_spatial_query` reads the SRID of every returned
