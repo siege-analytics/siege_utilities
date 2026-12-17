@@ -583,3 +583,42 @@ class TestEdgeCases:
             spread_xml = zf.read(spread_files[0]).decode("utf-8")
             assert spread_xml.count("TextFrame") == 2
             assert "Rectangle" in spread_xml
+
+
+# ---------------------------------------------------------------------------
+# Tests: #1573 — mimetype must be stored uncompressed; missing totals must
+# not crash export_report_idml.
+# ---------------------------------------------------------------------------
+
+class TestIssue1573UcfMimetypeAndMissingTotals:
+    def test_mimetype_is_first_entry_stored_uncompressed(self, exporter, tmp_dir):
+        """UCF/IDML require ``mimetype`` first and uncompressed (ZIP_STORED)."""
+        out = tmp_dir / "ucf.idml"
+        exporter.add_text_frame("hello")
+        exporter.save(str(out))
+        with zipfile.ZipFile(out) as zf:
+            infos = zf.infolist()
+            assert infos[0].filename == "mimetype"
+            assert infos[0].compress_type == zipfile.ZIP_STORED
+
+    def test_export_with_missing_totals_does_not_crash(self, tmp_dir):
+        """A totals dict missing ``users``/``pageviews`` must still export."""
+        out = tmp_dir / "partial.idml"
+        result = export_report_idml({"totals": {"sessions": 1}}, str(out))
+        assert Path(result).exists()
+        with zipfile.ZipFile(result) as zf:
+            infos = zf.infolist()
+            assert infos[0].filename == "mimetype"
+            assert infos[0].compress_type == zipfile.ZIP_STORED
+            # The absent totals render as "N/A", not a crash.
+            stories = "".join(
+                zf.read(n).decode("utf-8")
+                for n in zf.namelist() if n.startswith("Stories/")
+            )
+            assert "N/A" in stories
+
+    def test_export_with_full_totals_mimetype_stored(self, tmp_dir):
+        out = tmp_dir / "full.idml"
+        result = export_report_idml(_sample_ga_data(), str(out))
+        with zipfile.ZipFile(result) as zf:
+            assert zf.infolist()[0].compress_type == zipfile.ZIP_STORED
