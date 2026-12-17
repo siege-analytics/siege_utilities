@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import time
 
+import pytest
+
 
 from siege_utilities.geo.rdh_catalog import (
     CatalogEntry,
@@ -242,10 +244,13 @@ class TestRDHCatalogSearch:
         assert len(results) >= 1
         assert "Texas" in results[0].entry.title
 
-    def test_search_no_filters_returns_empty(self):
+    def test_search_no_filters_raises(self):
+        # The docstring states "At least one filter or query must be provided";
+        # a no-criteria search is a programming error, not an empty result
+        # (updated for #1534, which also makes the other criteria hard filters).
         cat = self._loaded_catalog([_entry()])
-        results = cat.search()
-        assert len(results) == 0
+        with pytest.raises(ValueError):
+            cat.search()
 
 
 class TestCoverageMatrix:
