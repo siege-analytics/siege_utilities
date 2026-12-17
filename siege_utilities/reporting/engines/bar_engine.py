@@ -100,6 +100,8 @@ class BarChartMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if not PANDAS_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="pandas")
 
         # Stacked composition mode is implemented in DesignGeomsMixin so the
         # existing bar/horizontal paths below are untouched (additive, #3777).
@@ -288,6 +290,8 @@ class BarChartMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if not PANDAS_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="pandas")
 
         try:
             # Convert data to DataFrame if needed
@@ -372,6 +376,8 @@ class BarChartMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if not PANDAS_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="pandas")
 
         try:
             # Convert data to DataFrame if needed

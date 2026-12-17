@@ -521,6 +521,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The six `ChartGenerator` rendering chains that build a DataFrame -
+  `create_bar_chart` (incl. `chart_type="stacked"`), `create_line_chart`,
+  `create_pie_chart`, `create_sparkline` and `create_dot_plot` - now return the
+  dependency placeholder that names pandas when pandas is unavailable, like the
+  matplotlib guard already does, instead of a generic
+  `RuntimeError('Chart generation failed')` wrapping
+  `AttributeError("'NoneType' object has no attribute 'DataFrame'")` (#2163). A
+  `PANDAS_AVAILABLE` guard now runs before any `pd.DataFrame(...)` call.
 - The plain-matplotlib heatmap fallback (`reporting/_heatmap.py`) now draws a
   nullable `Float64`/`Int64` pivot that has a missing cell the same way it draws
   a plain `float64` pivot with `NaN` - blank and unannotated (#2078). It
