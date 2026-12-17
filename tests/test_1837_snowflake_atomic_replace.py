@@ -218,7 +218,7 @@ def original():
 
 @pytest.fixture
 def fake(original):
-    return FakeSnowflake({"events": original})
+    return FakeSnowflake({"EVENTS": original})
 
 
 @pytest.fixture
@@ -250,9 +250,9 @@ def test_failed_create_does_not_leave_table_absent(connector, fake, original):
     fake.fail_on.append((r"^CREATE TABLE", ProgrammingError("injected CREATE failure")))
 
     with pytest.raises(RuntimeError, match="injected CREATE failure"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=True, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=True, overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
     assert fake.dropped == []
 
@@ -262,9 +262,9 @@ def test_failed_load_keeps_original_rows(connector, fake, original, auto_create)
     fake.fail_write = ProgrammingError("injected COPY failure")
 
     with pytest.raises(RuntimeError, match="injected COPY failure"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
@@ -276,9 +276,9 @@ def test_keyboard_interrupt_during_load_keeps_original_and_cleans_up(
     fake.fail_write = KeyboardInterrupt()
 
     with pytest.raises(KeyboardInterrupt):
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
@@ -286,9 +286,9 @@ def test_failed_swap_keeps_original_and_drops_staging(connector, fake, original)
     fake.fail_on.append((r"SWAP WITH", ProgrammingError("injected SWAP failure")))
 
     with pytest.raises(RuntimeError, match="injected SWAP failure"):
-        connector.upload_dataframe(NEW, "events", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
@@ -296,9 +296,9 @@ def test_failed_insert_overwrite_keeps_original_rows(connector, fake, original):
     fake.fail_on.append((r"^INSERT OVERWRITE", ProgrammingError("injected INSERT failure")))
 
     with pytest.raises(RuntimeError, match="injected INSERT failure"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
@@ -306,19 +306,19 @@ def test_write_pandas_reporting_failure_keeps_original(connector, fake, original
     monkeypatch.setattr(sc, "write_pandas", lambda *a, **k: (False, 1, 0, None))
 
     with pytest.raises(RuntimeError, match="write_pandas reported failure"):
-        connector.upload_dataframe(NEW, "events", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
 def test_original_is_never_dropped_before_new_data_is_in_place(connector, fake):
-    connector.upload_dataframe(NEW, "events", overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    assert 'DROP TABLE IF EXISTS "events"' not in fake.statements
+    assert 'DROP TABLE IF EXISTS "EVENTS"' not in fake.statements
     swap = next(i for i, s in enumerate(fake.statements) if "SWAP WITH" in s)
     assert swap == max(
-        i for i, s in enumerate(fake.statements) if '"events"' in s and "INFORMATION" not in s
+        i for i, s in enumerate(fake.statements) if '"EVENTS"' in s and "INFORMATION" not in s
     )
 
 
@@ -326,27 +326,27 @@ def test_original_is_never_dropped_before_new_data_is_in_place(connector, fake):
 
 
 def test_overwrite_without_auto_create_keeps_object_grants_and_kind(connector, fake, original):
-    connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
-    after = fake.tables["events"]
+    after = fake.tables["EVENTS"]
     assert after is original
     assert after.grants == {("SELECT", "ANALYST")}
     assert after.kind == "TRANSIENT"
     assert after.rows == NEW_ROWS
     assert _staging_tables(fake) == []
-    assert not any(s.startswith(("ALTER", 'DROP TABLE IF EXISTS "events"')) for s in fake.statements)
+    assert not any(s.startswith(("ALTER", 'DROP TABLE IF EXISTS "EVENTS"')) for s in fake.statements)
 
 
 def test_overwrite_without_auto_create_uses_one_insert_overwrite(connector, fake):
-    connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
     [call] = fake.write_calls
     staging = call["table"]
-    assert re.fullmatch(r"events_SU_STAGE_[0-9A-F]{12}", staging)
+    assert re.fullmatch(r"EVENTS_SU_STAGE_[0-9A-F]{12}", staging)
     # Only the name probe, the replace and the drop: no CREATE of our own.
     assert "INFORMATION_SCHEMA.TABLES" in fake.statements[0]
     assert fake.statements[1:] == [
-        f'INSERT OVERWRITE INTO "events" ("amount") SELECT "amount" FROM "{staging}"',
+        f'INSERT OVERWRITE INTO "EVENTS" ("amount") SELECT "amount" FROM "{staging}"',
         f'DROP TABLE IF EXISTS "{staging}"',
     ]
     assert not any(s.startswith("CREATE") for s in fake.statements)
@@ -354,13 +354,13 @@ def test_overwrite_without_auto_create_uses_one_insert_overwrite(connector, fake
 
 def test_staging_table_is_session_temporary_with_no_grants(connector, fake, original):
     # The schema grants future SELECT to READER, but READER cannot read
-    # "events" (its access was revoked); ANALYST can. The staged rows must be
+    # "EVENTS" (its access was revoked); ANALYST can. The staged rows must be
     # readable by neither: the load creates a temporary table, which gets no
     # future grants and none of the target's grants and is not visible to
     # other sessions.
     fake.future_grants = {("SELECT", "READER")}
 
-    connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
     [call] = fake.write_calls
     assert "_SU_STAGE_" in call["table"]
@@ -369,7 +369,7 @@ def test_staging_table_is_session_temporary_with_no_grants(connector, fake, orig
     assert call["grants"] == set()
     assert call["visible_to_other_sessions"] is False
     # The target is as before, the staging table is gone.
-    assert fake.tables["events"] is original
+    assert fake.tables["EVENTS"] is original
     assert original.grants == {("SELECT", "ANALYST")} and original.kind == "TRANSIENT"
     assert original.rows == NEW_ROWS
     assert _staging_tables(fake) == []
@@ -385,12 +385,12 @@ def test_temporary_staging_table_is_dropped_on_failure(connector, fake, original
         fake.fail_on.append((r"^INSERT OVERWRITE", ProgrammingError("injected INSERT failure")))
 
     with pytest.raises(RuntimeError, match="injected"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
     [call] = fake.write_calls
     assert call["kind"] == "TEMPORARY" and call["grants"] == set()
     assert [name for name, _ in fake.dropped] == [call["table"]]
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD and original.grants == {("SELECT", "ANALYST")}
 
 
@@ -400,10 +400,10 @@ def test_swap_target_gets_future_grants_like_a_recreated_table(connector, fake, 
     # grants and not the previous object's explicit grants.
     fake.future_grants = {("SELECT", "READER")}
 
-    connector.upload_dataframe(NEW, "events", auto_create_table=True, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=True, overwrite=True)
 
-    assert fake.tables["events"] is not original
-    assert fake.tables["events"].grants == {("SELECT", "READER")}
+    assert fake.tables["EVENTS"] is not original
+    assert fake.tables["EVENTS"].grants == {("SELECT", "READER")}
 
 
 @BOTH_PATHS
@@ -413,10 +413,10 @@ def test_staging_load_uses_the_overwrite_copy_options(connector, fake, auto_crea
     # infer column types. The staging load keeps those options and never
     # names the target. The fake cannot decode Parquet, so this checks the
     # arguments, not the binary decoding itself.
-    connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
     [call] = fake.write_calls
-    assert re.fullmatch(r"events_SU_STAGE_[0-9A-F]{12}", call["table"])
+    assert re.fullmatch(r"EVENTS_SU_STAGE_[0-9A-F]{12}", call["table"])
     assert call["auto_create_table"] is False
     assert call["overwrite"] is True
     assert call["table_type"] == ("" if auto_create else "temporary")
@@ -427,23 +427,23 @@ def test_overwrite_without_auto_create_column_mismatch_keeps_original(connector,
     # lacks fails at the INSERT OVERWRITE (develop failed at the COPY).
     with pytest.raises(RuntimeError, match="invalid identifier"):
         connector.upload_dataframe(
-            pd.DataFrame({"amount": [1], "extra": [2]}), "events",
+            pd.DataFrame({"amount": [1], "extra": [2]}), "EVENTS",
             auto_create_table=False, overwrite=True,
         )
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
     assert len(fake.dropped) == 1 and "_SU_STAGE_" in fake.dropped[0][0]
 
 
 def test_overwrite_without_auto_create_missing_table_fails_cleanly(connector, fake):
-    del fake.tables["events"]
+    del fake.tables["EVENTS"]
 
     with pytest.raises(RuntimeError, match="does not exist"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
     # The INSERT OVERWRITE finds no target; only the staging table, which this
-    # call's load created, is dropped, and no "events" table is created.
+    # call's load created, is dropped, and no "EVENTS" table is created.
     assert fake.tables == {}
     assert len(fake.dropped) == 1 and "_SU_STAGE_" in fake.dropped[0][0]
 
@@ -452,9 +452,9 @@ def test_overwrite_without_auto_create_missing_table_fails_cleanly(connector, fa
 
 
 def test_overwrite_replaces_existing_rows_and_cleans_up(connector, fake, original):
-    connector.upload_dataframe(NEW, "events", overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    after = fake.tables["events"]
+    after = fake.tables["EVENTS"]
     assert after.rows == NEW_ROWS
     # As with 6.0.0's drop-and-recreate, the target is a new table object.
     assert after is not original and after.grants == set()
@@ -463,12 +463,12 @@ def test_overwrite_replaces_existing_rows_and_cleans_up(connector, fake, origina
 
 
 def test_overwrite_of_missing_table_renames_staging_into_place(connector, fake):
-    del fake.tables["events"]
+    del fake.tables["EVENTS"]
 
-    connector.upload_dataframe(NEW, "events", overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    assert list(fake.tables) == ["events"] and fake.tables["events"].rows == NEW_ROWS
-    assert any(re.fullmatch(r'ALTER TABLE "events_SU_STAGE_[0-9A-F]{12}" RENAME TO "events"', s)
+    assert list(fake.tables) == ["EVENTS"] and fake.tables["EVENTS"].rows == NEW_ROWS
+    assert any(re.fullmatch(r'ALTER TABLE "EVENTS_SU_STAGE_[0-9A-F]{12}" RENAME TO "EVENTS"', s)
                for s in fake.statements)
 
 
@@ -476,20 +476,20 @@ def test_temporary_target_fails_with_original_intact(connector, fake, original):
     original.kind = "TEMPORARY"
 
     with pytest.raises(RuntimeError, match="temporary"):
-        connector.upload_dataframe(NEW, "events", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
-    assert fake.tables == {"events": original}
+    assert fake.tables == {"EVENTS": original}
     assert original.rows == OLD
 
 
 def test_append_path_is_unchanged(connector, fake, original):
-    connector.upload_dataframe(NEW, "events")
+    connector.upload_dataframe(NEW, "EVENTS")
 
-    assert fake.tables["events"] is original
+    assert fake.tables["EVENTS"] is original
     assert original.rows == OLD + NEW_ROWS
     assert not any("SWAP" in s or "DROP" in s or "OVERWRITE" in s for s in fake.statements)
     assert [(c["table"], c["auto_create_table"], c["overwrite"], c["table_type"])
-            for c in fake.write_calls] == [("events", False, False, "")]
+            for c in fake.write_calls] == [("EVENTS", False, False, "")]
 
 
 # --- cleanup errors never change the outcome (S3-3) ------------------------
@@ -499,13 +499,13 @@ def test_append_path_is_unchanged(connector, fake, original):
 def test_cleanup_interface_error_after_success_is_logged_not_raised(
     connector, fake, caplog, auto_create
 ):
-    fake.fail_on.append((r'^DROP TABLE IF EXISTS "events_SU_STAGE_',
+    fake.fail_on.append((r'^DROP TABLE IF EXISTS "EVENTS_SU_STAGE_',
                          InterfaceError("Cursor is closed in execute.")))
 
     with caplog.at_level(logging.ERROR, logger=sc.log.name):
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
-    assert fake.tables["events"].rows == NEW_ROWS
+    assert fake.tables["EVENTS"].rows == NEW_ROWS
     leftover = _staging_tables(fake)
     assert len(leftover) == 1 and leftover[0] in caplog.text
 
@@ -513,23 +513,23 @@ def test_cleanup_interface_error_after_success_is_logged_not_raised(
 def test_cleanup_interface_error_after_failed_load_keeps_primary_error(connector, fake, original,
                                                                      caplog):
     fake.fail_write = ProgrammingError("primary COPY failure")
-    fake.fail_on.append((r'^DROP TABLE IF EXISTS "events_SU_STAGE_',
+    fake.fail_on.append((r'^DROP TABLE IF EXISTS "EVENTS_SU_STAGE_',
                          InterfaceError("Cursor is closed in execute.")))
 
     with caplog.at_level(logging.ERROR, logger=sc.log.name):
         with pytest.raises(RuntimeError, match="primary COPY failure") as excinfo:
-            connector.upload_dataframe(NEW, "events", overwrite=True)
+            connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
     assert type(excinfo.value.__cause__) is ProgrammingError
-    assert fake.tables["events"] is original and original.rows == OLD
+    assert fake.tables["EVENTS"] is original and original.rows == OLD
     assert _staging_tables(fake)[0] in caplog.text
 
 
 def test_cleanup_database_error_after_success_is_logged(connector, fake, caplog):
-    fake.fail_on.append((r'^DROP TABLE IF EXISTS "events_SU_STAGE_', OperationalError("gone")))
+    fake.fail_on.append((r'^DROP TABLE IF EXISTS "EVENTS_SU_STAGE_', OperationalError("gone")))
 
     with caplog.at_level(logging.ERROR, logger=sc.log.name):
-        connector.upload_dataframe(NEW, "events", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
     leftover = _staging_tables(fake)
     assert len(leftover) == 1 and fake.tables[leftover[0]].rows == OLD
@@ -543,11 +543,11 @@ def test_swap_applied_but_client_sees_error_is_documented_behaviour(connector, f
     fake.raise_after.append((r"SWAP WITH", OperationalError("timeout waiting for the response")))
 
     with pytest.raises(RuntimeError, match="timeout"):
-        connector.upload_dataframe(NEW, "events", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", overwrite=True)
 
     # As the docstring says: the target already holds the new rows, and the
     # previous rows were dropped with the staging name.
-    assert fake.tables["events"].rows == NEW_ROWS
+    assert fake.tables["EVENTS"].rows == NEW_ROWS
     assert [table for _, table in fake.dropped] == [original]
 
 
@@ -563,20 +563,20 @@ def test_staging_name_collision_fails_without_touching_the_other_table(
     ``CREATE ... IF NOT EXISTS`` and TRUNCATE would hit the other table)."""
     _fixed_uuid(monkeypatch, "abcdef012345" + "0" * 20)
     bystander = Table([{"amount": 99}])
-    fake.tables["events_SU_STAGE_ABCDEF012345"] = bystander
+    fake.tables["EVENTS_SU_STAGE_ABCDEF012345"] = bystander
 
     with pytest.raises(RuntimeError, match="already exists|already in use") as excinfo:
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
     if not auto_create:
         # Raised directly by the probe, not wrapped, and naming the table.
         assert str(excinfo.value) == (
-            "Staging table name events_SU_STAGE_ABCDEF012345 is already in use; "
-            "events was not changed"
+            "Staging table name EVENTS_SU_STAGE_ABCDEF012345 is already in use; "
+            "EVENTS was not changed"
         )
-    assert fake.tables["events_SU_STAGE_ABCDEF012345"] is bystander
+    assert fake.tables["EVENTS_SU_STAGE_ABCDEF012345"] is bystander
     assert bystander.rows == [{"amount": 99}]
-    assert fake.tables["events"] is original and original.rows == OLD
+    assert fake.tables["EVENTS"] is original and original.rows == OLD
     assert fake.dropped == []
 
 
@@ -586,7 +586,7 @@ def test_invalid_staging_name_fails_before_any_sql(connector, fake, monkeypatch,
     _fixed_uuid(monkeypatch, "ab;--cd01234" + "0" * 20)
 
     with pytest.raises(RuntimeError, match="staging table name"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
     assert fake.statements == []
 
@@ -608,25 +608,25 @@ def test_table_name_length_limit(connector, fake, length):
 
 def test_invalid_table_name_fails_before_any_sql(connector, fake):
     with pytest.raises(ValueError):
-        connector.upload_dataframe(NEW, "events; DROP TABLE users", overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS; DROP TABLE users", overwrite=True)
 
     assert fake.statements == []
 
 
 @BOTH_PATHS
 def test_all_new_sql_quotes_identifiers(connector, fake, auto_create):
-    connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+    connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
     ddl = [s for s in fake.statements if s.startswith(("CREATE", "ALTER", "DROP", "INSERT"))]
     assert ddl
     for statement in ddl:
-        for name in re.findall(r"\b((?:events|amount)\w*)", statement):
+        for name in re.findall(r"\b((?:EVENTS|amount)\w*)", statement):
             assert f'"{name}"' in statement, statement
 
 
 def test_create_helper_refuses_destructive_overwrite(connector):
     with pytest.raises(ValueError, match="overwrite"):
-        connector._create_table_from_dataframe(NEW, "events", overwrite=True)
+        connector._create_table_from_dataframe(NEW, "EVENTS", overwrite=True)
 
 
 # --- column names are quoted like the SDK, not restricted (review S3-1) ----
@@ -634,7 +634,7 @@ def test_create_helper_refuses_destructive_overwrite(connector):
 
 @pytest.mark.parametrize(
     "column",
-    ["First Name", 'say "hi"', "é", 'x") SELECT 1; DROP TABLE "events'],
+    ["First Name", 'say "hi"', "é", 'x") SELECT 1; DROP TABLE "EVENTS'],
     ids=["space", "double_quote", "unicode", "injection_attempt"],
 )
 def test_overwrite_without_auto_create_accepts_any_column_name(connector, fake, column):
@@ -642,18 +642,18 @@ def test_overwrite_without_auto_create_accepts_any_column_name(connector, fake, 
     # 3.1.0 and later do; earlier versions do not escape an embedded double
     # quote in the COPY column list, so 'say "hi"' models 3.1.0 or later.
     original = Table([{column: 1}, {column: 2}], columns=[column], grants={("SELECT", "ANALYST")})
-    fake.tables = {"events": original}
+    fake.tables = {"EVENTS": original}
 
     connector.upload_dataframe(
-        pd.DataFrame({column: [10, 20, 30]}), "events", auto_create_table=False, overwrite=True
+        pd.DataFrame({column: [10, 20, 30]}), "EVENTS", auto_create_table=False, overwrite=True
     )
 
-    assert fake.tables["events"] is original
+    assert fake.tables["EVENTS"] is original
     assert original.rows == [{column: 10}, {column: 20}, {column: 30}]
     quoted = '"' + column.replace('"', '""') + '"'
     insert = next(s for s in fake.statements if s.startswith("INSERT OVERWRITE"))
-    assert insert.startswith(f'INSERT OVERWRITE INTO "events" ({quoted}) SELECT {quoted} FROM "')
-    assert not any(s.startswith("DROP") and '"events"' in s for s in fake.statements)
+    assert insert.startswith(f'INSERT OVERWRITE INTO "EVENTS" ({quoted}) SELECT {quoted} FROM "')
+    assert not any(s.startswith("DROP") and '"EVENTS"' in s for s in fake.statements)
     assert _staging_tables(fake) == []
 
 
@@ -666,11 +666,11 @@ def test_overwrite_without_auto_create_rejects_unusable_column_before_data_sql(
 ):
     with pytest.raises(RuntimeError, match="column name"):
         connector.upload_dataframe(
-            pd.DataFrame({column: [1]}), "events", auto_create_table=False, overwrite=True
+            pd.DataFrame({column: [1]}), "EVENTS", auto_create_table=False, overwrite=True
         )
 
     assert fake.statements == []
-    assert fake.tables == {"events": original} and original.rows == OLD
+    assert fake.tables == {"EVENTS": original} and original.rows == OLD
 
 
 # --- final or staging statement applied while the client sees an error ----
@@ -680,11 +680,11 @@ def test_insert_overwrite_applied_but_client_sees_error_keeps_object(connector, 
     fake.raise_after.append((r"^INSERT OVERWRITE", OperationalError("timeout waiting for the response")))
 
     with pytest.raises(RuntimeError, match="timeout"):
-        connector.upload_dataframe(NEW, "events", auto_create_table=False, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=False, overwrite=True)
 
     # As documented: the target already holds the new rows; it is still the
     # same object, and the staging table (a copy of the new rows) is dropped.
-    assert fake.tables["events"] is original
+    assert fake.tables["EVENTS"] is original
     assert original.rows == NEW_ROWS
     assert [table.rows for _, table in fake.dropped] == [NEW_ROWS]
     assert _staging_tables(fake) == []
@@ -695,16 +695,16 @@ def test_staging_create_applied_but_client_sees_error_is_logged_by_name(
 ):
     # Swap path only: with auto_create_table=False the connector sends no
     # CREATE of its own.
-    fake.raise_after.append((r'^CREATE TABLE "events_SU_STAGE_',
+    fake.raise_after.append((r'^CREATE TABLE "EVENTS_SU_STAGE_',
                              OperationalError("timeout waiting for the response")))
 
     with caplog.at_level(logging.INFO, logger=sc.log.name):
         with pytest.raises(RuntimeError, match="timeout"):
-            connector.upload_dataframe(NEW, "events", auto_create_table=True, overwrite=True)
+            connector.upload_dataframe(NEW, "EVENTS", auto_create_table=True, overwrite=True)
 
     leftover = _staging_tables(fake)
     assert len(leftover) == 1
-    assert fake.tables["events"] is original and original.rows == OLD
+    assert fake.tables["EVENTS"] is original and original.rows == OLD
     # Not dropped (this call cannot prove it created the table), but named.
     named = [r.getMessage() for r in caplog.records
              if r.levelno >= logging.WARNING and leftover[0] in r.getMessage()]
@@ -714,7 +714,7 @@ def test_staging_create_applied_but_client_sees_error_is_logged_by_name(
 @BOTH_PATHS
 def test_staging_table_name_is_logged_before_it_is_created(connector, fake, caplog, auto_create):
     with caplog.at_level(logging.INFO, logger=sc.log.name):
-        connector.upload_dataframe(NEW, "events", auto_create_table=auto_create, overwrite=True)
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
 
     # The staging table is created by our CREATE (swap path) or by the load
     # (auto_create_table=False); either way the load is given its name.
