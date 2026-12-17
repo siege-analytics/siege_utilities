@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GoogleWorkspaceClient.from_oauth` defaulted `redirect_uri` to the retired
+  OAuth out-of-band URI (`urn:ietf:wg:oauth:2.0:oob`), a flow Google no longer
+  supports for installed apps (#2094). The default is now `None` (desktop
+  authorization uses a localhost loopback redirect); an explicitly passed OOB
+  URI logs a `DeprecationWarning` and is ignored, matching the #1472 behaviour
+  in `google_analytics.py`.
 - `geoid_to_slug` / `slug_to_geoid` now round-trip for every level (#1489).
   `slug_to_geoid` no longer lowercases the whole slug, so alphanumeric VTD/SLD
   codes (`0100500008A`) keep their case; non-state-prefixed levels (CBSA,
