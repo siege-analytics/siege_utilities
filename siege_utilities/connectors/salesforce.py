@@ -275,7 +275,7 @@ def _soql_temporal(value: Any) -> Optional[str]:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError(
-                f"SOQL dateTime value {value!r} is naive; pass a timezone-aware "
+                "SOQL dateTime value is naive; pass a timezone-aware "
                 "datetime (for example with tzinfo=timezone.utc)"
             )
         return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -287,7 +287,7 @@ def _soql_temporal(value: Any) -> Optional[str]:
 def _soql_number(value: Any) -> str:
     """Render an int or float; non-finite floats raise (#1430)."""
     if isinstance(value, float) and not math.isfinite(value):
-        raise ValueError(f"SOQL has no literal for the non-finite number {value!r}")
+        raise ValueError("SOQL has no literal for a non-finite number")
     return str(value)
 
 
