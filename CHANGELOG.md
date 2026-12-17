@@ -108,6 +108,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `'normal'` non-outlier; and `classify_by_quantiles` labels only the bins that
   survive `duplicates='drop'`, so tied change data (many 0% tracts) no longer
   raises "Bin labels must be one fewer than the number of bin edges".
+- `geoid_to_slug` / `slug_to_geoid` now round-trip for every level (#1489).
+  `slug_to_geoid` no longer lowercases the whole slug, so alphanumeric VTD/SLD
+  codes (`0100500008A`) keep their case; non-state-prefixed levels (CBSA,
+  region, division, nation) encode as `"<label>-<geoid>"` instead of borrowing
+  `geoid[:2]` as a bogus state FIPS (CBSA `35620` is no longer labelled New
+  Mexico); and `cousub`/`puma`/`cbsa`/`region`/`division` slugs now parse back
+  instead of raising "No geography level found".
 - `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
   alone, so a result fetched with `country_codes="us"`, or from one server,
   was returned for a later `country_codes="ca"` call or for a different
