@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Snowflake connector's per-call database/schema override
+  (`upload_dataframe`, `get_table_info`, `list_tables`) issued
+  `USE DATABASE` / `USE SCHEMA` on the shared session and never restored it,
+  so a later call on the same connector silently ran in the overridden context
+  (#2098). The session is now returned to the connector's configured default
+  database and schema after each override, on success and on failure.
 - `trend_classifier` now treats missing change values consistently with
   `classify_trends` and no longer crashes on ties (#1518). `classify_by_zscore`
   labels a NaN change `'unknown'` instead of `'average'`; `identify_outliers`
