@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>siege_utilities.reporting.report_generator &mdash; Siege Utilities 7.0.0 documentation</title>
+  <title>siege_utilities.reporting.report_generator &mdash; Siege Utilities 8.0.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=efe5be6f"></script>
+      <script src="../../../_static/documentation_options.js?v=f663eb4a"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/js/theme.js"></script>
@@ -4513,6 +4513,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#functions">Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#usage-examples">Usage Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#match-quality-by-provider">Match quality by provider</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#provider-batch-alignment-and-errors">Provider batch alignment and errors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#unit-tests">Unit Tests</a></li>
 </ul>
@@ -6728,11 +6729,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -6897,11 +6900,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -7988,6 +7993,22 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ChartTypeRegistry.export_chart_type_config"><code class="docutils literal notranslate"><span class="pre">ChartTypeRegistry.export_chart_type_config()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id0"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id1"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id2"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id3"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id4"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
@@ -7995,10 +8016,35 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec"><code class="docutils literal notranslate"><span class="pre">FrameSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.name"><code class="docutils literal notranslate"><span class="pre">FrameSpec.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.regions"><code class="docutils literal notranslate"><span class="pre">FrameSpec.regions</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.region_names"><code class="docutils literal notranslate"><span class="pre">FrameSpec.region_names()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.bounds"><code class="docutils literal notranslate"><span class="pre">FrameSpec.bounds()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.__init__"><code class="docutils literal notranslate"><span class="pre">FrameSpec.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region"><code class="docutils literal notranslate"><span class="pre">Region</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.name"><code class="docutils literal notranslate"><span class="pre">Region.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.vertices"><code class="docutils literal notranslate"><span class="pre">Region.vertices</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.label_anchor"><code class="docutils literal notranslate"><span class="pre">Region.label_anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.weight"><code class="docutils literal notranslate"><span class="pre">Region.weight</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.anchor"><code class="docutils literal notranslate"><span class="pre">Region.anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.__init__"><code class="docutils literal notranslate"><span class="pre">Region.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.polygon_frame"><code class="docutils literal notranslate"><span class="pre">polygon_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.grid_frame"><code class="docutils literal notranslate"><span class="pre">grid_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.shelf_frame"><code class="docutils literal notranslate"><span class="pre">shelf_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.planogram_frame"><code class="docutils literal notranslate"><span class="pre">planogram_frame()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
@@ -8034,6 +8080,9 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -8047,6 +8096,20 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.render_html_report"><code class="docutils literal notranslate"><span class="pre">render_html_report()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.figure_to_data_uri"><code class="docutils literal notranslate"><span class="pre">figure_to_data_uri()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.export_arguments"><code class="docutils literal notranslate"><span class="pre">export_arguments()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.export_table"><code class="docutils literal notranslate"><span class="pre">export_table()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.table_to_dataframe"><code class="docutils literal notranslate"><span class="pre">table_to_dataframe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.register_report_fonts"><code class="docutils literal notranslate"><span class="pre">register_report_fonts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm"><code class="docutils literal notranslate"><span class="pre">Algorithm</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm.GREEDY"><code class="docutils literal notranslate"><span class="pre">Algorithm.GREEDY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm.HUNGARIAN"><code class="docutils literal notranslate"><span class="pre">Algorithm.HUNGARIAN</span></code></a></li>
@@ -8097,12 +8160,29 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportingConfigError"><code class="docutils literal notranslate"><span class="pre">ReportingConfigError</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.chart_generator">Charts and Visualization</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.ChartGenerator"><code class="docutils literal notranslate"><span class="pre">ChartGenerator</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id5"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id6"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id7"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id8"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id9"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
@@ -8110,7 +8190,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_pie_chart"><code class="docutils literal notranslate"><span class="pre">create_pie_chart()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
@@ -8198,6 +8281,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.engines">Chart Engines</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8235,6 +8319,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_region_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_planogram_choropleth()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.DesignGeomsMixin"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a><ul>
@@ -8246,6 +8337,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8265,6 +8357,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a><ul>
@@ -8288,80 +8381,21 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#reports-and-documents">Reports and Documents</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_analytics_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_comprehensive_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_comprehensive_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_table_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_table_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_text_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_text_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_chart_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_chart_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_map_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_map_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_appendix"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_appendix()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.generate_pdf_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.generate_pdf_report()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#sorted-tables">Sorted tables</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_google_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_google_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_website_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_website_performance_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_custom_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_custom_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_monthly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_monthly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_quarterly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_quarterly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_campaign_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_campaign_performance_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.create_social_media_report"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.create_social_media_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_analytics_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_analytics_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_performance_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_performance_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_custom_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_custom_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_comprehensive_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_comprehensive_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_slide_section"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_slide_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_text_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_text_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_chart_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_chart_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_map_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_map_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_table_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_table_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_comparison_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_comparison_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_summary_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_summary_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.generate_powerpoint_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.generate_powerpoint_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_presentation_from_dataframe"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_presentation_from_dataframe()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.__init__"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_text_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_text_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_image_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_image_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_table"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_table()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.replace_placeholder"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.replace_placeholder()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.save"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.save()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.__init__"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.update_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.update_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.list_clients"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.list_clients()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.delete_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.delete_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_branding_from_template"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_branding_from_template()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.validate_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.validate_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.export_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.export_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.import_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.import_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_branding_summary"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_branding_summary()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.analytics">Analytics Reports</a><ul>
@@ -8499,6 +8533,14 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument"><code class="docutils literal notranslate"><span class="pre">Argument</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.headline"><code class="docutils literal notranslate"><span class="pre">Argument.headline</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.narrative"><code class="docutils literal notranslate"><span class="pre">Argument.narrative</span></code></a></li>
@@ -8510,6 +8552,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -9080,6 +9125,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Number</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -9140,6 +9186,17 @@
     <span class="s2">"ReportGenerator"</span><span class="p">,</span>
     <span class="s2">"TableRowTooTallError"</span><span class="p">,</span>
 <span class="p">]</span>
+
+<span class="c1"># Section types generate_pdf_report renders. The builders check against the</span>
+<span class="c1"># same sets, so a section they accept is one the renderer accepts.</span>
+<span class="n">_TEXT_SECTION_TYPES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
+    <span class="s1">'text'</span><span class="p">,</span> <span class="s1">'executive_summary'</span><span class="p">,</span> <span class="s1">'methodology'</span><span class="p">,</span> <span class="s1">'data_summary'</span><span class="p">,</span> <span class="s1">'appendix'</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="n">_SECTION_TYPES</span> <span class="o">=</span> <span class="n">_TEXT_SECTION_TYPES</span> <span class="o">|</span> <span class="p">{</span>
+    <span class="s1">'insights'</span><span class="p">,</span> <span class="s1">'recommendations'</span><span class="p">,</span> <span class="s1">'title_page'</span><span class="p">,</span> <span class="s1">'table_of_contents'</span><span class="p">,</span>
+    <span class="s1">'appendix_header'</span><span class="p">,</span> <span class="s1">'table'</span><span class="p">,</span> <span class="s1">'chart'</span><span class="p">,</span> <span class="s1">'charts'</span><span class="p">,</span> <span class="s1">'map'</span><span class="p">,</span> <span class="s1">'maps'</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="n">_APPENDIX_TYPES</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'data'</span><span class="p">,</span> <span class="s1">'text'</span><span class="p">,</span> <span class="s1">'charts'</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_coerce_theme</span><span class="p">(</span><span class="n">theme</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
@@ -9435,7 +9492,8 @@
 
 <span class="sd">        Args:</span>
 <span class="sd">            client_name: Name of the client for branding</span>
-<span class="sd">            output_dir: Directory for output reports</span>
+<span class="sd">            output_dir: Directory for output reports, as a ``str`` or</span>
+<span class="sd">                ``Path``. Defaults to ``./reports``.</span>
 <span class="sd">            branding_config: Optional branding dictionary in the shape</span>
 <span class="sd">                ``ClientBrandingManager`` stores (``colors``, ``fonts``,</span>
 <span class="sd">                ``header``, ``footer``, ``page_margins``, ``logo``). It is</span>
@@ -9469,7 +9527,7 @@
 <span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">client_name</span> <span class="o">=</span> <span class="n">client_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">fetch_remote_assets</span> <span class="o">=</span> <span class="n">fetch_remote_assets</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span> <span class="o">=</span> <span class="n">output_dir</span> <span class="ow">or</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"reports"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">output_dir</span> <span class="k">else</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"reports"</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
         <span class="c1"># A theme can both supply the branding config and name its logo asset.</span>
@@ -9534,7 +9592,7 @@
 
 <div class="viewcode-block" id="ReportGenerator.create_analytics_report">
 <a class="viewcode-back" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_analytics_report">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">create_analytics_report</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">charts</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">ImageType</span><span class="p">],</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_analytics_report</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">charts</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="n">ImageType</span><span class="p">]],</span>
                                <span class="n">data_summary</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">insights</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                                <span class="n">recommendations</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> 
                                <span class="n">executive_summary</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -9544,7 +9602,8 @@
 <span class="sd">        </span>
 <span class="sd">        Args:</span>
 <span class="sd">            title: Report title</span>
-<span class="sd">            charts: List of chart images</span>
+<span class="sd">            charts: List of chart images; ``None`` or an empty list adds no</span>
+<span class="sd">                chart section</span>
 <span class="sd">            data_summary: Summary of the data analyzed</span>
 <span class="sd">            insights: List of key insights</span>
 <span class="sd">            recommendations: List of actionable recommendations</span>
@@ -9554,9 +9613,10 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            Dictionary containing report content structure</span>
 <span class="sd">        """</span>
+        <span class="n">charts</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">charts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">charts</span>
         <span class="n">insights</span> <span class="o">=</span> <span class="n">insights</span> <span class="ow">or</span> <span class="p">[]</span>
         <span class="n">recommendations</span> <span class="o">=</span> <span class="n">recommendations</span> <span class="ow">or</span> <span class="p">[]</span>
-        
+
         <span class="n">report_content</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s1">'title'</span><span class="p">:</span> <span class="n">title</span><span class="p">,</span>
             <span class="s1">'type'</span><span class="p">:</span> <span class="s1">'analytics_report'</span><span class="p">,</span>
@@ -9729,9 +9789,14 @@
 <span class="sd">            level: Section level (0=main, 1=section, 2=subsection)</span>
 <span class="sd">            page_break_before: Add page break before section</span>
 <span class="sd">            page_break_after: Add page break after section</span>
-<span class="sd">            </span>
+
 <span class="sd">        Returns:</span>
 <span class="sd">            Updated report content</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If ``generate_pdf_report`` would reject the section</span>
+<span class="sd">                (an unknown type or a content shape it cannot render), with</span>
+<span class="sd">                the same message. The report is left unchanged.</span>
 <span class="sd">        """</span>
         <span class="n">new_section</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s1">'type'</span><span class="p">:</span> <span class="n">section_type</span><span class="p">,</span>
@@ -9741,7 +9806,8 @@
             <span class="s1">'page_break_before'</span><span class="p">:</span> <span class="n">page_break_before</span><span class="p">,</span>
             <span class="s1">'page_break_after'</span><span class="p">:</span> <span class="n">page_break_after</span>
         <span class="p">}</span>
-        
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_section_shape</span><span class="p">(</span><span class="n">new_section</span><span class="p">)</span>
+
         <span class="k">if</span> <span class="s1">'sections'</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">report_content</span><span class="p">:</span>
             <span class="n">report_content</span><span class="p">[</span><span class="s1">'sections'</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         
@@ -9799,12 +9865,16 @@
             <span class="k">if</span> <span class="n">headers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">headers</span> <span class="o">=</span> <span class="n">table_data</span><span class="o">.</span><span class="n">columns</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
             <span class="n">table_data</span> <span class="o">=</span> <span class="p">[</span><span class="n">headers</span><span class="p">]</span> <span class="o">+</span> <span class="n">table_data</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
-        <span class="k">elif</span> <span class="n">headers</span> <span class="ow">and</span> <span class="n">table_data</span><span class="p">:</span>
-            <span class="n">table_data</span> <span class="o">=</span> <span class="p">[</span><span class="n">headers</span><span class="p">]</span> <span class="o">+</span> <span class="n">table_data</span>
+        <span class="k">elif</span> <span class="n">headers</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table_data</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+            <span class="c1"># An empty table keeps its header row, as an empty DataFrame does.</span>
+            <span class="n">table_data</span> <span class="o">=</span> <span class="p">[</span><span class="n">headers</span><span class="p">]</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">table_data</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">sort_by</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># A header row was prepended exactly when headers is set; a</span>
+            <span class="c1"># headerless table's first row is data and is sorted (#1602).</span>
             <span class="n">table_data</span> <span class="o">=</span> <span class="n">sort_table_data</span><span class="p">(</span>
-                <span class="n">table_data</span><span class="p">,</span> <span class="n">sort_by</span><span class="o">=</span><span class="n">sort_by</span><span class="p">,</span> <span class="n">sort_order</span><span class="o">=</span><span class="n">sort_order</span>
+                <span class="n">table_data</span><span class="p">,</span> <span class="n">sort_by</span><span class="o">=</span><span class="n">sort_by</span><span class="p">,</span> <span class="n">sort_order</span><span class="o">=</span><span class="n">sort_order</span><span class="p">,</span>
+                <span class="n">has_header</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">headers</span><span class="p">),</span>
             <span class="p">)</span>
 
         <span class="n">content</span> <span class="o">=</span> <span class="p">{</span>
@@ -9854,14 +9924,29 @@
 <span class="sd">        Args:</span>
 <span class="sd">            report_content: Existing report content</span>
 <span class="sd">            title: Section title</span>
-<span class="sd">            charts: List of chart images</span>
+<span class="sd">            charts: List of chart images, or one image (a ``str`` or</span>
+<span class="sd">                ``Path``, a matplotlib figure, a PIL image, an</span>
+<span class="sd">                ``io.BytesIO`` or a ReportLab flowable), which is treated as</span>
+<span class="sd">                a list of one. Anything else that is not a list or tuple,</span>
+<span class="sd">                such as a generator, a set or a pandas Series, raises</span>
+<span class="sd">                ``ValueError``; pass ``list(...)`` instead.</span>
 <span class="sd">            description: Section description</span>
 <span class="sd">            level: Section level</span>
-<span class="sd">            layout: Chart layout ('vertical', 'horizontal', 'grid')</span>
-<span class="sd">            </span>
+<span class="sd">            layout: Deprecated and ignored: charts are always stacked</span>
+<span class="sd">                vertically. Any value other than ``'vertical'`` warns.</span>
+
 <span class="sd">        Returns:</span>
 <span class="sd">            Updated report content</span>
 <span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">layout</span> <span class="o">!=</span> <span class="s2">"vertical"</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                <span class="s2">"add_chart_section(layout=...) is deprecated and ignored: charts "</span>
+                <span class="s2">"are always stacked vertically. The argument will be removed."</span><span class="p">,</span>
+                <span class="ne">DeprecationWarning</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_single_chart_image</span><span class="p">(</span><span class="n">charts</span><span class="p">):</span>
+            <span class="n">charts</span> <span class="o">=</span> <span class="p">[</span><span class="n">charts</span><span class="p">]</span>
         <span class="n">content</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s1">'charts'</span><span class="p">:</span> <span class="n">charts</span><span class="p">,</span>
             <span class="s1">'description'</span><span class="p">:</span> <span class="n">description</span><span class="p">,</span>
@@ -9885,7 +9970,8 @@
 <span class="sd">            report_content: Existing report content</span>
 <span class="sd">            title: Section title</span>
 <span class="sd">            maps: List of map images</span>
-<span class="sd">            map_type: Type of maps</span>
+<span class="sd">            map_type: Deprecated and ignored: it does not change how the maps</span>
+<span class="sd">                are drawn. Any value other than ``'choropleth'`` warns.</span>
 <span class="sd">            description: Section description</span>
 <span class="sd">            level: Section level</span>
 <span class="sd">            page_break_before: Start the section on a new page</span>
@@ -9894,6 +9980,13 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            Updated report content</span>
 <span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">map_type</span> <span class="o">!=</span> <span class="s2">"choropleth"</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                <span class="s2">"add_map_section(map_type=...) is deprecated and ignored: it does "</span>
+                <span class="s2">"not change how the maps are drawn. The argument will be removed."</span><span class="p">,</span>
+                <span class="ne">DeprecationWarning</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+            <span class="p">)</span>
         <span class="n">content</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s1">'maps'</span><span class="p">:</span> <span class="n">maps</span><span class="p">,</span>
             <span class="s1">'map_type'</span><span class="p">:</span> <span class="n">map_type</span><span class="p">,</span>
@@ -9912,18 +10005,62 @@
                      <span class="n">level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Add an appendix to the report.</span>
-<span class="sd">        </span>
+
 <span class="sd">        Args:</span>
 <span class="sd">            report_content: Existing report content</span>
 <span class="sd">            title: Appendix title</span>
-<span class="sd">            content: Appendix content</span>
-<span class="sd">            appendix_type: Type of appendix</span>
+<span class="sd">            content: Appendix content. Text (a string, or a mapping with a</span>
+<span class="sd">                ``text`` string) is drawn as text for ``'data'`` and</span>
+<span class="sd">                ``'text'``. With ``'charts'`` a string must name an existing</span>
+<span class="sd">                image file; other text raises ``ValueError``.</span>
+<span class="sd">            appendix_type: How the content is drawn:</span>
+
+<span class="sd">                - ``'data'`` (default): text as text; a DataFrame, a list of</span>
+<span class="sd">                  rows or a list of record dictionaries as a table, the same</span>
+<span class="sd">                  as ``add_table_section``.</span>
+<span class="sd">                - ``'text'``: text only.</span>
+<span class="sd">                - ``'charts'``: a list of images, or one image, the same as</span>
+<span class="sd">                  ``add_chart_section``.</span>
+
+<span class="sd">                The type is stored on the section as ``appendix_type``.</span>
 <span class="sd">            level: Section level</span>
-<span class="sd">            </span>
+
 <span class="sd">        Returns:</span>
 <span class="sd">            Updated report content</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If ``appendix_type`` is not one of the values above,</span>
+<span class="sd">                or the content cannot be drawn as that type. The report is</span>
+<span class="sd">                left unchanged.</span>
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">add_section</span><span class="p">(</span><span class="n">report_content</span><span class="p">,</span> <span class="s1">'appendix'</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">level</span><span class="p">)</span></div>
+        <span class="k">if</span> <span class="n">appendix_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_APPENDIX_TYPES</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"appendix_type must be one of </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">_APPENDIX_TYPES</span><span class="p">))</span><span class="si">}</span><span class="s2">, "</span>
+                <span class="sa">f</span><span class="s2">"got </span><span class="si">{</span><span class="n">appendix_type</span><span class="si">!r}</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="n">is_text</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'text'</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">appendix_type</span> <span class="o">==</span> <span class="s1">'charts'</span> <span class="ow">and</span> <span class="n">is_text</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_names_existing_file</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"appendix_type='charts' takes images, got text that is not an "</span>
+                <span class="s2">"existing image file; use appendix_type='text' for text"</span>
+            <span class="p">)</span>
+        <span class="c1"># Build into a scratch report so a rejected appendix leaves the</span>
+        <span class="c1"># caller's report unchanged.</span>
+        <span class="n">scratch</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'sections'</span><span class="p">:</span> <span class="p">[]}</span>
+        <span class="k">if</span> <span class="n">appendix_type</span> <span class="o">==</span> <span class="s1">'charts'</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">add_chart_section</span><span class="p">(</span><span class="n">scratch</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">is_text</span> <span class="ow">or</span> <span class="n">appendix_type</span> <span class="o">==</span> <span class="s1">'text'</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">add_section</span><span class="p">(</span><span class="n">scratch</span><span class="p">,</span> <span class="s1">'appendix'</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">level</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">add_table_section</span><span class="p">(</span><span class="n">scratch</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">)</span>
+        <span class="n">section</span> <span class="o">=</span> <span class="n">scratch</span><span class="p">[</span><span class="s1">'sections'</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">section</span><span class="p">[</span><span class="s1">'appendix_type'</span><span class="p">]</span> <span class="o">=</span> <span class="n">appendix_type</span>
+        <span class="n">report_content</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s1">'sections'</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">section</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">report_content</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_get_template</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">output_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">template_config</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s1">'BaseReportTemplate'</span><span class="p">:</span>
@@ -10167,9 +10304,20 @@
 <span class="sd">            template_config: Template configuration file path</span>
 
 <span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If the report has nothing to draw (no sections and no</span>
+<span class="sd">                title), or a section cannot be rendered. No file is written.</span>
 <span class="sd">            OSError: If the output directory cannot be created or is not writable,</span>
 <span class="sd">                or if the final rename fails.</span>
 <span class="sd">        """</span>
+        <span class="n">metadata</span> <span class="o">=</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'metadata'</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="n">sections</span> <span class="o">=</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'sections'</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="n">title</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">)</span> <span class="ow">or</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">sections</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">title</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"generate_pdf_report: the report has nothing to draw (no sections "</span>
+                <span class="s2">"and no title); add a section or a title"</span>
+            <span class="p">)</span>
+
         <span class="n">final</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">output_path</span><span class="p">)</span>
         <span class="n">parent</span> <span class="o">=</span> <span class="n">final</span><span class="o">.</span><span class="n">parent</span> <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">final</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span> <span class="k">else</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
         <span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -10185,9 +10333,6 @@
 
             <span class="n">story</span> <span class="o">=</span> <span class="p">[]</span>
 
-            <span class="n">metadata</span> <span class="o">=</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'metadata'</span><span class="p">,</span> <span class="p">{})</span>
-            <span class="n">sections</span> <span class="o">=</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'sections'</span><span class="p">,</span> <span class="p">[])</span>
-            <span class="n">title</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">)</span> <span class="ow">or</span> <span class="n">report_content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">title</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)</span> <span class="o">==</span> <span class="s1">'title_page'</span> <span class="k">for</span> <span class="n">section</span> <span class="ow">in</span> <span class="n">sections</span><span class="p">):</span>
                 <span class="n">title_flowables</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">add_title_page</span><span class="p">(</span>
                     <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
@@ -10462,6 +10607,98 @@
             <span class="k">return</span> <span class="n">jpeg</span>
         <span class="k">return</span> <span class="n">png</span>
 
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_is_single_chart_image</span><span class="p">(</span><span class="n">chart</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether *chart* is one image that ``_process_chart_list`` draws.</span>
+
+<span class="sd">        Mirrors that method's single-item branches: a ReportLab flowable, a</span>
+<span class="sd">        ``str`` or ``Path``, a matplotlib figure, a PIL-like image or an</span>
+<span class="sd">        ``io.BytesIO``. Collections and anything unrecognised return False.</span>
+<span class="sd">        """</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
+
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="nb">hasattr</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="s1">'drawOn'</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="s1">'savefig'</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="p">(</span><span class="nb">hasattr</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="s1">'save'</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="s1">'mode'</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">chart</span><span class="p">,</span> <span class="n">io</span><span class="o">.</span><span class="n">BytesIO</span><span class="p">)</span>
+        <span class="p">)</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_names_existing_file</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether *text* is the path of an existing file."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># e.g. a name too long for the file system: prose, not a path</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_section_shape</span><span class="p">(</span><span class="n">section</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Raise the ``ValueError`` ``generate_pdf_report`` would raise for *section*.</span>
+
+<span class="sd">        Checks the section type and the shape of its content, with the same</span>
+<span class="sd">        messages as ``_build_section_content``, so the builders reject input</span>
+<span class="sd">        the renderer cannot draw. Image files are not opened: a missing chart</span>
+<span class="sd">        path still only warns when the PDF is built.</span>
+<span class="sd">        """</span>
+        <span class="n">section_type</span> <span class="o">=</span> <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">,</span> <span class="s1">'text'</span><span class="p">)</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'content'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">section_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SECTION_TYPES</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown report section type: </span><span class="si">{</span><span class="n">section_type</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">invalid_content</span><span class="p">(</span><span class="n">expected</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid content for </span><span class="si">{</span><span class="n">section_type</span><span class="si">!r}</span><span class="s2"> section: expected </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">section_type</span> <span class="o">==</span> <span class="s1">'title_page'</span><span class="p">:</span>
+            <span class="n">fields</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'title'</span><span class="p">,</span> <span class="s1">'subtitle'</span><span class="p">,</span> <span class="s1">'author'</span><span class="p">,</span> <span class="s1">'client'</span><span class="p">,</span> <span class="s1">'date'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">content</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+                <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">section</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="nb">str</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fields</span>
+            <span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'title, subtitle, author, client and date strings on the section'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">)</span> <span class="ow">or</span> <span class="s1">''</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a nonempty title'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">section_type</span> <span class="ow">in</span> <span class="n">_TEXT_SECTION_TYPES</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'text'</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">content</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a string or a mapping with a text string'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">section_type</span> <span class="ow">in</span> <span class="p">{</span><span class="s1">'insights'</span><span class="p">,</span> <span class="s1">'recommendations'</span><span class="p">}:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">content</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a list of nonempty strings'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">section_type</span> <span class="o">==</span> <span class="s1">'table_of_contents'</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">content</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'automatically generated entries, without explicit content'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">section_type</span> <span class="o">==</span> <span class="s1">'appendix_header'</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">content</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'an appendix divider without content'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">,</span> <span class="s1">''</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'an appendix divider title'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">section_type</span> <span class="o">==</span> <span class="s1">'table'</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a mapping with table data'</span><span class="p">)</span>
+            <span class="n">headers</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'headers'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">headers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a list or tuple of column headers'</span><span class="p">)</span>
+            <span class="n">table_data</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'data'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table_data</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span>
+                <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table_data</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span>
+                <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">table_data</span><span class="p">)</span>
+            <span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a list of rows or a DataFrame'</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>  <span class="c1"># chart, charts, map, maps</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="s1">'maps'</span> <span class="k">if</span> <span class="n">section_type</span> <span class="ow">in</span> <span class="p">{</span><span class="s1">'map'</span><span class="p">,</span> <span class="s1">'maps'</span><span class="p">}</span> <span class="k">else</span> <span class="s1">'charts'</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s1">'charts'</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+                <span class="k">return</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a chart list or an image mapping'</span> <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s1">'charts'</span> <span class="k">else</span> <span class="s1">'a maps mapping'</span><span class="p">)</span>
+            <span class="n">images</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="k">if</span> <span class="n">images</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="sa">f</span><span class="s1">'a list, tuple or None under </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s1">'</span><span class="p">)</span>
+            <span class="n">description</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'description'</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">description</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">description</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="n">invalid_content</span><span class="p">(</span><span class="s1">'a string description'</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_build_section_content</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
                               <span class="n">template</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -10484,12 +10721,8 @@
         <span class="n">section_type</span> <span class="o">=</span> <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">,</span> <span class="s1">'text'</span><span class="p">)</span>
         <span class="n">styles</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">styles</span>
         <span class="n">content</span> <span class="o">=</span> <span class="n">section</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'content'</span><span class="p">)</span>
-        <span class="n">text_types</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'text'</span><span class="p">,</span> <span class="s1">'executive_summary'</span><span class="p">,</span> <span class="s1">'methodology'</span><span class="p">,</span> <span class="s1">'data_summary'</span><span class="p">,</span> <span class="s1">'appendix'</span><span class="p">}</span>
-        <span class="n">supported_types</span> <span class="o">=</span> <span class="n">text_types</span> <span class="o">|</span> <span class="p">{</span>
-            <span class="s1">'insights'</span><span class="p">,</span> <span class="s1">'recommendations'</span><span class="p">,</span> <span class="s1">'title_page'</span><span class="p">,</span> <span class="s1">'table_of_contents'</span><span class="p">,</span>
-            <span class="s1">'appendix_header'</span><span class="p">,</span> <span class="s1">'table'</span><span class="p">,</span> <span class="s1">'chart'</span><span class="p">,</span> <span class="s1">'charts'</span><span class="p">,</span> <span class="s1">'map'</span><span class="p">,</span> <span class="s1">'maps'</span><span class="p">,</span>
-        <span class="p">}</span>
-        <span class="k">if</span> <span class="n">section_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">supported_types</span><span class="p">:</span>
+        <span class="n">text_types</span> <span class="o">=</span> <span class="n">_TEXT_SECTION_TYPES</span>
+        <span class="k">if</span> <span class="n">section_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SECTION_TYPES</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown report section type: </span><span class="si">{</span><span class="n">section_type</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">invalid_content</span><span class="p">(</span><span class="n">expected</span><span class="p">):</span>

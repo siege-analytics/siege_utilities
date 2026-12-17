@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Geo &mdash; Siege Utilities 7.0.0 documentation</title>
+  <title>Geo &mdash; Siege Utilities 8.0.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=efe5be6f"></script>
+      <script src="../_static/documentation_options.js?v=f663eb4a"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -4516,6 +4516,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../geocoding.html#functions">Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../geocoding.html#usage-examples">Usage Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../geocoding.html#match-quality-by-provider">Match quality by provider</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../geocoding.html#provider-batch-alignment-and-errors">Provider batch alignment and errors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../geocoding.html#unit-tests">Unit Tests</a></li>
 </ul>
@@ -6731,11 +6732,13 @@
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -6900,11 +6903,13 @@
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="config.html#siege_utilities.config.models.branding_config.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -7991,6 +7996,22 @@
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ChartTypeRegistry.export_chart_type_config"><code class="docutils literal notranslate"><span class="pre">ChartTypeRegistry.export_chart_type_config()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#id0"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#id1"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#id2"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#id3"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#id4"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
@@ -7998,10 +8019,35 @@
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec"><code class="docutils literal notranslate"><span class="pre">FrameSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec.name"><code class="docutils literal notranslate"><span class="pre">FrameSpec.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec.regions"><code class="docutils literal notranslate"><span class="pre">FrameSpec.regions</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec.region_names"><code class="docutils literal notranslate"><span class="pre">FrameSpec.region_names()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec.bounds"><code class="docutils literal notranslate"><span class="pre">FrameSpec.bounds()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.FrameSpec.__init__"><code class="docutils literal notranslate"><span class="pre">FrameSpec.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region"><code class="docutils literal notranslate"><span class="pre">Region</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.name"><code class="docutils literal notranslate"><span class="pre">Region.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.vertices"><code class="docutils literal notranslate"><span class="pre">Region.vertices</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.label_anchor"><code class="docutils literal notranslate"><span class="pre">Region.label_anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.weight"><code class="docutils literal notranslate"><span class="pre">Region.weight</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.anchor"><code class="docutils literal notranslate"><span class="pre">Region.anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Region.__init__"><code class="docutils literal notranslate"><span class="pre">Region.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.polygon_frame"><code class="docutils literal notranslate"><span class="pre">polygon_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.grid_frame"><code class="docutils literal notranslate"><span class="pre">grid_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.shelf_frame"><code class="docutils literal notranslate"><span class="pre">shelf_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.planogram_frame"><code class="docutils literal notranslate"><span class="pre">planogram_frame()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
@@ -8037,6 +8083,9 @@
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -8050,6 +8099,20 @@
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.render_html_report"><code class="docutils literal notranslate"><span class="pre">render_html_report()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.figure_to_data_uri"><code class="docutils literal notranslate"><span class="pre">figure_to_data_uri()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.export_arguments"><code class="docutils literal notranslate"><span class="pre">export_arguments()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.export_table"><code class="docutils literal notranslate"><span class="pre">export_table()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.table_to_dataframe"><code class="docutils literal notranslate"><span class="pre">table_to_dataframe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.register_report_fonts"><code class="docutils literal notranslate"><span class="pre">register_report_fonts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Algorithm"><code class="docutils literal notranslate"><span class="pre">Algorithm</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Algorithm.GREEDY"><code class="docutils literal notranslate"><span class="pre">Algorithm.GREEDY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.Algorithm.HUNGARIAN"><code class="docutils literal notranslate"><span class="pre">Algorithm.HUNGARIAN</span></code></a></li>
@@ -8100,12 +8163,29 @@
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#siege_utilities.reporting.ReportingConfigError"><code class="docutils literal notranslate"><span class="pre">ReportingConfigError</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#module-siege_utilities.reporting.chart_generator">Charts and Visualization</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.ChartGenerator"><code class="docutils literal notranslate"><span class="pre">ChartGenerator</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#id5"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#id6"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#id7"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#id8"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#id9"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
@@ -8113,7 +8193,10 @@
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_pie_chart"><code class="docutils literal notranslate"><span class="pre">create_pie_chart()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.chart_generator.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
@@ -8201,6 +8284,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#module-siege_utilities.reporting.engines">Chart Engines</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8238,6 +8322,13 @@
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.SchematicChartMixin"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_region_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_planogram_choropleth()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.DesignGeomsMixin"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a><ul>
@@ -8249,6 +8340,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8268,6 +8360,7 @@
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a><ul>
@@ -8291,80 +8384,21 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#reports-and-documents">Reports and Documents</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_analytics_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_comprehensive_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_comprehensive_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_table_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_table_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_text_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_text_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_chart_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_chart_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_map_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_map_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_appendix"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_appendix()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.generate_pdf_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.generate_pdf_report()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#sorted-tables">Sorted tables</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_google_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_google_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_website_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_website_performance_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_custom_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_custom_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_monthly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_monthly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_quarterly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_quarterly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_campaign_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_campaign_performance_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.create_social_media_report"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.create_social_media_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_analytics_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_analytics_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_performance_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_performance_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_custom_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_custom_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_comprehensive_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_comprehensive_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_slide_section"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_slide_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_text_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_text_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_chart_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_chart_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_map_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_map_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_table_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_table_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_comparison_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_comparison_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_summary_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_summary_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.generate_powerpoint_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.generate_powerpoint_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_presentation_from_dataframe"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_presentation_from_dataframe()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.__init__"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_text_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_text_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_image_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_image_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_table"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_table()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.replace_placeholder"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.replace_placeholder()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.save"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.save()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.__init__"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.update_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.update_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.list_clients"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.list_clients()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.delete_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.delete_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_branding_from_template"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_branding_from_template()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.validate_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.validate_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.export_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.export_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.import_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.import_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_branding_summary"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_branding_summary()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="reporting.html#module-siege_utilities.reporting.analytics">Analytics Reports</a><ul>
@@ -8502,6 +8536,14 @@
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument"><code class="docutils literal notranslate"><span class="pre">Argument</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.headline"><code class="docutils literal notranslate"><span class="pre">Argument.headline</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.narrative"><code class="docutils literal notranslate"><span class="pre">Argument.narrative</span></code></a></li>
@@ -8513,6 +8555,9 @@
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="reporting.html#siege_utilities.reporting.pages.page_models.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -12646,7 +12691,10 @@ names follow the <code class="docutils literal notranslate"><span class="pre">&l
 <dl class="py attribute">
 <dt class="sig sig-object py" id="siege_utilities.geo.CensusGeocodeResult.match_type">
 <span class="sig-name descname"><span class="pre">match_type</span></span><a class="headerlink" href="#siege_utilities.geo.CensusGeocodeResult.match_type" title="Link to this definition"></a></dt>
-<dd><p>“Exact”, “Non_Exact”, “No_Match”, or “Error” for a missing row.</p>
+<dd><p>From the batch API, “Exact”, “Non_Exact” or “No_Match”,
+or “Error” for a missing row. From <a class="reference internal" href="#siege_utilities.geo.geocode_single" title="siege_utilities.geo.geocode_single"><code class="xref py py-func docutils literal notranslate"><span class="pre">geocode_single()</span></code></a>,
+“Matched”, because the single-address response reports no match
+type.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
@@ -12845,6 +12893,15 @@ pre-2012 fallback and the CURRENT tier described above.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.geocode_single">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.</span></span><span class="sig-name descname"><span class="pre">geocode_single</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">street</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">city</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">zipcode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vintage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CensusVintage.CURRENT</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/providers/census_geocoder.html#geocode_single"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocode_single" title="Link to this definition"></a></dt>
 <dd><p>Geocode a single address via the Census Bureau API.</p>
+<p>A match has <code class="docutils literal notranslate"><span class="pre">match_type=&quot;Matched&quot;</span></code>. The one-line address response
+reports no match type: per the Census Geocoding Services API
+documentation (<a class="reference external" href="https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html">https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html</a>),
+each entry in <code class="docutils literal notranslate"><span class="pre">addressMatches</span></code> carries only <code class="docutils literal notranslate"><span class="pre">tigerLine</span></code>,
+<code class="docutils literal notranslate"><span class="pre">coordinates</span></code>, <code class="docutils literal notranslate"><span class="pre">addressComponents</span></code> and <code class="docutils literal notranslate"><span class="pre">matchedAddress</span></code>. Only the
+batch API distinguishes “Exact” from “Non_Exact”. As with every Census
+match, the point is interpolated along a TIGER address range; the
+library’s match-quality mapping treats “Matched” as
+<code class="docutils literal notranslate"><span class="pre">MatchQuality.INTERPOLATED</span></code>, the same tier as a batch “Exact” match.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -14056,7 +14113,7 @@ one (<code class="docutils literal notranslate"><span class="pre">&quot;5</span>
 <dd><p>Overall confidence score in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)">float</a></p>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)">float</a> | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -14095,7 +14152,7 @@ consumer needs the full breakdown.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="id34">
-<span class="sig-name descname"><span class="pre">confidence</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#id34" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">confidence</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#id34" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -14124,7 +14181,7 @@ defaults rather than positional unpacking.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.EtterFilter.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">original_query</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spatial_relation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">buffer_distance_m</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.EtterFilter.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">original_query</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spatial_relation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">buffer_distance_m</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.EtterFilter.__init__" title="Link to this definition"></a></dt>
 <dd><dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -14132,7 +14189,7 @@ defaults rather than positional unpacking.</p>
 <li><p><strong>spatial_relation</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>reference_location</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>buffer_distance_m</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
-<li><p><strong>confidence</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+<li><p><strong>confidence</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>raw</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>)</p></li>
 </ul>
 </dd>
@@ -17701,12 +17758,19 @@ transaction caller-owned: the connector never commits it, so issue your
 own <code class="docutils literal notranslate"><span class="pre">COMMIT</span></code> or <code class="docutils literal notranslate"><span class="pre">ROLLBACK</span></code>. A standalone transaction-control
 statement runs as written; a batch mixing one with other statements is
 rejected before anything runs.</p>
+<p>The geometry column’s CRS comes from the SRID of every returned row.
+Rows with SRID 0 (unknown) are returned with <code class="docutils literal notranslate"><span class="pre">crs=None</span></code> and a
+warning, never relabelled with the default CRS. A result whose rows
+carry different SRIDs (unknown 0 included) cannot be described by one
+CRS and raises <code class="docutils literal notranslate"><span class="pre">SpatialQueryError</span></code>; transform the geometries to one
+SRID in the query.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>query</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – SQL query string</p></li>
-<li><p><strong>crs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional output CRS. Omit to preserve the native SRID when
-available; otherwise use the configured default CRS.</p></li>
+<li><p><strong>crs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Optional output CRS. Omit to preserve the native SRID. With
+SRID 0 (unknown) geometries, <code class="docutils literal notranslate"><span class="pre">crs</span></code> is assigned to them, with a
+warning, without reprojection.</p></li>
 <li><p><strong>**kwargs</strong> – Additional parameters</p></li>
 </ul>
 </dd>
@@ -17714,9 +17778,9 @@ available; otherwise use the configured default CRS.</p></li>
 <dd class="field-even"><p>GeoDataFrame for row-returning queries, int rowcount for others.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#siege_utilities.geo.spatial_transformations.SpatialQueryError" title="siege_utilities.geo.spatial_transformations.SpatialQueryError"><strong>SpatialQueryError</strong></a> – If the connection is unavailable or the
-    query fails. The original exception is chained as
-    <code class="docutils literal notranslate"><span class="pre">__cause__</span></code>.</p>
+<dd class="field-odd"><p><a class="reference internal" href="#siege_utilities.geo.spatial_transformations.SpatialQueryError" title="siege_utilities.geo.spatial_transformations.SpatialQueryError"><strong>SpatialQueryError</strong></a> – If the connection is unavailable, the query
+    fails, the geometry cannot be decoded, or the result mixes
+    SRIDs. The original exception is chained as <code class="docutils literal notranslate"><span class="pre">__cause__</span></code>.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>None | <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a></p>
@@ -19235,9 +19299,14 @@ Defaults to WGS84. Geographic (0, 0) is always invalid.</p></li>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>SpatiaLite-backed local cache for geocoding results and boundary lookups.</p>
 <p>Stores:
-- geocode results: address_hash → (lat, lon, WKT point, source, timestamp)
-- boundary lookups: geoid → (point WKT, boundary WKT, vintage_year)
-- crosswalk mappings: (source_geoid, target_geoid) → weight</p>
+- geocode results: key of (address, country codes, server) → (lat, lon,</p>
+<blockquote>
+<div><p>WKT point, source, timestamp, scope); see <a class="reference internal" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode" title="siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode"><code class="xref py py-meth docutils literal notranslate"><span class="pre">put_geocode()</span></code></a></p>
+</div></blockquote>
+<ul class="simple">
+<li><p>boundary lookups: geoid → (point WKT, boundary WKT, vintage_year)</p></li>
+<li><p>crosswalk mappings: (source_geoid, target_geoid) → weight</p></li>
+</ul>
 <p>Spatial index on point geometry enables bounding-box queries.
 The database file is portable across machines.</p>
 <p>Usage:</p>
@@ -19258,8 +19327,13 @@ The database file is portable across machines.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode">
-<span class="sig-name descname"><span class="pre">put_geocode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">latitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">longitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'nominatim'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw_response</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/geocoding.html#SpatiaLiteCache.put_geocode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode" title="Link to this definition"></a></dt>
-<dd><p>Store a WGS84 geocoding result. Returns the address hash.</p>
+<span class="sig-name descname"><span class="pre">put_geocode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">latitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">longitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'nominatim'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw_response</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_codes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/geocoding.html#SpatiaLiteCache.put_geocode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode" title="Link to this definition"></a></dt>
+<dd><p>Store a WGS84 geocoding result. Returns the cache key.</p>
+<p><em>country_codes</em> and <em>server_url</em> are the scope the result was
+fetched in (#1553). They are stored, and an entry is found again only
+with the same scope: after normalization (case, order and separators
+of the country codes; scheme and trailing slash of the server URL).
+With neither given, the key is the address hash, as before.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -19268,6 +19342,7 @@ The database file is portable across machines.</p>
 <li><p><strong>longitude</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
 <li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
 <li><p><strong>raw_response</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
+<li><p><strong>server_url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -19278,11 +19353,18 @@ The database file is portable across machines.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.geocoding.SpatiaLiteCache.get_geocode">
-<span class="sig-name descname"><span class="pre">get_geocode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/geocoding.html#SpatiaLiteCache.get_geocode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.get_geocode" title="Link to this definition"></a></dt>
-<dd><p>Look up a cached geocoding result by address string.</p>
+<span class="sig-name descname"><span class="pre">get_geocode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_codes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/geocoding.html#SpatiaLiteCache.get_geocode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.get_geocode" title="Link to this definition"></a></dt>
+<dd><p>Look up a cached geocoding result by address string and scope.</p>
+<p>Finds only an entry stored with the same <em>country_codes</em> and
+<em>server_url</em> (see <a class="reference internal" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode" title="siege_utilities.geo.geocoding.SpatiaLiteCache.put_geocode"><code class="xref py py-meth docutils literal notranslate"><span class="pre">put_geocode()</span></code></a>); with neither given, it finds
+entries stored without a scope. The result includes the stored
+<code class="docutils literal notranslate"><span class="pre">country_codes</span></code> and <code class="docutils literal notranslate"><span class="pre">server</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>address</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>address</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>server_url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a> | None</p>
@@ -19294,6 +19376,11 @@ The database file is portable across machines.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.geocoding.SpatiaLiteCache.get_geocode_or_fetch">
 <span class="sig-name descname"><span class="pre">get_geocode_or_fetch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_codes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/geocoding.html#SpatiaLiteCache.get_geocode_or_fetch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.geocoding.SpatiaLiteCache.get_geocode_or_fetch" title="Link to this definition"></a></dt>
 <dd><p>Look up cache, falling back to Nominatim if not cached.</p>
+<p>The cache is read and written in the scope of <em>country_codes</em> and
+<em>server_url</em> (#1553), so the same address asked for with different
+country codes or a different server is fetched and stored
+separately. With neither given, it uses entries stored without a
+scope, as before.</p>
 <p>Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when the cache misses AND Nominatim has no match
 for the address. Raises <a class="reference internal" href="#siege_utilities.geo.geocoding.GeocodingError" title="siege_utilities.geo.geocoding.GeocodingError"><code class="xref py py-class docutils literal notranslate"><span class="pre">GeocodingError</span></code></a> when Nominatim
 fails (network/service/parse) — callers that want fail-open
@@ -20498,13 +20585,23 @@ into City/Suburb/Town/Rural categories with size/distance subtypes.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.locale.LocaleIndex.from_dataframe">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_dataframe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">df</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geoid_col</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'geoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">locale_col</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'locale_code'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/locale.html#LocaleIndex.from_dataframe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.locale.LocaleIndex.from_dataframe" title="Link to this definition"></a></dt>
-<dd><dl class="field-list simple">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_dataframe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">df</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geoid_col</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'geoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">locale_col</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'locale_code'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geography_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/locale.html#LocaleIndex.from_dataframe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.locale.LocaleIndex.from_dataframe" title="Link to this definition"></a></dt>
+<dd><p>Build an index from a GEOID/locale-code frame.</p>
+<p>When <code class="docutils literal notranslate"><span class="pre">geography_level</span></code> is given (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;tract&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;county&quot;</span></code>) the
+GEOIDs are normalized with <code class="xref py py-func docutils literal notranslate"><span class="pre">normalize_geoid()</span></code>, restoring the
+leading zeros that a GEOID column read as int64/float would otherwise
+drop (every lookup for states 01-09 missed, and float columns produced
+<code class="docutils literal notranslate"><span class="pre">&quot;6037101100.0&quot;</span></code> keys — #1512). Rows whose GEOID cannot be normalized
+to that level are skipped. When <code class="docutils literal notranslate"><span class="pre">geography_level</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> the
+historical string behaviour is preserved, except that an integral
+numeric value no longer carries a spurious <code class="docutils literal notranslate"><span class="pre">.0</span></code> suffix.</p>
+<dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>df</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>)</p></li>
 <li><p><strong>geoid_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
 <li><p><strong>locale_col</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>geography_level</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -21616,11 +21713,17 @@ For custom boundary sources, call <code class="docutils literal notranslate"><sp
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>engine</strong> (<a class="reference internal" href="data.html#siege_utilities.data.DataFrameEngine" title="siege_utilities.data.DataFrameEngine"><em>DataFrameEngine</em></a>) – Any engine instance (Pandas, DuckDB, Spark, PostGIS).</p></li>
-<li><p><strong>boundary_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – One of: state, county, tract, blockgroup, block, place, zcta,
-cd, sldu, sldl, vtd, cbsa.</p></li>
+<li><p><strong>boundary_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – One of: state, county, tract, block_group (<code class="docutils literal notranslate"><span class="pre">blockgroup</span></code> is
+accepted), block, place, zcta, cd, sldu, sldl, vtd, cbsa.</p></li>
 <li><p><strong>year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Census vintage year (default 2020).</p></li>
-<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>optional</em>) – 2-digit state FIPS to filter.</p></li>
-<li><p><strong>s3_base</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Base path for staged GeoParquet.</p></li>
+<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>optional</em>) – 2-digit state FIPS. For a national type the staged layer is filtered
+on its state column (<code class="docutils literal notranslate"><span class="pre">state_fips</span></code>, or TIGER’s <code class="docutils literal notranslate"><span class="pre">statefp</span></code> /
+<code class="docutils literal notranslate"><span class="pre">statefp20</span></code> / <code class="docutils literal notranslate"><span class="pre">statefp10</span></code>); a layer without one raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. State-scoped types (tract, block_group, block, place,
+sldu, sldl, vtd, and cd from 2022 onward) require it. CD vintages
+through 2021 are staged nationally and may be filtered on load.</p></li>
+<li><p><strong>s3_base</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Base path for staged GeoParquet, the same one given to
+<a class="reference internal" href="#siege_utilities.geo.boundary_sources.stage_census_boundaries" title="siege_utilities.geo.boundary_sources.stage_census_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">stage_census_boundaries()</span></code></a>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -21669,24 +21772,42 @@ cd, sldu, sldl, vtd, cbsa.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.geo.boundary_sources.stage_census_boundaries">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.boundary_sources.</span></span><span class="sig-name descname"><span class="pre">stage_census_boundaries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">engine</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundary_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2020</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s3_base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'s3a://boundaries/tiger'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/boundary_sources.html#stage_census_boundaries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.boundary_sources.stage_census_boundaries" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.boundary_sources.</span></span><span class="sig-name descname"><span class="pre">stage_census_boundaries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">engine</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundary_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2020</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s3_base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'s3a://boundaries/tiger'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_fips</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/boundary_sources.html#stage_census_boundaries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.boundary_sources.stage_census_boundaries" title="Link to this definition"></a></dt>
 <dd><p>Stage Census TIGER boundaries for fast loading.</p>
-<p>Fetches from Census API via CensusTIGERProvider, converts geometry
-to the engine’s format, writes to the staging path.</p>
+<p>Fetches from Census API via CensusTIGERProvider and writes them where
+<a class="reference internal" href="#siege_utilities.geo.boundary_sources.load_census_boundaries" title="siege_utilities.geo.boundary_sources.load_census_boundaries"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_census_boundaries()</span></code></a> with the same <code class="docutils literal notranslate"><span class="pre">s3_base</span></code> reads them:
+<code class="docutils literal notranslate"><span class="pre">{s3_base}/{boundary_type}/{year}/data.parquet</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">.../{year}/state-{NN}/data.parquet</span></code> for a state-scoped type.
+A canonical <code class="docutils literal notranslate"><span class="pre">state_fips</span></code> column is added when the layer has a TIGER
+state column (<code class="docutils literal notranslate"><span class="pre">statefp</span></code> / <code class="docutils literal notranslate"><span class="pre">statefp20</span></code> / <code class="docutils literal notranslate"><span class="pre">statefp10</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>engine</strong> (<a class="reference internal" href="data.html#siege_utilities.data.DataFrameEngine" title="siege_utilities.data.DataFrameEngine"><em>DataFrameEngine</em></a>)</p></li>
-<li><p><strong>boundary_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>boundary_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – A Census boundary type; <code class="docutils literal notranslate"><span class="pre">blockgroup</span></code> is accepted for <code class="docutils literal notranslate"><span class="pre">block_group</span></code>.</p></li>
 <li><p><strong>year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
-<li><p><strong>s3_base</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>s3_base</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Spark engines write here (an <code class="docutils literal notranslate"><span class="pre">s3a://</span></code> URL or any Spark path). For
+other engines, a local directory is a durable staging location: the
+file is written there atomically and its parent directories are
+created. With a remote URL (the default), other engines write a new
+temporary file instead (see Returns).</p></li>
+<li><p><strong>state_fips</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>keyword-only</em>) – Required for state-scoped types (tract, block_group, block, place,
+sldu, sldl, vtd, and cd from 2022 onward). National layers, including
+cd through 2021, are staged whole without this argument and filtered on load.</p></li>
+<li><p><strong>overwrite</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em>, </em><em>keyword-only</em>) – By default an existing staged dataset is not replaced: Spark writes
+with mode <code class="docutils literal notranslate"><span class="pre">errorifexists</span></code> and a durable local write raises
+<code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">overwrite=True</span></code> to replace it (#1841).
+A temporary file is always new, so the flag does not apply to it.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>str</strong> – Local callers own the returned temporary directory and its cleanup.</p>
+<dd class="field-even"><p><strong>str</strong> – or a new temporary file (whose temporary directory the caller owns).
+Non-Spark output is GeoParquet, so the source CRS is kept; Spark
+output stores geometry as WKT with the source CRS in a <code class="docutils literal notranslate"><span class="pre">crs</span></code> column.
+Use matching writer and reader formats; the Spark WKT dataset is not GeoParquet.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Actual S3 path (Spark) or local file path (other engines).</p>
+<dd class="field-odd"><p>The path actually written: the Spark path, the durable local path,</p>
 </dd>
 </dl>
 </dd></dl>
@@ -22243,7 +22364,10 @@ inspect the underlying exception.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="siege_utilities.geo.providers.census_geocoder.CensusGeocodeResult.match_type">
 <span class="sig-name descname"><span class="pre">match_type</span></span><a class="headerlink" href="#siege_utilities.geo.providers.census_geocoder.CensusGeocodeResult.match_type" title="Link to this definition"></a></dt>
-<dd><p>“Exact”, “Non_Exact”, “No_Match”, or “Error” for a missing row.</p>
+<dd><p>From the batch API, “Exact”, “Non_Exact” or “No_Match”,
+or “Error” for a missing row. From <a class="reference internal" href="#siege_utilities.geo.providers.census_geocoder.geocode_single" title="siege_utilities.geo.providers.census_geocoder.geocode_single"><code class="xref py py-func docutils literal notranslate"><span class="pre">geocode_single()</span></code></a>,
+“Matched”, because the single-address response reports no match
+type.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
@@ -22547,6 +22671,15 @@ columns are empty strings.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.providers.census_geocoder.geocode_single">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.providers.census_geocoder.</span></span><span class="sig-name descname"><span class="pre">geocode_single</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">street</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">city</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">zipcode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vintage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CensusVintage.CURRENT</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/providers/census_geocoder.html#geocode_single"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.providers.census_geocoder.geocode_single" title="Link to this definition"></a></dt>
 <dd><p>Geocode a single address via the Census Bureau API.</p>
+<p>A match has <code class="docutils literal notranslate"><span class="pre">match_type=&quot;Matched&quot;</span></code>. The one-line address response
+reports no match type: per the Census Geocoding Services API
+documentation (<a class="reference external" href="https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html">https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html</a>),
+each entry in <code class="docutils literal notranslate"><span class="pre">addressMatches</span></code> carries only <code class="docutils literal notranslate"><span class="pre">tigerLine</span></code>,
+<code class="docutils literal notranslate"><span class="pre">coordinates</span></code>, <code class="docutils literal notranslate"><span class="pre">addressComponents</span></code> and <code class="docutils literal notranslate"><span class="pre">matchedAddress</span></code>. Only the
+batch API distinguishes “Exact” from “Non_Exact”. As with every Census
+match, the point is interpolated along a TIGER address range; the
+library’s match-quality mapping treats “Matched” as
+<code class="docutils literal notranslate"><span class="pre">MatchQuality.INTERPOLATED</span></code>, the same tier as a batch “Exact” match.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -23270,7 +23403,7 @@ one address at a time (Nominatim has no true batch API).</p>
 </dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.providers.nominatim_batch.NominatimBatchGeocoder.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">server_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_codes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/providers/nominatim_batch.html#NominatimBatchGeocoder.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.providers.nominatim_batch.NominatimBatchGeocoder.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">server_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_codes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/providers/nominatim_batch.html#NominatimBatchGeocoder.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.providers.nominatim_batch.NominatimBatchGeocoder.__init__" title="Link to this definition"></a></dt>
 <dd><dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -23278,6 +23411,7 @@ one address at a time (Nominatim has no true batch API).</p>
 <li><p><strong>rate_limit</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>country_codes</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
 <li><p><strong>max_retries</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>user_agent</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
 </dl>
@@ -23486,7 +23620,7 @@ one (<code class="docutils literal notranslate"><span class="pre">&quot;5</span>
 <dd><p>Overall confidence score in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)">float</a></p>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)">float</a> | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -23525,7 +23659,7 @@ consumer needs the full breakdown.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="id98">
-<span class="sig-name descname"><span class="pre">confidence</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#id98" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">confidence</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#id98" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -23554,7 +23688,7 @@ defaults rather than positional unpacking.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.geo.providers.etter_filter.EtterFilter.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">original_query</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spatial_relation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">buffer_distance_m</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.providers.etter_filter.EtterFilter.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">original_query</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spatial_relation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">buffer_distance_m</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.providers.etter_filter.EtterFilter.__init__" title="Link to this definition"></a></dt>
 <dd><dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -23562,7 +23696,7 @@ defaults rather than positional unpacking.</p>
 <li><p><strong>spatial_relation</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>reference_location</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>buffer_distance_m</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
-<li><p><strong>confidence</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+<li><p><strong>confidence</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>raw</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>)</p></li>
 </ul>
 </dd>
@@ -29606,7 +29740,10 @@ inspect the underlying exception.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="siege_utilities.geo.census_geocoder.CensusGeocodeResult.match_type">
 <span class="sig-name descname"><span class="pre">match_type</span></span><a class="headerlink" href="#siege_utilities.geo.census_geocoder.CensusGeocodeResult.match_type" title="Link to this definition"></a></dt>
-<dd><p>“Exact”, “Non_Exact”, “No_Match”, or “Error” for a missing row.</p>
+<dd><p>From the batch API, “Exact”, “Non_Exact” or “No_Match”,
+or “Error” for a missing row. From <a class="reference internal" href="#siege_utilities.geo.census_geocoder.geocode_single" title="siege_utilities.geo.census_geocoder.geocode_single"><code class="xref py py-func docutils literal notranslate"><span class="pre">geocode_single()</span></code></a>,
+“Matched”, because the single-address response reports no match
+type.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
@@ -29910,6 +30047,15 @@ columns are empty strings.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.census_geocoder.geocode_single">
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.census_geocoder.</span></span><span class="sig-name descname"><span class="pre">geocode_single</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">street</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">city</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">zipcode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vintage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CensusVintage.CURRENT</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/providers/census_geocoder.html#geocode_single"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.census_geocoder.geocode_single" title="Link to this definition"></a></dt>
 <dd><p>Geocode a single address via the Census Bureau API.</p>
+<p>A match has <code class="docutils literal notranslate"><span class="pre">match_type=&quot;Matched&quot;</span></code>. The one-line address response
+reports no match type: per the Census Geocoding Services API
+documentation (<a class="reference external" href="https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html">https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html</a>),
+each entry in <code class="docutils literal notranslate"><span class="pre">addressMatches</span></code> carries only <code class="docutils literal notranslate"><span class="pre">tigerLine</span></code>,
+<code class="docutils literal notranslate"><span class="pre">coordinates</span></code>, <code class="docutils literal notranslate"><span class="pre">addressComponents</span></code> and <code class="docutils literal notranslate"><span class="pre">matchedAddress</span></code>. Only the
+batch API distinguishes “Exact” from “Non_Exact”. As with every Census
+match, the point is interpolated along a TIGER address range; the
+library’s match-quality mapping treats “Matched” as
+<code class="docutils literal notranslate"><span class="pre">MatchQuality.INTERPOLATED</span></code>, the same tier as a batch “Exact” match.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -31396,15 +31542,48 @@ that had data. Each name must be <code class="docutils literal notranslate"><spa
 column <code class="docutils literal notranslate"><span class="pre">&lt;col&gt;</span></code>.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>DataFrame with data in target boundary vintage, including a
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)">pandas.DataFrame</a></p>
+</dd>
+</dl>
+<p>ACS margins of error (#1477): a value column with a Census ACS MOE
+code (<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>, see <code class="docutils literal notranslate"><span class="pre">_acs_moe_columns</span></code>) is never summed as a
+count. With aggregation_func=’sum’, each source row contributes
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> and a target’s MOE is the root-sum-of-squares of its
+contributions, sqrt(sum((w * MOE)**2)) (U.S. Census Bureau,
+“Understanding and Using American Community Survey Data”, 2020,
+chapter 8, formula (1) for a sum and formula (9) with a fixed share
+<code class="docutils literal notranslate"><span class="pre">w</span></code>). The approximation assumes independent estimates and fixed
+allocation shares; it ignores covariance between distinct sources and
+allocation uncertainty. Pieces of the same source are not
+independent, so they are added linearly before the
+root-sum-of-squares across distinct sources: two crosswalk rows from
+one source to one target give <code class="docutils literal notranslate"><span class="pre">(w1</span> <span class="pre">+</span> <span class="pre">w2)</span> <span class="pre">*</span> <span class="pre">MOE</span></code>.
+<code class="docutils literal notranslate"><span class="pre">LongitudinalAligner</span></code> applies the same rule over a whole chain, so a
+source split by one step and rejoined by a later step keeps its MOE.
+Separate <code class="docutils literal notranslate"><span class="pre">transform</span></code> calls cannot know that their inputs share a
+source: chaining two calls yourself treats rejoined pieces as
+independent and understates the MOE by <code class="docutils literal notranslate"><span class="pre">1/sqrt(k)</span></code> for <code class="docutils literal notranslate"><span class="pre">k</span></code> equal
+pieces; use <code class="docutils literal notranslate"><span class="pre">LongitudinalAligner</span></code> for multi-step alignment. A
+missing contributing MOE makes the target MOE
+missing, like an estimate (#1945); a non-numeric MOE value (for
+example the Census annotation <code class="docutils literal notranslate"><span class="pre">&quot;***&quot;</span></code>) or a negative one (a
+Census jam value such as <code class="docutils literal notranslate"><span class="pre">-555555555</span></code>) counts as missing, with a
+warning, so it never becomes a positive margin. The MOE is
+excluded with a warning when the
+formula does not apply: any other aggregation_func, an MOE or its
+estimate listed in intensive_variables, or a percent MOE
+(<code class="docutils literal notranslate"><span class="pre">..._NNNPM</span></code>), whose uncertainty needs the proportion formula.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>DataFrame with data in target boundary vintage, including a
 &lt;col&gt;_coverage column for each transformed value column: the share
 of its target’s contribution weight with non-missing values.
 Intensive coverage uses overlap areas; extensive coverage uses
 weight_method. Targets with no contribution weight have coverage 0.</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If geoid_column is absent, the requested weight column
     or a matched AREA/POPULATION/HOUSING row weight is missing, the
     method string is unknown, an intensive merge lacks valid
@@ -31413,6 +31592,17 @@ weight_method. Targets with no contribution weight have coverage 0.</p>
     carried_coverage, or a carried_coverage name is not the
     coverage of a value column.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><strong>TypeError</strong></a> – If weight_method is neither a WeightMethod nor a string.</p></li>
+</ul>
+</dd>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>df</strong> (<a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>pandas.DataFrame</em></a>)</p></li>
+<li><p><strong>geoid_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>value_columns</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>weight_method</strong> (<a class="reference internal" href="#siege_utilities.geo.crosswalk.relationship_types.WeightMethod" title="siege_utilities.geo.crosswalk.relationship_types.WeightMethod"><em>WeightMethod</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>aggregation_func</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a>)</p></li>
+<li><p><strong>intensive_variables</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>carried_coverage</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -31428,7 +31618,11 @@ weight_method. Targets with no contribution weight have coverage 0.</p>
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.crosswalk.</span></span><span class="sig-name descname"><span class="pre">apply_crosswalk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">df</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source_year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2010</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2020</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geography_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tract'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_fips</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geoid_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'GEOID'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_columns</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weight_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WeightMethod.AREA</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aggregation_func</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'sum'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensive_variables</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">carried_coverage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/crosswalk/crosswalk_processor.html#apply_crosswalk"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.crosswalk.apply_crosswalk" title="Link to this definition"></a></dt>
 <dd><p>Apply a crosswalk to transform data from one boundary vintage to another.</p>
 <p>This is the main function for transforming data between Census years.
-It handles all relationship types (unchanged, splits, merges) automatically.</p>
+It handles all relationship types (unchanged, splits, merges) automatically.
+ACS margin-of-error columns (<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>) are combined by
+root-sum-of-squares of <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> with aggregation_func=’sum’, or
+excluded with a warning where that formula does not apply (#1477; see
+CrosswalkProcessor.transform).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -31993,15 +32187,48 @@ that had data. Each name must be <code class="docutils literal notranslate"><spa
 column <code class="docutils literal notranslate"><span class="pre">&lt;col&gt;</span></code>.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>DataFrame with data in target boundary vintage, including a
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)">pandas.DataFrame</a></p>
+</dd>
+</dl>
+<p>ACS margins of error (#1477): a value column with a Census ACS MOE
+code (<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>, see <code class="docutils literal notranslate"><span class="pre">_acs_moe_columns</span></code>) is never summed as a
+count. With aggregation_func=’sum’, each source row contributes
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> and a target’s MOE is the root-sum-of-squares of its
+contributions, sqrt(sum((w * MOE)**2)) (U.S. Census Bureau,
+“Understanding and Using American Community Survey Data”, 2020,
+chapter 8, formula (1) for a sum and formula (9) with a fixed share
+<code class="docutils literal notranslate"><span class="pre">w</span></code>). The approximation assumes independent estimates and fixed
+allocation shares; it ignores covariance between distinct sources and
+allocation uncertainty. Pieces of the same source are not
+independent, so they are added linearly before the
+root-sum-of-squares across distinct sources: two crosswalk rows from
+one source to one target give <code class="docutils literal notranslate"><span class="pre">(w1</span> <span class="pre">+</span> <span class="pre">w2)</span> <span class="pre">*</span> <span class="pre">MOE</span></code>.
+<code class="docutils literal notranslate"><span class="pre">LongitudinalAligner</span></code> applies the same rule over a whole chain, so a
+source split by one step and rejoined by a later step keeps its MOE.
+Separate <code class="docutils literal notranslate"><span class="pre">transform</span></code> calls cannot know that their inputs share a
+source: chaining two calls yourself treats rejoined pieces as
+independent and understates the MOE by <code class="docutils literal notranslate"><span class="pre">1/sqrt(k)</span></code> for <code class="docutils literal notranslate"><span class="pre">k</span></code> equal
+pieces; use <code class="docutils literal notranslate"><span class="pre">LongitudinalAligner</span></code> for multi-step alignment. A
+missing contributing MOE makes the target MOE
+missing, like an estimate (#1945); a non-numeric MOE value (for
+example the Census annotation <code class="docutils literal notranslate"><span class="pre">&quot;***&quot;</span></code>) or a negative one (a
+Census jam value such as <code class="docutils literal notranslate"><span class="pre">-555555555</span></code>) counts as missing, with a
+warning, so it never becomes a positive margin. The MOE is
+excluded with a warning when the
+formula does not apply: any other aggregation_func, an MOE or its
+estimate listed in intensive_variables, or a percent MOE
+(<code class="docutils literal notranslate"><span class="pre">..._NNNPM</span></code>), whose uncertainty needs the proportion formula.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>DataFrame with data in target boundary vintage, including a
 &lt;col&gt;_coverage column for each transformed value column: the share
 of its target’s contribution weight with non-missing values.
 Intensive coverage uses overlap areas; extensive coverage uses
 weight_method. Targets with no contribution weight have coverage 0.</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If geoid_column is absent, the requested weight column
     or a matched AREA/POPULATION/HOUSING row weight is missing, the
     method string is unknown, an intensive merge lacks valid
@@ -32010,6 +32237,17 @@ weight_method. Targets with no contribution weight have coverage 0.</p>
     carried_coverage, or a carried_coverage name is not the
     coverage of a value column.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><strong>TypeError</strong></a> – If weight_method is neither a WeightMethod nor a string.</p></li>
+</ul>
+</dd>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>df</strong> (<a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)"><em>pandas.DataFrame</em></a>)</p></li>
+<li><p><strong>geoid_column</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>value_columns</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>weight_method</strong> (<a class="reference internal" href="#siege_utilities.geo.crosswalk.relationship_types.WeightMethod" title="siege_utilities.geo.crosswalk.relationship_types.WeightMethod"><em>WeightMethod</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>aggregation_func</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a>)</p></li>
+<li><p><strong>intensive_variables</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>carried_coverage</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -32025,7 +32263,11 @@ weight_method. Targets with no contribution weight have coverage 0.</p>
 <span class="sig-prename descclassname"><span class="pre">siege_utilities.geo.crosswalk.crosswalk_processor.</span></span><span class="sig-name descname"><span class="pre">apply_crosswalk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">df</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source_year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2010</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_year</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2020</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geography_level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tract'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_fips</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">geoid_column</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'GEOID'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_columns</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weight_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WeightMethod.AREA</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aggregation_func</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'sum'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensive_variables</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">carried_coverage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/siege_utilities/geo/crosswalk/crosswalk_processor.html#apply_crosswalk"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.geo.crosswalk.crosswalk_processor.apply_crosswalk" title="Link to this definition"></a></dt>
 <dd><p>Apply a crosswalk to transform data from one boundary vintage to another.</p>
 <p>This is the main function for transforming data between Census years.
-It handles all relationship types (unchanged, splits, merges) automatically.</p>
+It handles all relationship types (unchanged, splits, merges) automatically.
+ACS margin-of-error columns (<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>) are combined by
+root-sum-of-squares of <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> with aggregation_func=’sum’, or
+excluded with a warning where that formula does not apply (#1477; see
+CrosswalkProcessor.transform).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -35373,8 +35615,11 @@ If None, overlays are skipped.</p></li>
 <dd class="field-even"><p>PlaceHistoryResult with lineage and overlay data.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – A CT county-equivalent, tract, block group, or block query
-    crosses the unsupported 2022 planning-region recode.</p>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – A CT county-equivalent, county subdivision, tract, block
+    group, or block query crosses the unsupported 2022 planning-region
+    recode; or an integer GEOID is queried across 2022. This function
+    takes no geography level, so it cannot restore an integer GEOID’s
+    lost leading zero; pass the GEOID as a zero-padded string.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#siege_utilities.geo.place_history.PlaceHistoryResult" title="siege_utilities.geo.place_history.PlaceHistoryResult"><em>PlaceHistoryResult</em></a></p>
@@ -43429,6 +43674,8 @@ from siege_utilities.geo.schemas.converters import gdf_to_schemas, schemas_to_or
 <dt class="sig sig-object py" id="siege_utilities.geo.schemas.DemographicSnapshotSchema.auto_populate_summaries">
 <span class="sig-name descname"><span class="pre">auto_populate_summaries</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.schemas.DemographicSnapshotSchema.auto_populate_summaries" title="Link to this definition"></a></dt>
 <dd><p>Auto-populate summary fields from values, mirroring Django save().</p>
+<p>An ACS jam value (for example <code class="docutils literal notranslate"><span class="pre">-666666666</span></code>, a suppressed estimate)
+is not a number: it leaves the summary field None (#1403).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -43655,6 +43902,8 @@ which plan was active on a given date.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.schemas.DistrictDemographicsSchema.auto_populate_race_from_values">
 <span class="sig-name descname"><span class="pre">auto_populate_race_from_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.schemas.DistrictDemographicsSchema.auto_populate_race_from_values" title="Link to this definition"></a></dt>
 <dd><p>Auto-populate race fields from Census variable codes if present.</p>
+<p>An ACS jam value (for example <code class="docutils literal notranslate"><span class="pre">-666666666</span></code>, a suppressed estimate)
+is not a number: it leaves the field None (#1403).</p>
 </dd></dl>
 
 </dd></dl>
@@ -44320,6 +44569,8 @@ foreign keys.  No Django dependency required.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.schemas.demographics.DemographicSnapshotSchema.auto_populate_summaries">
 <span class="sig-name descname"><span class="pre">auto_populate_summaries</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.schemas.demographics.DemographicSnapshotSchema.auto_populate_summaries" title="Link to this definition"></a></dt>
 <dd><p>Auto-populate summary fields from values, mirroring Django save().</p>
+<p>An ACS jam value (for example <code class="docutils literal notranslate"><span class="pre">-666666666</span></code>, a suppressed estimate)
+is not a number: it leaves the summary field None (#1403).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -44815,6 +45066,8 @@ Django dependency.  Geometry handled via GeoDataFrame/WKT in converters.</p>
 <dt class="sig sig-object py" id="siege_utilities.geo.schemas.redistricting.DistrictDemographicsSchema.auto_populate_race_from_values">
 <span class="sig-name descname"><span class="pre">auto_populate_race_from_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#siege_utilities.geo.schemas.redistricting.DistrictDemographicsSchema.auto_populate_race_from_values" title="Link to this definition"></a></dt>
 <dd><p>Auto-populate race fields from Census variable codes if present.</p>
+<p>An ACS jam value (for example <code class="docutils literal notranslate"><span class="pre">-666666666</span></code>, a suppressed estimate)
+is not a number: it leaves the field None (#1403).</p>
 </dd></dl>
 
 </dd></dl>
@@ -45599,7 +45852,15 @@ geography_type=’tract’,</p>
 <li><p><strong>geography_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geography level name</p></li>
 <li><p><strong>snapshots_df</strong> (<em>Optional</em><em>[</em><em>'pd.DataFrame'</em><em>]</em>) – Pre-loaded snapshots DataFrame with columns:
 boundary_id, year, values (dict column), moe_values (dict column).
-If None, loads from self.store.</p></li>
+If None, loads from self.store. Snapshots keep the Census API
+names (see <code class="docutils literal notranslate"><span class="pre">TemporalDemographicService.build_snapshots</span></code>), so
+the MOE of an ACS estimate <code class="docutils literal notranslate"><span class="pre">..._NNNE</span></code> is looked up under
+<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>; if that key is absent, under the variable’s own
+code, for snapshots that key MOEs by estimate. A stored MOE
+that is not a usable margin (text such as <code class="docutils literal notranslate"><span class="pre">&quot;***&quot;</span></code>, or a
+negative Census jam value) is reported as <code class="docutils literal notranslate"><span class="pre">None</span></code>, with one
+warning per call naming the variables affected; a numeric
+string is coerced.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -45656,7 +45917,9 @@ uses all columns except geoid_column and ‘NAME’.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>List of DemographicSnapshotSchema instances</p>
+<dd class="field-even"><p>List of DemographicSnapshotSchema instances. <code class="docutils literal notranslate"><span class="pre">values</span></code> and
+<code class="docutils literal notranslate"><span class="pre">moe_values</span></code> keep the API column names: estimates under
+<code class="docutils literal notranslate"><span class="pre">..._NNNE</span></code> and their MOEs under <code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference internal" href="#siege_utilities.geo.schemas.DemographicSnapshotSchema" title="siege_utilities.geo.schemas.DemographicSnapshotSchema">DemographicSnapshotSchema</a>]</p>
@@ -45911,7 +46174,15 @@ geography_type=’tract’,</p>
 <li><p><strong>geography_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Geography level name</p></li>
 <li><p><strong>snapshots_df</strong> (<em>Optional</em><em>[</em><em>'pd.DataFrame'</em><em>]</em>) – Pre-loaded snapshots DataFrame with columns:
 boundary_id, year, values (dict column), moe_values (dict column).
-If None, loads from self.store.</p></li>
+If None, loads from self.store. Snapshots keep the Census API
+names (see <code class="docutils literal notranslate"><span class="pre">TemporalDemographicService.build_snapshots</span></code>), so
+the MOE of an ACS estimate <code class="docutils literal notranslate"><span class="pre">..._NNNE</span></code> is looked up under
+<code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>; if that key is absent, under the variable’s own
+code, for snapshots that key MOEs by estimate. A stored MOE
+that is not a usable margin (text such as <code class="docutils literal notranslate"><span class="pre">&quot;***&quot;</span></code>, or a
+negative Census jam value) is reported as <code class="docutils literal notranslate"><span class="pre">None</span></code>, with one
+warning per call naming the variables affected; a numeric
+string is coerced.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -45968,7 +46239,9 @@ uses all columns except geoid_column and ‘NAME’.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>List of DemographicSnapshotSchema instances</p>
+<dd class="field-even"><p>List of DemographicSnapshotSchema instances. <code class="docutils literal notranslate"><span class="pre">values</span></code> and
+<code class="docutils literal notranslate"><span class="pre">moe_values</span></code> keep the API column names: estimates under
+<code class="docutils literal notranslate"><span class="pre">..._NNNE</span></code> and their MOEs under <code class="docutils literal notranslate"><span class="pre">..._NNNM</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference internal" href="#siege_utilities.geo.schemas.DemographicSnapshotSchema" title="siege_utilities.geo.schemas.DemographicSnapshotSchema">DemographicSnapshotSchema</a>]</p>
@@ -46343,7 +46616,13 @@ change_column=’B19013_001E_pct_change_2010_2020’</p>
 <li><p><strong>target_year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Year to normalize boundaries to (default: 2020)</p></li>
 <li><p><strong>normalize_boundaries</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True, apply crosswalks to normalize all years
 to target_year boundaries. Required for accurate comparisons.</p></li>
-<li><p><strong>include_moe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Include margin of error columns</p></li>
+<li><p><strong>include_moe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Include margin of error columns. With
+normalize_boundaries=True, each ACS MOE is combined by
+root-sum-of-squares of <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> over the source pieces of a
+target, sqrt(sum((w * MOE)**2)) (Census ACS handbook, 2020,
+chapter 8), assuming independent estimates and fixed allocation
+shares. The MOE of an estimate listed in intensive_columns is
+excluded with a warning (#1477; see CrosswalkProcessor.transform).</p></li>
 <li><p><strong>include_geometry</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True, include geometry from target year</p></li>
 <li><p><strong>dataset</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Census dataset (‘acs5’, ‘acs1’)</p></li>
 <li><p><strong>strict_years</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True (default), raise ValueError when any requested year
@@ -48699,7 +48978,13 @@ raises <code class="docutils literal notranslate"><span class="pre">CrosswalkUna
 <li><p><strong>target_year</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Year to normalize boundaries to (default: 2020)</p></li>
 <li><p><strong>normalize_boundaries</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True, apply crosswalks to normalize all years
 to target_year boundaries. Required for accurate comparisons.</p></li>
-<li><p><strong>include_moe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Include margin of error columns</p></li>
+<li><p><strong>include_moe</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Include margin of error columns. With
+normalize_boundaries=True, each ACS MOE is combined by
+root-sum-of-squares of <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">*</span> <span class="pre">MOE</span></code> over the source pieces of a
+target, sqrt(sum((w * MOE)**2)) (Census ACS handbook, 2020,
+chapter 8), assuming independent estimates and fixed allocation
+shares. The MOE of an estimate listed in intensive_columns is
+excluded with a warning (#1477; see CrosswalkProcessor.transform).</p></li>
 <li><p><strong>include_geometry</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True, include geometry from target year</p></li>
 <li><p><strong>dataset</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Census dataset (‘acs5’, ‘acs1’)</p></li>
 <li><p><strong>strict_years</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If True (default), raise ValueError when any requested year

@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>siege_utilities.geo.locale &mdash; Siege Utilities 7.0.0 documentation</title>
+  <title>siege_utilities.geo.locale &mdash; Siege Utilities 8.0.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=efe5be6f"></script>
+      <script src="../../../_static/documentation_options.js?v=f663eb4a"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/js/theme.js"></script>
@@ -4513,6 +4513,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#functions">Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#usage-examples">Usage Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#match-quality-by-provider">Match quality by provider</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#provider-batch-alignment-and-errors">Provider batch alignment and errors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../geocoding.html#unit-tests">Unit Tests</a></li>
 </ul>
@@ -6728,11 +6729,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -6897,11 +6900,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -7988,6 +7993,22 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ChartTypeRegistry.export_chart_type_config"><code class="docutils literal notranslate"><span class="pre">ChartTypeRegistry.export_chart_type_config()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id0"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id1"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id2"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id3"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#id4"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
@@ -7995,10 +8016,35 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec"><code class="docutils literal notranslate"><span class="pre">FrameSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.name"><code class="docutils literal notranslate"><span class="pre">FrameSpec.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.regions"><code class="docutils literal notranslate"><span class="pre">FrameSpec.regions</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.region_names"><code class="docutils literal notranslate"><span class="pre">FrameSpec.region_names()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.bounds"><code class="docutils literal notranslate"><span class="pre">FrameSpec.bounds()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.FrameSpec.__init__"><code class="docutils literal notranslate"><span class="pre">FrameSpec.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region"><code class="docutils literal notranslate"><span class="pre">Region</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.name"><code class="docutils literal notranslate"><span class="pre">Region.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.vertices"><code class="docutils literal notranslate"><span class="pre">Region.vertices</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.label_anchor"><code class="docutils literal notranslate"><span class="pre">Region.label_anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.weight"><code class="docutils literal notranslate"><span class="pre">Region.weight</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.anchor"><code class="docutils literal notranslate"><span class="pre">Region.anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Region.__init__"><code class="docutils literal notranslate"><span class="pre">Region.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.polygon_frame"><code class="docutils literal notranslate"><span class="pre">polygon_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.grid_frame"><code class="docutils literal notranslate"><span class="pre">grid_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.shelf_frame"><code class="docutils literal notranslate"><span class="pre">shelf_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.planogram_frame"><code class="docutils literal notranslate"><span class="pre">planogram_frame()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
@@ -8034,6 +8080,9 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -8047,6 +8096,20 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.render_html_report"><code class="docutils literal notranslate"><span class="pre">render_html_report()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.figure_to_data_uri"><code class="docutils literal notranslate"><span class="pre">figure_to_data_uri()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.export_arguments"><code class="docutils literal notranslate"><span class="pre">export_arguments()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.export_table"><code class="docutils literal notranslate"><span class="pre">export_table()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.table_to_dataframe"><code class="docutils literal notranslate"><span class="pre">table_to_dataframe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.register_report_fonts"><code class="docutils literal notranslate"><span class="pre">register_report_fonts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm"><code class="docutils literal notranslate"><span class="pre">Algorithm</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm.GREEDY"><code class="docutils literal notranslate"><span class="pre">Algorithm.GREEDY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.Algorithm.HUNGARIAN"><code class="docutils literal notranslate"><span class="pre">Algorithm.HUNGARIAN</span></code></a></li>
@@ -8097,12 +8160,29 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.ReportingConfigError"><code class="docutils literal notranslate"><span class="pre">ReportingConfigError</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.chart_generator">Charts and Visualization</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.ChartGenerator"><code class="docutils literal notranslate"><span class="pre">ChartGenerator</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id5"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id6"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id7"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id8"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#id9"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
@@ -8110,7 +8190,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_pie_chart"><code class="docutils literal notranslate"><span class="pre">create_pie_chart()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
@@ -8198,6 +8281,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.engines">Chart Engines</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8235,6 +8319,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_region_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_planogram_choropleth()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.DesignGeomsMixin"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a><ul>
@@ -8246,6 +8337,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8265,6 +8357,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a><ul>
@@ -8288,80 +8381,21 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#reports-and-documents">Reports and Documents</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_analytics_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_comprehensive_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_comprehensive_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_table_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_table_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_text_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_text_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_chart_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_chart_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_map_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_map_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_appendix"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_appendix()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.generate_pdf_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.generate_pdf_report()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#sorted-tables">Sorted tables</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_google_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_google_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_website_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_website_performance_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_custom_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_custom_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_monthly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_monthly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_quarterly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_quarterly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_campaign_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_campaign_performance_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.create_social_media_report"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.create_social_media_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_analytics_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_analytics_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_performance_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_performance_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_custom_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_custom_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_comprehensive_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_comprehensive_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_slide_section"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_slide_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_text_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_text_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_chart_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_chart_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_map_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_map_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_table_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_table_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_comparison_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_comparison_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_summary_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_summary_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.generate_powerpoint_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.generate_powerpoint_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_presentation_from_dataframe"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_presentation_from_dataframe()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.__init__"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_text_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_text_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_image_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_image_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_table"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_table()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.replace_placeholder"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.replace_placeholder()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.save"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.save()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.__init__"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.update_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.update_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.list_clients"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.list_clients()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.delete_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.delete_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_branding_from_template"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_branding_from_template()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.validate_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.validate_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.export_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.export_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.import_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.import_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_branding_summary"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_branding_summary()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../../../packages/reporting.html#module-siege_utilities.reporting.analytics">Analytics Reports</a><ul>
@@ -8499,6 +8533,14 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument"><code class="docutils literal notranslate"><span class="pre">Argument</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.headline"><code class="docutils literal notranslate"><span class="pre">Argument.headline</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.narrative"><code class="docutils literal notranslate"><span class="pre">Argument.narrative</span></code></a></li>
@@ -8510,6 +8552,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -9085,8 +9130,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">IntEnum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span><span class="p">,</span> <span class="n">Real</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">siege_utilities.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
@@ -9288,10 +9335,36 @@
         <span class="n">df</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
         <span class="n">geoid_col</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"geoid"</span><span class="p">,</span>
         <span class="n">locale_col</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"locale_code"</span><span class="p">,</span>
+        <span class="n">geography_level</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"LocaleIndex"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Build an index from a GEOID/locale-code frame.</span>
+
+<span class="sd">        When ``geography_level`` is given (e.g. ``"tract"``, ``"county"``) the</span>
+<span class="sd">        GEOIDs are normalized with :func:`normalize_geoid`, restoring the</span>
+<span class="sd">        leading zeros that a GEOID column read as int64/float would otherwise</span>
+<span class="sd">        drop (every lookup for states 01-09 missed, and float columns produced</span>
+<span class="sd">        ``"6037101100.0"`` keys — #1512). Rows whose GEOID cannot be normalized</span>
+<span class="sd">        to that level are skipped. When ``geography_level`` is ``None`` the</span>
+<span class="sd">        historical string behaviour is preserved, except that an integral</span>
+<span class="sd">        numeric value no longer carries a spurious ``.0`` suffix.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">siege_utilities.geo.geoid_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">normalize_geoid</span>
+
         <span class="n">mapping</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">iterrows</span><span class="p">():</span>
-            <span class="n">geoid</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="n">geoid_col</span><span class="p">])</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="n">geoid_col</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">geography_level</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">geoid</span> <span class="o">=</span> <span class="n">normalize_geoid</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">geography_level</span><span class="p">)</span>
+                <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
+                    <span class="k">continue</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="c1"># Drop a trailing ".0" from an integral float so a numeric</span>
+                <span class="c1"># column does not key on "6037101100.0".</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">Real</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">Integral</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span> <span class="ow">and</span> <span class="n">raw</span> <span class="o">==</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw</span><span class="p">):</span>
+                        <span class="n">raw</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+                <span class="n">geoid</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="n">locale_col</span><span class="p">])</span>
                 <span class="k">if</span> <span class="n">validate_locale_code</span><span class="p">(</span><span class="n">code</span><span class="p">):</span>
@@ -9364,7 +9437,8 @@
 
         <span class="c1"># Lazily projected copies (created on first classify call)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span> <span class="o">=</span> <span class="kc">None</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_align_input_crs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -9390,6 +9464,12 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ua</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="n">crs_string</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uc</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="n">crs_string</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_principal_cities</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_principal_cities</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_principal_cities</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="n">crs_string</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># GEOID lookup</span>
@@ -9693,7 +9773,6 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_projected</span><span class="p">()</span>
         <span class="n">proj_crs</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"EPSG:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_projection_crs</span><span class="si">}</span><span class="s2">"</span>
 
-        <span class="c1"># Build locale territory by intersecting polygon with UA/UC layers</span>
         <span class="n">poly_gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span>
             <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">]},</span> <span class="n">geometry</span><span class="o">=</span><span class="p">[</span><span class="n">polygon</span><span class="p">],</span>
             <span class="n">crs</span><span class="o">=</span><span class="sa">f</span><span class="s2">"EPSG:</span><span class="si">{</span><span class="n">settings</span><span class="o">.</span><span class="n">INPUT_CRS</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -9702,57 +9781,205 @@
         <span class="n">total_area</span> <span class="o">=</span> <span class="n">poly_proj</span><span class="o">.</span><span class="n">area</span>
 
         <span class="k">if</span> <span class="n">total_area</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">{</span><span class="s2">"locale_code"</span><span class="p">:</span> <span class="mi">43</span><span class="p">,</span> <span class="s2">"locale_label"</span><span class="p">:</span> <span class="n">RURAL_REMOTE</span><span class="o">.</span><span class="n">label</span><span class="p">}</span>
-
-        <span class="n">code_areas</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="c1"># A zero-area polygon has no locale territory to distribute.</span>
+            <span class="c1"># Respect the contract by refusing rather than inventing a code</span>
+            <span class="c1"># (previously it returned a majority-shaped dict for every method).</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"Cannot classify a zero-area polygon: it has no locale "</span>
+                <span class="s2">"territory to distribute (#1446)"</span>
+            <span class="p">)</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nces_proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">matches</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nces_proj</span><span class="o">.</span><span class="n">sindex</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">poly_proj</span><span class="p">,</span> <span class="n">predicate</span><span class="o">=</span><span class="s2">"intersects"</span><span class="p">)</span>
-            <span class="n">remaining</span> <span class="o">=</span> <span class="n">poly_proj</span>
-            <span class="k">for</span> <span class="n">position</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">matches</span><span class="p">):</span>
-                <span class="n">row</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nces_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">position</span><span class="p">]</span>
-                <span class="n">intersection</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"locale_code"</span><span class="p">])</span>
-                    <span class="n">code_areas</span><span class="p">[</span><span class="n">code</span><span class="p">]</span> <span class="o">=</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span>
-                    <span class="c1"># Apply the same first-row tie-break as point lookup.</span>
-                    <span class="n">remaining</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+            <span class="c1"># Published NCES boundaries already carry locale codes; area-weight</span>
+            <span class="c1"># them directly (dissolving overlaps so fractions do not exceed 1).</span>
+            <span class="n">code_areas</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_published_locale_areas</span><span class="p">(</span><span class="n">poly_proj</span><span class="p">,</span> <span class="n">total_area</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># Caller-supplied Census inputs: decompose the polygon into</span>
+            <span class="c1"># fragments with the SAME decision tree as classify_point.</span>
+            <span class="n">code_areas</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_computed_locale_areas</span><span class="p">(</span><span class="n">poly_proj</span><span class="p">)</span>
 
-        <span class="c1"># Intersect with UA polygons</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">ua_row</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="o">.</span><span class="n">iterrows</span><span class="p">():</span>
-                <span class="n">intersection</span> <span class="o">=</span> <span class="n">poly_proj</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">ua_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">intersection</span><span class="o">.</span><span class="n">is_empty</span><span class="p">:</span>
-                    <span class="c1"># Simplification: classify all UA intersections as suburb-large</span>
-                    <span class="c1"># A full implementation would check principal city overlap per fragment</span>
-                    <span class="n">code_areas</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="mi">21</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
-                    <span class="n">code_areas</span><span class="p">[</span><span class="mi">21</span><span class="p">]</span> <span class="o">+=</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span>
-
-        <span class="c1"># Intersect with UC polygons</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">uc_row</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span><span class="o">.</span><span class="n">iterrows</span><span class="p">():</span>
-                <span class="n">intersection</span> <span class="o">=</span> <span class="n">poly_proj</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">uc_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">intersection</span><span class="o">.</span><span class="n">is_empty</span><span class="p">:</span>
-                    <span class="n">code_areas</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="mi">31</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
-                    <span class="n">code_areas</span><span class="p">[</span><span class="mi">31</span><span class="p">]</span> <span class="o">+=</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span>
-
-        <span class="c1"># Remaining area is rural</span>
-        <span class="n">covered</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">code_areas</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
-        <span class="n">rural_area</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">total_area</span> <span class="o">-</span> <span class="n">covered</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">rural_area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">code_areas</span><span class="p">[</span><span class="mi">43</span><span class="p">]</span> <span class="o">=</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">43</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">rural_area</span>
-
-        <span class="c1"># Normalize to fractions</span>
-        <span class="n">distribution</span> <span class="o">=</span> <span class="p">{</span><span class="n">code</span><span class="p">:</span> <span class="n">area</span> <span class="o">/</span> <span class="n">total_area</span> <span class="k">for</span> <span class="n">code</span><span class="p">,</span> <span class="n">area</span> <span class="ow">in</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="c1"># Normalize to fractions. Fragments are dissolved as they are assigned,</span>
+        <span class="c1"># so the fractions sum to ~1.0.</span>
+        <span class="n">distribution</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">code</span><span class="p">:</span> <span class="n">area</span> <span class="o">/</span> <span class="n">total_area</span>
+            <span class="k">for</span> <span class="n">code</span><span class="p">,</span> <span class="n">area</span> <span class="ow">in</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="p">}</span>
 
         <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"majority"</span><span class="p">:</span>
             <span class="n">majority_code</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">distribution</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">distribution</span><span class="o">.</span><span class="n">get</span><span class="p">)</span>
             <span class="n">lc</span> <span class="o">=</span> <span class="n">locale_from_code</span><span class="p">(</span><span class="n">majority_code</span><span class="p">)</span>
             <span class="k">return</span> <span class="p">{</span><span class="s2">"locale_code"</span><span class="p">:</span> <span class="n">majority_code</span><span class="p">,</span> <span class="s2">"locale_label"</span><span class="p">:</span> <span class="n">lc</span><span class="o">.</span><span class="n">label</span><span class="p">}</span>
 
-        <span class="c1"># "distribution" or "area_weighted"</span>
+        <span class="c1"># "distribution" or "area_weighted": both return the area-weighted</span>
+        <span class="c1"># fraction of the polygon in each locale code.</span>
         <span class="k">return</span> <span class="n">distribution</span></div>
 
+
+    <span class="c1"># ------------------------------------------------------------------</span>
+    <span class="c1"># Polygon fragment helpers</span>
+    <span class="c1"># ------------------------------------------------------------------</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_city_code</span><span class="p">(</span><span class="n">pop</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""City subtype numeric code (11-13) by principal-city population."""</span>
+        <span class="k">if</span> <span class="n">pop</span> <span class="o">&gt;=</span> <span class="n">POPULATION_THRESHOLDS</span><span class="p">[</span><span class="s2">"large_city"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="mi">11</span>
+        <span class="k">if</span> <span class="n">pop</span> <span class="o">&gt;=</span> <span class="n">POPULATION_THRESHOLDS</span><span class="p">[</span><span class="s2">"midsize_city"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="mi">12</span>
+        <span class="k">return</span> <span class="mi">13</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_suburb_code</span><span class="p">(</span><span class="n">pop</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Suburb subtype numeric code (21-23) by Urbanized-Area population."""</span>
+        <span class="k">if</span> <span class="n">pop</span> <span class="o">&gt;=</span> <span class="n">POPULATION_THRESHOLDS</span><span class="p">[</span><span class="s2">"large_city"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="mi">21</span>
+        <span class="k">if</span> <span class="n">pop</span> <span class="o">&gt;=</span> <span class="n">POPULATION_THRESHOLDS</span><span class="p">[</span><span class="s2">"midsize_city"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="mi">22</span>
+        <span class="k">return</span> <span class="mi">23</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_layer_union</span><span class="p">(</span><span class="n">layer</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Dissolve a projected boundary layer to a single geometry, or None."""</span>
+        <span class="k">if</span> <span class="n">layer</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">layer</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">shapely.ops</span><span class="w"> </span><span class="kn">import</span> <span class="n">unary_union</span>
+
+        <span class="n">union</span> <span class="o">=</span> <span class="n">unary_union</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">layer</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">values</span><span class="p">))</span>
+        <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">union</span><span class="o">.</span><span class="n">is_empty</span> <span class="k">else</span> <span class="n">union</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_published_locale_areas</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">poly_proj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">total_area</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Area per locale code from published NCES locale polygons."""</span>
+        <span class="n">code_areas</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">matches</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nces_proj</span><span class="o">.</span><span class="n">sindex</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">poly_proj</span><span class="p">,</span> <span class="n">predicate</span><span class="o">=</span><span class="s2">"intersects"</span><span class="p">)</span>
+        <span class="n">remaining</span> <span class="o">=</span> <span class="n">poly_proj</span>
+        <span class="k">for</span> <span class="n">position</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">matches</span><span class="p">):</span>
+            <span class="n">row</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nces_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">position</span><span class="p">]</span>
+            <span class="n">intersection</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"locale_code"</span><span class="p">])</span>
+                <span class="n">code_areas</span><span class="p">[</span><span class="n">code</span><span class="p">]</span> <span class="o">=</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">intersection</span><span class="o">.</span><span class="n">area</span>
+                <span class="c1"># First row wins shared area, matching the point lookup.</span>
+                <span class="n">remaining</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+        <span class="n">rural_area</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">total_area</span> <span class="o">-</span> <span class="nb">sum</span><span class="p">(</span><span class="n">code_areas</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+        <span class="k">if</span> <span class="n">rural_area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">code_areas</span><span class="p">[</span><span class="mi">43</span><span class="p">]</span> <span class="o">=</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">43</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">rural_area</span>
+        <span class="k">return</span> <span class="n">code_areas</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_computed_locale_areas</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">poly_proj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Decompose a projected polygon into NCES locale fragments.</span>
+
+<span class="sd">        Mirrors ``classify_point``: Urbanized-Area territory is City (inside a</span>
+<span class="sd">        principal city, sized by that city's population) or Suburb (sized by</span>
+<span class="sd">        the UA population); Urban-Cluster territory outside a UA is Town by</span>
+<span class="sd">        distance to the nearest UA (10/35 mi bands); the remainder is Rural by</span>
+<span class="sd">        distance to the nearest UA (5/25 mi) or UC (2.5/10 mi). Each fragment</span>
+<span class="sd">        is removed from the remaining area as it is assigned, so overlapping</span>
+<span class="sd">        UA/UC layers never push the fractions above 1.</span>
+<span class="sd">        """</span>
+        <span class="n">code_areas</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="n">code</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">geom</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">geom</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">geom</span><span class="o">.</span><span class="n">is_empty</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="n">area</span> <span class="o">=</span> <span class="n">geom</span><span class="o">.</span><span class="n">area</span>
+            <span class="k">if</span> <span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">code_areas</span><span class="p">[</span><span class="n">code</span><span class="p">]</span> <span class="o">=</span> <span class="n">code_areas</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">area</span>
+
+        <span class="n">ua_union</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_layer_union</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="p">)</span>
+        <span class="n">uc_union</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_layer_union</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_uc_proj</span><span class="p">)</span>
+
+        <span class="n">remaining</span> <span class="o">=</span> <span class="n">poly_proj</span>
+
+        <span class="c1"># Step 1: Urbanized-Area territory -&gt; City / Suburb (subtype per feature).</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">position</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="p">)):</span>
+                <span class="n">ua_row</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">position</span><span class="p">]</span>
+                <span class="n">frag</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">ua_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">frag</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">or</span> <span class="n">frag</span><span class="o">.</span><span class="n">area</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="k">continue</span>
+
+                <span class="c1"># City fragments: parts of this UA inside a principal city,</span>
+                <span class="c1"># sized by each principal city's own population.</span>
+                <span class="n">suburb_frag</span> <span class="o">=</span> <span class="n">frag</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="k">for</span> <span class="n">pc_pos</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span><span class="p">)):</span>
+                        <span class="n">pc_row</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">pc_pos</span><span class="p">]</span>
+                        <span class="n">city_frag</span> <span class="o">=</span> <span class="n">suburb_frag</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">pc_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">city_frag</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">or</span> <span class="n">city_frag</span><span class="o">.</span><span class="n">area</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+                            <span class="k">continue</span>
+                        <span class="n">pop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_place_population</span><span class="p">(</span>
+                            <span class="bp">self</span><span class="o">.</span><span class="n">_pc_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[[</span><span class="n">pc_pos</span><span class="p">]]</span>
+                        <span class="p">)</span>
+                        <span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_city_code</span><span class="p">(</span><span class="n">pop</span><span class="p">),</span> <span class="n">city_frag</span><span class="p">)</span>
+                        <span class="n">suburb_frag</span> <span class="o">=</span> <span class="n">suburb_frag</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">pc_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+
+                <span class="c1"># The rest of this UA fragment is Suburb, sized by UA population.</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">suburb_frag</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">and</span> <span class="n">suburb_frag</span><span class="o">.</span><span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">ua_pop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_ua_population</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ua_proj</span><span class="o">.</span><span class="n">iloc</span><span class="p">[[</span><span class="n">position</span><span class="p">]])</span>
+                    <span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_suburb_code</span><span class="p">(</span><span class="n">ua_pop</span><span class="p">),</span> <span class="n">suburb_frag</span><span class="p">)</span>
+
+                <span class="n">remaining</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">ua_row</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">remaining</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">or</span> <span class="n">remaining</span><span class="o">.</span><span class="n">area</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">code_areas</span>
+
+        <span class="c1"># Step 2: Urban-Cluster territory outside any UA -&gt; Town by UA distance.</span>
+        <span class="k">if</span> <span class="n">uc_union</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">town_area</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">uc_union</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">town_area</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">and</span> <span class="n">town_area</span><span class="o">.</span><span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">ua_union</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">add</span><span class="p">(</span><span class="mi">33</span><span class="p">,</span> <span class="n">town_area</span><span class="p">)</span>  <span class="c1"># no UA anywhere -&gt; Town-Remote</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="c1"># NCES Town bands: Fringe &lt;=10 mi, Distant &lt;=35 mi to a UA</span>
+                    <span class="c1"># (the same 10.0/35.0 literals _classify_town uses).</span>
+                    <span class="n">b_fringe</span> <span class="o">=</span> <span class="n">ua_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="mf">10.0</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span><span class="p">)</span>
+                    <span class="n">b_distant</span> <span class="o">=</span> <span class="n">ua_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="mf">35.0</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span><span class="p">)</span>
+                    <span class="n">add</span><span class="p">(</span><span class="mi">31</span><span class="p">,</span> <span class="n">town_area</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">b_fringe</span><span class="p">))</span>
+                    <span class="n">add</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="n">town_area</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">b_distant</span><span class="p">)</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">b_fringe</span><span class="p">))</span>
+                    <span class="n">add</span><span class="p">(</span><span class="mi">33</span><span class="p">,</span> <span class="n">town_area</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">b_distant</span><span class="p">))</span>
+                <span class="n">remaining</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">uc_union</span><span class="p">)</span>
+
+        <span class="c1"># Step 3: Everything left is Rural, by distance to nearest UA and UC.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">remaining</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">and</span> <span class="n">remaining</span><span class="o">.</span><span class="n">area</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_add_rural_bands</span><span class="p">(</span><span class="n">remaining</span><span class="p">,</span> <span class="n">ua_union</span><span class="p">,</span> <span class="n">uc_union</span><span class="p">,</span> <span class="n">add</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">code_areas</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_add_rural_bands</span><span class="p">(</span><span class="n">geom</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ua_union</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">uc_union</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">add</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Split a rural geometry into Rural-Fringe/Distant/Remote (41/42/43).</span>
+
+<span class="sd">        Fringe = within 5 mi of a UA or 2.5 mi of a UC; Distant = within 25 mi</span>
+<span class="sd">        of a UA or 10 mi of a UC; Remote = beyond both. Matches</span>
+<span class="sd">        ``_classify_rural``.</span>
+<span class="sd">        """</span>
+        <span class="n">fringe</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">distant</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">ua_union</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">fringe</span> <span class="o">=</span> <span class="n">ua_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span>
+                <span class="n">DISTANCE_THRESHOLDS</span><span class="p">[</span><span class="s2">"fringe_max"</span><span class="p">]</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span>
+            <span class="p">)</span>
+            <span class="n">distant</span> <span class="o">=</span> <span class="n">ua_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span>
+                <span class="n">DISTANCE_THRESHOLDS</span><span class="p">[</span><span class="s2">"distant_max"</span><span class="p">]</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">uc_union</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># NCES rural-by-UC bands: Fringe &lt;=2.5 mi, Distant &lt;=10 mi to a UC</span>
+            <span class="c1"># (the same 2.5/10.0 literals _classify_rural uses).</span>
+            <span class="n">uc_fringe</span> <span class="o">=</span> <span class="n">uc_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="mf">2.5</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span><span class="p">)</span>
+            <span class="n">uc_distant</span> <span class="o">=</span> <span class="n">uc_union</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="mf">10.0</span> <span class="o">*</span> <span class="n">_METERS_PER_MILE</span><span class="p">)</span>
+            <span class="n">fringe</span> <span class="o">=</span> <span class="n">uc_fringe</span> <span class="k">if</span> <span class="n">fringe</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">fringe</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">uc_fringe</span><span class="p">)</span>
+            <span class="n">distant</span> <span class="o">=</span> <span class="n">uc_distant</span> <span class="k">if</span> <span class="n">distant</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">distant</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">uc_distant</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">fringe</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># No UA or UC anywhere within reach -&gt; all Rural-Remote.</span>
+            <span class="n">add</span><span class="p">(</span><span class="mi">43</span><span class="p">,</span> <span class="n">geom</span><span class="p">)</span>
+            <span class="k">return</span>
+
+        <span class="n">add</span><span class="p">(</span><span class="mi">41</span><span class="p">,</span> <span class="n">geom</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">fringe</span><span class="p">))</span>
+        <span class="n">add</span><span class="p">(</span><span class="mi">42</span><span class="p">,</span> <span class="n">geom</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">distant</span><span class="p">)</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">fringe</span><span class="p">))</span>
+        <span class="n">add</span><span class="p">(</span><span class="mi">43</span><span class="p">,</span> <span class="n">geom</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="n">distant</span><span class="p">))</span>
 
 <div class="viewcode-block" id="NCESLocaleClassifier.classify_polygons">
 <a class="viewcode-back" href="../../../packages/geo.html#siege_utilities.geo.NCESLocaleClassifier.classify_polygons">[docs]</a>

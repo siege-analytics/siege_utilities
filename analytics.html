@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Analytics &mdash; Siege Utilities 7.0.0 documentation</title>
+  <title>Analytics &mdash; Siege Utilities 8.0.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
 
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=efe5be6f"></script>
+      <script src="_static/documentation_options.js?v=f663eb4a"></script>
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/js/theme.js"></script>
@@ -4514,6 +4514,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="geocoding.html#functions">Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="geocoding.html#usage-examples">Usage Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="geocoding.html#match-quality-by-provider">Match quality by provider</a></li>
 <li class="toctree-l2"><a class="reference internal" href="geocoding.html#provider-batch-alignment-and-errors">Provider batch alignment and errors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="geocoding.html#unit-tests">Unit Tests</a></li>
 </ul>
@@ -6729,11 +6730,13 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -6898,11 +6901,13 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_width"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_width</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.logo_height"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.logo_height</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_sequential_stops"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_sequential_stops()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_color_contrast"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_color_contrast()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_font_name"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_font_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_path"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_path()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.validate_logo_dimensions"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.validate_logo_dimensions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_color_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_color_scheme()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_chart_channel_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_chart_channel_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_typography_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_typography_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.get_layout_scheme"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.get_layout_scheme()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/config.html#siege_utilities.config.models.branding_config.BrandingConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BrandingConfig.model_config</span></code></a></li>
@@ -7989,6 +7994,22 @@
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ChartTypeRegistry.export_chart_type_config"><code class="docutils literal notranslate"><span class="pre">ChartTypeRegistry.export_chart_type_config()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#id0"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#id1"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#id2"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#id3"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#id4"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
@@ -7996,10 +8017,35 @@
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec"><code class="docutils literal notranslate"><span class="pre">FrameSpec</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec.name"><code class="docutils literal notranslate"><span class="pre">FrameSpec.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec.regions"><code class="docutils literal notranslate"><span class="pre">FrameSpec.regions</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec.region_names"><code class="docutils literal notranslate"><span class="pre">FrameSpec.region_names()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec.bounds"><code class="docutils literal notranslate"><span class="pre">FrameSpec.bounds()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.FrameSpec.__init__"><code class="docutils literal notranslate"><span class="pre">FrameSpec.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region"><code class="docutils literal notranslate"><span class="pre">Region</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.name"><code class="docutils literal notranslate"><span class="pre">Region.name</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.vertices"><code class="docutils literal notranslate"><span class="pre">Region.vertices</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.label_anchor"><code class="docutils literal notranslate"><span class="pre">Region.label_anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.weight"><code class="docutils literal notranslate"><span class="pre">Region.weight</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.anchor"><code class="docutils literal notranslate"><span class="pre">Region.anchor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Region.__init__"><code class="docutils literal notranslate"><span class="pre">Region.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.polygon_frame"><code class="docutils literal notranslate"><span class="pre">polygon_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.grid_frame"><code class="docutils literal notranslate"><span class="pre">grid_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.shelf_frame"><code class="docutils literal notranslate"><span class="pre">shelf_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.planogram_frame"><code class="docutils literal notranslate"><span class="pre">planogram_frame()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.generate_chart_from_dataframe"><code class="docutils literal notranslate"><span class="pre">generate_chart_from_dataframe()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
@@ -8035,6 +8081,9 @@
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -8048,6 +8097,20 @@
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.render_html_report"><code class="docutils literal notranslate"><span class="pre">render_html_report()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.figure_to_data_uri"><code class="docutils literal notranslate"><span class="pre">figure_to_data_uri()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.export_arguments"><code class="docutils literal notranslate"><span class="pre">export_arguments()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.export_table"><code class="docutils literal notranslate"><span class="pre">export_table()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.table_to_dataframe"><code class="docutils literal notranslate"><span class="pre">table_to_dataframe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.register_report_fonts"><code class="docutils literal notranslate"><span class="pre">register_report_fonts()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Algorithm"><code class="docutils literal notranslate"><span class="pre">Algorithm</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Algorithm.GREEDY"><code class="docutils literal notranslate"><span class="pre">Algorithm.GREEDY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.Algorithm.HUNGARIAN"><code class="docutils literal notranslate"><span class="pre">Algorithm.HUNGARIAN</span></code></a></li>
@@ -8098,12 +8161,29 @@
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.ReportingConfigError"><code class="docutils literal notranslate"><span class="pre">ReportingConfigError</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#module-siege_utilities.reporting.chart_generator">Charts and Visualization</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.ChartGenerator"><code class="docutils literal notranslate"><span class="pre">ChartGenerator</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec"><code class="docutils literal notranslate"><span class="pre">RenderSpec</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.dpi"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.figsize"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.byte_cap"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.fmt"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#id5"><code class="docutils literal notranslate"><span class="pre">RenderSpec.channel</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#id6"><code class="docutils literal notranslate"><span class="pre">RenderSpec.dpi</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#id7"><code class="docutils literal notranslate"><span class="pre">RenderSpec.figsize</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#id8"><code class="docutils literal notranslate"><span class="pre">RenderSpec.byte_cap</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#id9"><code class="docutils literal notranslate"><span class="pre">RenderSpec.fmt</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.for_channel"><code class="docutils literal notranslate"><span class="pre">RenderSpec.for_channel()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.save_figure"><code class="docutils literal notranslate"><span class="pre">RenderSpec.save_figure()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.RenderSpec.__init__"><code class="docutils literal notranslate"><span class="pre">RenderSpec.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_bar_chart"><code class="docutils literal notranslate"><span class="pre">create_bar_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_bivariate_choropleth"><code class="docutils literal notranslate"><span class="pre">create_bivariate_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_choropleth_map"><code class="docutils literal notranslate"><span class="pre">create_choropleth_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_dashboard"><code class="docutils literal notranslate"><span class="pre">create_dashboard()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">create_facet_grid()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_dot_plot"><code class="docutils literal notranslate"><span class="pre">create_dot_plot()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_flow_map"><code class="docutils literal notranslate"><span class="pre">create_flow_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_heatmap"><code class="docutils literal notranslate"><span class="pre">create_heatmap()</span></code></a></li>
@@ -8111,7 +8191,10 @@
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_line_chart"><code class="docutils literal notranslate"><span class="pre">create_line_chart()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_marker_map"><code class="docutils literal notranslate"><span class="pre">create_marker_map()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_pie_chart"><code class="docutils literal notranslate"><span class="pre">create_pie_chart()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">create_planogram_choropleth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">create_region_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_scatter_plot"><code class="docutils literal notranslate"><span class="pre">create_scatter_plot()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">create_schematic_choropleth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_sparkline"><code class="docutils literal notranslate"><span class="pre">create_sparkline()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_panel"><code class="docutils literal notranslate"><span class="pre">create_status_panel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.chart_generator.create_status_strip"><code class="docutils literal notranslate"><span class="pre">create_status_strip()</span></code></a></li>
@@ -8199,6 +8282,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#module-siege_utilities.reporting.engines">Chart Engines</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8236,6 +8320,13 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_schematic_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_schematic_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_region_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_region_choropleth()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.SchematicChartMixin.create_planogram_choropleth"><code class="docutils literal notranslate"><span class="pre">SchematicChartMixin.create_planogram_choropleth()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.DesignGeomsMixin"><code class="docutils literal notranslate"><span class="pre">DesignGeomsMixin</span></code></a><ul>
@@ -8247,6 +8338,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.IMAGE_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.IMAGE_OUTPUTS</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.__init__"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.__init__()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.save_figure_as_vector"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.save_figure_as_vector()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.base_engine.BaseChartEngine.create_chart_with_caption"><code class="docutils literal notranslate"><span class="pre">BaseChartEngine.create_chart_with_caption()</span></code></a></li>
@@ -8266,6 +8358,7 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_convergence_diagram"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_convergence_diagram()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dashboard"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dashboard()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_dataframe_summary_charts"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_dataframe_summary_charts()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.composite_engine.CompositeChartMixin.create_facet_grid"><code class="docutils literal notranslate"><span class="pre">CompositeChartMixin.create_facet_grid()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.engines.map_engine.MapChartMixin"><code class="docutils literal notranslate"><span class="pre">MapChartMixin</span></code></a><ul>
@@ -8289,80 +8382,21 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#reports-and-documents">Reports and Documents</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_analytics_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.create_comprehensive_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.create_comprehensive_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_table_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_table_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_text_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_text_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_chart_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_chart_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_map_section"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_map_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.add_appendix"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.add_appendix()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator.generate_pdf_report"><code class="docutils literal notranslate"><span class="pre">ReportGenerator.generate_pdf_report()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#sorted-tables">Sorted tables</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.ReportGenerator"><code class="docutils literal notranslate"><span class="pre">ReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.report_generator.TableRowTooTallError"><code class="docutils literal notranslate"><span class="pre">TableRowTooTallError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_google_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_google_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_website_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_website_performance_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_custom_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_custom_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_monthly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_monthly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_quarterly_analytics_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_quarterly_analytics_report()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.analytics_reports.AnalyticsReportGenerator.create_campaign_performance_report"><code class="docutils literal notranslate"><span class="pre">AnalyticsReportGenerator.create_campaign_performance_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.social_media_reports.SocialMediaReportGenerator.create_social_media_report"><code class="docutils literal notranslate"><span class="pre">SocialMediaReportGenerator.create_social_media_report()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.__init__"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_analytics_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_analytics_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_performance_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_performance_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_custom_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_custom_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_comprehensive_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_comprehensive_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_slide_section"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_slide_section()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_text_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_text_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_chart_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_chart_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_map_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_map_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_table_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_table_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_comparison_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_comparison_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.add_summary_slide"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.add_summary_slide()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.generate_powerpoint_presentation"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.generate_powerpoint_presentation()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.powerpoint_generator.PowerPointGenerator.create_presentation_from_dataframe"><code class="docutils literal notranslate"><span class="pre">PowerPointGenerator.create_presentation_from_dataframe()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter"><code class="docutils literal notranslate"><span class="pre">IDMLExporter</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.__init__"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_text_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_text_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_image_frame"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_image_frame()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.add_table"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.add_table()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.replace_placeholder"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.replace_placeholder()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.IDMLExporter.save"><code class="docutils literal notranslate"><span class="pre">IDMLExporter.save()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.idml_export.export_report_idml"><code class="docutils literal notranslate"><span class="pre">export_report_idml()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.BrandingColorError"><code class="docutils literal notranslate"><span class="pre">BrandingColorError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.BrandingConfigError"><code class="docutils literal notranslate"><span class="pre">BrandingConfigError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.__init__"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.__init__()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.update_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.update_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.list_clients"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.list_clients()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.delete_client_branding"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.delete_client_branding()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.create_branding_from_template"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.create_branding_from_template()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.validate_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.validate_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.export_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.export_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.import_branding_config"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.import_branding_config()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingManager.get_branding_summary"><code class="docutils literal notranslate"><span class="pre">ClientBrandingManager.get_branding_summary()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.client_branding.ClientBrandingNotFoundError"><code class="docutils literal notranslate"><span class="pre">ClientBrandingNotFoundError</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="packages/reporting.html#module-siege_utilities.reporting.analytics">Analytics Reports</a><ul>
@@ -8500,6 +8534,14 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.TableType.BANNER"><code class="docutils literal notranslate"><span class="pre">TableType.BANNER</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink"><code class="docutils literal notranslate"><span class="pre">ReportLink</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.label"><code class="docutils literal notranslate"><span class="pre">ReportLink.label</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.url"><code class="docutils literal notranslate"><span class="pre">ReportLink.url</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.kind"><code class="docutils literal notranslate"><span class="pre">ReportLink.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.id"><code class="docutils literal notranslate"><span class="pre">ReportLink.id</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.ReportLink.__init__"><code class="docutils literal notranslate"><span class="pre">ReportLink.__init__()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument"><code class="docutils literal notranslate"><span class="pre">Argument</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.headline"><code class="docutils literal notranslate"><span class="pre">Argument.headline</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.narrative"><code class="docutils literal notranslate"><span class="pre">Argument.narrative</span></code></a></li>
@@ -8511,6 +8553,9 @@
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.base_note"><code class="docutils literal notranslate"><span class="pre">Argument.base_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.source_note"><code class="docutils literal notranslate"><span class="pre">Argument.source_note</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.tags"><code class="docutils literal notranslate"><span class="pre">Argument.tags</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.links"><code class="docutils literal notranslate"><span class="pre">Argument.links</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.caption"><code class="docutils literal notranslate"><span class="pre">Argument.caption</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.honesty_tag"><code class="docutils literal notranslate"><span class="pre">Argument.honesty_tag</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="packages/reporting.html#siege_utilities.reporting.pages.page_models.Argument.__init__"><code class="docutils literal notranslate"><span class="pre">Argument.__init__()</span></code></a></li>
 </ul>
 </li>
@@ -9225,9 +9270,40 @@ Snowflake connectors, and Google Workspace write APIs
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>df</strong> (<em>pd.DataFrame</em>) – Pandas DataFrame to upload</p></li>
-<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Target table name</p></li>
-<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Target database (uses default if not specified)</p></li>
-<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Target schema (uses default if not specified)</p></li>
+<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Target table name. Snowflake stores an unquoted name
+in upper case and resolves it case-insensitively (#1421). A
+plain name (letters, digits and underscores) written all in
+lower case or all in upper case is resolved that way:
+<code class="docutils literal notranslate"><span class="pre">&quot;events&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;EVENTS&quot;</span></code> both address <code class="docutils literal notranslate"><span class="pre">EVENTS</span></code>. A
+plain name in mixed case keeps its case and is sent quoted:
+<code class="docutils literal notranslate"><span class="pre">&quot;MyTable&quot;</span></code> addresses the case-sensitive <code class="docutils literal notranslate"><span class="pre">MyTable</span></code>, not
+<code class="docutils literal notranslate"><span class="pre">MYTABLE</span></code> as an unquoted name in SQL (or 3.23.0) would;
+write it in one case to reach <code class="docutils literal notranslate"><span class="pre">MYTABLE</span></code>. To
+address an object whose stored name is lower case, such as a
+table this connector created from 4.0.0 to 7.0.0, pass the name
+in double quotes: <code class="docutils literal notranslate"><span class="pre">'&quot;events&quot;'</span></code>. With the default
+<code class="docutils literal notranslate"><span class="pre">auto_create_table=True</span></code> a plain name does not fail for such
+a table: <code class="docutils literal notranslate"><span class="pre">upload_dataframe(df,</span> <span class="pre">&quot;events&quot;)</span></code> creates and loads
+a new table <code class="docutils literal notranslate"><span class="pre">EVENTS</span></code> (with <code class="docutils literal notranslate"><span class="pre">overwrite=True</span></code> as well), and
+the existing <code class="docutils literal notranslate"><span class="pre">&quot;events&quot;</span></code> table keeps its old rows. With
+<code class="docutils literal notranslate"><span class="pre">auto_create_table=False</span></code> it raises, because <code class="docutils literal notranslate"><span class="pre">EVENTS</span></code>
+does not exist. When a plain lower-case name is resolved this
+way, the connector runs one <code class="docutils literal notranslate"><span class="pre">INFORMATION_SCHEMA</span></code> query for a
+table stored under the lower-case spelling and, if there is
+one, logs a warning naming both tables; it does not raise. If
+that query fails with a Snowflake connector error (including
+<code class="docutils literal notranslate"><span class="pre">InterfaceError</span></code> for a closed cursor) or its result cannot
+be read, the upload goes ahead without the warning (logged at
+DEBUG). A
+quoted name is used exactly and may contain spaces, but no
+double quote or character that is not printable. Either kind
+of name may be at most 255 characters. DataFrame column labels
+are not resolved this way; they keep their exact case (see
+<code class="docutils literal notranslate"><span class="pre">overwrite</span></code>).</p></li>
+<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Target database (uses default if not specified),
+resolved like <code class="docutils literal notranslate"><span class="pre">table_name</span></code>.</p></li>
+<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Target schema (uses default if not specified), resolved
+like <code class="docutils literal notranslate"><span class="pre">table_name</span></code>.</p></li>
 <li><p><strong>auto_create_table</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether to automatically create table if it doesn’t exist</p></li>
 <li><p><strong>overwrite</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – <p>Replace the table’s rows with <code class="docutils literal notranslate"><span class="pre">df</span></code>. The existing
 table is never dropped or truncated before the new rows are
@@ -9313,6 +9389,11 @@ also leave one behind; find them with
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ImportError" title="(in Python v3.15)"><strong>ImportError</strong></a> – If pandas is not available.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ConnectionError" title="(in Python v3.15)"><strong>ConnectionError</strong></a> – If not connected and connection fails.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">table_name</span></code> is not a valid name, before any SQL.
+    An invalid <code class="docutils literal notranslate"><span class="pre">database</span></code> or <code class="docutils literal notranslate"><span class="pre">schema</span></code> name raises
+    <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>, as any other upload failure does, also
+    before any SQL: both names are checked before <code class="docutils literal notranslate"><span class="pre">USE</span>
+&#160;&#160;&#160; <span class="pre">DATABASE</span></code>.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – If the upload fails, wrapping the SDK’s
     <code class="docutils literal notranslate"><span class="pre">DatabaseError</span></code> family (including <code class="docutils literal notranslate"><span class="pre">ProgrammingError</span></code> and
     <code class="docutils literal notranslate"><span class="pre">OperationalError</span></code>) and <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. With
@@ -9367,18 +9448,26 @@ also leave one behind; find them with
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Name of the table</p></li>
-<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Database name (uses default if not specified)</p></li>
-<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Schema name (uses default if not specified)</p></li>
+<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Name of the table. Resolved as in <code class="docutils literal notranslate"><span class="pre">upload_dataframe</span></code>:
+a plain lower- or upper-case name as an unquoted name, a
+mixed-case name with its case, and a name in double quotes
+exactly (#1421).</p></li>
+<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Database name (uses default if not specified),
+resolved the same way.</p></li>
+<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Schema name (uses default if not specified), resolved
+the same way.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Dictionary with table information</p>
+<dd class="field-even"><p>Dictionary with table information. <code class="docutils literal notranslate"><span class="pre">name</span></code> is <code class="docutils literal notranslate"><span class="pre">table_name</span></code> as
+given.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ConnectionError" title="(in Python v3.15)"><strong>ConnectionError</strong></a> – If not connected and connection fails.</p></li>
-<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – If the query fails.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">table_name</span></code> is not a valid name, before any SQL.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – If the query fails, or <code class="docutils literal notranslate"><span class="pre">database</span></code> or <code class="docutils literal notranslate"><span class="pre">schema</span></code> is
+    not a valid name (checked before any SQL).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -9394,8 +9483,10 @@ also leave one behind; find them with
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Database name (uses default if not specified)</p></li>
-<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Schema name (uses default if not specified)</p></li>
+<li><p><strong>database</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Database name (uses default if not specified),
+resolved as in <code class="docutils literal notranslate"><span class="pre">upload_dataframe</span></code> (#1421).</p></li>
+<li><p><strong>schema</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Schema name (uses default if not specified), resolved
+the same way.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -9404,7 +9495,8 @@ also leave one behind; find them with
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ConnectionError" title="(in Python v3.15)"><strong>ConnectionError</strong></a> – If not connected and connection fails.</p></li>
-<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – If the query fails.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – If the query fails, or <code class="docutils literal notranslate"><span class="pre">database</span></code> or <code class="docutils literal notranslate"><span class="pre">schema</span></code> is
+    not a valid name (checked before any SQL).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -9437,7 +9529,11 @@ also leave one behind; find them with
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>df</strong> (<em>pd.DataFrame</em>) – Pandas DataFrame to upload.</p></li>
-<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Target table name.</p></li>
+<li><p><strong>table_name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Target table name, resolved as in
+<a class="reference internal" href="packages/analytics.html#siege_utilities.analytics.SnowflakeConnector.upload_dataframe" title="siege_utilities.analytics.SnowflakeConnector.upload_dataframe"><code class="xref py py-meth docutils literal notranslate"><span class="pre">SnowflakeConnector.upload_dataframe()</span></code></a> (#1421): a plain
+lower-case or upper-case name addresses the upper-case stored
+name, and a table stored in lower case is reached only by passing
+the name in double quotes, such as <code class="docutils literal notranslate"><span class="pre">'&quot;events&quot;'</span></code>.</p></li>
 <li><p><strong>config_file</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference internal" href="packages/conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a><em> | </em><em>None</em>) – Path to configuration file (optional).</p></li>
 <li><p><strong>**kwargs</strong> – Forwarded to SnowflakeConnector.upload_dataframe().
 See that method for accepted parameters.</p></li>
@@ -9501,17 +9597,21 @@ See that method for accepted parameters.</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.analytics.GoogleWorkspaceClient.from_oauth">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_oauth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">token_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'urn:ietf:wg:oauth:2.0:oob'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scopes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_workspace.html#GoogleWorkspaceClient.from_oauth"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.GoogleWorkspaceClient.from_oauth" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_oauth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">token_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scopes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_workspace.html#GoogleWorkspaceClient.from_oauth"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.GoogleWorkspaceClient.from_oauth" title="Link to this definition"></a></dt>
 <dd><p>Authenticate via OAuth2 interactive flow.</p>
 <p>If <em>token_file</em> exists and contains a valid/refreshable token,
 no browser interaction is needed.</p>
+<p>Leave <em>redirect_uri</em> as <code class="docutils literal notranslate"><span class="pre">None</span></code>: desktop authorization uses a
+localhost loopback redirect. The retired out-of-band URI
+<code class="docutils literal notranslate"><span class="pre">urn:ietf:wg:oauth:2.0:oob</span></code> is ignored with a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>
+(#2094).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>client_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
 <li><p><strong>client_secret</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
 <li><p><strong>token_file</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference internal" href="packages/conf.html#siege_utilities.conf.Path" title="pathlib.Path"><em>Path</em></a><em> | </em><em>None</em>)</p></li>
-<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>scopes</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
 </ul>
 </dd>
@@ -12519,11 +12619,13 @@ same columns.</p>
 <h2>Google Analytics<a class="headerlink" href="#google-analytics" title="Link to this heading"></a></h2>
 <p id="module-siege_utilities.analytics.google_analytics">Google Analytics Integration Module</p>
 <p>This module provides comprehensive Google Analytics integration capabilities:
-- Connect to GA accounts via OAuth2
-- Retrieve data from GA4 and Universal Analytics
+- Connect to GA accounts via OAuth2 or a service account
+- Retrieve data from GA4 properties
 - Save data as Pandas or Spark dataframes
 - Associate GA accounts with client profiles
 - Batch data retrieval and processing</p>
+<p>Universal Analytics is not supported: Google shut down the Universal Analytics
+API in July 2024, so UA requests can no longer return data.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">GoogleAnalyticsConnector</span></span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#GoogleAnalyticsConnector"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector" title="Link to this definition"></a></dt>
@@ -12531,14 +12633,17 @@ same columns.</p>
 <p>Google Analytics connection and data retrieval manager.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'urn:ietf:wg:oauth:2.0:oob'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'oauth2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">service_account_data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#GoogleAnalyticsConnector.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.__init__" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'oauth2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">service_account_data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#GoogleAnalyticsConnector.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.__init__" title="Link to this definition"></a></dt>
 <dd><p>Initialize Google Analytics connector.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>client_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 client ID from Google Cloud Console (for OAuth2)</p></li>
 <li><p><strong>client_secret</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 client secret from Google Cloud Console (for OAuth2)</p></li>
-<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 redirect URI (for OAuth2)</p></li>
+<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – OAuth2 redirect URI (for OAuth2). Leave as <code class="docutils literal notranslate"><span class="pre">None</span></code>:
+desktop authorization uses a localhost loopback redirect. The
+retired out-of-band URI <code class="docutils literal notranslate"><span class="pre">urn:ietf:wg:oauth:2.0:oob</span></code> is
+ignored with a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>.</p></li>
 <li><p><strong>auth_method</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Authentication method (“oauth2” or “service_account”)</p></li>
 <li><p><strong>service_account_data</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>) – Service account credentials dict (for service account auth)</p></li>
 </ul>
@@ -12626,27 +12731,27 @@ retrieved using offsets, even when the total exceeds this.</p></li>
 <dl class="py method">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.get_ua_data">
 <span class="sig-name descname"><span class="pre">get_ua_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">view_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metrics</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dimensions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_results</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#GoogleAnalyticsConnector.get_ua_data"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.get_ua_data" title="Link to this definition"></a></dt>
-<dd><p>Retrieve data from Universal Analytics.</p>
+<dd><p>Universal Analytics retrieval is no longer supported.</p>
+<p>Google shut down the Universal Analytics API in July 2024, so there is
+no API left to query. The method is kept so existing callers get a
+clear error instead of an <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> or a Google API failure.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>view_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – UA view ID</p></li>
-<li><p><strong>start_date</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Start date (YYYY-MM-DD)</p></li>
-<li><p><strong>end_date</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – End date (YYYY-MM-DD)</p></li>
-<li><p><strong>metrics</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – List of metrics to retrieve</p></li>
-<li><p><strong>dimensions</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – List of dimensions to retrieve</p></li>
-<li><p><strong>max_results</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Maximum results to retrieve</p></li>
+<li><p><strong>view_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – UA view ID (unused)</p></li>
+<li><p><strong>start_date</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Start date (unused)</p></li>
+<li><p><strong>end_date</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – End date (unused)</p></li>
+<li><p><strong>metrics</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Metrics (unused)</p></li>
+<li><p><strong>dimensions</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Dimensions (unused)</p></li>
+<li><p><strong>max_results</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Maximum results (unused)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Pandas DataFrame with UA data</p>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#NotImplementedError" title="(in Python v3.15)"><strong>NotImplementedError</strong></a> – Always, naming the UA API shutdown. Query a
+    GA4 property with <a class="reference internal" href="packages/analytics.html#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.get_ga4_data" title="siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.get_ga4_data"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_ga4_data()</span></code></a> instead.</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">start_date</span></code> / <code class="docutils literal notranslate"><span class="pre">end_date</span></code> is not a valid
-    <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code> date or recognized GA relative keyword.</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)">pandas.DataFrame</a></p>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame" title="(in pandas v3.1)">pandas.DataFrame</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -12703,8 +12808,19 @@ retrieved using offsets, even when the total exceeds this.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.batch_retrieve_ga_data">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">batch_retrieve_ga_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metrics</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dimensions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_format</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pandas'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'output/ga_data'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#batch_retrieve_ga_data"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.batch_retrieve_ga_data" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">batch_retrieve_ga_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end_date</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metrics</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dimensions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_format</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'pandas'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'output/ga_data'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#batch_retrieve_ga_data"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.batch_retrieve_ga_data" title="Link to this definition"></a></dt>
 <dd><p>Batch retrieve GA data for all accounts associated with a client.</p>
+<p>Each account authenticates with the credential kind its profile records,
+or the kind inferred from its credential file.</p>
+<p>These failures are recorded for the account in <code class="docutils literal notranslate"><span class="pre">errors</span></code> and the batch
+moves on to the next account: a Google authentication error (including
+<code class="docutils literal notranslate"><span class="pre">RefreshError</span></code>) or API error, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">KeyError</span></code> (for
+example a credential file that is malformed JSON, not a JSON object, or
+missing fields), an <code class="docutils literal notranslate"><span class="pre">OSError</span></code>, a <code class="docutils literal notranslate"><span class="pre">ua</span></code> or unknown <code class="docutils literal notranslate"><span class="pre">account_type</span></code>,
+and a missing credentials file. Any other exception stops the batch. In
+particular, the <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> that <code class="xref py py-meth docutils literal notranslate"><span class="pre">get_ga4_data()</span></code> raises for an
+incomplete report propagates out of the batch and the summary for the
+accounts already processed is not returned.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -12715,10 +12831,13 @@ retrieved using offsets, even when the total exceeds this.</p></li>
 <li><p><strong>dimensions</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><em>List</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – List of dimensions to retrieve</p></li>
 <li><p><strong>output_format</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Output format (pandas, spark, or both)</p></li>
 <li><p><strong>output_directory</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Directory to save output files</p></li>
+<li><p><strong>config_directory</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – Config root the profiles were saved under; defaults
+to ~/.siege_utilities, as in <a class="reference internal" href="packages/analytics.html#siege_utilities.analytics.google_analytics.save_ga_account_profile" title="siege_utilities.analytics.google_analytics.save_ga_account_profile"><code class="xref py py-func docutils literal notranslate"><span class="pre">save_ga_account_profile()</span></code></a></p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Dictionary with retrieval results</p>
+<dd class="field-even"><p>Dictionary with retrieval results. <code class="docutils literal notranslate"><span class="pre">success</span></code> is False when any
+account failed; <code class="docutils literal notranslate"><span class="pre">errors</span></code> names each failed account.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>]</p>
@@ -12728,22 +12847,38 @@ retrieved using offsets, even when the total exceeds this.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.create_ga_account_profile">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">create_ga_account_profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ga_property_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ga4'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credentials_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#create_ga_account_profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.create_ga_account_profile" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">create_ga_account_profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ga_property_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ga4'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credentials_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credential_kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#create_ga_account_profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.create_ga_account_profile" title="Link to this definition"></a></dt>
 <dd><p>Create a Google Analytics account profile linked to a client.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>client_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Client ID from client management system</p></li>
-<li><p><strong>ga_property_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Google Analytics property ID</p></li>
-<li><p><strong>account_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Type of GA account (ga4, ua, or both)</p></li>
-<li><p><strong>credentials_file</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Path to OAuth credentials file</p></li>
+<li><p><strong>ga_property_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – GA4 property ID</p></li>
+<li><p><strong>account_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – <code class="docutils literal notranslate"><span class="pre">'ga4'</span></code>. <code class="docutils literal notranslate"><span class="pre">'both'</span></code> is accepted and treated as GA4,
+with a warning, because Universal Analytics no longer exists.</p></li>
+<li><p><strong>credentials_file</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Path to the credential JSON: either an OAuth
+authorized-user token (as written by
+<a class="reference internal" href="packages/analytics.html#siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.authenticate" title="siege_utilities.analytics.google_analytics.GoogleAnalyticsConnector.authenticate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GoogleAnalyticsConnector.authenticate()</span></code></a>) or a service-account
+key file.</p></li>
+<li><p><strong>credential_kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – <code class="docutils literal notranslate"><span class="pre">'oauth-token'</span></code>, <code class="docutils literal notranslate"><span class="pre">'service-account'</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">None</span></code> the kind is inferred when the batch runs: a JSON file
+with <code class="docutils literal notranslate"><span class="pre">&quot;type&quot;:</span> <span class="pre">&quot;service_account&quot;</span></code> is a service-account key, and
+anything else is treated as an OAuth authorized-user token.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>GA account profile dictionary</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>]</p>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#NotImplementedError" title="(in Python v3.15)"><strong>NotImplementedError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">account_type</span></code> is <code class="docutils literal notranslate"><span class="pre">'ua'</span></code>; Google shut down
+    the Universal Analytics API in July 2024.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">account_type</span></code> or <code class="docutils literal notranslate"><span class="pre">credential_kind</span></code> is not one of
+    the values above.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -12780,14 +12915,16 @@ surface. Use the explicit two-step path instead:</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="siege_utilities.analytics.google_analytics.create_ga_connector_with_oauth2">
-<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">create_ga_connector_with_oauth2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'urn:ietf:wg:oauth:2.0:oob'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#create_ga_connector_with_oauth2"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.create_ga_connector_with_oauth2" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">siege_utilities.analytics.google_analytics.</span></span><span class="sig-name descname"><span class="pre">create_ga_connector_with_oauth2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">redirect_uri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/siege_utilities/analytics/google_analytics.html#create_ga_connector_with_oauth2"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#siege_utilities.analytics.google_analytics.create_ga_connector_with_oauth2" title="Link to this definition"></a></dt>
 <dd><p>Create a GoogleAnalyticsConnector using OAuth2 authentication.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>client_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 client ID from Google Cloud Console</p></li>
 <li><p><strong>client_secret</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 client secret from Google Cloud Console</p></li>
-<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – OAuth2 redirect URI</p></li>
+<li><p><strong>redirect_uri</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – OAuth2 redirect URI. Leave as <code class="docutils literal notranslate"><span class="pre">None</span></code> to use the
+localhost loopback redirect; the retired out-of-band URI is ignored
+with a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
