@@ -111,6 +111,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now `limit=0` is an explicit zero-row request (returns empty, no fetch)
   and `limit=None` means no limit, matching the cross-provider convention
   (#1834).
+- `config.paths._env_path` wrongly refused EVERY operator env var that
+  resolved outside `$HOME`, so a container/Airflow mount like
+  `SIEGE_CACHE=/data/cache` was silently replaced by a `~`-default while
+  `config.constants` honoured it — one env var, two directories (#1547).
+  An explicit operator path is now honoured wherever it resolves; the
+  traversal protection is narrowed to refusing a `..` path-traversal
+  component (still overridable with `SIEGE_ALLOW_UNSAFE_PATHS=1`).
 
 - The Snowflake connector's per-call database/schema override
   (`upload_dataframe`, `get_table_info`, `list_tables`) issued

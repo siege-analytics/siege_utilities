@@ -201,9 +201,13 @@ def test_env_path_guards_without_home(monkeypatch):
         from siege_utilities.config.paths import _env_path
 
         fallback = Path("fallback")
+        # #1547: an explicit operator path is honoured even without a
+        # resolvable HOME (no '..', no crash from the removed home lookup).
         os.environ["SIEGE_CACHE"] = "/etc"
-        assert _env_path("SIEGE_CACHE", lambda: fallback) == fallback
-        os.environ["SIEGE_CACHE"] = "~/cache"
+        assert _env_path("SIEGE_CACHE", lambda: fallback) == Path("/etc")
+        # The '..' traversal guard still refuses, and still does not crash
+        # when HOME cannot be resolved.
+        os.environ["SIEGE_CACHE"] = "/etc/../../root"
         assert _env_path("SIEGE_CACHE", lambda: fallback) == fallback
     """)
 
