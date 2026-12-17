@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- CRM regional endpoints (#1440).
+  - **Zoho data centres:** `ZohoConnector` supports Canada (`ca`), Saudi
+    Arabia (`sa`) and China (`cn`), which 7.0.0 rejected with
+    `ValueError: Unknown data center`.
+  - **Zoho `api_domain`:** after authentication, API calls go to the
+    `api_domain` the token response names, as Zoho documents. It is used
+    only when it is an `https` origin on a known Zoho API host, because
+    the access token is sent there; anything else is ignored with a
+    warning, and the data centre's table URL is kept.
+  - **Dynamics `authority`:** `DynamicsConnector` takes a keyword-only
+    `authority` (the Microsoft Entra login host, default
+    `https://login.microsoftonline.com`). Sovereign-cloud tenants pass,
+    for example, `https://login.microsoftonline.us` (US Government) or
+    `https://login.partner.microsoftonline.cn` (China, 21Vianet). A value
+    that is not an `https` origin raises `ValueError`.
 - The shipped example config `configs/client/client_a/database_connections.yaml`
   used the placeholder host `CHANGE_ME`, which `DatabaseConnection` rejects as
   a hostname, so the entry could not be loaded. The placeholder is now

@@ -15,7 +15,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import pandas as pd
 
@@ -52,6 +52,8 @@ from siege_utilities.connectors._query_utils import _validate_identifier
 DEFAULT_TIMEOUT = 30
 DEFAULT_RETRY_ATTEMPTS = 3
 DEFAULT_RETRY_BACKOFF = 2.0
+# Microsoft Entra public-cloud login host; see DynamicsConnector(authority=).
+DEFAULT_AUTHORITY = "https://login.microsoftonline.com"
 TOKEN_REFRESH_MARGIN = timedelta(seconds=60)
 BATCH_SIZE = 1000
 FORMATTED_VALUE_ANNOTATION = "OData.Community.Display.V1.FormattedValue"
@@ -144,7 +146,25 @@ class DynamicsConnector(_SecretRedactionMixin):
         retry_attempts: int = DEFAULT_RETRY_ATTEMPTS,
         retry_backoff: float = DEFAULT_RETRY_BACKOFF,
         max_retry_wait: float = 900.0,
+        authority: str = DEFAULT_AUTHORITY,
     ) -> None:
+        """Create a connector for one Dynamics 365 environment.
+
+        Args:
+            authority: Microsoft Entra login host for the tenant's cloud,
+                without the tenant (#1440). The default is the public cloud,
+                ``https://login.microsoftonline.com``. Sovereign clouds use
+                their own host, for example ``https://login.microsoftonline.us``
+                (US Government) or ``https://login.partner.microsoftonline.cn``
+                (China operated by 21Vianet), per Microsoft's national-cloud
+                documentation; tokens from one cloud do not work in another.
+                Must be an ``https`` origin with no path.
+
+        Raises:
+            ImportError: ``requests`` or ``msal`` is not installed.
+            ValueError: A required argument is missing, or ``authority`` is
+                not an ``https`` origin.
+        """
         if not REQUESTS_AVAILABLE:  # pragma: no cover
             raise ImportError("DynamicsConnector requires `requests`. Install via `pip install 'siege-utilities[crm]'`.")
         if not MSAL_AVAILABLE:
@@ -171,7 +191,21 @@ class DynamicsConnector(_SecretRedactionMixin):
         self._token_expires_at: datetime | None = None
         self._authenticated = False
 
-        authority = f"https://login.microsoftonline.com/{tenant_id}"
+        parsed_authority = urlparse(authority.strip() if isinstance(authority, str) else "")
+        if (
+            parsed_authority.scheme != "https"
+            or not parsed_authority.hostname
+            or parsed_authority.path not in ("", "/")
+            or parsed_authority.query
+            or parsed_authority.fragment
+            or parsed_authority.username is not None
+        ):
+            raise ValueError(
+                "authority must be an https origin such as "
+                "'https://login.microsoftonline.us' (no path or tenant)"
+            )
+        self._authority_host = f"https://{parsed_authority.netloc.lower()}"
+        authority = f"{self._authority_host}/{tenant_id}"
         if client_secret:
             self._msal_app = msal.ConfidentialClientApplication(
                 client_id,
