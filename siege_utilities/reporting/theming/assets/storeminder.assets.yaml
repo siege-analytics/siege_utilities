@@ -4,7 +4,7 @@
 # "ourselves" tier). This catalog records the reusable BRAND-IDENTITY assets
 # extracted from the StoreMinder master deck; the binaries themselves live in
 # object storage (see `storage` below), not in git. The registry accessor that
-# resolves a `key` to bytes is not built yet — this file is the catalog half.
+# resolves a `key` to bytes is not built yet - this file is the catalog half.
 #
 # Schema (per entry):
 #   key             stable registry key = <storage prefix>/<category>/<name>
@@ -43,7 +43,7 @@ assets:
     bytes: 140975
     content_sha256: 100e1873f564ea6e543630163cc7f7b29f121ffd623aadf36c8ad6c6669c67af
     audience: ourselves
-    license: "Proprietary — StoreMinder brand asset, internal reuse"
+    license: "Proprietary - StoreMinder brand asset, internal reuse"
     tags: [logo, wordmark, lockup, primary, brand, aperture, hexagon, eye]
     description: >-
       Primary StoreMinder lockup: the blue camera-aperture hexagon enclosing an
@@ -58,7 +58,7 @@ assets:
                    42, 43, 44, 45, 46, 47, 48, 49, 50]
           note: >-
             A pixel-identical re-encode of this same artwork
-            (sha256 af98795f…, 782x276) appears on the section slides 5-12;
+            (sha256 af98795f..., 782x276) appears on the section slides 5-12;
             same mark, treated as one asset.
       extracted: 2026-12-13
       extraction: "Original embedded PNG bytes, unmodified."
@@ -72,7 +72,7 @@ assets:
     bytes: 70815
     content_sha256: efb0cb6f86d4c7e8f16df132fd5ca32a83a4d9412250973d7cc2b3222b03adbc
     audience: ourselves
-    license: "Proprietary — StoreMinder brand asset, internal reuse"
+    license: "Proprietary - StoreMinder brand asset, internal reuse"
     tags: [icon, mark, brand-mark, logomark, aperture, hexagon, eye]
     description: >-
       The standalone StoreMinder brand mark: the camera-aperture hexagon with a
@@ -98,12 +98,12 @@ assets:
     bytes: 5224354
     content_sha256: 84dec8f8c73e6a0ce3ea72e1a2c3f52d3fc3b3b1a762bdea68021e0a87cd0deb
     audience: ourselves
-    license: "Proprietary — StoreMinder brand asset, internal reuse"
+    license: "Proprietary - StoreMinder brand asset, internal reuse"
     tags: [illustration, hero, key-visual, store, ai, data-flow, cover]
     description: >-
       StoreMinder's recurring key visual: a rendered convenience-store interior
       with glowing cyan data flows and floating chart icons over the shelves and
-      POS — the "run better stores, automatically" scene. Used as title and
+      POS - the "run better stores, automatically" scene. Used as title and
       section-divider cover art. This is the highest-resolution copy in the deck.
     gcs_uri: gs://storeminder-design-assets/ourselves/storeminder/illustrations/smart-store-hero.png
     provenance:
@@ -112,13 +112,13 @@ assets:
           slides: [27]
           note: >-
             Lower-resolution crops of the same scene also appear on slide 1
-            (title, sha256 09a2a92d…, 563x844) and slides 13 & 31
-            (sha256 5c97e7f9…, 1176x1568).
+            (title, sha256 09a2a92d..., 563x844) and slides 13 & 31
+            (sha256 5c97e7f9..., 1176x1568).
       extracted: 2026-12-13
       extraction: "Original embedded PNG bytes, unmodified."
 
 # Deliberately NOT cataloged as brand assets (recorded for audit):
-# The deck also embeds ~37 other distinct images — Coca-Cola / pilot-specific
+# The deck also embeds ~37 other distinct images - Coca-Cola / pilot-specific
 # analysis exhibits (bar/line charts, SKU scorecards, funnel diagrams) and
 # AI-rendered store/cooler photos. Those are deck CONTENT, not reusable brand
 # identity, so they are out of scope for the "ourselves/storeminder" brand tier.

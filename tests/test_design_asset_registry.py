@@ -84,7 +84,7 @@ def _object_catalog(sha=PNG_SHA, bucket="gs://example-design-assets"):
                     "mime": "image/png",
                     "content_sha256": sha,
                     "audience": "ourselves",
-                    "license": "Proprietary — Acme",
+                    "license": "Proprietary - Acme",
                     "tags": ["logo", "wordmark"],
                     "gcs_uri": f"{bucket}/ourselves/acme/logos/wordmark.png",
                     "provenance": {"extracted": "2026-12-13"},
@@ -144,7 +144,7 @@ def test_get_asset_fetches_verifies_and_caches(tmp_path):
     assert backend.calls == [
         "gs://example-design-assets/ourselves/acme/logos/wordmark.png"
     ]
-    # Second call is served from cache — no second fetch.
+    # Second call is served from cache - no second fetch.
     again = registry.get_asset("ourselves/acme/logos/wordmark")
     assert again == path
     assert len(backend.calls) == 1

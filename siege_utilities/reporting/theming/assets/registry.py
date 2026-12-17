@@ -3,7 +3,7 @@
 This module ships the *mechanism* for a ``design-assets`` archive, not any one
 store's assets. A **catalog** (``<name>.assets.yaml``) records, per asset, a
 stable ``key``, descriptive metadata, an optional ``content_sha256`` integrity
-hash, licence/provenance, and where the binary lives — either an in-repo
+hash, licence/provenance, and where the binary lives - either an in-repo
 ``path`` (small bundled assets) or an object-store URI (``gcs_uri`` / ``uri``,
 or built from the catalog's ``storage.bucket`` + the key). :class:`AssetRegistry`
 loads the catalog(s), lists/describes entries, and resolves a key to a local
@@ -137,7 +137,7 @@ class AssetEntry(BaseModel):
         return self.uri or self.gcs_uri
 
     def extension(self) -> str:
-        """Best-effort file extension for caching (``.png`` …; '' if unknown)."""
+        """Best-effort file extension for caching (``.png`` ...; '' if unknown)."""
         for candidate in (self.storage_uri() or "", self.path or "", self.key):
             suffix = Path(candidate).suffix
             if suffix:
@@ -296,7 +296,7 @@ class AssetRegistry:
         return sorted(self._index)
 
     def describe(self, key: str) -> AssetEntry:
-        """Return the :class:`AssetEntry` for *key* (metadata, licence, …).
+        """Return the :class:`AssetEntry` for *key* (metadata, licence, ...).
 
         Raises:
             AssetNotFoundError: if no catalog carries *key*.
@@ -504,7 +504,7 @@ def resolve_theme_assets(
     """Resolve a theme's template asset references to local file paths.
 
     A :class:`~siege_utilities.reporting.theming.theme.Theme` names its logo and
-    brand mark by catalog key (``theme.templates.logo`` …). This helper turns
+    brand mark by catalog key (``theme.templates.logo`` ...). This helper turns
     those keys into local files through the asset registry, so a generator can
     place a themed logo without knowing the registry internals.
 

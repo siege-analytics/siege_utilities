@@ -109,12 +109,12 @@ class ChartGenerator(BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMi
 
     All chart methods are provided by engine mixins:
 
-    - **BaseChartEngine** — ``__init__``, scaling, placeholder, save/convert helpers
-    - **BarChartMixin** — bar, line, pie, proportional text bar charts
-    - **MapChartMixin** — choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps
-    - **StatsChartMixin** — statistical heatmap, scatter plot, text heatmap
-    - **CompositeChartMixin** — convergence diagram, dashboard, summary charts, subplots
-    - **DesignGeomsMixin** — sparkline, Cleveland dot plot, stacked bar mode,
+    - **BaseChartEngine** - ``__init__``, scaling, placeholder, save/convert helpers
+    - **BarChartMixin** - bar, line, pie, proportional text bar charts
+    - **MapChartMixin** - choropleth, marker, 3D, heatmap-map, cluster, flow, bivariate maps
+    - **StatsChartMixin** - statistical heatmap, scatter plot, text heatmap
+    - **CompositeChartMixin** - convergence diagram, dashboard, summary charts, subplots
+    - **DesignGeomsMixin** - sparkline, Cleveland dot plot, stacked bar mode,
       first-class histogram, status panel, availability/status strip
     """
     pass

@@ -2,7 +2,7 @@
 plot, stacked bar mode, first-class histogram, status panel, status strip).
 
 These carry the StoreMinder chart design language into Siege's ``ChartGenerator``
-as **additive, opt-in** methods — nothing here changes an existing chart or
+as **additive, opt-in** methods - nothing here changes an existing chart or
 signature. The shared thread across every geom is **absence is not zero**: a
 ``None``/``NaN`` observation is a *gap* (not instrumented, no data), never a
 plotted zero. A sparkline breaks its line at a gap, a dot plot and a histogram
@@ -58,7 +58,7 @@ __all__ = [
     "STATUS_STRIP_LEGEND",
 ]
 
-# Okabe-Ito qualitative palette — colour-blind-safe, used for stacked-bar
+# Okabe-Ito qualitative palette - colour-blind-safe, used for stacked-bar
 # composition so adjacent segments stay distinguishable (design language §5).
 OKABE_ITO = [
     "#0072B2",  # blue
@@ -72,7 +72,7 @@ OKABE_ITO = [
 ]
 
 # Default legend for the availability/status strip: ``(code, label, colour)``.
-# ``?`` (unknown) is its OWN pale colour — never red or green — so an
+# ``?`` (unknown) is its OWN pale colour - never red or green - so an
 # un-instrumented slot never reads as a good or bad state (absence != zero).
 STATUS_STRIP_LEGEND: Tuple[Tuple[str, str, str], ...] = (
     ("U", "up", "#38A169"),
@@ -105,7 +105,7 @@ class DesignGeomsMixin:
     @staticmethod
     def _coerce_floats(values: Sequence[Any]) -> List[Optional[float]]:
         """Coerce a sequence to floats, mapping anything non-finite or
-        non-numeric (``None``, ``NaN``, ``""``) to ``None`` — a GAP, never 0.
+        non-numeric (``None``, ``NaN``, ``""``) to ``None`` - a GAP, never 0.
 
         Uses ``pandas.to_numeric(..., errors="coerce")`` so a non-numeric entry
         becomes ``NaN`` (then ``None``) without swallowing an exception."""
@@ -166,7 +166,7 @@ class DesignGeomsMixin:
                          show_last_label: bool = True) -> Image:
         """Create an axis-free micro-trend sparkline from one numeric series.
 
-        No axes, ticks, or spines — just the trend line (primary colour) with an
+        No axes, ticks, or spines - just the trend line (primary colour) with an
         accent marker on the last real point and, by default, its value label.
         A ``None``/``NaN`` entry is a GAP: the line breaks there (absence is not
         a zero dip).
@@ -392,7 +392,7 @@ class DesignGeomsMixin:
 
     def create_status_panel(self, title: str, message: str,
                            width: float = 6.0, height: float = 1.4) -> Image:
-        """Create a captioned placeholder for a section with nothing to plot —
+        """Create a captioned placeholder for a section with nothing to plot -
         not instrumented, not applicable, unavailable, or a real zero-event day.
 
         This is the explicit **absence is not zero** geom: it always renders, so
@@ -538,7 +538,7 @@ class DesignGeomsMixin:
         positive and negative values accumulated from separate zero baselines.
         The column net *total* is labelled above the positive stack (or below an
         all-negative stack). A missing (``None``/``NaN``) category/series value
-        contributes nothing — a gap, not a zero segment — and a category with
+        contributes nothing - a gap, not a zero segment - and a category with
         no data at all is not labelled.
 
         Requires ``group_by`` (the series dimension), mirroring the grouped-bar

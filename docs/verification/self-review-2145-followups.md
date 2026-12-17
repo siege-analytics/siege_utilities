@@ -29,11 +29,11 @@ without leaving the index inconsistent with `HEAD`.
 ## Verification
 
 - `PYTHONPATH=/Users/dheerajchand/git/siege_utilities.wt-2145-followups pytest --no-cov -q tests/test_1554_git_workflow_repo_scope.py tests/test_git_option_injection.py tests/test_atomic_write_failures.py -k 'not download and not request'`
-  — 143 passed, 4 deselected, including relative-path and base-pull index regressions.
-- `tests/test_git_operations.py::TestRunGitCommand` — 5 passed, including
+  - 143 passed, 4 deselected, including relative-path and base-pull index regressions.
+- `tests/test_git_operations.py::TestRunGitCommand` - 5 passed, including
   the default call shape used by ordinary Git operations.
-- `ruff check` on all five modified Python files — passed.
-- `git diff --check` — passed.
+- `ruff check` on all five modified Python files - passed.
+- `git diff --check` - passed.
 - PR CI and independent review remain the publication checks; this self-review
   is not a substitute for them.
 

@@ -1,15 +1,15 @@
 """Tests for the design-language geoms added in #3777 (sub-issue of epic #3775).
 
-Covers the six geoms Siege lacked entirely — ``create_sparkline``,
+Covers the six geoms Siege lacked entirely - ``create_sparkline``,
 ``create_dot_plot``, the ``chart_type="stacked"`` mode of ``create_bar_chart``,
 ``create_histogram``, ``create_status_panel`` and ``create_status_strip``.
 
 Two things are checked for every geom:
 
-1. **Renders a real chart** — the returned ReportLab Image embeds a PNG whose
+1. **Renders a real chart** - the returned ReportLab Image embeds a PNG whose
    pixel dimensions are greater than 1x1 and whose byte size clears a floor
    (an empty/degenerate image would fail both).
-2. **Absence is not zero** — a ``None``/``NaN`` input is a gap (not instrumented,
+2. **Absence is not zero** - a ``None``/``NaN`` input is a gap (not instrumented,
    no data), never a plotted or counted zero. Each assertion is paired against
    the non-gap case so it cannot pass vacuously: break the gap handling in the
    implementation (treat ``None`` as ``0``) and the paired assertion goes red.
@@ -67,7 +67,7 @@ def _render_png(method, *args, **kwargs):
     the production path (``_matplotlib_to_reportlab_image``) embeds verbatim.
 
     This keeps the real-chart acceptance reportlab-free, so it runs in every env
-    that has matplotlib — reportlab is absent from the core / geo-without-GDAL
+    that has matplotlib - reportlab is absent from the core / geo-without-GDAL
     CI envs, and the production conversion embeds exactly these ``fig.savefig``
     PNG bytes."""
     import io
@@ -508,7 +508,7 @@ def test_status_strip_renders_real_chart():
 
 def test_status_strip_unknown_cell_is_neither_up_nor_down():
     """The '?' (unknown) state has its own pale colour, never the up or down
-    colour — an un-instrumented slot must not read as a good or bad state."""
+    colour - an un-instrumented slot must not read as a good or bad state."""
     legend = dict((code, colour) for code, _label, colour in STATUS_STRIP_LEGEND)
     assert "?" in legend
     assert legend["?"] != legend["U"], "unknown must not be the up colour"

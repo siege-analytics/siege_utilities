@@ -73,7 +73,7 @@ def test_file_sync_precedes_replace_and_directory_sync_follows(tmp_path, monkeyp
     assert target.read_bytes() == b"new"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX permission (chmod) semantics; run on Linux or macOS, not Windows")
 def test_atomic_write_path_publishes_requested_mode(tmp_path):
     target = tmp_path / "version-file"
 
@@ -84,7 +84,7 @@ def test_atomic_write_path_publishes_requested_mode(tmp_path):
     assert stat.S_IMODE(target.stat().st_mode) == 0o751
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX umask semantics; run on Linux or macOS, not Windows")
 def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monkeypatch):
     target = tmp_path / "version-file"
     monkeypatch.delattr(operations.os, "fchmod", raising=False)
@@ -100,7 +100,7 @@ def test_atomic_write_path_falls_back_when_fchmod_is_unavailable(tmp_path, monke
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
 
 
-@pytest.mark.skipif(not hasattr(os, "fchmod"), reason="fchmod cleanup semantics")
+@pytest.mark.skipif(not hasattr(os, "fchmod"), reason="requires os.fchmod (POSIX only); run on a platform that provides fchmod")
 def test_atomic_write_path_cleans_up_when_fchmod_fails(tmp_path, monkeypatch):
     target = tmp_path / "version-file"
     target.write_bytes(b"original")
@@ -123,7 +123,7 @@ def test_atomic_write_path_cleans_up_when_fchmod_fails(tmp_path, monkeypatch):
         real_fstat(opened_fds[0])
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX umask semantics; run on Linux or macOS, not Windows")
 def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
     target = tmp_path / "version-file"
     code = (
@@ -140,7 +140,7 @@ def test_atomic_write_path_stays_writable_under_restrictive_umask(tmp_path):
     subprocess.run([sys.executable, "-c", code, str(target)], check=True, timeout=10)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX umask semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX umask semantics; run on Linux or macOS, not Windows")
 def test_atomic_write_fallback_stays_writable_under_restrictive_umask(tmp_path):
     target = tmp_path / "version-file"
     code = (
@@ -175,7 +175,7 @@ def test_sync_or_replace_failure_does_not_publish(tmp_path, monkeypatch, operati
     assert list(tmp_path.iterdir()) == [target]
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX permission (chmod) semantics; run on Linux or macOS, not Windows")
 @pytest.mark.parametrize("mask", [0o002, 0o077])
 def test_umask_applies_even_when_serializer_recreates_file(tmp_path, mask):
     target = tmp_path / "data.csv"

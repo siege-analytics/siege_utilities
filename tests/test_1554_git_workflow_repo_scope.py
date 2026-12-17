@@ -433,7 +433,7 @@ def test_release_stages_only_files_that_changed(work_repo, other_repo):
     assert _git(work_repo, "show", "--name-only", "--format=", "HEAD") == "pyproject.toml"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX permission (chmod) semantics; run on Linux or macOS, not Windows")
 def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, other_repo):
     _commit_and_push(work_repo, {"pyproject.toml": PYPROJECT, "VERSION": "1.2.0\n"})
     version_path = work_repo / "VERSION"
@@ -460,7 +460,7 @@ def test_failed_release_restores_index_metadata_and_intent_to_add(work_repo, oth
     assert _git(work_repo, "branch", "--show-current") == "main"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlink semantics; run on Linux or macOS, not Windows")
 def test_failed_release_restores_symlink_target_without_replacing_link(work_repo, other_repo):
     target = work_repo / "version.data"
     target.write_text("1.2.0\n")
@@ -484,7 +484,7 @@ def test_failed_release_restores_symlink_target_without_replacing_link(work_repo
     assert _git(work_repo, "branch", "--show-current") == "main"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlink semantics; run on Linux or macOS, not Windows")
 def test_release_commits_symlink_target_bytes_not_unchanged_link(work_repo, other_repo):
     target = work_repo / "version.data"
     target.write_text("1.2.0\n")
@@ -505,7 +505,7 @@ def test_release_commits_symlink_target_bytes_not_unchanged_link(work_repo, othe
     assert link.is_symlink() and os.readlink(link) == "version.data"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlink semantics; run on Linux or macOS, not Windows")
 def test_version_symlink_target_must_stay_inside_repository(tmp_path):
     external = tmp_path / "external-version.data"
     external.write_text("1.0.0\n")
@@ -607,7 +607,7 @@ def test_release_timeout_before_commit_rolls_back_without_touching_caller_index(
     assert _release_heads(work_repo) == ""
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX permission (chmod) semantics; run on Linux or macOS, not Windows")
 def test_failed_release_preserves_executable_version_file_mode(work_repo, other_repo):
     _commit_and_push(work_repo, {
         "VERSION": "1.2.0\n",
@@ -737,7 +737,7 @@ def test_update_version_files_accepts_default_relative_repository_path(
     assert (other_repo / "VERSION").read_text() == "2.0.0\n"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlink semantics; run on Linux or macOS, not Windows")
 def test_update_version_files_accepts_repository_through_directory_symlink(
     other_repo, tmp_path,
 ):
@@ -791,7 +791,7 @@ def test_files_already_at_the_version_are_not_reported(tmp_path):
     assert _update_version_files("2.0.0", str(tmp_path)) == []
 
 
-# --- pyproject.toml corpus from the independent review of PR #2092 ------------
+# --- pyproject.toml corpus for the repo-scope review --------------------------
 #
 # "bump": project.version / tool.poetry.version become the new version and no
 # other parsed value changes. "none": no static project version is declared

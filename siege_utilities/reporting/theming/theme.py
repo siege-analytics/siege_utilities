@@ -266,7 +266,7 @@ class Theme(BaseModel):
         """Render the theme into the nested ``branding_config`` mapping.
 
         This is the mapping the chart engines
-        (``branding_config['colors']['primary']`` …) and the PDF page template
+        (``branding_config['colors']['primary']`` ...) and the PDF page template
         (``fonts`` / ``page_margins`` / ``header`` / ``footer``) already read,
         so a themed generator is ``ChartGenerator(branding_config=theme
         .to_branding_config())``.

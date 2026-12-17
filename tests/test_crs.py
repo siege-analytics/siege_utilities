@@ -31,7 +31,7 @@ def test_reproject_if_needed_uses_default():
         from shapely.geometry import Point
     except ImportError:
         import pytest
-        pytest.skip("geopandas not available")
+        pytest.skip("requires the 'geo' extra (geopandas); install with: pip install 'siege-utilities[geo]'")
 
     from siege_utilities.geo.crs import reproject_if_needed
 
@@ -52,7 +52,7 @@ def test_reproject_if_needed_normalizes_crs_for_empty_geodataframe():
         import geopandas as gpd
     except ImportError:
         import pytest
-        pytest.skip("geopandas not available")
+        pytest.skip("requires the 'geo' extra (geopandas); install with: pip install 'siege-utilities[geo]'")
 
     from siege_utilities.geo.crs import reproject_if_needed
 
@@ -70,7 +70,7 @@ def test_reproject_if_needed_with_changed_default():
         from shapely.geometry import Point
     except ImportError:
         import pytest
-        pytest.skip("geopandas not available")
+        pytest.skip("requires the 'geo' extra (geopandas); install with: pip install 'siege-utilities[geo]'")
 
     from siege_utilities.geo.crs import reproject_if_needed
 
