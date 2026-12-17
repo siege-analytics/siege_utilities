@@ -108,6 +108,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `geoid[:2]` as a bogus state FIPS (CBSA `35620` is no longer labelled New
   Mexico); and `cousub`/`puma`/`cbsa`/`region`/`division` slugs now parse back
   instead of raising "No geography level found".
+- `PollingAnalyzer.create_polling_summary` summed the metric across every
+  breakdown frame, so with N alternative breakdowns of one population the
+  headline total was N× too large and every leader's share was 1/N of its
+  true value (#1611). The headline now uses one breakdown's total and each
+  leader's share is computed against its own frame's total.
 - `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
   alone, so a result fetched with `country_codes="us"`, or from one server,
   was returned for a later `country_codes="ca"` call or for a different
