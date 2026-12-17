@@ -181,6 +181,7 @@ is a design note recording the inconsistency and the agreed target state.
 | `create_chart` | Missing required params | (a) #399 | Raises `ChartParameterError` |
 | `create_chart` | No `create_function` registered | (a) #399 | Raises `ChartCreationError` |
 | `create_chart` | `create_function` raised | (a) #399 | Raises `ChartCreationError` with cause chain |
+| `create_chart` (built-in types) | Keyword the `ChartGenerator` method does not take, bad `orientation`, bivariate map with no geometry | (a) #1608 | Raises `ChartCreationError` (cause `TypeError` or `ValueError`); nothing is silently ignored |
 | `validate_chart_parameters` | Unknown chart type | (a) #399 | Raises `UnknownChartTypeError` |
 | `validate_chart_parameters` | `validate_function` raised | (a) #399 | Raises `ChartParameterError` |
 
