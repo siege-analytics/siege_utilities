@@ -101,6 +101,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `InstagramConnector.get_posts` treated `limit=0` as falsy (unlimited);
+  now `limit=0` is an explicit zero-row request (returns empty, no fetch)
+  and `limit=None` means no limit, matching the cross-provider convention
+  (#1834).
+
 - The Snowflake connector's per-call database/schema override
   (`upload_dataframe`, `get_table_info`, `list_tables`) issued
   `USE DATABASE` / `USE SCHEMA` on the shared session and never restored it,
