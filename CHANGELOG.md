@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Geocoding no longer writes addresses or coordinates to the log (#1697).
+  `use_nominatim_geocoder` (and so `get_coordinates` and
+  `geocode_addresses_with_nominatim`) and the Census `geocode_single`
+  logged the input address, and in places the matched address, at DEBUG,
+  INFO, WARNING and ERROR, and logged geocoder exception text that can carry
+  the request URL. Those log lines now say what happened without the
+  address: for example "Geocoding one address with Nominatim", "Nominatim
+  found no match for the address", the exception type name, and for a batch
+  failure the address's position in the input. Exceptions raised to the
+  caller still name the address. Log filters or alerts that matched the old
+  messages need the new wording.
 ### BREAKING
 
 - **`ChartTypeRegistry` built-in types (#1608).** `time_series`, `comparison_chart` and `sales_pipeline` are no longer registered by default. No method in the package draws them, so `create_chart` always raised `ChartCreationError` for them. `list_chart_types()` no longer returns them, `get_chart_help()` returns `{}` for them, and the `temporal` and `comparative` categories are now empty. **Migration:** to keep using one of these names, register your own `ChartType` with a `create_function`.
