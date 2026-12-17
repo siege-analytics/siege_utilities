@@ -763,6 +763,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Folium maps reproject to WGS84 before serializing (#1549).** `MapChartMixin._resolve_geo_data` (used by `create_choropleth_map`) and the Folium `create_bivariate_choropleth` previously serialized whatever CRS the caller passed, because GeoPandas' `to_json()` does not reproject. A projected GeoDataFrame (e.g. Albers EPSG:5070) was emitted in metres and the map centred on metre bounds read as lat/lon, producing an empty or broken map with no error. Both paths now reproject to EPSG:4326 (and compute the centre from the reprojected bounds) via a shared `_to_wgs84` helper; a GeoDataFrame with no declared CRS is assumed to be in degrees and passed through with a warning.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
   - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
