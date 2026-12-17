@@ -52,6 +52,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty `{}` — is used directly and raises, so `batch_retrieve_ga_data` records
   it as a per-account error (and never authenticates an account under a
   credential its profile does not name). Direct callers fail closed too.
+- Removed the never-imported, un-entangled heavy packages `fonttools`
+  (`[reporting]`/`[all]`) and `hydra-zen` (`[config-extras]`/`[all]`) from the
+  optional-dependency extras (#1618). `pypdf2`, `osmnx` and `pysal` are
+  intentionally retained despite having no import site under `siege_utilities/`:
+  each is load-bearing for the test matrix rather than the library (`pypdf2`
+  drives reporting PDF-readback tests and is kept beside `reportlab`; `osmnx`
+  and `pysal` transitively provision `matplotlib` into the `[geo]` test
+  environment). Removing those three is a separate CI-environment-decoupling
+  follow-up.
+  `siege_utilities.examples.enhanced_features_demo` no longer calls
+  `logging.basicConfig()` at import — it moved under `if __name__ == "__main__"`,
+  so importing the module (Sphinx autodoc, package walkers) no longer
+  reconfigures the host application's root logger.
 - `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
   as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
   search no longer returns datasets from other states or vintages and can no
