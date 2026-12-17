@@ -12,12 +12,19 @@ from .._markup import _escape_paragraph
 
 __all__ = [
     'TableType',
+    'ReportLink',
+    'HONESTY_TAGS',
     'Argument',
     'Page',
     'TitlePage',
     'TableOfContentsPage',
     'ContentPage',
 ]
+
+# Provenance labels an Argument may carry (``Argument.honesty_tag``), rendered as
+# a small pill by the HTML renderer. Free-form strings are accepted; these are
+# the conventional set and style variants the renderer knows about.
+HONESTY_TAGS = ("MEASURED", "PROXY", "PLANNED", "VERDICT")
 
 # ---------------------------------------------------------------------------
 # Table type taxonomy
@@ -31,6 +38,27 @@ class TableType(Enum):
     RANKING           = "ranking"            # ordered list with value + share columns
     MEAN_SCALE        = "mean_scale"         # average scores with confidence intervals
     BANNER            = "banner"             # multi-column cross-tab (OSCAR-style)
+
+
+# ---------------------------------------------------------------------------
+# ReportLink — optional anchor attached to an Argument
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ReportLink:
+    """A typed hyperlink/anchor that an Argument can carry.
+
+    ``Argument`` is otherwise link-free; attaching ``ReportLink`` objects lets a
+    renderer emit anchors (e.g. a link to the entity, dataset or dashboard the
+    argument is about). ``kind`` and ``id`` are optional classification/identity
+    hints a consumer may use (e.g. ``kind="store"``, ``id="202"``); only
+    ``label`` and ``url`` are required.
+    """
+
+    label: str
+    url: str
+    kind: Optional[str] = None
+    id: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +84,9 @@ class Argument:
     base_note: Optional[str] = None        # e.g. "n=342; multiple responses permitted"
     source_note: Optional[str] = None
     tags: List[str] = field(default_factory=list)
+    links: Optional[List["ReportLink"]] = None  # optional anchors; None = no links
+    caption: Optional[str] = None          # figure caption shown beneath the chart
+    honesty_tag: Optional[str] = None      # provenance pill; see HONESTY_TAGS
 
     def __post_init__(self):
         if self.layout == "auto":
