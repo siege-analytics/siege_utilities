@@ -56,12 +56,13 @@ grep '^version' pyproject.toml
 
 ### 5. Bypassing the canonical release script
 
-`scripts/release_manager.py` atomically updates all six version-bearing files
-(`pyproject.toml`, `setup.py`, `siege_utilities/__init__.py`, `docs/conf.py`,
-`docs/source/conf.py`, `docs/source/conf_fast.py`) in a single `--set-version` or
-`--bump` call. When version bumps are done file-by-file across multiple PRs instead,
-at least one file is always missed. CI's "Verify version consistency" step then fails
-every release attempt until all six are aligned.
+`scripts/release_manager.py` atomically updates all four version-bearing files
+(`pyproject.toml`, `siege_utilities/__init__.py`, `docs/source/conf.py`,
+`docs/source/conf_fast.py`) in a single `--set-version` or `--bump` call. When
+version bumps are done file-by-file across multiple PRs instead, at least one file
+is always missed. CI's "Verify version consistency" step then fails every release
+attempt until all four are aligned; a listed file that is missing, or that has no
+version, fails it too (#2088).
 
 **Fix:** always use the release script for version management:
 
@@ -69,7 +70,7 @@ every release attempt until all six are aligned.
 # Check current consistency
 python scripts/release_manager.py --check
 
-# Bump (updates all 6 files at once)
+# Bump (updates all 4 files at once)
 python scripts/release_manager.py --bump patch
 
 # Or set an explicit version
@@ -133,6 +134,14 @@ git commit -m "chore(lint): regenerate phase4 baseline after debt cleanup"
 
 Include the PR title `chore(lint): phase4 baseline refresh — <brief reason>` so it is
 easy to identify in git history.
+
+Each fingerprint is `path::code::text::N`, where `N` numbers the identical
+violations in that file. A second copy of a baselined violation in the same
+file is therefore a new fingerprint and fails phase 4 (#1612).
+
+Phases 2-4 also fail when flake8 itself does not run cleanly: an exit code
+other than 0 (clean) or 1 (violations found), or any output on stderr, such as
+a configuration or plugin error. Such a run is never read as "no violations".
 
 ---
 
