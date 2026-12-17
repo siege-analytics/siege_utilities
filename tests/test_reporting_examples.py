@@ -9,7 +9,9 @@ import pytest
 @pytest.mark.parametrize(
     "example, artifacts",
     [
-        ("bivariate_choropleth_example", ["bivariate_output/temp_bivariate_choropleth.html"]),
+        # Folium maps now carry a unique fragment before the extension (#1597),
+        # so match the artifact by glob rather than a fixed name.
+        ("bivariate_choropleth_example", ["bivariate_output/temp_bivariate_choropleth*.html"]),
         (
             "ga_geographic_analysis",
             ["ga_state_choropleth.png", "ga_city_heatmap.html", "ga_bivariate.png"],
@@ -26,4 +28,9 @@ def test_reporting_example_runs_end_to_end(monkeypatch, example, artifacts):
     monkeypatch.setenv("MPLBACKEND", "Agg")
     runpy.run_module(f"siege_utilities.reporting.examples.{example}", run_name="__main__")
     for artifact in artifacts:
-        assert Path(artifact).stat().st_size > 0
+        if "*" in artifact:
+            matches = sorted(Path().glob(artifact))
+            assert matches, f"no artifact matched {artifact!r}"
+            assert matches[0].stat().st_size > 0
+        else:
+            assert Path(artifact).stat().st_size > 0

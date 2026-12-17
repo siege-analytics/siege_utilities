@@ -123,8 +123,11 @@ wkls = [
 # Etter — natural-language geographic query parser (LLM-driven)
 etter = [
     "etter>=0.1.0",
-    # etter requires geopandas>=1.1, which pulls pandas; cap it here so an
-    # etter-only install cannot resolve pandas 3.0 and hit the #1365 crash.
+    # Pin pandas<3 directly so a `siege-utilities[etter]` install cannot
+    # resolve pandas 3.0 and hit the #1365 crash. etter's core requires only
+    # geojson; it declares geopandas>=1.1 under its own `files`/`loader`
+    # extras, which this extra does not request, so this direct pin — not a
+    # transitive geopandas dependency — is what binds pandas here (#1419).
     "pandas>=2.0.0,<3.0",
 ]
 # Reporting and visualization

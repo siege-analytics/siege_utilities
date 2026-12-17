@@ -28,100 +28,312 @@ except (ImportError, RuntimeError, ImproperlyConfigured, OSError):
 
 
 class TestClassifyUrbanicityFunction:
-    """Test the pure classify_urbanicity function from nces_constants."""
+    """Test the pure classify_urbanicity function against the NCES EDGE locale
+    rules (issue #1443).
+
+    NCES rules encoded here (NOT the pre-#1443 distance-based substitute):
+      - City (11-13) = inside a principal city of a UA, sized by the
+        PRINCIPAL-CITY population.
+      - Suburb (21-23) = inside a UA but not a principal city, sized by the
+        URBANIZED-AREA population.
+      - Town (31-33) = inside an Urban Cluster, by distance to the nearest UA
+        (<=10 fringe, <=35 distant, else remote).
+      - Rural (41-43) = neither, by distance to the nearest UA (<=5, <=25) or
+        UC (<=2.5, <=10).
+    City/Suburb size uses only the 250k (Large) and 100k (Midsize) cuts; Small
+    is any principal city/UA under 100k, with no lower bound.
+    """
 
     def test_large_city(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=300000, distance_to_urban=2.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=300000,
+        )
         assert result == "city_large"
 
     def test_large_suburb(self):
+        """In a large UA but outside its principal city -> Suburb-Large,
+        regardless of distance (membership, not distance, decides city vs
+        suburb)."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=300000, distance_to_urban=10.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=False,
+            urbanized_area_population=300000,
+        )
         assert result == "suburb_large"
 
     def test_midsize_city(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=150000, distance_to_urban=3.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=150000,
+        )
         assert result == "city_midsize"
 
     def test_midsize_suburb(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=150000, distance_to_urban=8.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=False,
+            urbanized_area_population=150000,
+        )
         assert result == "suburb_midsize"
 
     def test_small_city(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=30000, distance_to_urban=2.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=30000,
+        )
+        assert result == "city_small"
+
+    def test_small_city_just_under_100k(self):
+        """NCES Small City = any principal city under 100k (no lower bound);
+        99,999 is Small, not the removed 25k 'small city' rule."""
+        from siege_utilities.config.nces_constants import classify_urbanicity
+
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=99999,
+        )
         assert result == "city_small"
 
     def test_small_suburb(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=30000, distance_to_urban=15.0)
+        result = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=False,
+            urbanized_area_population=30000,
+        )
         assert result == "suburb_small"
 
     def test_town_fringe(self):
+        """Town 8 mi from a UA -> Town-Fringe (NCES: <=10 mi). Issue #1443
+        Done-when example."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=5000, distance_to_urban=3.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=True,
+            distance_to_ua_miles=8.0,
+        )
         assert result == "town_fringe"
 
     def test_town_distant(self):
+        """20 mi from a UA is Town-Distant (NCES town band 10-35), not Remote
+        (the pre-#1443 code used the 25 mi rural cut here)."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=5000, distance_to_urban=15.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=True,
+            distance_to_ua_miles=20.0,
+        )
         assert result == "town_distant"
 
     def test_town_remote(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=5000, distance_to_urban=30.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=True,
+            distance_to_ua_miles=40.0,
+        )
         assert result == "town_remote"
 
-    def test_rural_fringe(self):
+    def test_rural_fringe_by_ua(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=500, distance_to_urban=3.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=False,
+            distance_to_ua_miles=3.0,
+        )
+        assert result == "rural_fringe"
+
+    def test_rural_fringe_by_uc(self):
+        """Rural-Fringe also applies within 2.5 mi of an Urban Cluster even
+        when the nearest UA is far."""
+        from siege_utilities.config.nces_constants import classify_urbanicity
+
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=False,
+            distance_to_ua_miles=100.0,
+            distance_to_uc_miles=2.0,
+        )
         assert result == "rural_fringe"
 
     def test_rural_distant(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=500, distance_to_urban=15.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=False,
+            distance_to_ua_miles=20.0,
+        )
         assert result == "rural_distant"
 
     def test_rural_remote(self):
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=500, distance_to_urban=30.0)
+        result = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=False,
+            distance_to_ua_miles=40.0,
+            distance_to_uc_miles=50.0,
+        )
         assert result == "rural_remote"
 
     def test_boundary_large_city_threshold(self):
-        """250,000 is the large city/suburb threshold."""
+        """250,000 is the Large City/Suburb threshold (inclusive)."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=250000, distance_to_urban=1.0)
-        assert result == "city_large"
+        assert (
+            classify_urbanicity(
+                in_urbanized_area=True,
+                in_principal_city=True,
+                principal_city_population=250000,
+            )
+            == "city_large"
+        )
+        assert (
+            classify_urbanicity(
+                in_urbanized_area=True,
+                in_principal_city=False,
+                urbanized_area_population=250000,
+            )
+            == "suburb_large"
+        )
 
-    def test_boundary_town_threshold(self):
-        """2,500 is the town/rural boundary."""
+    def test_boundary_midsize_threshold(self):
+        """100,000 is the Midsize threshold (inclusive)."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=2500, distance_to_urban=10.0)
-        assert result == "town_distant"
+        assert (
+            classify_urbanicity(
+                in_urbanized_area=True,
+                in_principal_city=True,
+                principal_city_population=100000,
+            )
+            == "city_midsize"
+        )
 
-    def test_boundary_below_town(self):
-        """Below 2,500 is rural."""
+    def test_boundary_town_fringe_distant_10mi(self):
+        """10 mi is the Town-Fringe/Distant boundary (inclusive fringe)."""
         from siege_utilities.config.nces_constants import classify_urbanicity
 
-        result = classify_urbanicity(population=2499, distance_to_urban=10.0)
-        assert result == "rural_distant"
+        assert (
+            classify_urbanicity(
+                in_urbanized_area=False,
+                in_urban_cluster=True,
+                distance_to_ua_miles=10.0,
+            )
+            == "town_fringe"
+        )
+        assert (
+            classify_urbanicity(
+                in_urbanized_area=False,
+                in_urban_cluster=True,
+                distance_to_ua_miles=35.0,
+            )
+            == "town_distant"
+        )
+
+    def test_manhattan_regression(self):
+        """Issue #1443 headline: a dense tract inside a large principal city
+        is City-Large (11), NOT Town-Fringe (31)."""
+        from siege_utilities.config.nces_constants import (
+            LOCALE_CODE_TO_NUMERIC,
+            classify_urbanicity,
+        )
+
+        subcategory = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=1_600_000,
+        )
+        assert subcategory == "city_large"
+        assert LOCALE_CODE_TO_NUMERIC[subcategory] == 11
+
+    def test_done_when_codes(self):
+        """Issue #1443 Done-when: principal city of a UA with pop>=250k -> 11,
+        and a town 8 mi from a UA -> 31."""
+        from siege_utilities.config.nces_constants import (
+            LOCALE_CODE_TO_NUMERIC,
+            classify_urbanicity,
+        )
+
+        city = classify_urbanicity(
+            in_urbanized_area=True,
+            in_principal_city=True,
+            principal_city_population=250000,
+        )
+        assert LOCALE_CODE_TO_NUMERIC[city] == 11
+
+        town = classify_urbanicity(
+            in_urbanized_area=False,
+            in_urban_cluster=True,
+            distance_to_ua_miles=8.0,
+        )
+        assert LOCALE_CODE_TO_NUMERIC[town] == 31
+
+    def test_city_requires_principal_city_population(self):
+        """City classification cannot be sized without a principal-city
+        population; the function raises rather than inventing a subtype."""
+        import pytest
+
+        from siege_utilities.config.nces_constants import classify_urbanicity
+
+        with pytest.raises(ValueError, match="principal_city_population"):
+            classify_urbanicity(in_urbanized_area=True, in_principal_city=True)
+
+    def test_suburb_requires_ua_population(self):
+        import pytest
+
+        from siege_utilities.config.nces_constants import classify_urbanicity
+
+        with pytest.raises(ValueError, match="urbanized_area_population"):
+            classify_urbanicity(in_urbanized_area=True, in_principal_city=False)
+
+    def test_town_requires_ua_distance(self):
+        import pytest
+
+        from siege_utilities.config.nces_constants import classify_urbanicity
+
+        with pytest.raises(ValueError, match="distance_to_ua_miles"):
+            classify_urbanicity(in_urbanized_area=False, in_urban_cluster=True)
+
+    def test_agrees_with_locale_classifier_thresholds(self):
+        """classify_urbanicity reproduces the thresholds used by the spatial
+        classifier in geo/locale.py (they must not drift apart)."""
+        from siege_utilities.config.nces_constants import (
+            DISTANCE_THRESHOLDS,
+            POPULATION_THRESHOLDS,
+            TOWN_DISTANCE_THRESHOLDS,
+        )
+
+        # geo/locale.py uses POPULATION_THRESHOLDS large/midsize for City and
+        # Suburb size, literal 10/35 for Town, and DISTANCE_THRESHOLDS 5/25 for
+        # rural-by-UA. Lock those values here.
+        assert POPULATION_THRESHOLDS["large_city"] == 250000
+        assert POPULATION_THRESHOLDS["midsize_city"] == 100000
+        assert TOWN_DISTANCE_THRESHOLDS["fringe_max"] == 10
+        assert TOWN_DISTANCE_THRESHOLDS["distant_max"] == 35
+        assert DISTANCE_THRESHOLDS["fringe_max"] == 5
+        assert DISTANCE_THRESHOLDS["distant_max"] == 25
 
 
 class TestLocaleCodeMapping:
@@ -143,24 +355,36 @@ class TestLocaleCodeMapping:
             classify_urbanicity,
         )
 
-        test_cases = [
-            (300000, 2.0),
-            (300000, 10.0),
-            (150000, 2.0),
-            (150000, 10.0),
-            (30000, 2.0),
-            (30000, 10.0),
-            (5000, 2.0),
-            (5000, 15.0),
-            (5000, 30.0),
-            (500, 2.0),
-            (500, 15.0),
-            (500, 30.0),
+        cases = [
+            dict(in_urbanized_area=True, in_principal_city=True,
+                 principal_city_population=300000),
+            dict(in_urbanized_area=True, in_principal_city=True,
+                 principal_city_population=150000),
+            dict(in_urbanized_area=True, in_principal_city=True,
+                 principal_city_population=30000),
+            dict(in_urbanized_area=True, in_principal_city=False,
+                 urbanized_area_population=300000),
+            dict(in_urbanized_area=True, in_principal_city=False,
+                 urbanized_area_population=150000),
+            dict(in_urbanized_area=True, in_principal_city=False,
+                 urbanized_area_population=30000),
+            dict(in_urbanized_area=False, in_urban_cluster=True,
+                 distance_to_ua_miles=5.0),
+            dict(in_urbanized_area=False, in_urban_cluster=True,
+                 distance_to_ua_miles=20.0),
+            dict(in_urbanized_area=False, in_urban_cluster=True,
+                 distance_to_ua_miles=40.0),
+            dict(in_urbanized_area=False, in_urban_cluster=False,
+                 distance_to_ua_miles=3.0),
+            dict(in_urbanized_area=False, in_urban_cluster=False,
+                 distance_to_ua_miles=20.0),
+            dict(in_urbanized_area=False, in_urban_cluster=False,
+                 distance_to_ua_miles=40.0),
         ]
-        for pop, dist in test_cases:
-            subcategory = classify_urbanicity(pop, dist)
+        for kwargs in cases:
+            subcategory = classify_urbanicity(**kwargs)
             assert subcategory in LOCALE_CODE_TO_NUMERIC, (
-                f"classify_urbanicity({pop}, {dist}) = '{subcategory}' "
+                f"classify_urbanicity({kwargs}) = '{subcategory}' "
                 f"has no numeric code"
             )
             code = LOCALE_CODE_TO_NUMERIC[subcategory]
@@ -216,6 +440,19 @@ class TestUrbanicityClassificationService:
         assert "batch_size" in params
         assert "overwrite" in params
         assert "srid" in params
+
+    def test_classify_fails_loudly_pending_nces_sources(self):
+        """Issue #1443: deriving NCES codes from tract population and
+        distance-to-UA is wrong, so classify() raises rather than persisting
+        approximate codes. It raises before touching the database."""
+        import pytest
+
+        from siege_utilities.geo.django.services.urbanicity_service import (
+            UrbanicityClassificationService,
+        )
+
+        with pytest.raises(NotImplementedError, match="1443"):
+            UrbanicityClassificationService().classify(year=2020)
 
 
 @pytest.mark.skipif(

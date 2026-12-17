@@ -2,7 +2,9 @@
 Zoho CRM connector — OAuth, connection management, and CRUD.
 
 Supports OAuth 2.0 self-client (server-to-server) and web-based flows
-for the Zoho CRM v6 API. Multi-DC support for all five Zoho data centers.
+for the Zoho CRM v6 API. Supports the us, eu, in, au, jp, ca, sa and cn data
+centers (see ``ZOHO_DATA_CENTERS``); after authentication, API calls go to
+the ``api_domain`` the token response names when it is a known Zoho API host.
 
 Rate limits vary by Zoho edition; the connector handles 429s with
 exponential backoff. Refresh tokens in Zoho have a limited use count
@@ -14,7 +16,7 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import pandas as pd
 
@@ -62,7 +64,45 @@ ZOHO_DATA_CENTERS: dict[str, dict[str, str]] = {
         "accounts_url": "https://accounts.zoho.jp",
         "api_url": "https://www.zohoapis.jp",
     },
+    # Canada, Saudi Arabia and China (#1440). Accounts hosts per Zoho's OAuth
+    # multi-DC page (ca, sa) and Zoho CRM's multi-DC page (cn).
+    "ca": {
+        "accounts_url": "https://accounts.zohocloud.ca",
+        "api_url": "https://www.zohoapis.ca",
+    },
+    "sa": {
+        "accounts_url": "https://accounts.zoho.sa",
+        "api_url": "https://www.zohoapis.sa",
+    },
+    "cn": {
+        "accounts_url": "https://accounts.zoho.com.cn",
+        "api_url": "https://www.zohoapis.com.cn",
+    },
 }
+
+# The token response's api_domain is used only when it names one of these
+# hosts over HTTPS, since the access token is sent to it (#1440).
+_ZOHO_API_HOSTS = frozenset(
+    urlparse(dc["api_url"]).hostname for dc in ZOHO_DATA_CENTERS.values()
+)
+
+
+def _known_api_domain(api_domain: Any) -> str | None:
+    """Return *api_domain* normalized if it is a known Zoho API origin."""
+    if not isinstance(api_domain, str):
+        return None
+    parsed = urlparse(api_domain.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in _ZOHO_API_HOSTS
+        or parsed.port is not None
+        or parsed.username is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        return None
+    return f"https://{parsed.hostname}"
 
 API_VERSION = "v6"
 DEFAULT_TIMEOUT = 30
@@ -186,6 +226,9 @@ class ZohoConnector(_SecretRedactionMixin):
         self._client_secret = client_secret
         self._refresh_token = refresh_token
         self._dc = ZOHO_DATA_CENTERS[data_center]
+        # Replaced by the token response's api_domain when that is a known
+        # Zoho API host (#1440).
+        self._api_url = self._dc["api_url"]
         self._data_center = data_center
         self._timeout = timeout
         self._retry_attempts = max(1, retry_attempts)
@@ -484,7 +527,34 @@ class ZohoConnector(_SecretRedactionMixin):
         records: pd.DataFrame,
         match_field: str,
     ) -> UpsertResult:
-        """Batch upsert via Zoho record API (100 records per request)."""
+        """Batch upsert via Zoho record API (100 records per request).
+
+        Missing values: each row is sanitized before sending. A top-level
+        ``None``, NaN, NaT or ``pd.NA`` is omitted from that record, so the
+        upsert does not send the field and does not clear it. To send a null,
+        use ``update_record(object_type, record_id, {"Field": None})``;
+        whether that clears the field depends on the field. Pandas dtype
+        coercion can turn a ``None`` into NaN before sanitizing. Inside a
+        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
+        Missing list items are sent as null in place. Dates and timestamps are
+        sent as ISO 8601 strings and numpy scalars as native Python values.
+        A scalar that strict JSON cannot encode, such as infinity or a
+        ``Decimal``, is sent as its string form (``"inf"``, ``"1.50"``) rather
+        than raising.
+
+        Raises:
+            ConnectorAuthError: the session expired; raised for the whole
+                call.
+            ConnectorRateLimitError: an API rate limit was hit; raised for the
+                whole call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Any other failed batch request is
+                not raised: that batch's records are reported as failures in
+                the returned :class:`UpsertResult`.
+        """
         from siege_utilities.connectors._protocol import UpsertError
 
         if records.empty:
@@ -763,6 +833,20 @@ class ZohoConnector(_SecretRedactionMixin):
         self._access_token = data["access_token"]
         if "refresh_token" in data:
             self._refresh_token = data["refresh_token"]
+        # Zoho documents api_domain as the base URL for API calls (#1440).
+        # It is trusted only when it names a known Zoho API host over HTTPS,
+        # because the access token is sent there.
+        if "api_domain" in data:
+            api_domain = _known_api_domain(data["api_domain"])
+            if api_domain is not None:
+                self._api_url = api_domain
+            else:
+                self._log.warning(
+                    "Ignoring Zoho api_domain %r: not a known Zoho API host; "
+                    "keeping %s",
+                    self._safe_upstream_detail(str(data["api_domain"])),
+                    self._api_url,
+                )
         self._session.headers["Authorization"] = f"Zoho-oauthtoken {self._access_token}"
         self._authenticated = True
 
@@ -779,7 +863,7 @@ class ZohoConnector(_SecretRedactionMixin):
     ) -> dict[str, Any]:
         """Send an authenticated request to the Zoho CRM API."""
         self._ensure_connected()
-        url = f"{self._dc['api_url']}{path}"
+        url = f"{self._api_url}{path}"
         last_failure = "HTTP error"
 
         auth = RefreshOn401(self.refresh_access_token if self._refresh_token else None)

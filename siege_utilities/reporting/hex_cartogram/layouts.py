@@ -96,7 +96,11 @@ def hex_tile_layout(
             out independently with ``component_gap`` empty cells
             between them. ``"single"`` forces everything into one
             component. A pre-computed ``list[list[code]]`` lets the
-            caller specify groups explicitly.
+            caller specify groups explicitly; the list must cover
+            every code in the source (a code left out raises
+            ``ValueError`` rather than being silently dropped).
+            Components are ordered west-to-east by geographic centroid
+            in the stitched output.
         component_gap: Number of empty hex cells between neighbouring
             components in the final output.
         hex_size: Cell circumradius in CRS units used for the output
@@ -143,15 +147,28 @@ def hex_tile_layout(
     elif components == "auto":
         comps = find_components(source, code_col)
     elif isinstance(components, list):
-        comps = components
+        comps = [[str(code) for code in group] for group in components]
+        # An explicit components list must cover every code in the source.
+        # Codes left out used to be silently dropped from the layout with no
+        # error or warning (#1540); surface them instead.
+        listed = {code for group in comps for code in group}
+        all_codes = {str(row[code_col]) for _, row in source.iterrows()}
+        omitted = sorted(all_codes - listed)
+        if omitted:
+            raise ValueError(
+                "components list omits codes present in the source: "
+                f"{omitted}. List every code in a group, or pass "
+                "components='auto' to split automatically."
+            )
     else:
         raise ValueError(
             f"components must be 'auto', 'single', or a list of code-lists; "
             f"got {components!r}"
         )
 
-    # Place each component independently.
-    component_layouts: list[dict[str, AxialCoord]] = []
+    # Place each component independently, keeping each component's geographic
+    # centroid so the groups can be ordered by it.
+    placed: list[tuple[float, dict[str, AxialCoord]]] = []
     for comp_codes in comps:
         comp_gdf = source[source[code_col].astype(str).isin(comp_codes)].copy()
         if comp_gdf.empty:
@@ -159,7 +176,17 @@ def hex_tile_layout(
         layout = place_polygons(
             comp_gdf, code_col, algorithm=algorithm, seed=seed,
         )
-        component_layouts.append(layout)
+        centroid_x = float(comp_gdf.geometry.centroid.x.mean())
+        placed.append((centroid_x, layout))
+
+    # Order components west-to-east by geographic centroid before stitching,
+    # so a component that lies west of the main block stays west in the
+    # output (stitch_components lays the list out left-to-right in the order
+    # it receives). Previously components were ordered largest-first, which
+    # pushed single-polygon groups such as Alaska and Hawaii east of the
+    # contiguous block (#1540).
+    placed.sort(key=lambda item: item[0])
+    component_layouts = [layout for _, layout in placed]
 
     final_mapping = stitch_components(
         component_layouts, component_gap=component_gap,
