@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
+- `config.nces_constants.classify_urbanicity` now implements the NCES EDGE
+  locale rules and takes keyword-only membership inputs instead of
+  `(population, distance_to_urban)` (#1443). The old signature decided City vs
+  Suburb by distance to an Urbanized Area and sized them from whatever
+  population it was handed — so it labelled a place 40 mi from any UA a
+  "suburb", and `UrbanicityClassificationService`, which fed it *tract*
+  population (~1,200–8,000 people), classified every dense urban tract as
+  `town_*`/`rural_*` (a Manhattan tract came out `town_fringe`). The function
+  now takes `in_urbanized_area`, `in_principal_city`, `in_urban_cluster`,
+  `principal_city_population`, `urbanized_area_population`,
+  `distance_to_ua_miles` and `distance_to_uc_miles`, and applies the NCES
+  tree: City (11–13) inside a principal city sized by the principal-city
+  population; Suburb (21–23) inside a UA sized by the UA population; Town
+  (31–33) inside an Urban Cluster by distance to a UA (10/35 mi bands); Rural
+  (41–43) otherwise (5/25 mi to a UA, 2.5/10 mi to a UC). It raises
+  `ValueError` when the population or UA distance needed to size the result is
+  missing. The non-NCES `POPULATION_THRESHOLDS["small_city"]` (25,000) and
+  `["town_threshold"]` (2,500) were removed, `DISTANCE_THRESHOLDS` is now
+  documented as the rural-by-UA bands only, and `TOWN_DISTANCE_THRESHOLDS`
+  (10/35) and `RURAL_UC_DISTANCE_THRESHOLDS` (2.5/10) were added. These match
+  the spatial classifier in `geo/locale.py`, which the two were previously
+  inconsistent with.
+  **Migration:** callers must supply UA/UC/principal-city membership and the
+  relevant place or UA population, not local-area population and distance.
+- `geo.django.services.UrbanicityClassificationService.classify` now raises
+  `NotImplementedError` instead of writing approximate, wrong
+  `Tract.urbanicity_code` values (#1443). NCES City/Suburb classification is
+  set by principal-city and Urbanized-Area membership and population, which
+  require PL 94-171 / DHC population counts (keyed by UA ID and 7-digit place
+  GEOID) and PCICBSA / OMB principal-city designations — the same sources
+  `NCESLocaleClassifier.from_census_year` requires and that are not yet
+  integrated. The `classify_urbanicity` management command now fails cleanly
+  with a `CommandError` explaining this. Use
+  `NCESLocaleClassifier.from_nces_boundaries()` for years NCES publishes, or
+  construct `NCESLocaleClassifier` directly with externally sourced
+  populations and principal-city boundaries.
 - ACS margins of error are no longer lost or summed as counts in the
   temporal and timeseries paths (#1477). `TemporalTimeseriesBuilder.build`
   now finds an estimate's MOE: snapshots keep the Census API names, so the
