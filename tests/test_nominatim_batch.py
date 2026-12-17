@@ -6,6 +6,7 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
+from siege_utilities.geo.geocoding_core import US_WORK_COUNTRY_CODES
 from siege_utilities.geo.providers.batch_geocoder import MatchQuality
 from siege_utilities.geo.providers.nominatim_batch import (
     DEFAULT_RATE_LIMIT,
@@ -110,8 +111,16 @@ class TestNominatimBatchGeocoder:
         assert result.results[0].block_geoid == ""
 
     def test_default_country_codes(self):
+        # #1545: the default scope is the US mainland plus the US territories
+        # that carry their own ISO country codes, so addresses in PR/GU/VI/AS/MP
+        # are not silently dropped by a mainland-only filter.
         g = NominatimBatchGeocoder()
-        assert g._country_codes == ["us"]
+        assert g._country_codes == list(US_WORK_COUNTRY_CODES)
+        assert "us" in g._country_codes
+        assert "pr" in g._country_codes
+        # Must be a private copy, not the shared module constant, so a caller
+        # mutating the geocoder's list cannot corrupt the default for others.
+        assert g._country_codes is not US_WORK_COUNTRY_CODES
 
     def test_is_available(self):
         g = NominatimBatchGeocoder()

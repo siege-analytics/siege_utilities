@@ -18,10 +18,12 @@ from .geocoding_core import (
     COUNTRY_CODES,
     DEFAULT_COUNTRY_CODE,
     NOMINATIM_INTERNAL_URL,
+    US_WORK_COUNTRY_CODES,
     GeocodingError,
     concatenate_addresses,
     get_country_code,
     get_country_name,
+    is_public_nominatim,
     list_countries,
 )
 
@@ -69,9 +71,12 @@ def log_error(message: str) -> None:
 
 
 GEOCODER_CONFIG = {
-    'user_agent': 'geocoding_application_v1.0',
+    # Identify the library + a contact URL, per the OSM usage policy (#1545).
+    'user_agent': 'siege_utilities geocoder (+https://github.com/siege-analytics/siege_utilities)',
     'timeout': 10,
-    'country_codes': DEFAULT_COUNTRY_CODE,
+    # Mainland + US territories (PR/GU/VI/AS/MP have their own ISO codes); `us`
+    # alone drops every territory address (#1545).
+    'country_codes': ','.join(US_WORK_COUNTRY_CODES),
     'rate_limit_seconds': 1,
 }
 
@@ -324,8 +329,10 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
     geocoder = Nominatim(**geocoder_kwargs)
     for attempt in range(max_retries):
         try:
-            # Skip rate limiting for self-hosted servers
-            if not server_url:
+            # Keep the 1 req/s OSM floor for the public host even when its URL
+            # is passed explicitly (any scheme/trailing slash); only a genuine
+            # self-hosted server gets the fast delay (#1545).
+            if not server_url or is_public_nominatim(server_url):
                 time.sleep(GEOCODER_CONFIG.get('rate_limit_seconds'))
             else:
                 time.sleep(0.05)  # Minimal delay for self-hosted

@@ -283,6 +283,29 @@ COUNTRY_CODES = {
 # Default country code (US)
 DEFAULT_COUNTRY_CODE = 'us'
 
+# "US work" country-code set: the mainland plus the territories OSM/Nominatim
+# assign their own ISO codes (an address in San Juan, PR needs `pr`, etc.).
+# Using only `us` silently drops every territory address (#1545).
+US_WORK_COUNTRY_CODES = ['us', 'pr', 'gu', 'vi', 'as', 'mp']
+
+# Host of the public OSM Nominatim instance (1 req/s usage policy).
+PUBLIC_NOMINATIM_HOST = 'nominatim.openstreetmap.org'
+
+
+def is_public_nominatim(server_url: Optional[str]) -> bool:
+    """True if *server_url* points at the public OSM Nominatim instance.
+
+    Matched by parsed hostname, so any scheme (``http``/``https``) or a trailing
+    slash still counts — exact string equality let ``.../`` and ``http://``
+    variants bypass the 1 req/s public-usage policy and hammer OSM at 20 req/s
+    (#1545).
+    """
+    if not server_url:
+        return False
+    import urllib.parse
+    parsed = urllib.parse.urlparse(server_url if "//" in server_url else "//" + server_url)
+    return (parsed.hostname or "").lower() == PUBLIC_NOMINATIM_HOST
+
 # Internal Kubernetes service URL for self-hosted Nominatim (elect.info cluster)
 NOMINATIM_INTERNAL_URL = 'http://nominatim.nominatim.svc.cluster.local:80'
 
