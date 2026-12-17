@@ -35,10 +35,36 @@ __all__ = [
     'CrosswalkRelationship',
     'CrosswalkMetadata',
     'GeographyChange',
+    'MATERIAL_WEIGHT_THRESHOLD',
+    'is_material_weight',
     'SUPPORTED_CROSSWALK_YEARS',
     'CROSSWALK_BASE_URL',
     'CROSSWALK_FILE_PATTERNS',
 ]
+
+# Census relationship files include a row for every pair of units that touch,
+# including pairs whose land overlap is zero (water-only or boundary-sliver
+# overlaps). Those rows get ``area_weight == 0`` from ``_calculate_weights`` and
+# allocate nothing. Relationship classification must ignore them, otherwise a
+# tract bordering a coastline or lake looks like a split or a merge purely
+# because of a zero-area touch. A relationship is "material" only when its
+# weight is strictly greater than this threshold; a missing/NaN weight is not
+# material (its allocation is undefined, handled separately by the processor).
+MATERIAL_WEIGHT_THRESHOLD = 0.0
+
+
+def is_material_weight(weight, threshold: float = MATERIAL_WEIGHT_THRESHOLD) -> bool:
+    """Return True if ``weight`` represents a material (non-zero) overlap.
+
+    A weight is material only when it is a real number strictly greater than
+    ``threshold``. ``None`` and ``NaN`` are not material.
+    """
+    try:
+        w = float(weight)
+    except (TypeError, ValueError):
+        return False
+    # NaN compares False to everything, so ``w > threshold`` already excludes it.
+    return w > threshold
 
 
 class RelationshipType(Enum):
@@ -59,6 +85,11 @@ class RelationshipType(Enum):
 
     PARTIAL_OVERLAP = "partial_overlap"
     """Complex relationship - parts of units overlap (many-to-many)."""
+
+    UNKNOWN = "unknown"
+    """Relationship cannot be determined - the source GEOID is absent from the
+    crosswalk, or every relationship it has is non-material (zero land overlap).
+    A caller must not treat this as ``ONE_TO_ONE`` ("unchanged")."""
 
 
 class WeightMethod(Enum):
@@ -163,11 +194,22 @@ class CrosswalkMetadata:
         state_fips: State FIPS code if state-specific, None for national
         total_source_units: Number of unique source geographies
         total_target_units: Number of unique target geographies
-        one_to_one_count: Number of unchanged geographies
-        split_count: Number of geographies that were split
-        merged_count: Number of geographies that were merged
+        one_to_one_count: Number of source units unchanged (one material target
+            whose material sources are only this unit).
+        split_count: Number of source units split across several material targets.
+        merged_count: Number of source units merged into a shared material target.
+        partial_overlap_count: Number of source units in a many-to-many
+            relationship (several material targets, at least one of which is
+            shared with another source).
         source_url: URL where crosswalk was downloaded from
         download_date: Date crosswalk was downloaded
+
+    Note:
+        The four classification counts (``one_to_one_count``, ``split_count``,
+        ``merged_count``, ``partial_overlap_count``) are **per source unit** and
+        mutually exclusive, so they partition ``total_source_units``. This keeps
+        ``change_rate`` on a single denominator (source units); earlier versions
+        mixed a source-split count with a target-merge count.
     """
 
     source_year: int
@@ -179,6 +221,7 @@ class CrosswalkMetadata:
     one_to_one_count: int = 0
     split_count: int = 0
     merged_count: int = 0
+    partial_overlap_count: int = 0
     source_url: Optional[str] = None
     download_date: Optional[str] = None
 
@@ -187,12 +230,17 @@ class CrosswalkMetadata:
         """
         Calculate the rate of geographic change.
 
+        The numerator is the number of **source units** that did not stay
+        one-to-one (split, merged, or partial overlap); the denominator is
+        ``total_source_units``. Both are counted on source units, so there is a
+        single, documented denominator.
+
         Returns:
-            Proportion of geographies that changed (0.0 to 1.0)
+            Proportion of source geographies that changed (0.0 to 1.0)
         """
         if self.total_source_units == 0:
             return 0.0
-        changed = self.split_count + self.merged_count
+        changed = self.split_count + self.merged_count + self.partial_overlap_count
         return changed / self.total_source_units
 
     def summary(self) -> Dict:
@@ -212,6 +260,7 @@ class CrosswalkMetadata:
             'unchanged': self.one_to_one_count,
             'splits': self.split_count,
             'merges': self.merged_count,
+            'partial_overlaps': self.partial_overlap_count,
             'change_rate': f"{self.change_rate:.1%}"
         }
 

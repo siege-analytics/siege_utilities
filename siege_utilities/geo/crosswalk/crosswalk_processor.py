@@ -32,6 +32,7 @@ from .relationship_types import (
     RelationshipType,
     WeightMethod,
     GeographyChange,
+    is_material_weight,
 )
 from .crosswalk_client import get_crosswalk
 # The usable-MOE rule is shared with the temporal time-series builder (#1477).
@@ -162,30 +163,68 @@ class CrosswalkProcessor:
             f"{len(self.target_to_sources)} targets"
         )
 
+    def _material_source_count(self, target_geoid: str) -> int:
+        """Count distinct sources that overlap ``target_geoid`` with real land.
+
+        Zero-area (non-material) rows are ignored so a target is only "merged"
+        from the sources that actually contribute area to it.
+        """
+        return len({
+            s['source_geoid']
+            for s in self.target_to_sources.get(target_geoid, [])
+            if is_material_weight(s['area_weight'])
+        })
+
     def get_relationship_type(self, source_geoid: str) -> RelationshipType:
         """
         Determine the relationship type for a source geography.
+
+        Only material relationships (land overlap above
+        ``MATERIAL_WEIGHT_THRESHOLD``) are counted: Census relationship files
+        list a row for every touching pair, including zero-area water/sliver
+        overlaps, and those must not turn a one-to-one tract into a split or a
+        merge.
 
         Args:
             source_geoid: GEOID in source year
 
         Returns:
-            RelationshipType indicating how this geography changed
+            RelationshipType indicating how this geography changed.
+            ``UNKNOWN`` when the source GEOID is absent from the crosswalk, or
+            has only non-material relationships (never ``ONE_TO_ONE`` in that
+            case, which would silently report an unknown unit as "unchanged").
         """
         if source_geoid not in self.source_to_targets:
             log.warning(f"Source GEOID {source_geoid} not found in crosswalk")
-            return RelationshipType.ONE_TO_ONE
+            return RelationshipType.UNKNOWN
 
-        targets = self.source_to_targets[source_geoid]
+        material_targets = {
+            t['target_geoid']
+            for t in self.source_to_targets[source_geoid]
+            if is_material_weight(t['area_weight'])
+        }
 
-        if len(targets) == 1:
-            target_geoid = targets[0]['target_geoid']
-            # Check if target has multiple sources (merge case)
-            if len(self.target_to_sources.get(target_geoid, [])) > 1:
+        if not material_targets:
+            log.warning(
+                f"Source GEOID {source_geoid} has only non-material "
+                f"(zero-overlap) relationships"
+            )
+            return RelationshipType.UNKNOWN
+
+        if len(material_targets) == 1:
+            target_geoid = next(iter(material_targets))
+            # A single material target shared with other material sources is a
+            # merge; otherwise the unit is unchanged.
+            if self._material_source_count(target_geoid) > 1:
                 return RelationshipType.MERGED
             return RelationshipType.ONE_TO_ONE
-        else:
-            return RelationshipType.SPLIT
+
+        # Several material targets. If any of them also draws material area from
+        # another source, this is a many-to-many (partial overlap); otherwise a
+        # clean split.
+        if any(self._material_source_count(tg) > 1 for tg in material_targets):
+            return RelationshipType.PARTIAL_OVERLAP
+        return RelationshipType.SPLIT
 
     def get_geography_change(self, source_geoid: str) -> GeographyChange:
         """

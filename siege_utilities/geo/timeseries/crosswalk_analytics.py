@@ -17,6 +17,8 @@ from typing import Optional
 
 import pandas as pd
 
+from ..crosswalk.relationship_types import MATERIAL_WEIGHT_THRESHOLD
+
 log = logging.getLogger(__name__)
 
 __all__ = [
@@ -155,10 +157,18 @@ def compute_boundary_stability(
     # Normalize column names
     df = _normalize_crosswalk_columns(crosswalk_df)
 
+    # Ignore non-material (zero land overlap) rows before counting: Census
+    # relationship files list a row for every touching pair, including water or
+    # boundary-sliver overlaps with weight 0, and counting those inflates the
+    # split and merged counts for any boundary that merely touches water.
+    if "weight" in df.columns:
+        weight = pd.to_numeric(df["weight"], errors="coerce")
+        df = df[weight > MATERIAL_WEIGHT_THRESHOLD]
+
     total_source = df["source_geoid"].nunique()
     total_target = df["target_geoid"].nunique()
 
-    # Count source boundaries with a single target and weight >= threshold
+    # Count source boundaries with a single material target and weight >= threshold
     source_counts = df.groupby("source_geoid").agg(
         n_targets=("target_geoid", "nunique"),
         max_weight=("weight", "max"),
@@ -168,7 +178,7 @@ def compute_boundary_stability(
     )
     split = int((source_counts["n_targets"] > 1).sum())
 
-    # Count target boundaries receiving from multiple sources
+    # Count target boundaries receiving material area from multiple sources
     target_counts = df.groupby("target_geoid")["source_geoid"].nunique()
     merged = int((target_counts > 1).sum())
 
