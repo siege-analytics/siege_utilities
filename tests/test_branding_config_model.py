@@ -171,3 +171,42 @@ class TestBrandingConfigMethods:
     def test_extra_fields_forbidden(self):
         with pytest.raises(ValidationError):
             make_valid_config(unknown_field="value")
+
+
+class TestBrandingConfigChartChannels:
+    """Optional diverging/sequential chart channels (#3776)."""
+
+    def test_channels_default_to_none(self):
+        config = make_valid_config()
+        assert config.chart_up is None
+        assert config.chart_down is None
+        assert config.chart_neutral is None
+        assert config.chart_sequential is None
+
+    def test_channel_scheme_omits_unset_channels(self):
+        assert make_valid_config().get_chart_channel_scheme() == {}
+
+    def test_channel_scheme_reports_set_channels(self):
+        config = make_valid_config(
+            chart_up="#2F855A", chart_down="#C53030", chart_neutral="#999999",
+            chart_sequential=["#EAF2FB", "#0D47A1"],
+        )
+        scheme = config.get_chart_channel_scheme()
+        assert scheme == {
+            "chart_up": "#2F855A",
+            "chart_down": "#C53030",
+            "chart_neutral": "#999999",
+            "chart_sequential": ["#EAF2FB", "#0D47A1"],
+        }
+
+    def test_invalid_channel_hex_rejected(self):
+        with pytest.raises(ValidationError):
+            make_valid_config(chart_up="green")
+
+    def test_sequential_needs_two_stops(self):
+        with pytest.raises(ValidationError):
+            make_valid_config(chart_sequential=["#0D47A1"])
+
+    def test_sequential_rejects_non_hex_stop(self):
+        with pytest.raises(ValidationError):
+            make_valid_config(chart_sequential=["#0D47A1", "navy"])
