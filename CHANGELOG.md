@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the entries that already passed the filters, and `query` affects ranking only.
   A search with no filter and no query now raises `ValueError`, as the docstring
   already documented (#1534).
+- `data.statistics` no longer returns silently wrong numbers (#1614):
+  `contingency_table`/`rate_table`/`chi_square_test` track margins through an
+  explicit flag instead of the `"Total"` label, so a real category named
+  "Total" survives a `margins=False` table; a misspelled `weight_var` raises
+  `KeyError`; empty cells under `aggfunc="mean"` are `NaN` (not an invented 0);
+  `chi_square_test` returns the p-value unrounded (p < 5e-7 no longer reads as
+  0.0); `moe_cross_tab` leaves a missing cell `NaN`; `Estimate` rejects negative
+  or ACS-sentinel MOEs; and `moe_sum` applies the Census zero-estimate rule
+  (the largest zero-estimate MOE is used once, so four zero estimates with
+  MOE 19 give 19, not 38).
 - Crosswalk relationship classification now ignores non-material (zero land
   overlap) rows, so a tract that merely borders water or a lake is no longer
   reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`

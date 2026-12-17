@@ -44,6 +44,25 @@ class Estimate:
     value: float
     moe: float
 
+    def __post_init__(self) -> None:
+        # A margin of error is never negative. ACS annotation/jam sentinels
+        # (-555555555, -666666666, ...) are negative and must not be accepted
+        # as a margin: squaring one into a 555-million MOE, or deriving a CV
+        # from a negative standard error, produces silently wrong results.
+        # Callers reading ACS data must translate sentinels to a real value
+        # (or drop the row) before constructing an Estimate.
+        try:
+            moe = float(self.moe)
+        except (TypeError, ValueError):
+            raise ValueError(f"Estimate moe must be a number, got {self.moe!r}")
+        if math.isnan(moe):
+            raise ValueError("Estimate moe must not be NaN")
+        if moe < 0:
+            raise ValueError(
+                f"Estimate moe must be non-negative, got {self.moe!r} "
+                "(ACS sentinels such as -555555555 are not valid margins of error)"
+            )
+
     @property
     def se(self) -> float:
         """Standard error (MOE / 1.645)."""
@@ -90,7 +109,15 @@ class Estimate:
 def moe_sum(estimates: Sequence[Estimate]) -> Estimate:
     """Propagate MOE through a sum of independent ACS estimates.
 
-    MOE_sum = sqrt(sum(MOE_i^2))
+    The Census Bureau's rule ("Understanding and Using ACS Data", MOE appendix)
+    is root-sum-of-squares, with one correction for **zero estimates**: when
+    several of the addends are zero-valued estimates, only the single largest of
+    their MOEs is carried into the combination; the rest are dropped. Summing
+    four zero estimates each with MOE 19 therefore gives 19, not 38 -- otherwise
+    the zero cells inflate the combined margin.
+
+    MOE_sum = sqrt( sum(MOE_i^2 over non-zero estimates) + max(MOE_j over zero
+    estimates)^2 )
 
     Parameters
     ----------
@@ -103,7 +130,16 @@ def moe_sum(estimates: Sequence[Estimate]) -> Estimate:
         Combined estimate with propagated MOE.
     """
     total = sum(e.value for e in estimates)
-    moe = math.sqrt(sum(e.moe ** 2 for e in estimates))
+
+    nonzero_moes = [e.moe for e in estimates if e.value != 0]
+    zero_moes = [e.moe for e in estimates if e.value == 0]
+
+    squares = [m ** 2 for m in nonzero_moes]
+    if zero_moes:
+        # Only the largest zero-estimate MOE contributes, exactly once.
+        squares.append(max(zero_moes) ** 2)
+
+    moe = math.sqrt(sum(squares))
     return Estimate(value=total, moe=moe)
 
 
