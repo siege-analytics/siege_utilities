@@ -1,6 +1,9 @@
 {
   "_comment": "signature_changes/kind_changes are PINNED (name+baseline+before/after) and auto-expire when the baseline moves past them (#2107). Regenerate with: compare_public_api_contracts.py --baseline <old> --candidate <new> --emit-pinned. added/removed/unverified stay flat by name.",
-  "added_symbols": [],
+  "added_symbols": [
+    "create_facet_grid",
+    "RenderSpec"
+  ],
   "removed_symbols": [],
   "signature_changes": [
     {

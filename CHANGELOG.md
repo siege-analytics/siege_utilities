@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ChartGenerator.create_facet_grid` (and the top-level `create_facet_grid`
+  wrapper) renders small multiples that share **one** category order — an
+  honest facet, as distinct from `create_dashboard`'s free composite where
+  each panel keeps its own axis. `order_by="worst_first"`/`"best_first"`
+  derives the shared order from the aggregate of each category's first-dataset
+  values across panels; `category_order=[...]` sets it explicitly. Every panel
+  is re-indexed onto that one order, a `None`/missing category is a gap (never
+  a zero bar — absence ≠ zero), and a panel with no plottable data is dropped
+  (hidden) rather than drawn as a blank box.
+- `RenderSpec` — a per-channel render profile (DPI, canvas size, byte cap and
+  format) with `RenderSpec.for_channel("mms"|"email")`. Its `save_figure`
+  honours a hard byte cap by degrading the DPI once and, if the result is
+  still over the cap, dropping the file and returning `None` so an oversized
+  image is never shipped. `create_facet_grid` accepts an optional
+  `render_spec` + `output_path` to route through that byte-aware save. Both
+  additions are additive and opt-in; no existing chart path constructs or
+  requires a `RenderSpec`.
+
 - `ChartGenerator.create_bar_chart` and `create_line_chart` gain additive,
   opt-in design-language options; every default is unchanged, so existing
   charts render exactly as before. `direct_labels=True` suppresses the legend
@@ -764,6 +782,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **IDML export writes a valid UCF container and no longer crashes on missing totals (#1573).** `_save_manual` now writes the `mimetype` entry first and uncompressed (`ZIP_STORED`), as the UCF/IDML container rules require, instead of leaving it deflated by the archive default. `export_report_idml` renders an absent or null KPI total as `"N/A"` rather than raising `ValueError: Cannot specify ',' with 's'`, so a GA property with no `users`/`pageviews` total still produces an IDML file.
+- **Folium maps reproject to WGS84 before serializing (#1549).** `MapChartMixin._resolve_geo_data` (used by `create_choropleth_map`) and the Folium `create_bivariate_choropleth` previously serialized whatever CRS the caller passed, because GeoPandas' `to_json()` does not reproject. A projected GeoDataFrame (e.g. Albers EPSG:5070) was emitted in metres and the map centred on metre bounds read as lat/lon, producing an empty or broken map with no error. Both paths now reproject to EPSG:4326 (and compute the centre from the reprojected bounds) via a shared `_to_wgs84` helper; a GeoDataFrame with no declared CRS is assumed to be in degrees and passed through with a warning.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
   - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
