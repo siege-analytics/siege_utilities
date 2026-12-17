@@ -218,11 +218,16 @@ class GoogleAnalyticsConnector:
         self.analytics_service = None
         self.ga4_client = None
 
-        # Auto-authenticate with service account if provided
-        if auth_method == "service_account" and service_account_data:
+        # Auto-authenticate with service account. Only a literal ``None`` means
+        # "not provided, look it up in 1Password". A provided mapping — even an
+        # empty or incomplete one — is used directly and fails closed, so a
+        # named service-account credential never silently falls back to the
+        # default 1Password item (#2137). Truthiness here previously treated an
+        # empty ``{}`` key file as "not provided".
+        if auth_method == "service_account" and service_account_data is not None:
             self.authenticate_service_account()
-        elif auth_method == "service_account" and not service_account_data:
-            # Try to get service account from 1Password
+        elif auth_method == "service_account":
+            # Not provided: look up the default service account in 1Password.
             try:
                 from ..config import get_google_service_account_from_1password
                 self.service_account_data = get_google_service_account_from_1password()
