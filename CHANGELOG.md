@@ -111,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **IDML export writes a valid UCF container and no longer crashes on missing totals (#1573).** `_save_manual` now writes the `mimetype` entry first and uncompressed (`ZIP_STORED`), as the UCF/IDML container rules require, instead of leaving it deflated by the archive default. `export_report_idml` renders an absent or null KPI total as `"N/A"` rather than raising `ValueError: Cannot specify ',' with 's'`, so a GA property with no `users`/`pageviews` total still produces an IDML file.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
   - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
