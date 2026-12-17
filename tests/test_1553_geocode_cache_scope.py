@@ -94,7 +94,7 @@ def test_unscoped_key_is_unchanged(cache):
 
 def test_cache_file_from_before_scope_columns_is_migrated(tmp_path):
     db_path = tmp_path / "old_cache.db"
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=30)
     conn.execute("""
         CREATE TABLE geocode_cache (
             address_hash TEXT PRIMARY KEY,
