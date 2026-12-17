@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
 ### BREAKING
 
 - `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`,
@@ -69,6 +70,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   predefined-template delete guard uses the same slug, so a template addressed
   by display name is still protected. (Item 1 — applying the loaded branding to
   the PDF — landed earlier in #1789/#2002.)
+### Changed
+
+- API-contract allow-list `signature_changes`/`kind_changes` entries are now
+  **pinned and expiring** (#2107): each records the exact `baseline` release and
+  the `before`/`after` values it permits, so it exempts its name only for that
+  baseline and that exact change — a different later change to the same name
+  fails, and an entry written for any other baseline is reported as *expired*
+  and no longer applies (entries drop out automatically at the next release).
+  `compare_public_api_contracts.py --emit-pinned` generates the entries;
+  `added_symbols`/`removed_symbols`/`unverified_symbols` stay flat name lists;
+  plain-string entries are still accepted (legacy, name-only) but flagged. The
+  repository allow-list's 19 signature entries are migrated to pinned form for
+  baseline 6.0.0 (they auto-expire against the current 7.0.0 baseline).
+### Fixed
+
+- Folium-based maps (`create_marker_map`, `create_heatmap_map`,
+  `create_cluster_map`, `create_flow_map`, `create_choropleth_map` and the
+  Folium `create_bivariate_choropleth`) reach PDF reports and slides as a
+  placeholder, because the map itself is interactive HTML. The placeholder is
+  now honest and detectable (#1937): it is labelled with the saved file name
+  for a reader instead of an absolute local path, and the returned image
+  carries `su_is_placeholder` (True), `su_interactive_map` (the file name) and
+  `su_interactive_map_path` (the full path) so a caller can tell it from a real
+  map. The interactive HTML is still written to `output_dir`, and the method
+  docstrings now disclose the placeholder.
+- `StatsChartMixin.create_heatmap` no longer raises `RuntimeError: Heatmap
+  Error: float() argument must be a string or a real number, not 'NAType'`
+  when the pivoted values come from a pandas nullable dtype (`Int64`,
+  `Float64`) and contain `pd.NA` (#1957). The pivot is kept with
+  `dropna=False` and cast to `float64`, so a missing cell becomes NaN and is
+  left blank while the colour scale is taken from the non-missing values
+  only. Ordinary `float64` input with `NaN` is unaffected.
+### Added
+
+- Chart functions can now return a chart without reportlab (#1147). The
+  standalone `siege_utilities.reporting.chart_generator` functions
+  (`create_bar_chart`, `create_line_chart`, `create_pie_chart`,
+  `create_scatter_plot`, `create_heatmap`, `create_sparkline`,
+  `create_dot_plot`, `create_histogram`, `create_dashboard`,
+  `generate_chart_from_dataframe`, ...) accept `output=` - `"reportlab"`
+  (default, unchanged: a ReportLab `Image` for PDF embedding), `"png"` (raw PNG
+  bytes), `"data_url"` (a `data:image/png;base64,...` string) or `"figure"` (the
+  live matplotlib `Figure`). `ChartGenerator(image_output=...)` sets the same
+  mode for the engine methods. The three raster/figure modes never import
+  reportlab, so a web or non-PDF consumer can render charts without the PDF
+  dependency. `_matplotlib_to_reportlab_image` only calls `_require_reportlab()`
+  on the default path now.
+### Fixed
+
+- `CompositeChartMixin.create_convergence_diagram` now returns the placeholder
+  chart naming the missing package when numpy is unavailable, like the module's
+  other chart paths, instead of raising
+  `RuntimeError: Convergence Diagram Error: 'NoneType' object has no attribute 'linspace'`
+  (#2079). numpy is imported under the pandas guard, so a missing-pandas/numpy
+  install left the module `np` as `None` and `np.linspace` failed on it.
 
 ## [7.0.0] - 2026-12-01
 
@@ -114,6 +170,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI public-API contract check (`scripts/contracts/`): lazily exported names
+  now also carry a signature read from their source, so a changed parameter or
+  default is reported even when a missing optional dependency makes the runtime
+  object the `(*args, **kwargs)` dependency wrapper on both sides. A name whose
+  signature cannot be observed at all is counted as unverified and fails the
+  check unless allow-listed under the new `unverified_symbols` key. The
+  comparison now prints every change it finds, including allow-listed ones with
+  their before and after signatures, and the Python version, platform and
+  installed extras of each side. The old runtime comparison still applies, so
+  no change that failed the check before now passes. The allow-list is pruned
+  from 113 to the 17 entries the 6.0.0 baseline still uses; the other 96
+  matched no change but would have exempted any later change to the same
+  names. Entries that match no change are now listed in a warning that does
+  not fail the check, and each release PR re-prunes the allow-list
+  (`RELEASING.md`) (#2087).
 - Release tooling: `scripts/release_manager.py` no longer lists
   `docs/conf.py`, which does not exist; it checks the four real version files
   (`pyproject.toml`, `siege_utilities/__init__.py`, `docs/source/conf.py`,
