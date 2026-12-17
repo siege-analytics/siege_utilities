@@ -41,7 +41,14 @@ def matplotlib_heatmap(
     import numpy as np  # matplotlib depends on numpy, so it is present here
 
     raw = np.asarray(data)
-    values = np.ma.masked_invalid(raw.astype(float))
+    # Coerce to a float array for the mesh, mapping pandas NA (nullable Int64/
+    # Float64 dtypes) to NaN so a missing cell is masked like a plain NaN cell.
+    # ``raw.astype(float)`` alone raises TypeError on pd.NA (#2078).
+    if hasattr(data, "to_numpy"):
+        float_values = data.to_numpy(dtype=float, na_value=np.nan)
+    else:
+        float_values = raw.astype(float)
+    values = np.ma.masked_invalid(float_values)
     n_rows, n_cols = values.shape
 
     mesh = ax.pcolormesh(

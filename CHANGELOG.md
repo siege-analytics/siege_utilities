@@ -56,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Fixed
+
+- The plain-matplotlib heatmap fallback (`reporting/_heatmap.py`) now draws a
+  nullable `Float64`/`Int64` pivot that has a missing cell the same way it draws
+  a plain `float64` pivot with `NaN` - blank and unannotated (#2078). It
+  converted values with `raw.astype(float)`, which raised
+  `TypeError: float() argument must be a string or a real number, not 'NAType'`
+  on a `pd.NA` cell; it now coerces through `to_numpy(dtype=float, na_value=nan)`.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
