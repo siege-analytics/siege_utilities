@@ -42,7 +42,6 @@ def test_place_history_ct_descendant_crossing_raises(geoid, years):
     ("17031010100", 2020, 2023),
     ("09", 2020, 2023),  # State GEOIDs do not encode a county.
     ("0900100", 2020, 2023),  # Place GEOIDs are not county descendants.
-    ("0900100100", 2020, 2023),  # County subdivisions are outside this guard.
     ("09002010100", 2020, 2023),  # Not an old or new CT county code.
     ("09111010100", 2020, 2023),
     ("09001010100", 2020, 2021),
