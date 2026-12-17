@@ -27,11 +27,20 @@ from siege_utilities.geo.providers.composite_geocoder import (
 class _StubGeocoder(BatchGeocoder):
     """Configurable stub backend for testing."""
 
-    def __init__(self, name, results=None, available=True, raises=None):
+    def __init__(self, name, results=None, available=True, raises=None,
+                 reverse=False, omit=None):
         self._name = name
         self._results = results or {}
         self._available = available
         self._raises = raises
+        # reverse: return the per-address results in reversed order; omit: a
+        # set of address keys the backend drops entirely (so it returns fewer
+        # results than inputs). Both exercise the id-vs-position matching in
+        # the composite (#1410): a correct composite keys off input_id, so a
+        # reordered or short result list must not misassign a result to the
+        # wrong address.
+        self._reverse = reverse
+        self._omit = set(omit or ())
         self.called_with = None
 
     @property
@@ -46,19 +55,25 @@ class _StubGeocoder(BatchGeocoder):
             raise self._raises
         self.called_with = addresses
         result = BatchGeocodingResult(backend=self._name)
+        built = []
         for addr in addresses:
             key = addr.street if isinstance(addr, AddressInput) else str(addr)
+            if key in self._omit:
+                continue  # backend drops this input entirely (short result)
             if key in self._results:
-                result.results.append(replace(
+                built.append(replace(
                     self._results[key], input_id=addr.input_id, input_address=addr.one_line,
                 ))
             else:
-                result.results.append(GeocodingResult(
+                built.append(GeocodingResult(
                     input_address=addr.one_line if isinstance(addr, AddressInput) else str(addr),
                     input_id=addr.input_id,
                     match_quality=MatchQuality.NO_MATCH.value,
                     backend=self._name,
                 ))
+        if self._reverse:
+            built.reverse()
+        result.results.extend(built)
         return result
 
 
@@ -181,6 +196,51 @@ class TestCompositeFallback:
         assert result.total == 2
         assert result.results[0].backend == "census"
         assert result.results[1].backend == "nominatim"
+
+    def test_results_matched_by_id_not_position_when_reordered(self):
+        """#1410: a backend that returns results in a different order than the
+        inputs must not cause the composite to misassign them. Each input must
+        get its OWN result (by input_id), not the one at its position."""
+        b = _StubGeocoder(
+            "census",
+            results={
+                "addr0": _gr("x", MatchQuality.EXACT.value, "census", lat=10.0),
+                "addr1": _gr("x", MatchQuality.EXACT.value, "census", lat=11.0),
+                "addr2": _gr("x", MatchQuality.EXACT.value, "census", lat=12.0),
+            },
+            reverse=True,  # backend emits addr2, addr1, addr0
+        )
+        g = CompositeBatchGeocoder(backends=[b])
+        result = g.geocode(["addr0", "addr1", "addr2"])
+
+        by_id = {r.input_id: r for r in result.results}
+        # addr0 is input_id "0" and must carry lat 10.0, not 12.0 (position 0
+        # of the reversed list). A positional zip would swap these.
+        assert by_id["0"].lat == pytest.approx(10.0)
+        assert by_id["1"].lat == pytest.approx(11.0)
+        assert by_id["2"].lat == pytest.approx(12.0)
+
+    def test_short_result_list_does_not_shift_assignments(self):
+        """#1410: a backend that returns FEWER results than inputs (dropping a
+        middle address) must leave the other inputs correctly matched and the
+        dropped one unmatched — not shift every later result up by one."""
+        b1 = _StubGeocoder(
+            "census",
+            results={
+                "addr0": _gr("x", MatchQuality.EXACT.value, "census", lat=10.0),
+                "addr1": _gr("x", MatchQuality.EXACT.value, "census", lat=11.0),
+                "addr2": _gr("x", MatchQuality.EXACT.value, "census", lat=12.0),
+            },
+            omit={"addr1"},  # backend silently drops addr1
+        )
+        g = CompositeBatchGeocoder(backends=[b1])
+        result = g.geocode(["addr0", "addr1", "addr2"])
+
+        by_id = {r.input_id: r for r in result.results}
+        assert by_id["0"].lat == pytest.approx(10.0)
+        assert by_id["2"].lat == pytest.approx(12.0)  # NOT shifted onto id 1
+        # The dropped address gets no match, not addr2's result.
+        assert not by_id["1"].matched
 
     def test_backend_exception_continues_to_next(self):
         b1 = _StubGeocoder("census", raises=RuntimeError("API down"))
