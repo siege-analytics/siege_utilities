@@ -572,11 +572,14 @@ def export_report_idml(
     # -- KPI summary --
     totals = ga_data.get("totals", {})
     if totals:
+        # No sessions means no bounce rate: N/A, not 0.0% (#1579).
+        bounce_rate = totals.get('avg_bounce_rate')
+        bounce_text = 'N/A' if bounce_rate is None else f"{bounce_rate:.1f}%"
         kpi_text = (
             f"Users: {totals.get('users', 'N/A'):,}  "
             f"Sessions: {totals.get('sessions', 'N/A'):,}  "
             f"Pageviews: {totals.get('pageviews', 'N/A'):,}  "
-            f"Bounce Rate: {totals.get('avg_bounce_rate', 0):.1f}%"
+            f"Bounce Rate: {bounce_text}"
         )
         exporter.add_text_frame(
             kpi_text, style_name="KPI", x=72, y=160, width=468, height=24,

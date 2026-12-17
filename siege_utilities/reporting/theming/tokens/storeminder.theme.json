@@ -1,0 +1,69 @@
+{
+  "name": "storeminder",
+  "label": "StoreMinder",
+  "description": "StoreMinder brand theme derived from the StoreMinder master deck: deep indigo (#1A2D7A) on a white surface, steel-blue / teal / cyan accents, pale-blue card surfaces and slate-grey supporting text. Display type is Alexandria (wordmark, headings, the 'Run better stores. Automatically.' tagline), body/data type is Arial with Sora for callouts. Replaces the seeded Siege Signal-Green placeholder.",
+  "color": {
+    "primary": "#1A2D7A",
+    "secondary": "#164E83",
+    "accent": "#167C77",
+    "surface": "#FFFFFF",
+    "surface_raised": "#ECF0FA",
+    "text_primary": "#1F1E1E",
+    "text_secondary": "#56677A",
+    "series": ["#1A2D7A", "#32B4E1", "#167C77", "#1572BD", "#D5DCF6"]
+  },
+  "typography": {
+    "sans": "Arial",
+    "display": "Alexandria",
+    "callout": "Sora",
+    "mono": null,
+    "serif": null,
+    "hero": 40,
+    "h1": 24,
+    "h2": 18,
+    "h3": 14,
+    "body": 11,
+    "label": 9,
+    "small": 7,
+    "line_height": 1.4
+  },
+  "spacing": {
+    "unit": "pt",
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 40
+  },
+  "components": {
+    "table": {
+      "header_bg": "#1A2D7A",
+      "header_text": "#FFFFFF",
+      "row_bg": "#FFFFFF",
+      "row_bg_alt": "#ECF0FA",
+      "grid": "#D5DCF6",
+      "text": "#1F1E1E"
+    },
+    "badge": {
+      "bg": "#E9F1FC",
+      "text": "#1A2D7A",
+      "radius": 8.0
+    },
+    "card": {
+      "bg": "#F6F8FC",
+      "border": "#D5DCF6",
+      "radius": 8.0
+    },
+    "chart": {
+      "palette": "Blues",
+      "background": "#FFFFFF",
+      "grid": "#D5DCF6"
+    }
+  },
+  "templates": {
+    "slide_master": "storeminder-light",
+    "page_template": "storeminder-report",
+    "logo": "ourselves/storeminder/logos/logo-wordmark",
+    "brand_mark": "ourselves/storeminder/logos/icon-mark"
+  }
+}
