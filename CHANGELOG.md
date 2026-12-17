@@ -129,6 +129,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An explicit operator path is now honoured wherever it resolves; the
   traversal protection is narrowed to refusing a `..` path-traversal
   component (still overridable with `SIEGE_ALLOW_UNSAFE_PATHS=1`).
+- `core.sql_safety` hardening (#1557). `validate_sql_identifier` used
+  `re.match(r'^...$')`, so a trailing newline (`'users\n'`) passed and named
+  a different object; it now uses `re.fullmatch` and takes an opt-in
+  `max_length` (PostgreSQL callers pass 63 to avoid 63-byte truncation
+  collisions; documented, not forced on other dialects).
+  `validate_sql_fragment` scanned raw text including string-literal
+  contents, so it false-rejected legitimate quoted values
+  (`name = 'Drop Box Inc'`, `addr = 'Suite 1; Floor 2'`) yet passed `SELECT`
+  subqueries; it now strips string-literal contents before scanning and
+  flags `SELECT` and `#` comments (a `;`/keyword that breaks OUT of a
+  literal is still caught).
 
 - The Snowflake connector's per-call database/schema override
   (`upload_dataframe`, `get_table_info`, `list_tables`) issued

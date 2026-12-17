@@ -16,7 +16,7 @@ Moved to siege_utilities as shared security-critical infrastructure.
 from __future__ import annotations
 
 import re
-from typing import Sequence
+from typing import Optional, Sequence
 
 __all__ = [
     "validate_sql_identifier",
@@ -26,7 +26,15 @@ __all__ = [
 ]
 
 
-_IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+# fullmatch (not ``^...$``): ``$`` matches before a trailing newline, so
+# ``"users\n"`` wrongly passed and then named a different object (#1557).
+_IDENTIFIER_RE = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+
+# PostgreSQL silently truncates identifiers to NAMEDATALEN-1 = 63 bytes, so two
+# validated names sharing a 63-char prefix collide. This validator is shared
+# across dialects with different limits (Spark/Hive/Snowflake allow longer), so
+# the cap is OPT-IN per #1557: PostgreSQL callers pass ``max_length=63``.
+POSTGRES_IDENTIFIER_LIMIT = 63
 
 
 def validate_sql_identifier(
@@ -34,6 +42,7 @@ def validate_sql_identifier(
     label: str = "identifier",
     *,
     allow_dotted: bool = False,
+    max_length: Optional[int] = None,
 ) -> str:
     """Validate that *name* is a safe SQL identifier.
 
@@ -49,6 +58,12 @@ def validate_sql_identifier(
             ``catalog.schema.table`` -- every dot-separated component must
             itself be a safe identifier. Defaults to False to preserve
             backwards-compatible single-component behaviour.
+        max_length: Optional per-component length cap. ``None`` (default)
+            applies no limit, since this validator is shared across dialects
+            with different limits. ⚠️ PostgreSQL silently truncates identifiers
+            to 63 bytes (``POSTGRES_IDENTIFIER_LIMIT``), so two names sharing a
+            63-char prefix collide; PostgreSQL callers should pass
+            ``max_length=63`` to reject such names up front.
 
     Returns:
         The validated identifier (unchanged).
@@ -73,11 +88,18 @@ def validate_sql_identifier(
         raise ValueError(f"SQL {label} must be a string, got {type(name).__name__}")
     parts = name.split(".") if allow_dotted else [name]
     for part in parts:
-        if not _IDENTIFIER_RE.match(part):
+        if not _IDENTIFIER_RE.fullmatch(part):
             raise ValueError(
                 f"Invalid SQL {label}: {name!r} -- "
                 f"must match [a-zA-Z_][a-zA-Z0-9_]* "
-                f"(no spaces, dashes, quotes, or special characters)"
+                f"(no spaces, dashes, quotes, newlines, or special characters)"
+            )
+        if max_length is not None and len(part) > max_length:
+            raise ValueError(
+                f"SQL {label} {name!r} exceeds the {max_length}-character limit "
+                f"(component {part!r} is {len(part)}); on PostgreSQL "
+                f"(POSTGRES_IDENTIFIER_LIMIT=63) longer names silently truncate "
+                f"and collide."
             )
     return name
 
@@ -124,12 +146,22 @@ _DANGEROUS_SQL_RE = re.compile(
     | \bCREATE\b               # DDL
     | \bTRUNCATE\b             # DDL
     | \bEXEC\b                 # stored procedure execution
+    | \bSELECT\b               # subquery (exfiltration, e.g. IN (SELECT ...))
     | \bINTO\s+OUTFILE\b       # file exfiltration (MySQL)
     | \bINTO\s+DUMPFILE\b      # file exfiltration (MySQL)
     | \bCOPY\b                 # file exfiltration (Postgres/DuckDB)
+    | \#                       # MySQL line comment
     """,
     re.IGNORECASE | re.VERBOSE,
 )
+
+# Standard SQL single-quoted string literal, with the doubled-quote escape
+# (``'o''brien'``). Its CONTENTS are data, not SQL, so the dangerous-keyword
+# scan must ignore them — otherwise a legitimate value like ``'Drop Box Inc'``
+# or ``'Suite 1; Floor 2'`` is wrongly rejected (#1557). Replacing each literal
+# with an empty ``''`` keeps the surrounding structure (and any real ``;``/
+# keyword that breaks OUT of a literal) intact for scanning.
+_SQL_STRING_LITERAL_RE = re.compile(r"'(?:[^']|'')*'")
 
 
 def validate_sql_fragment(fragment: str, label: str = "SQL fragment") -> str:
@@ -167,7 +199,11 @@ def validate_sql_fragment(fragment: str, label: str = "SQL fragment") -> str:
         raise TypeError(
             f"validate_sql_fragment: expected str, got {type(fragment).__name__}"
         )
-    match = _DANGEROUS_SQL_RE.search(fragment)
+    # Scan with string-literal CONTENTS removed so a keyword or ';' that is
+    # merely data inside a quoted value does not trigger a false rejection,
+    # while anything that breaks out of a literal is still scanned (#1557).
+    scanned = _SQL_STRING_LITERAL_RE.sub("''", fragment)
+    match = _DANGEROUS_SQL_RE.search(scanned)
     if match:
         raise ValueError(
             f"Dangerous pattern in {label}: {match.group()!r} — "
