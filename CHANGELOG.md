@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or set the SRID in the query with `ST_SetSRID`; for mixed SRIDs, transform
   the geometries to one SRID in the query with `ST_Transform`.
 
-## [7.0.0] - 2026-12-01
 - Redistricting plans loaded from RDH now resolve by date (#1599).
   `RDHLoaderService.load_enacted_plan` takes keyword-only `effective_from`
   and `enacted_date` and stores them; RDH data carries no effective date,
