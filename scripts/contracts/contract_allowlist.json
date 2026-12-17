@@ -1,10 +1,5 @@
 {
-  "_comment": "signature_changes/kind_changes are PINNED (name+baseline+before/after) and auto-expire when the baseline moves past them (#2107). Regenerate with: compare_public_api_contracts.py --baseline <old> --candidate <new> --emit-pinned. added/removed/unverified stay flat by name.",
-  "added_symbols": [
-    "create_facet_grid",
-    "RenderSpec"
-  ],
-  "removed_symbols": [],
+  "_comment": "Regenerated for the v8.0.0 MAJOR release on Python 3.11.11 (the CI contract toolchain) via scripts/contracts/compare_public_api_contracts.py --emit-pinned, baseline siege-utilities==7.0.0 (latest PyPI). Pins the major-impact public-API signature changes between 7.0.0 and 8.0.0 so the contract gate passes at release. Do not hand-edit; re-emit on the pinned CI Python.",
   "signature_changes": [
     {
       "name": "ChartGenerator",
@@ -15,7 +10,67 @@
       },
       "after": {
         "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None, image_output: str = 'reportlab')",
-        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin]{}"
+        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin, SchematicChartMixin]{}"
+      }
+    },
+    {
+      "name": "GoogleAnalyticsConnector",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: str='urn:ietf:wg:oauth:2.0:oob', auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: Optional[str]=None, auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
+      }
+    },
+    {
+      "name": "batch_retrieve_ga_data",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data') -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data', config_directory: str | None=None) -> Dict[str, Any]"
+      }
+    },
+    {
+      "name": "build_isochrone_request",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
+      },
+      "after": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
+      }
+    },
+    {
+      "name": "create_ga_account_profile",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None) -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None, credential_kind: Optional[str]=None) -> Dict[str, Any]"
+      }
+    },
+    {
+      "name": "get_isochrone",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
       }
     }
   ],
