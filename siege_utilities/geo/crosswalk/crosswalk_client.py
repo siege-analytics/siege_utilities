@@ -41,6 +41,7 @@ from .relationship_types import (
     CROSSWALK_BASE_URL,
     CROSSWALK_FILE_PATTERNS,
     SUPPORTED_CROSSWALK_YEARS,
+    MATERIAL_WEIGHT_THRESHOLD,
 )
 
 from siege_utilities.files.operations import atomic_write_path
@@ -285,29 +286,53 @@ class CrosswalkClient:
         """
         df = self.get_crosswalk(source_year, target_year, geography_level, state_fips)
 
-        # Count relationship types
-        source_counts = df.groupby('source_geoid')['target_geoid'].count()
-        target_counts = df.groupby('target_geoid')['source_geoid'].count()
+        # Classify every SOURCE unit using only material relationships. Census
+        # relationship files carry a row for every touching pair, including
+        # zero-area (water/sliver) overlaps; counting those would report a tract
+        # that merely borders water as a split or a merge, and would count a
+        # source that merged into a larger target as "unchanged" because it has
+        # exactly one target row. Drop non-material rows first.
+        if 'area_weight' in df.columns:
+            weight = pd.to_numeric(df['area_weight'], errors='coerce')
+            material = df[weight > MATERIAL_WEIGHT_THRESHOLD]
+        else:
+            material = df
 
-        # One-to-one: source maps to exactly one target with ~100% area
-        one_to_one = (source_counts == 1).sum()
+        # Distinct material targets per source and distinct material sources per
+        # target.
+        src_target_counts = material.groupby('source_geoid')['target_geoid'].nunique()
+        tgt_source_counts = material.groupby('target_geoid')['source_geoid'].nunique()
 
-        # Splits: one source maps to multiple targets
-        splits = (source_counts > 1).sum()
+        # For each source row, does its target draw area from more than one
+        # source? ``.any()`` per source tells us whether the source participates
+        # in a merge/partial overlap.
+        shared_target = material['target_geoid'].map(tgt_source_counts) > 1
+        source_shares_a_target = shared_target.groupby(material['source_geoid']).any()
 
-        # Merges: multiple sources map to one target
-        merges = (target_counts > 1).sum()
+        single_target = src_target_counts == 1
+        multi_target = src_target_counts > 1
+
+        # one-to-one: exactly one material target, and that target's only
+        # material source is this unit.
+        one_to_one = int((single_target & ~source_shares_a_target).sum())
+        # merged: a single material target that is shared with other sources.
+        merged = int((single_target & source_shares_a_target).sum())
+        # partial overlap: several material targets, at least one shared.
+        partial = int((multi_target & source_shares_a_target).sum())
+        # split: several material targets, none shared.
+        splits = int((multi_target & ~source_shares_a_target).sum())
 
         return CrosswalkMetadata(
             source_year=source_year,
             target_year=target_year,
             geography_level=geography_level,
             state_fips=state_fips,
-            total_source_units=len(source_counts),
-            total_target_units=len(target_counts),
-            one_to_one_count=int(one_to_one),
-            split_count=int(splits),
-            merged_count=int(merges),
+            total_source_units=int(src_target_counts.shape[0]),
+            total_target_units=int(tgt_source_counts.shape[0]),
+            one_to_one_count=one_to_one,
+            split_count=splits,
+            merged_count=merged,
+            partial_overlap_count=partial,
         )
 
     def list_available_crosswalks(self) -> List[Dict]:

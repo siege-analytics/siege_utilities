@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Crosswalk relationship classification now ignores non-material (zero land
+  overlap) rows, so a tract that merely borders water or a lake is no longer
+  reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`
+  returns `RelationshipType.UNKNOWN` (not `ONE_TO_ONE`) for a GEOID absent from
+  the crosswalk or one with only zero-overlap rows, and returns
+  `PARTIAL_OVERLAP` for genuine many-to-many relationships. `get_crosswalk_metadata`
+  classifies each **source** unit into one of one-to-one / split / merged /
+  partial-overlap (mutually exclusive, partitioning the source units), so a
+  source that merged into a larger target is no longer double-counted as
+  "unchanged" and `change_rate` uses a single source-unit denominator.
+  `compute_boundary_stability` likewise ignores zero-weight rows.
+
 ## [8.0.0] - 2026-12-17
 
 ### Added
