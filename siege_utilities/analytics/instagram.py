@@ -95,8 +95,12 @@ DEFAULT_MEDIA_FIELDS = (
     "like_count,comments_count"
 )
 # Graph v22.0 defaults, reviewed against Meta's insights references 2026-10-18.
+# Meta retires v22.0 on 2027-05-20 (Graph API versions page, checked
+# 2026-12-09); review these defaults and API_VERSION before then (#1474).
 # Keep account defaults compatible with daily time_series; views/profile_views
 # require total_value and cannot be mixed into this daily request.
+_DEFAULTS_REVIEWED = date(2026, 10, 18)
+_API_VERSION_EXPIRES = {"v22.0": date(2027, 5, 20)}
 DEFAULT_ACCOUNT_METRICS = "reach,follower_count"
 DEFAULT_POST_METRICS = "views,reach,total_interactions,saved,shares"
 _DEFAULT_STORY_METRICS = "views,reach,replies,navigation"
