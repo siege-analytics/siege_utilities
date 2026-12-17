@@ -101,7 +101,12 @@ class UserProfile:
     # Database Preferences
     default_database: str = "postgresql"
     postgresql_connection: str = field(default="", repr=False)
-    duckdb_path: str = ""
+    # Kept a plain path str (not SecretStr): it is a local DuckDB file path, not
+    # a credential, and SecretStr would break str-path consumers. It carries the
+    # sensitive marker on the pydantic model (redacted on export via
+    # _strip_sensitive_fields), and repr=False here matches its sensitive
+    # siblings so a path is not echoed in a dataclass repr (#2230 / #1699d).
+    duckdb_path: str = field(default="", repr=False)
 
 class UserConfigManager:
     """

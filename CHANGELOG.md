@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `UserProfile.duckdb_path` is no longer echoed in the dataclass repr
+  (`repr=False`, matching its sensitive siblings and the pydantic model's
+  `sensitive` marker, which already redacts it on export); it stays a plain
+  path `str` rather than `SecretStr` by design — it is a local DuckDB file
+  path, not a credential, and `SecretStr` would break str-path consumers
+  (#2230, sub-item of #1699). Note: pydantic `ValidationError.errors()`/`.json()`
+  still carry the raw `input`; pass `include_input=False` when serialising
+  validation errors into responses (e.g. API 422 bodies) to avoid echoing it.
+
 - `CRMDynamicsConnector.get_objects` now validates the OData entity set and
   the `$select` columns with the shared `_validate_identifier` (#2227, sub-item
   of #1699): an unmapped `object_type` previously fell through raw and
