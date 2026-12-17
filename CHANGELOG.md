@@ -23,6 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Place-history overlays are hardened against three weak spots (#1908, follow-up
+  to #1466): `SeatsOverlayResult.districts_as_of(year)` resolves "current"
+  against an explicit as-of year and returns the newest plan covering it, so a
+  stale open-ended seat no longer overrides a newer-enacted plan (the inferred
+  `current_districts` property keeps its documented behaviour); the
+  election-result and redistricting state filters now normalize **both** the
+  query and each row through `normalize_state_identifier`, so `"48"`, `"TX"` and
+  `"Texas"` are equivalent and an unrecognized identifier raises `ValueError`
+  instead of silently returning `[]`; and the redistricting error paths
+  (`RedistrictingOverlay.fetch` raising on an in-state inverted row with a state
+  filter, and `place_history` recording that failure in `result.errors` while
+  omitting the overlay) now have test coverage.
 - `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
   district ids (#1529): `register_plan` builds a new sorted list and swaps it in
   under the lock (copy-on-write) instead of sorting the list a lock-free reader

@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
-from siege_utilities.config.census_registry import FIPS_TO_STATE
+from siege_utilities.config.census_registry import normalize_state_identifier
 from siege_utilities.geo.overlay_registry import PlaceHistoryOverlay
 
 log = logging.getLogger(__name__)
@@ -128,15 +128,22 @@ class DictElectionDataProvider(ElectionDataProvider):
         to_year: int,
         state_fips: Optional[str] = None,
     ) -> list[ElectionReturn]:
-        """Return elections within either year order, filtered by FIPS or abbreviation."""
+        """Return elections within either year order, filtered by state.
+
+        The state filter normalizes both the query and each row through
+        ``normalize_state_identifier`` (FIPS code, abbreviation or full name),
+        so ``"48"``, ``"TX"`` and ``"Texas"`` are equivalent; an unrecognized
+        state identifier raises ``ValueError`` rather than silently matching
+        nothing.
+        """
         lo = min(from_year, to_year)
         hi = max(from_year, to_year)
-        state = FIPS_TO_STATE.get(state_fips, state_fips.upper()) if state_fips else None
+        state = normalize_state_identifier(state_fips) if state_fips else None
         results = []
         for r in self._returns:
             if r.election_year < lo or r.election_year > hi:
                 continue
-            if state and r.state.upper() != state:
+            if state and normalize_state_identifier(r.state) != state:
                 continue
             results.append(r)
         return results
