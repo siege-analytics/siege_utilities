@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from siege_utilities.geo.census.variable_registry import _acs_scalar
+
 from ._bulk import bulk_insert_counted
 
 log = logging.getLogger(__name__)
@@ -19,6 +21,21 @@ __all__ = [
     'TimeseriesResult',
     'TimeseriesService',
 ]
+
+
+def _resolve_observation(value, moe):
+    """Return ``(value, moe)`` for one snapshot, or None for an ACS jam value.
+
+    A jam value (``-666666666`` and the other ACS sentinels) is a suppressed
+    or unavailable estimate, not a number, so it is a missing observation and
+    never enters the mean, std-dev, CAGR or trend (#1403). In the MOE,
+    ``-555555555`` (a controlled estimate) becomes 0.0 and any other jam value
+    None.
+    """
+    resolved = _acs_scalar(value)
+    if resolved is None:
+        return None
+    return resolved, _acs_scalar(moe, moe=True)
 
 
 @dataclass
@@ -133,12 +150,22 @@ class TimeseriesService:
                 year__in=years_sorted,
             ).order_by("year")
             observations = {}
+            jam_values = 0
             for snap in snapshots.iterator():
-                val = snap.values.get(variable)
-                if val is not None:
-                    observations.setdefault(snap.object_id, {})[snap.year] = (
-                        val, snap.moe_values.get(variable),
-                    )
+                raw = snap.values.get(variable)
+                if raw is None:
+                    continue
+                observation = _resolve_observation(raw, snap.moe_values.get(variable))
+                if observation is None:
+                    jam_values += 1
+                    continue
+                observations.setdefault(snap.object_id, {})[snap.year] = observation
+            if jam_values:
+                log.warning(
+                    "%d snapshot value(s) of %s are ACS jam values (suppressed or "
+                    "not available); they are skipped as missing observations.",
+                    jam_values, variable,
+                )
 
             # Match the complete interval key: different variables/GEOIDs can
             # have different available endpoints within the requested years.
