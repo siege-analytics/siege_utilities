@@ -23,6 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `conf.settings` no longer advertises settings the library ignores, and the
+  Census default year is deterministic (#1538). The Census client's request
+  timeout and retry count, and the boundary cache timeout, are now read through
+  `settings` (`SIEGE_CENSUS_TIMEOUT` / `SIEGE_CENSUS_RETRY_ATTEMPTS` /
+  `SIEGE_CENSUS_CACHE_TIMEOUT` / `siege_utilities.yaml` / defaults) instead of
+  hard-coded module constants, so operators can actually tune them. The single
+  Census default year is `settings.CENSUS_DEFAULT_YEAR` (default 2023,
+  configurable) rather than two disagreeing sources, and the available-year
+  ranges (`AVAILABLE_CENSUS_YEARS`, `ACS_AVAILABLE_YEARS`) are deterministic
+  caps of the latest published vintages instead of `datetime.now().year`, so
+  they no longer shift every 1 January or advertise an unpublished current-year
+  vintage. The six never-read keys (`WEB_CRS`, `DISTANCE_UNITS`,
+  `CENSUS_DEFAULT_VINTAGE`, `SPATIAL_BACKEND`, `TABULAR_ENGINE`,
+  `DATABRICKS_SECRET_SCOPE`) are removed from `DEFAULTS`.
 - Place-history overlays are hardened against three weak spots (#1908, follow-up
   to #1466): `SeatsOverlayResult.districts_as_of(year)` resolves "current"
   against an explicit as-of year and returns the newest plan covering it, so a
