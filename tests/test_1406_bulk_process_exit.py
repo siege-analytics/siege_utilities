@@ -135,7 +135,7 @@ def _run_child(tmp_path, base, *, timeout, total, repeats=1, interrupt_after=Non
     finally:
         if child.poll() is None:
             child.kill()
-            child.wait()
+            child.wait(timeout=10)
     return [line for _, line in surfaced], exit_delay, cache
 
 

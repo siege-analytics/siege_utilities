@@ -15,10 +15,485 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `client-a-db.invalid`, a valid hostname in the reserved `.invalid` domain
   that never resolves. A new test loads every shipped config file through
   the model the library builds from it (#1490).
+- `get_user_config()` and `UserConfigManager` no longer raise `TypeError`
+  when `user_config.yaml` has a key this version does not know, such as one
+  written by a newer or older version, or when the document is not a mapping.
+  An unknown key is logged by name (never its value) and kept: the next save
+  writes it back unchanged, and this version's fields take precedence. It is
+  not included in `export_config` output. A list or scalar document logs a
+  warning and the default profile is used, as for a file that fails to parse.
+  Census API key resolution and the spatial download helpers, which read this
+  file through `get_user_config()`, no longer fail because of it (#1564).
+- `PostGISEngine.read_spatial` recognises SQL by its statement shape instead
+  of a `SELECT` prefix. A `WITH` CTE, `VALUES`, `TABLE`, DML (for example
+  `INSERT ... RETURNING`), and a `SELECT` after a leading comment or
+  parenthesis now reach `query()`; before, they were handed to
+  `geopandas.read_file` as a file path. A file path that only starts with
+  the letters `select` (`selected_counties.geojson`), or any path that exists
+  on disk, is read as a file instead of being run as SQL (#1842).
+### Security
+
+- Geocoding no longer writes addresses or coordinates to the log (#1697).
+  `use_nominatim_geocoder` (and so `get_coordinates` and
+  `geocode_addresses_with_nominatim`) and the Census `geocode_single`
+  logged the input address, and in places the matched address, at DEBUG,
+  INFO, WARNING and ERROR, and logged geocoder exception text that can carry
+  the request URL. Those log lines now say what happened without the
+  address: for example "Geocoding one address with Nominatim", "Nominatim
+  found no match for the address", the exception type name, and for a batch
+  failure the address's position in the input. Exceptions raised to the
+  caller still name the address. Log filters or alerts that matched the old
+  messages need the new wording.
+### BREAKING
+
+- **`ChartTypeRegistry` built-in types (#1608).** `time_series`, `comparison_chart` and `sales_pipeline` are no longer registered by default. No method in the package draws them, so `create_chart` always raised `ChartCreationError` for them. `list_chart_types()` no longer returns them, `get_chart_help()` returns `{}` for them, and the `temporal` and `comparative` categories are now empty. **Migration:** to keep using one of these names, register your own `ChartType` with a `create_function`.
+- **Built-in chart help lists only implemented options (#1608).** The `custom_options` of every built-in type are now empty; none was implemented. Optional parameters that no engine method takes are gone: `bar_chart` `color`; `line_chart` `line_style` and `markers`; `scatter_plot` `size_column`; `bivariate_choropleth` `classification` and `bins`. `width` and `height` are listed where the engine takes them. The `bivariate_choropleth` default `color_scheme` is now `'default'`; the engine never knew `'custom'` and drew `'default'` for it. `bivariate_choropleth` no longer claims `supports_interactive`: it draws a static map. **Migration:** passing one of the removed parameters to `create_chart` now raises `ChartCreationError` (cause `TypeError`); drop it. A creator you register with `add_chart_creator` no longer receives `color='steelblue'` or the other removed defaults.
+
+### Fixed
+
+- **`ChartTypeRegistry.create_chart` works for every built-in type it lists (#1608).** Before, none of the twelve listed types had a create function, so `create_chart` raised `ChartCreationError` for all of them. Each of the nine remaining types now calls its `ChartGenerator` method and returns a ReportLab `Image`:
+  - `bar_chart`: `orientation` `'vertical'` or `'horizontal'` selects the bar chart type;
+  - `line_chart`: `y_column` is the single series;
+  - `scatter_plot`, `3d_map`;
+  - `bivariate_choropleth`: the static matplotlib map. `geodata` may be omitted when `data` is a GeoDataFrame;
+  - `marker_map`, `heatmap_map`, `cluster_map`, `flow_map`: Folium maps, saved as HTML under the generator's output directory, with an Image noting the path.
+
+  A creator registered with `add_chart_creator` still replaces the built-in one.
+- ACS jam values (`-111111111` ... `-999999999`) are resolved the same way on
+  every path (#1403):
+  - In an ACS margin-of-error column (`..._NNNM`), `-555555555` marks a
+    controlled estimate, which has no sampling error, so `CensusAPI` and the
+    Summary File source (`BulkFileSource`) now return its MOE as `0.0`
+    instead of NaN. Every other jam value, and every jam value in an
+    estimate column, is still NaN.
+  - `DemographicSnapshotSchema` and `DistrictDemographicsSchema` no longer
+    copy a jam value into a summary field (`total_population`,
+    `median_household_income`, `median_age`, the race counts); the field
+    stays `None`, and the raw `values` dict is unchanged.
+  - `TimeseriesService.populate_timeseries` skips a jam-valued snapshot as a
+    missing observation, with one warning giving the count, so it never
+    enters the mean, standard deviation, CAGR or trend; a `-555555555` MOE
+    is stored as `0.0` and any other jam MOE as `None`. A series left with
+    fewer than two observations is skipped, as before.
+
+  **Migration:** code that treated every MOE jam value as missing should
+  expect `0.0` for controlled estimates; time series that included jam
+  values can have fewer points, different statistics, or no series at all.
+- The Connecticut 2022 planning-region guard in `place_history` and
+  longitudinal boundary normalization (`get_longitudinal_data`) now also
+  covers county subdivisions and integer GEOIDs. In 7.0.0 both passed through
+  a 2022 crossing unchanged:
+  - **County subdivisions.** 10-digit CT county-subdivision GEOIDs (and
+    normalization at `cousub` / `county_subdivision`) embed the recoded county
+    code and now raise the same `ValueError` naming the CT 2020->2022
+    crosswalk. `place_history("0900100100", 2020, 2023)` used to report
+    unchanged lineage.
+  - **Integer GEOIDs.** Integer GEOIDs, including integer-valued floats from
+    an integer column with missing values, used to skip the check because
+    their leading zero is lost. Normalization at a recognized level now
+    zero-pads them to that level's GEOID length and checks them. Without a
+    recognized level they cannot be padded, so they raise `ValueError` when
+    the data crosses 2022. This applies to every state, because the state of
+    an unpadded integer cannot be read reliably. `place_history` takes no
+    level, so an integer GEOID queried across 2022 always raises.
+
+  **Migration:** pass GEOIDs as zero-padded strings (for example
+  `pd.read_csv(..., dtype={"GEOID": str})`), and pass a recognized geography
+  level to normalization. Keep CT county-subdivision queries on one side of
+  2022 until the CT 2020->2022 crosswalk is supported; that work is tracked in
+  #1795 (#1437).
+- `NominatimBatchGeocoder` and `TAMUBatchGeocoder` now give a row
+  `match_quality="error"` (`MatchQuality.ERROR`) when its request or response
+  still fails after the provider's retries; 7.0.0 reported these rows as
+  `"no_match"`, the same as an address the service does not know. The message
+  in `BatchGeocodingResult.errors` (input ID and exception type) is unchanged,
+  and an empty service response is still `"no_match"`. Through
+  `CompositeBatchGeocoder` such a row is retried on the next backend as
+  before; when no backend matches, the final row is now `"error"` rather
+  than `"no_match"`, and when another backend's result is kept, `errors`
+  also notes that the failed backend returned an error row.
+  `TAMUBatchGeocoder` now returns a tract GEOID only when it is 11 digits and
+  a block GEOID only when it is 15 digits; a malformed one (and a block whose
+  tract is malformed) is left empty and reported in `errors` by input ID,
+  while the point, match quality and the state and county GEOIDs are kept.
+  **Migration:** treat `"error"` rows as retryable failures rather than
+  confirmed non-matches, and read `errors` for the cause; code that counted
+  `"no_match"` rows as "address not found" should exclude `"error"` rows
+  from that count. Expect an empty `tract_geoid` or `block_geoid`, with an
+  entry in `errors`, where TAMU returned a malformed census field (#1411).
+
+- `NominatimBatchGeocoder` now asks Nominatim for `format=jsonv2` and
+  derives each hit's `match_quality` from what was matched, instead of
+  labelling every hit `"approximate"` (7.0.0): a building, or a mapped
+  address point (a `place=house` node), is `"exact"`; an interpolated house
+  number (`place=house` on a way, from an OSM interpolation line or a US
+  TIGER range) or a rank-28 result is `"interpolated"`; a street, another
+  point of interest or an interpolation line without a house number is
+  `"approximate"`; a locality, postcode, city or region, or a hit without a
+  usable `place_rank`, is `"centroid"`. Through `CompositeBatchGeocoder` with
+  the default `min_quality="approximate"`, a Nominatim city or postcode
+  centroid no longer stops the composite from trying the next backend.
+  **Migration:** a caller that treated every Nominatim hit as
+  `"approximate"` will now see all five tiers; code that dropped
+  `"centroid"` rows will drop Nominatim city and postcode matches it used to
+  keep (#1411).
+
+- `CensusBatchGeocoder` no longer labels any Census match `"exact"`: the
+  Census Geocoder places every match by interpolating along a TIGER address
+  range, never at a rooftop or parcel. A Census `Exact` row is now
+  `"interpolated"` (7.0.0: `"exact"`) and a `Non_Exact` row is now
+  `"approximate"` (7.0.0: `"interpolated"`). `geocode_single` now returns
+  `match_type="Matched"` for a match (7.0.0: `"Exact"`), because the
+  one-line address response has no match-type field; `"Matched"` maps to
+  `"interpolated"`. Through `CompositeBatchGeocoder` with the default
+  `min_quality="approximate"`, Census rows are still accepted without
+  fallback; with `min_quality="exact"`, Census rows now always fall through
+  to the next backend. **Migration:** a caller that required `"exact"` to
+  trust a Census point should accept `"interpolated"` for Census `Exact`
+  matches, knowing they were never rooftop or parcel matches; code reading
+  `CensusGeocodeResult.match_type == "Exact"` from `geocode_single` should
+  test `matched` or `match_type == "Matched"` instead (#1411).
+### Fixed
+
+- The GA4 report example (`fetch_real_ga4_data` and its outputs) no longer
+  shows an invented 0.0% bounce rate for a period with no sessions. A
+  session-weighted bounce rate over zero sessions is 0/0, so
+  `totals['avg_bounce_rate']` (and `prior_period['avg_bounce_rate']` for a
+  zero-session prior period) is now `None` instead of `0.0`.
+  - The PDF KPI card, summary sentence and tables, the design-kit CSV and
+    markdown files, and the IDML KPI text now render it as `N/A`, and the
+    design-kit metadata stores `null`.
+  - No bounce-rate insight or recommendation is generated from it; the
+    0.0% value previously produced an "excellent" bounce-rate insight.
+  - Callers that read `avg_bounce_rate` as a number should treat `None` as
+    "no sessions to rate" (#1579).
+- Instagram and X `get_posts` now build their date windows from
+  timezone-aware UTC datetimes and document them as the UTC calendar days
+  `start_date` through `end_date`, matching the UTC dates their account
+  insights use. Instagram `get_posts` previously dropped a post timestamp's
+  UTC offset without converting it, so a timestamp written in any offset
+  other than `+0000` was compared in that offset's local time. A post at
+  `2026-01-31T20:00:00-0600` (02:00 UTC on February 1) was counted in
+  January, for example. Timestamps are now converted to UTC first, and a
+  timestamp without an offset is read as UTC. Timestamps Graph writes as
+  `+0000` select the same posts as before. The X request window was already
+  the UTC day and is unchanged. Instagram `published_at` now parses each
+  timestamp on its own: parsing the column at once gave an offset-less
+  timestamp the offset of the timestamp before it, so its `published_at`
+  disagreed with the window (#1444).
+### BREAKING
+
+- `DataFrameEngine.apportion` (every engine) identifies targets by position
+  and keeps their attributes as pass-through labels. It grouped by every
+  target attribute instead, which dropped the whole apportioned weight of any
+  target with a null attribute, raised `KeyError` when the source and target
+  shared a column name such as `GEOID` (or the target carried `weight_col`),
+  and raised when the target had no attribute columns. Now every overlapping
+  target gets one row with its attributes, nulls included; if the returned
+  total differs from the overlay pieces' total, a warning gives both. Rows
+  are still ordered by the target attributes as before (mixed int/str labels
+  included), and targets with no overlap are still omitted. A target column
+  already named `apportioned_<weight_col>` raises `ValueError` (#1527).
+  **Migration:** targets with identical attributes, for example several
+  polygons sharing one `GEOID`, were merged into one row and now get one row
+  each; to restore one row per id, aggregate the result, for example
+  `result.groupby("GEOID", as_index=False)["apportioned_pop"].sum()`.
+- `DataFrameEngine.apportion` no longer returns zero-valued rows for unused
+  categories of categorical target columns. Grouping by categorical columns
+  returned one row per combination of categories, with `0` for combinations
+  no target has; only overlapping targets are returned now (#1527).
+  **Migration:** to get a row for every target or category, reindex the
+  result against your targets and fill `0`, for example
+  `result.set_index(cols).reindex(index, fill_value=0).reset_index()`.
+- Google Analytics no longer offers Universal Analytics (UA). Google shut
+  down the UA API in July 2024 (standard UA properties stopped processing
+  data in July 2023), and there is no replacement API for UA data.
+  `GoogleAnalyticsConnector.get_ua_data` and
+  `create_ga_account_profile(account_type='ua')` now raise
+  `NotImplementedError` naming the shutdown. `batch_retrieve_ga_data` reports
+  a saved `'ua'` profile as an error for that account before authenticating,
+  and neither authentication path builds the Analytics v3 client any more.
+  The method name is kept so callers get a clear error rather than an
+  `AttributeError`.
+  **Migration:** UA calls already fail at Google since July 2024; move to GA4
+  property IDs and `get_ga4_data`. Data exported to BigQuery before the
+  shutdown stays available there (#1472).
+- `create_ga_account_profile` raises `ValueError` for an `account_type` other
+  than `'ga4'`, `'both'` or `'ua'` (the check is case-sensitive, so `'GA4'`
+  is rejected); 7.0.0 accepted any string and saved the profile.
+  `batch_retrieve_ga_data` reports a saved profile with such an
+  `account_type` as an error for that account, where it was previously sent
+  down the Universal Analytics path (#1472).
+  **Migration:** pass `account_type='ga4'` (lower case) and correct saved
+  profiles to one of the three values.
+- `batch_retrieve_ga_data` infers a profile's credential kind from its
+  credential file when `credential_kind` is not set. A service-account key
+  file without `"type": "service_account"` is therefore treated as an OAuth
+  authorized-user token and fails for that account, where 7.0.0
+  authenticated it as a service account. Google-issued keys always carry
+  that field (#1472).
+  **Migration:** for a hand-edited or third-party key file without the
+  `type` field, set `credential_kind='service-account'` on the profile or
+  add `"type": "service_account"` to the file.
+
+### Fixed
+
+- `batch_retrieve_ga_data` now authenticates each account with the kind of
+  credential its profile holds. `create_ga_account_profile` takes an optional
+  `credential_kind` (`'oauth-token'` or `'service-account'`); when it is not
+  set, the kind is inferred from the credential file, where
+  `"type": "service_account"` means a service-account key and any other JSON
+  object an OAuth authorized-user token. An OAuth token saved by
+  `GoogleAnalyticsConnector.authenticate()`, as the profile docstring
+  describes, was previously loaded as a service-account key and failed with
+  "missing fields client_email". Existing service-account profiles whose key
+  file has `"type": "service_account"` (every Google-issued key) keep working
+  unchanged; see BREAKING for key files without it. An invalid `credential_kind` raises `ValueError` at
+  creation, and in a saved profile becomes an error for that account (#1472).
+- `account_type='both'` is retrieved as GA4, with a logged warning that
+  Universal Analytics data is no longer available. It never fetched UA
+  before either; it now says so instead of silently returning GA4 only
+  (#1472).
+- An authentication error for one account (`GoogleAuthError`, including
+  `RefreshError`) no longer aborts `batch_retrieve_ga_data`. It is recorded in
+  `errors` with the account ID, and earlier and later accounts are still
+  processed and returned. A credential file that is malformed JSON, or valid
+  JSON that is not an object (such as `[]` or `null`), is likewise an error
+  for that account only. Other failures are not isolated: in particular the
+  `RuntimeError` for an incomplete GA4 report still stops the batch (#1472).
+- `batch_retrieve_ga_data` accepts `config_directory` and forwards it to
+  account discovery, so profiles saved with a non-default `config_directory`
+  are found (#1472).
+- The `redirect_uri` default of `GoogleAnalyticsConnector` and
+  `create_ga_connector_with_oauth2` is now `None` instead of the retired OAuth
+  out-of-band URI `urn:ietf:wg:oauth:2.0:oob`. Desktop authorization uses a
+  localhost loopback redirect, as it already did in practice. Passing the
+  out-of-band URI explicitly issues a `DeprecationWarning` and it is ignored;
+  other values are passed through as before (#1472).
+- Public signatures changed by the entries above; each change only appends
+  an optional parameter or changes a default:
+  `create_ga_account_profile` gains `credential_kind=None`;
+  `batch_retrieve_ga_data` gains `config_directory=None`; and
+  `GoogleAnalyticsConnector` and `create_ga_connector_with_oauth2` change the
+  `redirect_uri` default from the out-of-band URI to `None` (#1472).
+
+### BREAKING
+
+- `SnowflakeConnector.upload_dataframe`, `get_table_info` and `list_tables`,
+  and the top-level `upload_to_snowflake`, which forwards its `table_name`
+  to `upload_dataframe`, resolve database, schema and table names by new
+  rules (#1421). 3.23.0 sent these names unquoted, so Snowflake upper-cased
+  every one of them; since 4.0.0 the connector wrapped each name in double
+  quotes with its case kept, so a lower-case name such as
+  `database="analytics"` asked for a case-sensitive `"analytics"` and missed
+  an object created unquoted, which Snowflake stores as `ANALYTICS`. Now a
+  plain name (letters, digits and underscores) written all in lower case or
+  all in upper case is sent as its upper-case stored form, so `analytics`
+  and `ANALYTICS` both address `ANALYTICS`, as an unquoted name and 3.23.0
+  did. A plain name in mixed case keeps its case and is sent quoted, so
+  `MyTable` addresses the case-sensitive `MyTable`. That differs from an
+  unquoted name in SQL and from 3.23.0, which both reach `MYTABLE`; write the
+  name in one case (`mytable` or `MYTABLE`) to reach `MYTABLE`. A name passed with its own double quotes is used
+  exactly: `'"events"'` addresses `events`, and a quoted name may contain
+  spaces (`'"My Table"'`) but no double quote and no character that is not
+  printable, such as a control character, a zero-width space or a no-break
+  space. A name of more than 255 characters, or a plain name with a trailing
+  newline, is now rejected before any SQL: a table name raises `ValueError`,
+  and a database or schema name raises `RuntimeError` (wrapping the
+  `ValueError`).
+  Overwrite staging tables are named from the resolved name, so
+  `table_name="events"` stages in `EVENTS_SU_STAGE_<12 hex>`. DataFrame
+  column labels are unchanged: they keep their exact case, as `write_pandas`
+  quotes them (#2052). Raw SQL passed to `execute_query`, `execute_ddl` and
+  `download_dataframe`, and the warehouse, database, schema and role given
+  to `connect`, are unchanged. Not run against a live Snowflake account; the
+  tests check the SQL and `write_pandas` table names the connector sends.
+  **Migration:** a table, schema or database whose stored name is all lower
+  case, such as a table this connector created from 4.0.0 to 7.0.0 with
+  `auto_create_table=True` and a lower-case `table_name`, is no longer
+  reached by its plain lower-case name. With the default
+  `auto_create_table=True` the upload does not fail for such a table:
+  `upload_dataframe(df, "events")` creates and loads a new table `EVENTS`,
+  with `overwrite=True` as well, and the existing `"events"` table keeps its
+  old rows, so readers of it see stale data. With `auto_create_table=False`
+  it raises, because `EVENTS` does not exist. The connector now runs one
+  `INFORMATION_SCHEMA` query per upload of a plain lower-case table name
+  and logs a WARNING naming both tables when one is stored under the
+  lower-case spelling; it does not raise, and if that query fails with a
+  Snowflake connector error (including a closed cursor) or its result cannot
+  be read, the upload goes ahead without the warning. After upgrading, check for both
+  spellings, then pass the name in double quotes (`table_name='"events"'`),
+  or rename the object to its upper-case form
+  (`ALTER TABLE "events" RENAME TO EVENTS`).
+
+### Changed
+
+- API-contract allow-list `signature_changes`/`kind_changes` entries are now
+  **pinned and expiring** (#2107): each records the exact `baseline` release and
+  the `before`/`after` values it permits, so it exempts its name only for that
+  baseline and that exact change — a different later change to the same name
+  fails, and an entry written for any other baseline is reported as *expired*
+  and no longer applies (entries drop out automatically at the next release).
+  `compare_public_api_contracts.py --emit-pinned` generates the entries;
+  `added_symbols`/`removed_symbols`/`unverified_symbols` stay flat name lists;
+  plain-string entries are still accepted (legacy, name-only) but flagged. The
+  repository allow-list's 19 signature entries are migrated to pinned form for
+  baseline 6.0.0 (they auto-expire against the current 7.0.0 baseline).
+### Fixed
+
+- Folium-based maps (`create_marker_map`, `create_heatmap_map`,
+  `create_cluster_map`, `create_flow_map`, `create_choropleth_map` and the
+  Folium `create_bivariate_choropleth`) reach PDF reports and slides as a
+  placeholder, because the map itself is interactive HTML. The placeholder is
+  now honest and detectable (#1937): it is labelled with the saved file name
+  for a reader instead of an absolute local path, and the returned image
+  carries `su_is_placeholder` (True), `su_interactive_map` (the file name) and
+  `su_interactive_map_path` (the full path) so a caller can tell it from a real
+  map. The interactive HTML is still written to `output_dir`, and the method
+  docstrings now disclose the placeholder.
+- `StatsChartMixin.create_heatmap` no longer raises `RuntimeError: Heatmap
+  Error: float() argument must be a string or a real number, not 'NAType'`
+  when the pivoted values come from a pandas nullable dtype (`Int64`,
+  `Float64`) and contain `pd.NA` (#1957). The pivot is kept with
+  `dropna=False` and cast to `float64`, so a missing cell becomes NaN and is
+  left blank while the colour scale is taken from the non-missing values
+  only. Ordinary `float64` input with `NaN` is unaffected.
+### Added
+
+- Chart functions can now return a chart without reportlab (#1147). The
+  standalone `siege_utilities.reporting.chart_generator` functions
+  (`create_bar_chart`, `create_line_chart`, `create_pie_chart`,
+  `create_scatter_plot`, `create_heatmap`, `create_sparkline`,
+  `create_dot_plot`, `create_histogram`, `create_dashboard`,
+  `generate_chart_from_dataframe`, ...) accept `output=` - `"reportlab"`
+  (default, unchanged: a ReportLab `Image` for PDF embedding), `"png"` (raw PNG
+  bytes), `"data_url"` (a `data:image/png;base64,...` string) or `"figure"` (the
+  live matplotlib `Figure`). `ChartGenerator(image_output=...)` sets the same
+  mode for the engine methods. The three raster/figure modes never import
+  reportlab, so a web or non-PDF consumer can render charts without the PDF
+  dependency. `_matplotlib_to_reportlab_image` only calls `_require_reportlab()`
+  on the default path now.
+### Fixed
+
+- `CompositeChartMixin.create_convergence_diagram` now returns the placeholder
+  chart naming the missing package when numpy is unavailable, like the module's
+  other chart paths, instead of raising
+  `RuntimeError: Convergence Diagram Error: 'NoneType' object has no attribute 'linspace'`
+  (#2079). numpy is imported under the pandas guard, so a missing-pandas/numpy
+  install left the module `np` as `None` and `np.linspace` failed on it.
 
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
+
+- **Sorted tables without `headers` sort every row (#1602).** `ReportGenerator.add_table_section(..., sort_by=...)` and `PowerPointGenerator.add_table_slide(..., sort_by=...)` treated the first row of a list `table_data` as a header and kept it on top, even when no `headers` were given. That pinned the first data row unsorted. Now the first row is a header only when `headers` is given (or the data is a DataFrame, whose columns become the headers).
+  - A table that carried its header row inside `table_data` without `headers=` now has that row sorted with the data. A `sort_by` column name then raises `ValueError`, because there is no header to look it up in.
+  - **Migration:** pass the header row as `headers=[...]` and only data rows as `table_data`.
+
+- `geo.boundary_sources.stage_census_boundaries` no longer overwrites an
+  existing staged dataset by default. On a Spark engine it wrote
+  `{s3_base}/{boundary_type}/{year}/data.parquet` with mode `overwrite`
+  unconditionally; it now uses `errorifexists`, so staging to a path that
+  already holds data fails, and the new keyword-only `overwrite=True`
+  replaces it (#1841). Non-Spark writes to a local staging directory also
+  require explicit overwrite (see #1569 below); temporary files remain unique.
+  **Migration:** to re-stage over an existing dataset, pass `overwrite=True`.
+- `geo.boundary_sources` staging and loading now compose (#1569):
+  - `load_census_boundaries(..., state_fips=...)` filters a national layer on
+    its state column (`state_fips`, or TIGER's `statefp` / `statefp20` /
+    `statefp10`) instead of a `state_fips` column that staged data never had,
+    and raises `ValueError` when there is none instead of returning every
+    state. It reads the staged file as GeoParquet
+    (`load_polygons(path, format="parquet")`).
+  - `stage_census_boundaries` adds a canonical `state_fips` column. With a
+    local `s3_base`, non-Spark engines write durably to the path
+    `load_census_boundaries` reads, creating parent directories, and honour
+    `overwrite` (an existing file raises `FileExistsError`). Non-Spark output
+    is GeoParquet, so the CRS is kept (the temporary file was WKT text with
+    no CRS); Spark output keeps WKT and adds a `crs` column.
+  - State-scoped types (`tract`, `block_group`, `block`, `place`, `sldu`,
+    `sldl`, `vtd`, and `cd` from 2022 onward) require `state_fips` at staging
+    and loading. They use `{year}/state-{NN}/`; without a state both functions raise
+    `ValueError`. Congressional districts through 2021 remain national:
+    omit `state_fips` at staging and optionally filter by state on load.
+  - `CENSUS_BOUNDARY_TYPES` names `block_group` (as `CensusDataSource`
+    does) instead of `blockgroup`; `blockgroup` is still accepted.
+
+  **Migration:** pass `state_fips=` when staging or loading a state-scoped
+  type; read non-Spark staged files with `geopandas.read_parquet` (geometry
+  is no longer a WKT text column); custom engines must accept a `format`
+  keyword in `load_polygons`; check membership against `block_group`.
+
+### Changed
+
+- CI public-API contract check (`scripts/contracts/`): lazily exported names
+  now also carry a signature read from their source, so a changed parameter or
+  default is reported even when a missing optional dependency makes the runtime
+  object the `(*args, **kwargs)` dependency wrapper on both sides. A name whose
+  signature cannot be observed at all is counted as unverified and fails the
+  check unless allow-listed under the new `unverified_symbols` key. The
+  comparison now prints every change it finds, including allow-listed ones with
+  their before and after signatures, and the Python version, platform and
+  installed extras of each side. The old runtime comparison still applies, so
+  no change that failed the check before now passes. The allow-list is pruned
+  from 113 to the 17 entries the 6.0.0 baseline still uses; the other 96
+  matched no change but would have exempted any later change to the same
+  names. Entries that match no change are now listed in a warning that does
+  not fail the check, and each release PR re-prunes the allow-list
+  (`RELEASING.md`) (#2087).
+- Release tooling: `scripts/release_manager.py` no longer lists
+  `docs/conf.py`, which does not exist; it checks the four real version files
+  (`pyproject.toml`, `siege_utilities/__init__.py`, `docs/source/conf.py`,
+  `docs/source/conf_fast.py`). `--check`, and step 1 of `--release`, now fail
+  when a listed file is missing or has no version, and name it under a new
+  `problems` key. Through 7.0.0 such a file was printed as `FILE MISSING` or
+  `NOT FOUND` and then ignored, so the check could pass with a file missing
+  (#2088).
+
+### Fixed
+
+- **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
+  - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
+  - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
+
+## [7.0.0] - 2026-12-15
+
+### BREAKING
+
+- `release_workflow` commits only the version files it changed (`VERSION`,
+  `version.txt`, `setup.py`, `pyproject.toml`, `package.json`) and returns
+  them as `committed_files`. Before 7.0.0 it ran `git add .`, so every
+  untracked file that `.gitignore` did not exclude (for example `.env` or
+  scratch output) and every change the caller had already staged in other
+  files went into the release commit and, with the default `auto_push=True`,
+  was pushed to `origin/release/<version>`. A changed version file that
+  `.gitignore` excludes is rewritten but not committed, with a warning. The
+  call returns `status: failed`, with no release commit and no push, when no
+  committable version file changes, when a version file cannot be read or
+  written (before 7.0.0 a write failure was only logged), or when
+  `pyproject.toml` is not valid TOML or its version cannot be rewritten
+  exactly (see Fixed). The workflow creates its `release/<version>` branch only
+  after it has prepared the version changes and confirmed that at least one
+  non-ignored version file can be committed. A failure before the release
+  commit restores the version-file and index state and removes a branch it
+  created; a push failure after commit leaves the branch available for retry.
+  **Migration:** commit any other changes the release needs before calling
+  `release_workflow`, and read `committed_files` (#1554).
+
+- `complete_feature_workflow` reports `status: success` when the merge and push
+  succeed but `git branch -d` refuses to delete the local feature branch (for
+  example after a squash merge, which `branch -d` does not count as merged).
+  The result has new `branch_deleted` and `remote_branch_deleted` keys. When
+  the local delete is refused, `origin/<feature_branch>` is **not** deleted,
+  because it may hold commits the merge did not include. When local deletion
+  succeeds, the workflow fetches the current remote tip and deletes it only if
+  that tip is included in the target branch, using a lease tied to the fetched
+  SHA so a newer teammate push is preserved. Deletion failures are logged as
+  warnings. Before 7.0.0 the call returned `status: failed`
+  although the target branch had already been pushed, and a retry could never
+  succeed. **Migration:** check `branch_deleted` and `remote_branch_deleted`,
+  and delete the branches yourself, once their commits are merged, when they
+  are `False` (#1554).
 
 - `LongitudinalAligner.align` falls back to areal interpolation only when the
   crosswalk client raises the new `CrosswalkUnavailable` (a `ValueError`
@@ -1136,6 +1611,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI gates now detect what they claim to check (#1612). The changes add CI
+  tooling and declare the optional Google packages used by reporting and
+  analytics; they add no public API changes.
+  - **Lint ratchet** (phases 2-4): fails when flake8 exits with a code other
+    than 0 or 1, writes to stderr, or cannot be run, instead of reading that as
+    "no violations". Phase 4 fingerprints carry a per-file occurrence number,
+    so a second copy of a baselined violation is new.
+  - **Lazy-import integrity:** a registry entry whose module cannot be
+    imported because an optional dependency is missing is now checked from
+    the module's source instead of skipped. That covers packages whose own
+    `__init__` needs an optional dependency, and packages that keep their
+    lazy map in `_LAZY`. In CI's no-extras job, 551 names that were skipped
+    are now verified, and a name the source does not define fails.
+  - **Unbounded-I/O scanner:** resolves import aliases (`import subprocess as
+    sp`, `from subprocess import run`) and flags `communicate()`/`wait()`
+    without a timeout on `subprocess.Popen` objects. A reviewed exception is
+    waived with `# unbounded-io: ok -- <reason>` on the call's line.
+  - **Extras coherence:** checks every package of each extra, not one per
+    extra, and reports third-party imports that no declared package
+    provides. Known exceptions are listed with a reason, and an entry that no
+    longer matches a finding fails.
+  - **Coverage:** settings moved from `pytest.ini`, which coverage.py does not
+    read, to `pyproject.toml`, so the `omit` list (the in-package test
+    modules) now takes effect.
+  - The extras check resolves full import roots for shared namespaces, so a
+    declared `google.analytics` client cannot mask another undeclared
+    `google.*` dependency. Direct `google-api-core` and `google-cloud-storage`
+    requirements are included with the analytics and reporting features that
+    import them. The static registry, import-coherence and I/O scanners also
+    fail on unparseable source instead of silently skipping it.
+
 - `scripts/check_exception_contracts.py`, the exception-contract guard that CI
   runs, no longer exempts a broad handler (bare `except:`, `except Exception`,
   `except BaseException`) because it raises on some path. Its body must end in
@@ -1172,6 +1678,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CI installs it so the Dynamics tests execute instead of skipping (#1449).
 
 ### Added
+
+- Design-language geoms on `ChartGenerator` (and matching top-level
+  `create_*` wrappers), all additive and opt-in — existing charts and
+  signatures are unchanged (#3777):
+  - `create_sparkline` — an axis-free micro-trend line with an accent marker
+    and label on the last real point.
+  - `create_dot_plot` — a Cleveland dot plot (sorted, leader line to a dot,
+    direct value label), distinct from `create_scatter_plot`.
+  - `create_bar_chart(chart_type="stacked")` — a stacked-composition mode that
+    stacks one Okabe–Ito segment per `group_by` series and labels the column
+    total; the `bar`/`horizontal` paths are untouched.
+  - `create_histogram` — a first-class histogram of one raw series with
+    optional percentile markers (p50/p90 by default).
+  - `create_status_panel` — a captioned "absence is not zero" placeholder for
+    a section with nothing to plot.
+  - `create_status_strip` — a categorical availability/status strip (one lane
+    per entity, coloured state cells over time, legend), with a dedicated
+    unknown (`?`) cell colour that is never the up/down colour.
+
+  Across every geom, a `None`/`NaN` input is a gap (not instrumented, no data),
+  never a plotted or counted zero. For a sparkline with an all-missing
+  series, pass `value_column` explicitly if no numeric column can be inferred.
+
+- Select a reporting theme when constructing `ReportGenerator`. To render
+  with another theme, construct another generator. The bundled StoreMinder
+  theme provides design tokens and font settings; the design-asset registry
+  resolves catalog keys through local or object-store backends (#2151–#2154).
 
 - `ReportGenerator(..., branding_config=...)` takes a branding dictionary
   directly, so charts, tables and the page template share one brand without
@@ -1217,6 +1750,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one (#1818).
 
 ### Fixed
+
+- Natural breaks uses the float64 partition for up to 128 finite values,
+  avoiding incorrect map classes for tightly grouped, offset values (#2043).
+  The backend field reports `numpy` when that partition produced the breaks.
+- `release_workflow` now advances the real checkout index with the base branch
+  before creating its isolated release index. This keeps the caller's staged
+  work while avoiding stale staged reversions for files changed by the pull.
+  Repository, Git index, and version-file paths are resolved from the target
+  repository, including relative paths and directory symlinks. If a hook stages
+  an unexpected path into the release commit, that commit is reported as
+  `pending_push` only after the caller index is reconciled to its tree (#2145).
+
+- The public `spatial_data.download_dataset` wrapper (also exported as
+  `siege_utilities.download_dataset`) returns Census TIGER/Line boundaries.
+  It called a `CensusDataSource.download_dataset` method that does not exist,
+  so every call raised `AttributeError`. It now delegates to
+  `fetch_geographic_boundaries`, so `state_fips` accepts a FIPS code,
+  abbreviation or name and the result is in the requested `crs`; on a
+  retrieval failure it logs the failed stage and message and returns `None`,
+  like `get_geographic_boundaries` (#1493).
+
+- `release_workflow` now stages its version update in an isolated Git index,
+  so unrelated caller staging and files added by hooks cannot silently enter
+  the release commit. It verifies the committed path set before pushing,
+  preserves symlink targets and line endings when updating version files, and
+  reports a commit timeout according to whether `HEAD` actually advanced.
+  `complete_feature_workflow` also returns its completed merge result when
+  remote branch cleanup times out, and reports whether cleanup was confirmed.
+
+- `release_workflow` (through `_update_version_files`) changes only
+  `project.version` and `tool.poetry.version` in `pyproject.toml`. Each is
+  rewritten in place on the line that assigns it, keeping its quote style and
+  any trailing comment, and the result is checked with `tomllib`: the rewrite
+  is used only if those keys, and nothing else, changed. Before 7.0.0 an
+  unanchored pattern also rewrote `python_version` (`[tool.mypy]`),
+  `target-version` (ruff and black), and `version` keys in any other table,
+  including `[[array]]` tables and text inside multi-line strings. A version
+  that is `dynamic`, absent, or declared inside an inline table is not
+  rewritten (the last fails the release). In `setup.py`, keywords that end in
+  `version=` (such as `python_version=`) are no longer rewritten (#1554).
+
+- Empty geographic boundary results retain the requested CRS (#2148).
+- Atomic writes clean up temporary files and descriptors if permission setup
+  fails, and preserve fallback file permissions (#2147).
 
 - `atomic_write_with_staging` resolves its paths with the Spark session's
   Hadoop configuration, the one `df.write.save` uses (#2082). The #1574
@@ -1442,6 +2019,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   below 1% no longer create county conflicts that block name confirmation (#1433).
 
 ### Security
+
+- Before 7.0.0, `release_workflow` committed and, by default, pushed every
+  untracked file that `.gitignore` did not exclude (see BREAKING). If it was
+  run with secrets or other private files present in the working tree, check
+  the `release/*` branches it created on the remote, and rotate any credential
+  found there (#1554).
 
 - **Documented behavior change from v6.0.0:** config exports with
   `exclude_sensitive=True` redact fields whose internal name or any Pydantic

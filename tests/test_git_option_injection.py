@@ -17,9 +17,13 @@ from siege_utilities.git.validation import (
 class GitRecorder:
     """Model exact local/remote refs, including the old substring trap."""
 
-    def __init__(self):
+    def __init__(self, index_path):
         self.calls = []
         self.refs = {"refs/heads/feature/x", "refs/heads/release/1.2"}
+        self.index_path = index_path
+        self.head = "a" * 40
+        self.remote_tips = ["d" * 40]
+        self.remote_tip_lookups = 0
 
     def __call__(self, *args, **kwargs):
         self.calls.append(args)
@@ -31,19 +35,40 @@ class GitRecorder:
         if args == ("branch", "-r"):
             return "\n".join(ref.removeprefix("refs/remotes/") for ref in self.refs
                              if ref.startswith("refs/remotes/"))
+        if args[:2] == ("rev-parse", "--verify") and args[-1] == "HEAD":
+            return self.head
+        if args[:2] == ("rev-parse", "--verify") and args[-1] == "refs/remotes/origin/feature/x":
+            tip = self.remote_tips[min(self.remote_tip_lookups, len(self.remote_tips) - 1)]
+            self.remote_tip_lookups += 1
+            return tip
         if args[:2] == ("rev-parse", "--verify"):
             return "a" * 40 if args[-1] in self.refs else ""
+        if args[0] == "fetch":
+            self.refs.add("refs/remotes/origin/feature/x")
+            return ""
         if args == ("remote",):
             return "origin"
+        if args == ("rev-parse", "--git-path", "index"):
+            return str(self.index_path)
+        if args[0] == "commit":
+            self.head = "b" * 40
+            return ""
+        if args[:2] == ("diff-tree", "--no-commit-id"):
+            return "VERSION\0"
+        if args[:2] == ("ls-tree", "-z"):
+            return f"100644 blob {'c' * 40}\tVERSION\0"
         return ""
 
 
 @pytest.fixture
-def recorder(monkeypatch):
-    recorded = GitRecorder()
+def recorder(monkeypatch, tmp_path):
+    index_path = tmp_path / "index"
+    index_path.write_bytes(b"test-index")
+    recorded = GitRecorder(index_path)
     monkeypatch.setattr(operations, "run_git_command", recorded)
     monkeypatch.setattr(workflow, "run_git_command", recorded)
-    monkeypatch.setattr(workflow, "_update_version_files", lambda *args: None)
+    # release_workflow fails when no version file changes, so report one.
+    monkeypatch.setattr(workflow, "_update_version_files", lambda *args: ["VERSION"])
 
     def unexpected_subprocess(*args, **kwargs):
         pytest.fail("Recorder tests must never execute a subprocess")
@@ -113,14 +138,23 @@ def test_switch_requires_exact_ref_not_substring(namespace, recorder):
 
 # Options inserted by these helpers, never accepted as caller-supplied refs.
 LIBRARY_OPTIONS = {
-    "branch": {"--show-current", "-d", "--"},
-    "rev-parse": {"--verify"},
+    "branch": {"--show-current", "--list", "-d", "--"},
+    "fetch": {"--no-tags", "--"},
+    "rev-parse": {"--verify", "--git-path"},
+    "rev-list": {"--oneline"},
+    "diff-index": {"--cached", "--name-only", "-z", "--"},
+    "diff-tree": {"--no-commit-id", "--name-only", "-r", "-z"},
+    "ls-tree": {"-z", "--"},
+    "update-index": {"--add", "--cacheinfo"},
+    "read-tree": set(),
     "switch": {"--", "-c", "--track", "--no-guess"},
     "push": {"--", "-u", "--force-with-lease", "--delete"},
     "pull": {"--", "--rebase"},
     "merge": {"--", "--squash", "--ff-only"},
     "rebase": {"--", "-i"},
-    "commit": {"-m"},
+    "commit": {"-m", "--"},
+    "add": {"--"},
+    "check-ignore": {"--"},
     "stash": {"--"},
     "reset": {"--soft", "--"},
     "cherry-pick": {"--"},
@@ -152,15 +186,19 @@ def test_legitimate_names_use_unambiguous_argv(function, kwargs, recorder):
         assert validate_branch_name(branch) == branch
     result = function(**kwargs)
     assert result["status"] in {"success", "created", "switched", "pushed"}
+    if function is workflow.release_workflow:
+        assert ("add", "--", "VERSION") in recorder.calls
+        assert ("commit", "-m", "chore: prepare release 1.2.3", "--", "VERSION") in recorder.calls
     assert recorder.calls
     for argv in recorder.calls:
         command = argv[0]
         assert command != "checkout", argv
         for argument in argv[1:]:
             if argument.startswith("-"):
-                assert argument in LIBRARY_OPTIONS.get(command, set()), argv
+                option = argument.partition("=")[0]
+                assert option in LIBRARY_OPTIONS.get(command, set()), argv
         if command in {"switch", "push", "pull", "merge", "rebase", "stash",
-                       "reset", "cherry-pick", "tag"} or argv[:2] == ("branch", "-d"):
+                       "reset", "cherry-pick", "tag", "add", "check-ignore"} or argv[:2] == ("branch", "-d"):
             assert "--" in argv, argv
         if command in {"push", "pull"}:
             separator = argv.index("--")
@@ -187,3 +225,23 @@ def test_empty_branch_name_keeps_current_branch_push_and_pull(monkeypatch):
     operations.push_branch(branch_name="")
     operations.pull_branch(branch_name="")
     assert calls == [("push", "--", "origin"), ("pull", "--", "origin")]
+
+
+def test_remote_branch_delete_uses_the_captured_tip_lease(recorder):
+    captured_tip = "f" * 40
+    recorder.remote_tips = [captured_tip, "g" * 40]
+
+    result = workflow.complete_feature_workflow(
+        "feature/x", target_branch="develop", delete_branch=True,
+    )
+
+    assert result["status"] == "success", result
+    assert result["remote_branch_deleted"] is True
+    assert (
+        "fetch", "--no-tags", "--", "origin",
+        "+refs/heads/feature/x:refs/remotes/origin/feature/x",
+    ) in recorder.calls
+    assert (
+        "push", "--force-with-lease=refs/heads/feature/x:" + captured_tip,
+        "--delete", "--", "origin", "refs/heads/feature/x",
+    ) in recorder.calls

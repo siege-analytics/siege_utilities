@@ -170,6 +170,8 @@ class TestTAMUBatchGeocoderGeocode:
 
         assert result.total == 1
         assert not result.results[0].matched
+        assert result.results[0].match_quality == MatchQuality.ERROR.value
+        assert len(result.errors) == 1
 
     @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
