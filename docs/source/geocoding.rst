@@ -56,6 +56,28 @@ Batch geocoding:
    for result in results:
        print(f"{result['address']}: ({result['lat']}, {result['lon']})")
 
+Match quality by provider
+------------------------
+
+``GeocodingResult.match_quality`` says how precisely a point was placed,
+from ``"exact"`` (rooftop or parcel) through ``"interpolated"``,
+``"approximate"`` and ``"centroid"`` to ``"no_match"``, with ``"error"`` for
+a failed lookup. ``CompositeBatchGeocoder`` tries the next backend for any
+row below its ``min_quality`` (default ``"approximate"``).
+
+- ``CensusBatchGeocoder``: the Census Geocoder places every match by
+  interpolating along a TIGER address range, so a Census ``Exact`` row is
+  ``"interpolated"`` and a ``Non_Exact`` row is ``"approximate"``; no Census
+  row is ``"exact"``. ``geocode_single`` returns ``match_type="Matched"``,
+  because the one-line response reports no match type.
+- ``NominatimBatchGeocoder``: from the hit's ``place_rank``, ``category``,
+  ``type`` and ``osm_type``. A building or a mapped address point (a
+  ``place=house`` node) is ``"exact"``; an interpolated house number
+  (``place=house`` on a way) is ``"interpolated"``; a street or another point
+  of interest is ``"approximate"``; a locality, postcode, city or region is
+  ``"centroid"``.
+- ``TAMUBatchGeocoder``: from TAMU's ``MatchType``.
+
 Provider batch alignment and errors
 -----------------------------------
 
@@ -69,8 +91,14 @@ substitute caller IDs or rely on response position.
 ``CensusBatchGeocoder`` continues after a failed chunk and preserves the
 successful chunks. Failed or missing rows have ``MatchQuality.ERROR``
 (``"error"``) and ``matched=False``. Genuine service responses with no match
-still have ``NO_MATCH``. Inspect ``BatchGeocodingResult.errors`` for failure
-details. The composite retains these diagnostics even if fallback succeeds,
+still have ``NO_MATCH``. ``NominatimBatchGeocoder`` and ``TAMUBatchGeocoder``
+report a request or response failure that persists after their retries the
+same way: the row has ``MatchQuality.ERROR`` and ``errors`` names its input ID
+and the exception type, while an empty service response is ``NO_MATCH``.
+``TAMUBatchGeocoder`` returns a tract or block GEOID only when it is 11 or 15
+digits; a malformed one is left empty and reported in ``errors``, and the
+point and the state and county GEOIDs are kept. Inspect
+``BatchGeocodingResult.errors`` for failure details. The composite retains these diagnostics even if fallback succeeds,
 and a row a backend returns as an error without any message is reported
 there whenever another backend's non-error result for that row is kept.
 

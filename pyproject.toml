@@ -123,8 +123,11 @@ wkls = [
 # Etter — natural-language geographic query parser (LLM-driven)
 etter = [
     "etter>=0.1.0",
-    # etter requires geopandas>=1.1, which pulls pandas; cap it here so an
-    # etter-only install cannot resolve pandas 3.0 and hit the #1365 crash.
+    # Pin pandas<3 directly so a `siege-utilities[etter]` install cannot
+    # resolve pandas 3.0 and hit the #1365 crash. etter's core requires only
+    # geojson; it declares geopandas>=1.1 under its own `files`/`loader`
+    # extras, which this extra does not request, so this direct pin — not a
+    # transitive geopandas dependency — is what binds pandas here (#1419).
     "pandas>=2.0.0,<3.0",
 ]
 # Reporting and visualization
@@ -139,9 +142,12 @@ reporting = [
     "pillow>=10.0.0",
     "fonttools>=4.40.0",
     "python-pptx>=1.0.0",
+    "google-cloud-storage>=2.18.0",
     "geopandas>=0.13.2",
     "pandas>=2.0.0,<3.0",
     "scipy>=1.11.0",
+    # xlsx export in reporting.tabular_export (SU#2160)
+    "openpyxl>=3.1.0",
 ]
 # Analytics connectors (GA, Facebook, Snowflake)
 analytics = [
@@ -149,6 +155,7 @@ analytics = [
     "google-auth-oauthlib>=1.2.2",
     "google-auth-httplib2>=0.2.0",
     "google-api-python-client>=2.181.0",
+    "google-api-core>=2.19.0",
     "google-analytics-data>=0.18.19",
     "google-analytics-admin>=0.25.0",
     "pandas>=2.0.0,<3.0",
@@ -324,11 +331,13 @@ all = [
     "pillow>=10.0.0",
     "fonttools>=4.40.0",
     "python-pptx>=1.0.0",
+    "google-cloud-storage>=2.18.0",
     # analytics
     "google-auth>=2.40.3",
     "google-auth-oauthlib>=1.2.2",
     "google-auth-httplib2>=0.2.0",
     "google-api-python-client>=2.181.0",
+    "google-api-core>=2.19.0",
     "google-analytics-data>=0.18.19",
     "google-analytics-admin>=0.25.0",
     "facebook-business>=20.0.0",
@@ -399,6 +408,10 @@ siege_utilities = [
     # Hydra config dir (config/hydra_manager.py, enhanced_config.py, migration.py)
     "configs/*/*.yaml",
     "configs/*/*/*.yaml",
+    # reporting.theming.registry loads bundled theme token artifacts
+    "reporting/theming/tokens/*.theme.json",
+    # reporting.theming.assets.registry loads bundled asset catalogs
+    "reporting/theming/assets/*.assets.yaml",
 ]
 
 [tool.pytest.ini_options]
@@ -485,5 +498,21 @@ fail-under = 70
 exclude = ["tests", "scripts", "docs"]
 verbose = 0
 
+[tool.coverage.run]
+source = ["siege_utilities"]
+omit = ["*/tests/*", "*/test_*"]
+
 [tool.coverage.report]
 fail_under = 20
+exclude_lines = [
+    'pragma: no cover',
+    'def __repr__',
+    'if self.debug:',
+    'if settings.DEBUG',
+    'raise AssertionError',
+    'raise NotImplementedError',
+    'if 0:',
+    'if __name__ == .__main__.:',
+    'class .*\bProtocol\):',
+    '@(abc\.)?abstractmethod',
+]
