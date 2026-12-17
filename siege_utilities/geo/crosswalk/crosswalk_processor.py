@@ -41,6 +41,7 @@ from .._acs_moe import usable_moe as _usable_moe
 __all__ = [
     'CrosswalkProcessor',
     'apply_crosswalk',
+    'apply_crosswalk_chain',
     'normalize_to_year',
     'identify_boundary_changes',
     'get_split_tracts',
@@ -84,6 +85,114 @@ def _acs_moe_columns(columns: Iterable) -> List[str]:
     its code even when its estimate is not in the frame.
     """
     return [c for c in columns if isinstance(c, str) and _ACS_MOE_CODE.fullmatch(c)]
+
+
+def _step_allocation_weight(
+    crosswalk_df: pd.DataFrame, weight_method: WeightMethod,
+) -> pd.Series:
+    """Per-row allocation weight for a crosswalk step, by ``weight_method``.
+
+    This mirrors the weight :meth:`CrosswalkProcessor.transform` applies to an
+    extensive value, so a chain MOE recomputed from these coefficients is
+    consistent with the values the same chain produces. AREA/POPULATION/HOUSING
+    read their weight column; EQUAL allocates ``1/N`` across a source's N
+    targets.
+    """
+    if weight_method == WeightMethod.EQUAL:
+        n_targets = crosswalk_df.groupby('source_geoid')['target_geoid'].transform('nunique')
+        return 1.0 / n_targets
+    column = {
+        WeightMethod.AREA: 'area_weight',
+        WeightMethod.POPULATION: 'population_weight',
+        WeightMethod.HOUSING: 'housing_weight',
+    }[weight_method]
+    if column not in crosswalk_df.columns:
+        raise ValueError(
+            f"Crosswalk is missing the '{column}' column required for "
+            f"{weight_method.value} weighting."
+        )
+    return pd.to_numeric(crosswalk_df[column], errors='coerce')
+
+
+def _chain_lineage(
+    source_df: pd.DataFrame,
+    crosswalks: List[pd.DataFrame],
+    geoid_column: str,
+    weight_method: WeightMethod,
+) -> pd.DataFrame:
+    """Compose per-(original-row, final-GEOID) allocation coefficients.
+
+    Each step multiplies the running coefficient by that step's allocation
+    weight (:func:`_step_allocation_weight`); an unmatched GEOID maps to itself
+    with weight 1.0, exactly as ``transform`` keeps unmatched sources. The
+    result has one row per (original row index ``orig``, final ``geoid``) with
+    the composed ``coef``. This is the DataFrame-driven generalization of
+    ``LongitudinalAligner._recompute_chain_moes``'s lineage, so a source split
+    by one step and rejoined by a later step is grouped back under one
+    original row.
+    """
+    lineage = pd.DataFrame({
+        'orig': range(len(source_df)),
+        'geoid': source_df[geoid_column].to_numpy(),
+        'coef': 1.0,
+    })
+    for crosswalk_df in crosswalks:
+        step_w = _step_allocation_weight(crosswalk_df, weight_method)
+        xwalk = crosswalk_df[['source_geoid', 'target_geoid']].assign(
+            _alloc=step_w.to_numpy()
+        )
+        step = lineage.merge(
+            xwalk, left_on='geoid', right_on='source_geoid', how='left',
+        )
+        unmatched = step['target_geoid'].isna()
+        step.loc[unmatched, 'target_geoid'] = step.loc[unmatched, 'geoid']
+        step.loc[unmatched, '_alloc'] = 1.0
+        step['coef'] = step['coef'] * step['_alloc'].astype(float)
+        lineage = (
+            step.groupby(['orig', 'target_geoid'], as_index=False, dropna=False)['coef']
+            .sum()
+            .rename(columns={'target_geoid': 'geoid'})
+        )
+    return lineage
+
+
+def _recompute_chain_moes_over_crosswalks(
+    source_df: pd.DataFrame,
+    result_df: pd.DataFrame,
+    crosswalks: List[pd.DataFrame],
+    geoid_column: str,
+    weight_method: WeightMethod,
+) -> pd.DataFrame:
+    """Overwrite ACS MOE columns in *result_df* with chain-correct values.
+
+    A single ``transform`` combines pieces of one source linearly and distinct
+    sources by root-sum-of-squares, but across a multi-step chain a source
+    split by one step and rejoined by a later step arrives as two apparently
+    independent sources, which understates its MOE by ``1/sqrt(k)`` for ``k``
+    equal pieces (#2128). This composes the whole chain's allocation weights
+    into one coefficient per (original row, final target) and applies the rule
+    once -- per original row linear, across original rows root-sum-of-squares
+    -- the same math as ``LongitudinalAligner._recompute_chain_moes``.
+    """
+    moe_cols = [c for c in _acs_moe_columns(source_df.columns) if c in result_df.columns]
+    if not moe_cols:
+        return result_df
+
+    lineage = _chain_lineage(source_df, crosswalks, geoid_column, weight_method)
+    result = result_df.copy()
+    for col in moe_cols:
+        moe = _usable_moe(source_df[col]).to_numpy()
+        frame = lineage.assign(moe=moe[lineage['orig'].to_numpy()])
+        frame['contribution'] = frame['coef'] * frame['moe']
+        combined = _rss_over_sources(frame, 'contribution', 'geoid', 'orig')
+        # A missing/unusable original MOE with a nonzero coefficient makes its
+        # target's MOE missing (#1945), as in a single transform.
+        missing_targets = frame.loc[
+            frame['moe'].isna() & frame['coef'].ne(0), 'geoid'
+        ].unique()
+        combined[combined.index.isin(missing_targets)] = float('nan')
+        result[col] = result[geoid_column].map(combined)
+    return result
 
 
 # =============================================================================
@@ -308,7 +417,9 @@ class CrosswalkProcessor:
         Separate ``transform`` calls cannot know that their inputs share a
         source: chaining two calls yourself treats rejoined pieces as
         independent and understates the MOE by ``1/sqrt(k)`` for ``k`` equal
-        pieces; use ``LongitudinalAligner`` for multi-step alignment. A
+        pieces (#2128); use :func:`apply_crosswalk_chain` with the ordered list
+        of crosswalks (or ``LongitudinalAligner`` for Census year chains) for a
+        multi-step alignment that carries source lineage and keeps the MOE. A
         missing contributing MOE makes the target MOE
         missing, like an estimate (#1945); a non-numeric MOE value (for
         example the Census annotation ``"***"``) or a negative one (a
@@ -851,6 +962,17 @@ def apply_crosswalk(
     excluded with a warning where that formula does not apply (#1477; see
     CrosswalkProcessor.transform).
 
+    .. warning::
+        Chaining this call yourself across more than one step (e.g.
+        ``2000->2010`` then ``2010->2020``) **understates ACS margins of
+        error**: the second call treats the pieces of a source split by the
+        first call as independent and combines them by root-sum-of-squares
+        instead of adding them linearly (#2128). Use
+        :func:`apply_crosswalk_chain` (or
+        :class:`~siege_utilities.geo.timeseries.longitudinal_data.LongitudinalAligner`
+        for Census year chains) for a multi-step alignment that carries source
+        lineage and propagates the MOE correctly.
+
     Args:
         df: DataFrame with data in source boundary vintage
         source_year: Source Census year (e.g., 2010)
@@ -911,6 +1033,106 @@ def apply_crosswalk(
         intensive_variables=intensive_variables,
         carried_coverage=carried_coverage,
     )
+
+
+def apply_crosswalk_chain(
+    df: pd.DataFrame,
+    crosswalks: List[pd.DataFrame],
+    *,
+    geoid_column: str = 'GEOID',
+    value_columns: Optional[List[str]] = None,
+    weight_method: Union[WeightMethod, str] = WeightMethod.AREA,
+    aggregation_func: Union[str, Callable] = 'sum',
+    intensive_variables: Optional[List[str]] = None,
+) -> pd.DataFrame:
+    """Apply an ordered chain of crosswalks and propagate ACS MOE correctly.
+
+    Chaining :func:`apply_crosswalk` yourself (``2000->2010`` then
+    ``2010->2020``) understates the ACS margin of error: the second call sees
+    the two pieces of a source split by the first call as two *independent*
+    sources and combines them by root-sum-of-squares, when pieces of one
+    original estimate are perfectly correlated and must add linearly. For a
+    tract with MOE 10 split 50/50 and rejoined, the naive chain gives 7.071
+    instead of 10 (an understatement of ``1/sqrt(k)`` for ``k`` equal pieces,
+    #2128).
+
+    This applies each crosswalk in order (threading ``<col>_coverage`` between
+    steps, exactly like :class:`~siege_utilities.geo.timeseries.longitudinal_data.LongitudinalAligner`),
+    then recomputes every ACS MOE column (``..._NNNM``) once over the **whole**
+    chain: the chain's allocation weights are composed into one coefficient per
+    (original row, final target), pieces of one original source add linearly,
+    and distinct original sources combine by root-sum-of-squares. Values and
+    coverage are those produced by the per-step transforms; only the MOE
+    columns are corrected.
+
+    Use this instead of two manual :func:`apply_crosswalk` calls whenever the
+    frame carries ACS MOE columns and the chain has more than one step. For
+    Census decennial-year chains, :class:`LongitudinalAligner` fetches the
+    crosswalks for you and applies the same correction; this function is the
+    explicit-crosswalk form (e.g. a ``2000->2010`` table you supply yourself).
+
+    Args:
+        df: DataFrame in the first crosswalk's source vintage.
+        crosswalks: Ordered list of crosswalk DataFrames, each with
+            ``source_geoid``, ``target_geoid`` and the weight column(s) the
+            chosen ``weight_method`` needs. The first table's sources must match
+            ``df``'s GEOIDs; each table's targets feed the next table's sources.
+        geoid_column: Name of the GEOID column in *df*.
+        value_columns: Columns to transform (``None`` = all numeric, as in
+            :func:`apply_crosswalk`). ACS MOE columns are detected by code.
+        weight_method: Allocation weights for extensive columns (and the MOE
+            recomputation's coefficients). Must be the same across the chain.
+        aggregation_func: As in :func:`apply_crosswalk`. The MOE recomputation
+            applies to ``'sum'`` (the Census sum formula); other functions
+            exclude ACS MOE columns per :meth:`CrosswalkProcessor.transform`.
+        intensive_variables: Rate/ratio columns to area-weight average.
+
+    Returns:
+        DataFrame in the final crosswalk's target vintage, with chain-correct
+        ACS MOE columns and ``<col>_coverage`` columns.
+
+    Raises:
+        ValueError: If *crosswalks* is empty, or a crosswalk lacks the weight
+            column the ``weight_method`` needs. Per-step errors from
+            :meth:`CrosswalkProcessor.transform` propagate.
+    """
+    if not crosswalks:
+        raise ValueError("crosswalks must be a non-empty ordered list of crosswalk DataFrames")
+
+    if isinstance(weight_method, str):
+        weight_method = WeightMethod(weight_method)
+    elif not isinstance(weight_method, WeightMethod):
+        raise TypeError("weight_method must be a WeightMethod or its string value")
+
+    current = df
+    carried: List[str] = []
+    for crosswalk_df in crosswalks:
+        processor = CrosswalkProcessor(
+            crosswalk_df=crosswalk_df,
+            source_year=0,
+            target_year=0,
+            geography_level='chain',
+        )
+        carry_kwargs = {'carried_coverage': carried} if carried else {}
+        current = processor.transform(
+            df=current,
+            geoid_column=geoid_column,
+            value_columns=value_columns,
+            weight_method=weight_method,
+            aggregation_func=aggregation_func,
+            intensive_variables=intensive_variables,
+            **carry_kwargs,
+        )
+        carried = [c for c in current.columns if isinstance(c, str) and c.endswith('_coverage')]
+
+    # Step-by-step, pieces of one original source that rejoin in a later step
+    # look like distinct sources; recompute the MOEs over the whole chain so
+    # they add linearly (#2128). Only the sum formula propagates ACS MOE.
+    if len(crosswalks) > 1 and aggregation_func == 'sum':
+        current = _recompute_chain_moes_over_crosswalks(
+            df, current, crosswalks, geoid_column, weight_method,
+        )
+    return current
 
 
 def normalize_to_year(

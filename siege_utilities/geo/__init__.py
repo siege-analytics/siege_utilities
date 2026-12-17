@@ -163,7 +163,7 @@ _register([
     'CrosswalkRelationship', 'CrosswalkMetadata', 'GeographyChange',
     'CrosswalkClient', 'CrosswalkUnavailable', 'get_crosswalk', 'get_crosswalk_client',
     'get_crosswalk_metadata', 'list_available_crosswalks',
-    'CrosswalkProcessor', 'apply_crosswalk', 'normalize_to_year',
+    'CrosswalkProcessor', 'apply_crosswalk', 'apply_crosswalk_chain', 'normalize_to_year',
     'identify_boundary_changes', 'get_split_tracts', 'get_merged_tracts',
     'SUPPORTED_CROSSWALK_YEARS',
 ], '.crosswalk')

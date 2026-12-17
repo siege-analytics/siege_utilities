@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `apply_crosswalk_chain(df, [crosswalk1, crosswalk2, ...])` applies an ordered
+  chain of crosswalks and propagates ACS margins of error correctly across the
+  whole chain (#2128). Chaining `apply_crosswalk` yourself understates the MOE
+  because the second call treats the pieces of a source split by the first call
+  as independent (root-sum-of-squares) when they are perfectly correlated and
+  must add linearly — a 50/50 split rejoined gives 7.071 instead of 10. The new
+  entry composes per-original-source lineage over the chain and applies the
+  Census rule once (linear within an original source, RSS across sources),
+  reusing the same machinery as `LongitudinalAligner`. `apply_crosswalk` and
+  `CrosswalkProcessor.transform` now document the manual-chaining limitation and
+  point to it.
+
 ### Fixed
 
 - `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
