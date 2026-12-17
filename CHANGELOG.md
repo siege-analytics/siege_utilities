@@ -59,6 +59,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Folium-based maps (`create_marker_map`, `create_heatmap_map`,
+  `create_cluster_map`, `create_flow_map`, `create_choropleth_map` and the
+  Folium `create_bivariate_choropleth`) reach PDF reports and slides as a
+  placeholder, because the map itself is interactive HTML. The placeholder is
+  now honest and detectable (#1937): it is labelled with the saved file name
+  for a reader instead of an absolute local path, and the returned image
+  carries `su_is_placeholder` (True), `su_interactive_map` (the file name) and
+  `su_interactive_map_path` (the full path) so a caller can tell it from a real
+  map. The interactive HTML is still written to `output_dir`, and the method
+  docstrings now disclose the placeholder.
 - `StatsChartMixin.create_heatmap` no longer raises `RuntimeError: Heatmap
   Error: float() argument must be a string or a real number, not 'NAType'`
   when the pivoted values come from a pandas nullable dtype (`Int64`,
