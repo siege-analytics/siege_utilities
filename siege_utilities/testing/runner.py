@@ -89,7 +89,7 @@ def run_command(cmd: List[str], description: str, log_file: Optional[str] = None
             for line in process.stdout:
                 log_info(line.rstrip())
                 f.write(line)
-            _, stderr = process.communicate()
+            _, stderr = process.communicate()  # unbounded-io: ok -- known gap, bounded by #1603
             if stderr:
                 log_error(stderr)
                 f.write(stderr)
