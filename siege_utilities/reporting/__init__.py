@@ -151,7 +151,10 @@ def get_report_output_directory(client_code: str = None) -> Path:
         username = os.environ.get('SIEGE_USERNAME', os.environ.get('USER', 'default'))
         base_dir = get_download_directory(username)
         if client_code:
-            return base_dir / client_code / "reports"
+            # Slugify before the path join so a client_code cannot inject
+            # path separators or escape base_dir (e.g. ``../../x``) (#1597).
+            from .client_branding import _slugify_client_name
+            return base_dir / _slugify_client_name(client_code) / "reports"
         return base_dir / "reports"
     except ImportError:
         import logging as _logging

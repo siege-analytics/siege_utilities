@@ -763,6 +763,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reporting outputs no longer silently overwrite each other (#1597).**
+  - `_save_folium_map` wrote every map of a given type to a fixed name (`temp_choropleth_map.html`, `temp_marker_map.html`, …) under a shared `output_dir` (default `~/.siege_utilities`), so concurrent or repeated maps clobbered one another. Each saved map now gets a unique fragment before the extension.
+  - `create_custom_presentation` and `create_presentation_from_dataframe` used second-resolution timestamps with no uuid suffix, so two decks built in the same second collided; all four PPTX creators now share one uuid-suffixed naming helper.
+  - Client name, presentation `type` and `client_code` (`get_report_output_directory`) are now routed through the `_slugify_client_name` allow-list before any path join, so a name like `"A/B Partners"` or a `type`/`client_code` of `../../x` can no longer build a nested path or escape `output_dir`.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
   - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.

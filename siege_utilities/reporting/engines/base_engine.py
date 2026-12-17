@@ -7,6 +7,7 @@ import io
 import base64
 import warnings
 from pathlib import Path
+from uuid import uuid4
 from typing import TYPE_CHECKING, Dict, List, Any, Optional, Union
 
 from .._markup import _escape_paragraph
@@ -286,16 +287,27 @@ class BaseChartEngine:
 
         Args:
             folium_map: A ``folium.Map`` instance.
-            filename: File name (e.g. ``"temp_choropleth_map.html"``).
-            label: Human-readable label for the map (e.g. ``"Marker Map"``).
+            filename: Base file name (e.g. ``"temp_choropleth_map.html"``). A
+                short unique fragment is inserted before the extension so
+                concurrent or repeated calls never overwrite one another.
+            label: Human-readable label shown in the placeholder image.
             width: Placeholder chart width (inches).
             height: Placeholder chart height (inches).
 
         Returns:
             ReportLab Image placeholder pointing at the saved interactive HTML
-            map; detect it via ``img.su_is_placeholder``.
+            map; its caption names the actual (unique) path the map was written
+            to, and it is detectable via ``img.su_is_placeholder`` (#1937).
         """
-        map_path = self.output_dir / filename
+        # Callers pass constant names (``temp_choropleth_map.html``), so every
+        # map of a given type used to overwrite the previous one — including
+        # maps from other reports and other processes sharing ``output_dir``
+        # (default ``~/.siege_utilities``). Insert a unique fragment so each
+        # saved map gets its own path and the returned caption is accurate
+        # (#1597).
+        base = Path(filename)
+        unique_name = f"{base.stem}_{uuid4().hex}{base.suffix}"
+        map_path = self.output_dir / unique_name
         map_path.parent.mkdir(parents=True, exist_ok=True)
         folium_map.save(str(map_path))
         log.info(f"{label}: interactive map saved to {map_path}; "

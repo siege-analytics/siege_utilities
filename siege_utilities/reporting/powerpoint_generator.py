@@ -12,6 +12,8 @@ from typing import Dict, List, Any, Optional, Union
 from datetime import datetime
 import pandas as pd
 
+from .client_branding import _slugify_client_name
+
 try:
     from pptx import Presentation
     from pptx.util import Inches, Pt
@@ -143,6 +145,11 @@ class PowerPointGenerator:
             raise ImportError("python-pptx package is required for PowerPoint generation. Install with: pip install python-pptx")
 
         self.client_name = client_name
+        # Slugify the client name once for use in output filenames. Builds
+        # from raw ``client_name`` used to leave punctuation untouched, so a
+        # name like "A/B Partners" produced a nested path (FileNotFoundError)
+        # and could escape ``output_dir`` (#1597).
+        self._client_slug = _slugify_client_name(client_name)
         self.output_dir = output_dir or Path.cwd() / "presentations"
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -168,6 +175,23 @@ class PowerPointGenerator:
             'blank': 6
         }
 
+    def _presentation_path(self, kind: str) -> Path:
+        """Build a collision-free output path for a ``.pptx`` presentation.
+
+        The filename is ``{client_slug}_{kind}_presentation_{ts}_{uuid}.pptx``.
+        Second-resolution timestamps alone collided when two presentations
+        were generated in the same second (cron batches), silently
+        overwriting the first; the uuid fragment makes the path unique at
+        sub-second cadence while the timestamp keeps it sortable. ``kind``
+        (which may be a caller-supplied presentation ``type``) is slugified so
+        it cannot inject path separators or escape ``output_dir`` (#1597).
+        """
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        suffix = uuid.uuid4().hex[:8]
+        kind_slug = _slugify_client_name(kind) if kind else "custom"
+        filename = f"{self._client_slug}_{kind_slug}_presentation_{timestamp}_{suffix}.pptx"
+        return self.output_dir / filename
+
     def create_analytics_presentation(self, report_data: Dict[str, Any],
                                    presentation_title: str = "",
                                    include_charts: bool = True,
@@ -185,19 +209,7 @@ class PowerPointGenerator:
             Path to the generated PowerPoint file
         """
         try:
-            # Generate filename. Second-resolution timestamps collided
-            # when two reports were generated in the same second
-            # (cron-driven batch runs hit this), silently overwriting
-            # the first. Append a short uuid4 fragment to make the path
-            # unique even at sub-second cadence; the timestamp still
-            # provides human-readable sortability.
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            suffix = uuid.uuid4().hex[:8]
-            filename = (
-                f"{self.client_name.lower().replace(' ', '_')}"
-                f"_analytics_presentation_{timestamp}_{suffix}.pptx"
-            )
-            output_path = self.output_dir / filename
+            output_path = self._presentation_path("analytics")
             
             # Create presentation
             prs = Presentation()
@@ -251,10 +263,7 @@ class PowerPointGenerator:
         """
         try:
             # Generate filename
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            suffix = uuid.uuid4().hex[:8]
-            filename = f"{self.client_name.lower().replace(' ', '_')}_performance_presentation_{timestamp}_{suffix}.pptx"
-            output_path = self.output_dir / filename
+            output_path = self._presentation_path("performance")
             
             # Create presentation
             prs = Presentation()
@@ -300,10 +309,8 @@ class PowerPointGenerator:
         """
         try:
             # Generate filename
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             presentation_type = presentation_config.get('type', 'custom')
-            filename = f"{self.client_name.lower().replace(' ', '_')}_{presentation_type}_presentation_{timestamp}.pptx"
-            output_path = self.output_dir / filename
+            output_path = self._presentation_path(presentation_type)
             
             # Create presentation
             prs = Presentation()
@@ -1251,9 +1258,7 @@ class PowerPointGenerator:
         """
         try:
             # Generate filename
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"{self.client_name.lower().replace(' ', '_')}_dataframe_presentation_{timestamp}.pptx"
-            output_path = self.output_dir / filename
+            output_path = self._presentation_path("dataframe")
             
             # Create presentation
             prs = Presentation()

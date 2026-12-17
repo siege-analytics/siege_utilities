@@ -73,13 +73,20 @@ class TestSaveFoliumMap:
     """Tests for the _save_folium_map helper method."""
 
     def test_saves_html_file(self, chart_gen_custom, tmp_output_dir):
-        """_save_folium_map should call folium_map.save() at the correct path."""
+        """_save_folium_map should call folium_map.save() at a unique path.
+
+        The name carries a unique fragment before the extension so repeated
+        saves never overwrite each other (#1597).
+        """
+        import re
         mock_map = MagicMock()
         result = chart_gen_custom._save_folium_map(
             mock_map, "test_map.html", "Test Map", 6.0, 4.0
         )
-        expected_path = tmp_output_dir / "test_map.html"
-        mock_map.save.assert_called_once_with(str(expected_path))
+        mock_map.save.assert_called_once()
+        saved_path = Path(mock_map.save.call_args[0][0])
+        assert saved_path.parent == tmp_output_dir
+        assert re.fullmatch(r"test_map_[0-9a-f]{32}\.html", saved_path.name)
         assert result is not None
 
     def test_creates_parent_directory(self, chart_gen_custom, tmp_output_dir):
