@@ -10,7 +10,6 @@ Other modules should import from here (or from the backward-compatible
 shim in ``census_constants.py``).
 """
 
-from datetime import datetime
 from enum import Enum
 from typing import Dict, List
 
@@ -55,9 +54,16 @@ __all__ = [
 ]
 
 # ============================================================================
-# INTERNAL: current year for dynamic range calculation
+# INTERNAL: latest PUBLISHED vintages (deterministic, not wall-clock).
 # ============================================================================
-_CURRENT_YEAR = datetime.now().year
+# The available-year ranges must not depend on the wall clock: tying them to
+# datetime.now().year changed the library default every 1 January and listed the
+# current calendar year's vintage before the Census Bureau published it (#1538).
+# These caps are the latest vintages actually published; bump them when a new
+# vintage ships. TIGER/Line is released late in its reference year; the ACS
+# 5-year release lags a further year.
+_LATEST_TIGER_YEAR = 2024
+_LATEST_ACS_YEAR = 2023
 
 
 # ============================================================================
@@ -308,10 +314,14 @@ CENSUS_FTP_BASE_URL = "https://www2.census.gov"
 # YEARS AND AVAILABILITY
 # ============================================================================
 
-AVAILABLE_CENSUS_YEARS: List[int] = list(range(2010, _CURRENT_YEAR + 1))
-DEFAULT_CENSUS_YEAR: int = _CURRENT_YEAR
-DECENNIAL_YEARS: List[int] = [y for y in [2000, 2010, 2020, 2030] if y <= _CURRENT_YEAR]
-ACS_AVAILABLE_YEARS: List[int] = list(range(2009, _CURRENT_YEAR + 1))
+AVAILABLE_CENSUS_YEARS: List[int] = list(range(2010, _LATEST_TIGER_YEAR + 1))
+# The single library default vintage is the configurable settings value
+# (SIEGE_CENSUS_DEFAULT_YEAR / siege_utilities.yaml / defaults=2023), not the
+# wall-clock year (#1538). Imported lazily to avoid any import-order surprise.
+from siege_utilities.conf import settings as _settings  # noqa: E402
+DEFAULT_CENSUS_YEAR: int = _settings.CENSUS_DEFAULT_YEAR
+DECENNIAL_YEARS: List[int] = [y for y in [2000, 2010, 2020, 2030] if y <= _LATEST_TIGER_YEAR]
+ACS_AVAILABLE_YEARS: List[int] = list(range(2009, _LATEST_ACS_YEAR + 1))
 ACS5_AVAILABLE_YEARS: List[int] = ACS_AVAILABLE_YEARS  # alias
 BOUNDARY_CHANGE_YEARS: List[int] = [2010, 2020]
 

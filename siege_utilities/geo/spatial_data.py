@@ -38,10 +38,9 @@ from ..config.user_config import get_user_config, get_download_directory
 from ..config._home import _home_directory
 
 # Import centralized constants
+from siege_utilities.conf import settings
 from ..config import (
     CENSUS_BASE_URL,
-    CENSUS_CACHE_TIMEOUT,
-    CENSUS_RETRY_ATTEMPTS,
     DEFAULT_CENSUS_YEAR,
     FIPS_TO_STATE,
     STATE_NAMES,
@@ -446,7 +445,7 @@ class CensusDirectoryDiscovery:
         self.base_url = CENSUS_BASE_URL
         self.timeout = timeout or get_service_timeout('census_api')
         self.cache = {}
-        self.cache_timeout = CENSUS_CACHE_TIMEOUT
+        self.cache_timeout = settings.CENSUS_CACHE_TIMEOUT
         
     def _parse_year_links(self, content: bytes) -> List[int]:
         """Parse Census directory HTML to extract available years."""
@@ -483,11 +482,13 @@ class CensusDirectoryDiscovery:
             if time.time() - cache_time < self.cache_timeout:
                 return data
 
+        # Retry count governed by settings.CENSUS_RETRY_ATTEMPTS (#1538).
+        max_attempts = settings.CENSUS_RETRY_ATTEMPTS
         last_exception = None
-        for attempt in range(CENSUS_RETRY_ATTEMPTS):
+        for attempt in range(max_attempts):
             verify_ssl = True
             try:
-                log.debug(f"Discovering Census years (attempt {attempt + 1}/{CENSUS_RETRY_ATTEMPTS})")
+                log.debug(f"Discovering Census years (attempt {attempt + 1}/{max_attempts})")
                 response = requests.get(self.base_url, timeout=self.timeout, verify=verify_ssl)
                 response.raise_for_status()
 
@@ -524,11 +525,11 @@ class CensusDirectoryDiscovery:
 
             except requests.exceptions.Timeout as e:
                 last_exception = e
-                log.warning(f"Census directory request timed out (attempt {attempt + 1}/{CENSUS_RETRY_ATTEMPTS})")
+                log.warning(f"Census directory request timed out (attempt {attempt + 1}/{max_attempts})")
 
             except requests.exceptions.RequestException as e:
                 last_exception = e
-                log.warning(f"Census directory request failed (attempt {attempt + 1}/{CENSUS_RETRY_ATTEMPTS}): {e}")
+                log.warning(f"Census directory request failed (attempt {attempt + 1}/{max_attempts}): {e}")
 
             # No catch-all `except Exception` here: a programming error
             # (e.g. parser bug in _parse_year_links) should propagate as
@@ -536,12 +537,12 @@ class CensusDirectoryDiscovery:
             # transient network failure.
 
             # Exponential backoff before retry (1s, 2s, 4s, 8s, ...)
-            if attempt < CENSUS_RETRY_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 sleep_time = 2 ** attempt
                 log.info(f"Retrying in {sleep_time}s...")
                 time.sleep(sleep_time)
 
-        log.error(f"Failed to discover available years after {CENSUS_RETRY_ATTEMPTS} attempts: {last_exception}")
+        log.error(f"Failed to discover available years after {max_attempts} attempts: {last_exception}")
         log.info("Using fallback years (2010-present)")
         return list(range(2010, datetime.now().year + 1))
     

@@ -18,10 +18,9 @@ from urllib.parse import urlsplit
 import pandas as pd
 import requests
 
+from siege_utilities.conf import settings
 from siege_utilities.config import (
     CENSUS_API_BASE_URL,
-    get_service_timeout,
-    CENSUS_RETRY_ATTEMPTS,
 )
 from siege_utilities.config.user_config import get_user_config
 from siege_utilities.config._home import _home_directory
@@ -47,6 +46,11 @@ CENSUS_API_CACHE_TIMEOUT = 86400  # seconds
 
 # Default API timeout
 CENSUS_API_DEFAULT_TIMEOUT = 30  # seconds
+
+# Retry count, governed by settings.CENSUS_RETRY_ATTEMPTS (SIEGE_CENSUS_RETRY_ATTEMPTS
+# / siege_utilities.yaml / default 5), resolved at import (#1538). Kept as a module
+# attribute so operators tune it via settings and tests can still patch it here.
+CENSUS_RETRY_ATTEMPTS = settings.CENSUS_RETRY_ATTEMPTS
 
 # Rate limit handling
 CENSUS_API_RATE_LIMIT_RETRY_DELAY = 60  # seconds
@@ -142,7 +146,11 @@ class CensusAPI:
                 "Set the CENSUS_API_KEY environment variable or configure "
                 "a 'census' API key in your siege_utilities user profile."
             )
-        self.timeout = timeout or get_service_timeout('census_api') or CENSUS_API_DEFAULT_TIMEOUT
+        # An explicit timeout wins; otherwise the request timeout is governed by
+        # settings.CENSUS_TIMEOUT (SIEGE_CENSUS_TIMEOUT / siege_utilities.yaml /
+        # default 45), so an operator can actually tune it (#1538). Previously
+        # this read a hard-coded module value and the setting was ignored.
+        self.timeout = timeout if timeout is not None else settings.CENSUS_TIMEOUT
         self.base_url = CENSUS_API_BASE_URL
         self.cache_backend = cache_backend
         self.cache_ttl = cache_ttl
@@ -317,7 +325,10 @@ class CensusAPI:
         )
         last_exception = None
 
-        for attempt in range(CENSUS_RETRY_ATTEMPTS):
+        # Read the module-level CENSUS_RETRY_ATTEMPTS (settings-derived) through
+        # globals() so a test monkeypatching this module's attribute takes effect.
+        max_attempts = CENSUS_RETRY_ATTEMPTS
+        for attempt in range(max_attempts):
             try:
                 log.debug(f"Making Census API request (attempt {attempt + 1})")
                 response = requests.get(url, timeout=self.timeout)
@@ -396,7 +407,7 @@ class CensusAPI:
                 else:
                     raise
 
-                if attempt + 1 < CENSUS_RETRY_ATTEMPTS:
+                if attempt + 1 < max_attempts:
                     log.warning("Retrying Census API request in %ss", retry_delay)
                     time.sleep(retry_delay)
 

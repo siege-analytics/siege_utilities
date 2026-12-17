@@ -43,25 +43,13 @@ class TestDefaults:
         s = Settings()
         assert s.PROJECTION_CRS == 2163
 
-    def test_web_crs_default(self):
-        s = Settings()
-        assert s.WEB_CRS == 4326
-
-    def test_distance_units_default(self):
-        s = Settings()
-        assert s.DISTANCE_UNITS == "miles"
-
     def test_census_timeout_default(self):
         s = Settings()
         assert s.CENSUS_TIMEOUT == 45
 
-    def test_spatial_backend_default(self):
-        s = Settings()
-        assert s.SPATIAL_BACKEND == "geopandas"
-
-    def test_tabular_engine_default(self):
-        s = Settings()
-        assert s.TABULAR_ENGINE == "pandas"
+    # WEB_CRS / DISTANCE_UNITS / SPATIAL_BACKEND / TABULAR_ENGINE were removed
+    # from DEFAULTS in #1538 (no code consumed them); their default tests are
+    # gone with them.
 
     def test_all_defaults_accessible(self):
         """Every key in DEFAULTS should be accessible."""
@@ -80,9 +68,9 @@ class TestEnvVarOverride:
             assert s.STORAGE_CRS == 4326
 
     def test_string_from_env(self):
-        with patch.dict(os.environ, {"SIEGE_DISTANCE_UNITS": "km"}):
+        with patch.dict(os.environ, {"SIEGE_LAKEBASE_SSLMODE": "disable"}):
             s = Settings()
-            assert s.DISTANCE_UNITS == "km"
+            assert s.LAKEBASE_SSLMODE == "disable"
 
     def test_env_beats_default(self):
         with patch.dict(os.environ, {"SIEGE_PROJECTION_CRS": "5070"}):
@@ -102,8 +90,8 @@ class TestCoercion:
 
     def test_coerce_string(self):
         s = Settings()
-        result = s._coerce("DISTANCE_UNITS", "km")
-        assert result == "km"
+        result = s._coerce("LAKEBASE_SSLMODE", "disable")
+        assert result == "disable"
         assert isinstance(result, str)
 
     def test_coerce_unknown_key_returns_string(self):
@@ -119,12 +107,12 @@ class TestCoercion:
 class TestYAMLLoading:
     def test_yaml_file_loaded(self, tmp_path):
         yaml_file = tmp_path / "siege_utilities.yaml"
-        yaml_file.write_text("STORAGE_CRS: 4326\nDISTANCE_UNITS: km\n")
+        yaml_file.write_text("STORAGE_CRS: 4326\nLAKEBASE_SSLMODE: disable\n")
 
         with patch("siege_utilities.conf.Path.cwd", return_value=tmp_path):
             s = Settings()
             assert s.STORAGE_CRS == 4326
-            assert s.DISTANCE_UNITS == "km"
+            assert s.LAKEBASE_SSLMODE == "disable"
 
     def test_yaml_walks_up(self, tmp_path):
         """YAML should be found by walking up from CWD."""
@@ -193,11 +181,11 @@ class TestOverride:
 
     def test_override_multiple_keys(self):
         s = Settings()
-        with s.override(STORAGE_CRS=4326, DISTANCE_UNITS="km"):
+        with s.override(STORAGE_CRS=4326, LAKEBASE_SSLMODE="disable"):
             assert s.STORAGE_CRS == 4326
-            assert s.DISTANCE_UNITS == "km"
+            assert s.LAKEBASE_SSLMODE == "disable"
         assert s.STORAGE_CRS == 4269
-        assert s.DISTANCE_UNITS == "miles"
+        assert s.LAKEBASE_SSLMODE == "require"
 
     def test_override_yields_settings(self):
         s = Settings()
