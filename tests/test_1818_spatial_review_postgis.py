@@ -352,12 +352,15 @@ def test_beta_postgis_table_read_preserves_stored_crs(postgis_pair):
     assert result.geometry.iloc[0].equals_exact(Point(1000000, 2000000), 0)
 
 
-def test_beta_postgis_unknown_srid_uses_develop_fallback(postgis_pair, caplog):
+def test_beta_postgis_unknown_srid_returns_crs_none(postgis_pair, caplog):
+    # #1843 superseded the old EPSG:4326 "develop fallback": SRID 0 (unknown)
+    # geometries now stay unlabelled (crs=None) rather than being relabelled
+    # with a default CRS, so unknown coordinates are never silently mislabelled.
     connector, _, _ = postgis_pair
     with caplog.at_level("WARNING"):
         result = connector.execute_spatial_query("SELECT ST_Point(1,2) AS geometry")
-    assert result.crs.to_epsg() == 4326
-    assert "PostGIS geometries lack SRID metadata" in caplog.text
+    assert result.crs is None
+    assert "SRID 0 (unknown CRS)" in caplog.text
 
 
 def test_beta_select_prefixed_write_token_alias_does_not_commit(postgis_pair):
