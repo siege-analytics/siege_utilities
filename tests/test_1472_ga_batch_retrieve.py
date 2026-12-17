@@ -255,6 +255,64 @@ def test_saved_profile_with_non_object_json_is_a_per_account_error(
     lookup.assert_not_called()
 
 
+def test_empty_service_account_key_is_a_per_account_error_without_1password_fallback(
+    ga, tmp_path, monkeypatch,
+):
+    """An explicit service-account profile whose key file is an empty object
+    fails closed for that account and never falls back to the default
+    1Password item (#2137). Before the fix, ``{}`` was falsy and the connector
+    looked up the default 1Password service-account item instead."""
+    lookup = MagicMock(side_effect=AssertionError("no 1Password fallback"))
+    monkeypatch.setattr(ga.module, "get_google_service_account_from_1password", lookup, raising=False)
+    before = _profile(ga, tmp_path, "1")
+    empty = _profile(ga, tmp_path, "2", credential_kind="service-account")
+    Path(empty["credentials_file"]).write_text("{}")
+    after = _profile(ga, tmp_path, "3")
+    _use_profiles(ga, monkeypatch, [before, empty, after])
+
+    result = _batch(ga, tmp_path)
+
+    assert result["success"] is False
+    assert result["accounts_processed"] == 2
+    assert len(result["errors"]) == 1
+    assert "ga_2" in result["errors"][0]
+    lookup.assert_not_called()
+    assert [Path(p).name for p in result["output_files"]] == [
+        f"ga_{i}_2026-01-01_2026-01-31.parquet" for i in (1, 3)
+    ]
+
+
+def test_connector_empty_service_account_data_fails_closed_without_1password(ga, monkeypatch):
+    """Direct callers also fail closed: an empty mapping raises and never
+    reaches 1Password (#2137)."""
+    lookup = MagicMock(side_effect=AssertionError("no 1Password fallback"))
+    monkeypatch.setattr(ga.module, "get_google_service_account_from_1password", lookup, raising=False)
+    with pytest.raises(ValueError):
+        ga.module.GoogleAnalyticsConnector(
+            auth_method="service_account", service_account_data={},
+        )
+    lookup.assert_not_called()
+
+
+def test_connector_none_service_account_data_still_uses_1password(ga, monkeypatch):
+    """``None`` (genuinely not provided) still looks up the default 1Password
+    item — the fix narrows only the empty/incomplete-mapping case (#2137)."""
+    import siege_utilities.config as cfg
+    sa = {
+        "type": "service_account", "client_email": "x@example.test",
+        "token_uri": "https://oauth2.googleapis.com/token", "private_key": "k",
+    }
+    lookup = MagicMock(return_value=sa)
+    # __init__ resolves the lookup via ``from ..config import ...``, so patch
+    # the real target on siege_utilities.config, not the standalone ga.module.
+    monkeypatch.setattr(cfg, "get_google_service_account_from_1password", lookup, raising=False)
+    conn = ga.module.GoogleAnalyticsConnector(
+        auth_method="service_account", service_account_data=None,
+    )
+    lookup.assert_called_once()
+    assert conn.service_account_data == sa
+
+
 # --- 2. account_type "both" -------------------------------------------------
 
 def test_both_is_retrieved_as_ga4_with_a_sunset_warning(ga, tmp_path, monkeypatch, caplog):

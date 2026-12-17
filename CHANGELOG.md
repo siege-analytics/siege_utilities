@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GoogleAnalyticsConnector` service-account auth now fails closed on an empty
+  or incomplete key file instead of silently falling back to the default
+  1Password item (#2137). Only `service_account_data=None` (genuinely not
+  provided) triggers the 1Password lookup; a provided mapping — including an
+  empty `{}` — is used directly and raises, so `batch_retrieve_ga_data` records
+  it as a per-account error (and never authenticates an account under a
+  credential its profile does not name). Direct callers fail closed too.
 - `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
   as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
   search no longer returns datasets from other states or vintages and can no
