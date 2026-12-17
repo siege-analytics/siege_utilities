@@ -315,8 +315,14 @@ class DynamicsConnector(_SecretRedactionMixin):
             example the industry label beside ``industrycode``). Drop those
             columns if only raw values are wanted.
         """
-        entity_set = STANDARD_ENTITIES.get(object_type, object_type)
+        # Validate the identifiers that reach the OData URL/query. STANDARD_ENTITIES
+        # values are safe, but an unmapped object_type falls through raw, and the
+        # $select columns come from the caller — both are interpolated into the
+        # request, so they must be real identifiers, not expressions/clauses
+        # (#1699 / #2227). OData navigation allows dotted $select components.
+        entity_set = _validate_identifier(STANDARD_ENTITIES.get(object_type, object_type))
         columns = fields or DEFAULT_COLUMNS.get(entity_set, [])
+        columns = [_validate_identifier(c, allow_dotted=True) for c in columns]
         if limit == 0:
             return pd.DataFrame(columns=columns)
 

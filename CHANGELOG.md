@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CRMDynamicsConnector.get_objects` now validates the OData entity set and
+  the `$select` columns with the shared `_validate_identifier` (#2227, sub-item
+  of #1699): an unmapped `object_type` previously fell through raw and
+  caller-supplied `$select` columns were interpolated unvalidated. Illegal
+  identifiers now raise `ValueError` instead of reaching the request.
+
 - `conf.settings` no longer advertises settings the library ignores, and the
   Census default year is deterministic (#1538). The Census client's request
   timeout and retry count, and the boundary cache timeout, are now read through
