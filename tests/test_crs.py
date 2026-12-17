@@ -47,6 +47,22 @@ def test_reproject_if_needed_uses_default():
     assert result.crs.to_epsg() == 3857
 
 
+def test_reproject_if_needed_normalizes_crs_for_empty_geodataframe():
+    try:
+        import geopandas as gpd
+    except ImportError:
+        import pytest
+        pytest.skip("geopandas not available")
+
+    from siege_utilities.geo.crs import reproject_if_needed
+
+    empty = gpd.GeoDataFrame({"statefp": []}, geometry=[], crs="EPSG:4269")
+    result = reproject_if_needed(empty, "EPSG:3857")
+
+    assert result.empty
+    assert result.crs.to_epsg() == 3857
+
+
 def test_reproject_if_needed_with_changed_default():
     """Changing default CRS affects reproject_if_needed(gdf, None)."""
     try:

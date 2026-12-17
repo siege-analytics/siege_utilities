@@ -126,7 +126,11 @@ class DistrictDemographicsSchema(BaseModel):
 
     @model_validator(mode="after")
     def auto_populate_race_from_values(self):
-        """Auto-populate race fields from Census variable codes if present."""
+        """Auto-populate race fields from Census variable codes if present.
+
+        An ACS jam value (for example ``-666666666``, a suppressed estimate)
+        is not a number: it leaves the field None (#1403).
+        """
         _map = {
             "B02001_002E": "pop_white",
             "B02001_003E": "pop_black",
@@ -138,10 +142,16 @@ class DistrictDemographicsSchema(BaseModel):
             "B19013_001E": "median_household_income",
         }
         if self.values:
+            # Imported here so importing the schemas stays light.
+            from siege_utilities.geo.census.variable_registry import _acs_scalar
+
             for code, attr in _map.items():
                 if code in self.values and getattr(self, attr) is None:
+                    value = _acs_scalar(self.values[code])
+                    if value is None:
+                        continue
                     try:
-                        setattr(self, attr, int(self.values[code]))
+                        setattr(self, attr, int(value))
                     except (ValueError, TypeError):
                         pass
         return self

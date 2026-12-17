@@ -84,8 +84,12 @@ class StatsChartMixin:
 
             # Handle different data formats
             if x_column and y_column and value_column:
-                # Pivot data for heatmap
-                pivot_data = df.pivot_table(values=value_column, index=y_column, columns=x_column, aggfunc='mean')
+                # Pivot data for heatmap. dropna=False keeps entirely-missing
+                # rows and columns so a missing cell stays blank rather than
+                # collapsing the grid (matches create_heatmap_text_chart).
+                pivot_data = df.pivot_table(values=value_column, index=y_column,
+                                            columns=x_column, aggfunc='mean',
+                                            dropna=False, observed=True)
             else:
                 # Use correlation matrix if no specific columns provided
                 numeric_cols = df.select_dtypes(include=[np.number]).columns
@@ -93,6 +97,12 @@ class StatsChartMixin:
                     pivot_data = df[numeric_cols].corr()
                 else:
                     raise ValueError("Need at least 2 numeric columns for heatmap")
+
+            # Cast to float64 so a pandas nullable dtype (Int64, Float64) that
+            # holds pd.NA becomes NaN: seaborn/matplotlib call float() on each
+            # cell and raise on pd.NA, and masking NaN leaves the cell blank and
+            # takes the colour scale from the non-missing values only (#1957).
+            pivot_data = pivot_data.astype('float64')
 
             # Create figure
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
