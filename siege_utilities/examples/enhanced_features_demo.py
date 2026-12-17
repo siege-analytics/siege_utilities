@@ -36,7 +36,6 @@ __all__ = [
     'main',
 ]
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -217,4 +216,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Configure the root logger only when run as a script, never at import.
+    # Importing this example module (e.g. via Sphinx autodoc or a package
+    # walker) must not reconfigure the host application's root logger (#1618).
+    logging.basicConfig(level=logging.INFO)
     sys.exit(main())

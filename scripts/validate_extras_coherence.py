@@ -65,12 +65,16 @@ UNCONSUMED_ALLOWED: Dict[str, str] = {
     "lxml": "parser engine for beautifulsoup4 and pandas.read_html",
     "soupsieve": "security floor for beautifulsoup4's CSS selector engine (#1895)",
     "google-auth-httplib2": "auth transport googleapiclient uses with google-auth credentials",
-    "numba": "version floor forced by pysal's transitive chain; removed with pysal (#1618)",
-    "pysal": "no consumer; removal tracked in #1618",
-    "osmnx": "no consumer; removal tracked in #1618",
-    "pypdf2": "no consumer; removal tracked in #1618",
-    "fonttools": "no consumer; removal tracked in #1618",
-    "hydra-zen": "no consumer; removal tracked in #1618",
+    "numba": "version floor forced by pysal's transitive chain (#1618)",
+    "pysal": "no direct import, but transitively provisions matplotlib into the [geo] "
+             "test env where reporting tests are collected; removing it needs a CI-env "
+             "decoupling (deferred follow-up to #1618)",
+    "osmnx": "no direct import, but transitively provisions matplotlib into the [geo] "
+             "test env where reporting tests are collected; removing it needs a CI-env "
+             "decoupling (deferred follow-up to #1618)",
+    "pypdf2": "test-only (reporting PDF-readback tests via importorskip); kept in "
+              "[reporting] alongside reportlab so those tests skip together where the "
+              "reporting extra is absent (deferred follow-up to #1618)",
     "google-analytics-admin": "no consumer; to be removed or used (follow-up to #1612)",
 }
 
