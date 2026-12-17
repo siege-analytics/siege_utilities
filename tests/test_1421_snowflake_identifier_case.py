@@ -332,7 +332,12 @@ def test_plain_lowercase_name_does_not_reach_a_quoted_lowercase_table(monkeypatc
     assert sorted(fake.tables) == ["EVENTS", "events"]
     assert fake.tables["events"] is original and original.rows == old_rows
     assert fake.tables["EVENTS"].rows == [{"amount": 10}]
-    assert len(caplog.records) == 1
+    # Exactly one WARNING, counting only this logger's WARNINGs: the
+    # constructor's INFO "Initialized ..." record is also captured when the
+    # connector logger runs at INFO (as it does under the CI log config), so a
+    # bare len(caplog.records) is environment-dependent.
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
 
 
 @pytest.mark.parametrize("overwrite", [False, True])
