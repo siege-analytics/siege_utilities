@@ -16,7 +16,9 @@ class TestSlugifyClientName:
         ("Acme", "acme"),
         ("Acme Corp", "acme_corp"),
         ("Acme  Corp", "acme_corp"),                # double space
-        ("ACME-CORP", "acme_corp"),                 # dash → _
+        ("ACME-CORP", "acme-corp"),                 # hyphen KEPT (path-safe, #1597)
+        ("client-a", "client-a"),                   # hyphen round-trips unmangled (#1597)
+        ("-foo-", "foo"),                           # edge hyphens trimmed
         ("Acme/Corp", "acme_corp"),                 # slash → _
         ("Acme.Corp", "acme_corp"),                 # dot → _
         ("../etc", "etc"),                          # traversal → _

@@ -81,7 +81,15 @@ def test_every_map_is_an_image(demo):
 
 
 def test_interactive_maps_are_written_under_the_working_directory(demo):
-    saved = sorted(path.name for path in (demo["workdir"] / "interactive_maps").glob("*.html"))
+    import re
+
+    # Folium maps now carry a unique fragment before the extension so
+    # concurrent/repeated saves never overwrite each other (#1597); strip it
+    # to compare the stable base names.
+    saved = sorted(
+        re.sub(r"_[0-9a-f]{32}(?=\.html$)", "", path.name)
+        for path in (demo["workdir"] / "interactive_maps").glob("*.html")
+    )
 
     assert saved == ["temp_cluster_map.html", "temp_flow_map.html", "temp_heatmap.html", "temp_marker_map.html"]
 

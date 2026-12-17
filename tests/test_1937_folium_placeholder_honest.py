@@ -68,9 +68,15 @@ def test_folium_method_returns_detectable_placeholder(_mock_map, _mock_lc, tmp_p
 
     # A caller can tell the placeholder from a real map.
     assert getattr(image, "su_is_placeholder", False) is True
-    assert getattr(image, "su_interactive_map", None) == filename
-    # The full path is exposed only through a named attribute, not the picture.
-    assert getattr(image, "su_interactive_map_path", "").endswith(filename)
+    # The map is saved under a unique name (base stem + fragment, #1597); the
+    # attribute names that actual file, and the full path is exposed only here.
+    # (folium.Map is mocked here, so no HTML is actually written; real-file
+    # writing is covered by test_save_folium_map_writes_... below.)
+    stem = filename[: -len(".html")]
+    uniq = getattr(image, "su_interactive_map", "") or ""
+    assert uniq.startswith(stem + "_") and uniq.endswith(".html"), uniq
+    path = getattr(image, "su_interactive_map_path", "") or ""
+    assert path.endswith(uniq), path
 
 
 def test_save_folium_map_writes_html_and_labels_without_an_absolute_path(tmp_path):
@@ -89,16 +95,17 @@ def test_save_folium_map_writes_html_and_labels_without_an_absolute_path(tmp_pat
 
     image = generator._save_folium_map(fmap, "temp_marker_map.html", "Marker Map", 6.0, 4.0)
 
-    # The interactive HTML is still written.
-    assert (tmp_path / "temp_marker_map.html").is_file()
-    # Detectable placeholder with the path on a named attribute.
+    # The interactive HTML is still written, under a unique name (#1597).
+    uniq = image.su_interactive_map
+    assert uniq.startswith("temp_marker_map_") and uniq.endswith(".html"), uniq
+    assert (tmp_path / uniq).is_file()
+    # Detectable placeholder with the actual path on a named attribute.
     assert image.su_is_placeholder is True
-    assert image.su_interactive_map == "temp_marker_map.html"
-    assert image.su_interactive_map_path == str(tmp_path / "temp_marker_map.html")
-    # The drawn label names the file, never the absolute local path.
-    assert "temp_marker_map.html" in captured["text"]
+    assert image.su_interactive_map_path == str(tmp_path / uniq)
+    # The drawn label names the (unique) file, never the absolute local path.
+    assert uniq in captured["text"]
     assert str(tmp_path) not in captured["text"]
-    assert os.sep + "temp_marker_map.html" not in captured["text"]
+    assert os.sep + uniq not in captured["text"]
 
 
 def test_folium_method_docstrings_disclose_the_placeholder():

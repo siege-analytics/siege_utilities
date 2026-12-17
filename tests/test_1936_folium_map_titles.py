@@ -44,13 +44,21 @@ SAVED_AS = {
 }
 
 
+def _only_saved_html(tmp_path):
+    """Return the single saved map file (its name now carries a unique
+    fragment before the extension, #1597)."""
+    files = list(tmp_path.glob("*.html"))
+    assert len(files) == 1, f"expected one saved map, got {files}"
+    return files[0]
+
+
 @pytest.mark.parametrize("kind", list(SAVED_AS))
 def test_titled_folium_map_saves_its_escaped_title(tmp_path, kind):
     chart_gen = ChartGenerator(output_dir=tmp_path)
 
     _make_map(chart_gen, kind, title=TITLE)
 
-    html = (tmp_path / SAVED_AS[kind]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     assert ESCAPED_TITLE in html
     assert "<b>view</b>" not in html
 
@@ -61,7 +69,7 @@ def test_folium_map_without_title_adds_no_title(tmp_path, kind):
 
     _make_map(chart_gen, kind)
 
-    html = (tmp_path / SAVED_AS[kind]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     assert "siege-map-title" not in html
 
 
@@ -98,7 +106,7 @@ def test_title_is_shown_as_text_not_run_as_a_template(tmp_path, kind, title):
 
     _make_map(chart_gen, kind, title=title)
 
-    html = (tmp_path / SAVED_AS[kind]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     # The heading shows the title exactly as typed, so nothing was evaluated,
     # dropped or rewritten; this does not depend on the rest of the page.
     assert _saved_heading(html) == title
@@ -116,7 +124,7 @@ def test_template_check_ignores_digits_in_element_ids(tmp_path, monkeypatch):
 
     _make_map(chart_gen, "cluster", title=title)
 
-    html = (tmp_path / SAVED_AS["cluster"]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     assert "1337" in html  # a check on the whole page for the number would fail here
     assert _saved_heading(html) == title
 
@@ -127,7 +135,7 @@ def test_title_with_quotes_is_escaped(tmp_path):
 
     _make_map(chart_gen, "marker", title=title)
 
-    html = (tmp_path / SAVED_AS["marker"]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     assert _saved_heading(html) == title
     assert '"hi"' not in html.split('class="siege-map-title"', 1)[1].split("</h3>", 1)[0]
 
@@ -138,7 +146,7 @@ def test_marker_map_accepts_a_tile_provider_object(tmp_path):
 
     chart_gen.create_marker_map(POINTS, "lat", "lon", map_style=xyzservices.providers.CartoDB.Positron)
 
-    assert "basemaps.cartocdn.com" in (tmp_path / SAVED_AS["marker"]).read_text()
+    assert "basemaps.cartocdn.com" in _only_saved_html(tmp_path).read_text()
 
 
 def test_marker_map_default_style_uses_openstreetmap_tiles(tmp_path):
@@ -146,7 +154,7 @@ def test_marker_map_default_style_uses_openstreetmap_tiles(tmp_path):
 
     chart_gen.create_marker_map(POINTS, "lat", "lon", label_column="label")
 
-    html = (tmp_path / SAVED_AS["marker"]).read_text()
+    html = _only_saved_html(tmp_path).read_text()
     assert "tile.openstreetmap.org" in html
 
 
@@ -160,7 +168,7 @@ def test_marker_map_accepts_documented_style_names(tmp_path, map_style, tile_hos
 
     chart_gen.create_marker_map(POINTS, "lat", "lon", map_style=map_style)
 
-    assert tile_host in (tmp_path / SAVED_AS["marker"]).read_text()
+    assert tile_host in _only_saved_html(tmp_path).read_text()
 
 
 def test_marker_map_with_an_unknown_style_raises(tmp_path):

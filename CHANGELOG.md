@@ -874,6 +874,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reporting outputs no longer silently overwrite each other (#1597).**
+  - `_save_folium_map` wrote every map of a given type to a fixed name (`temp_choropleth_map.html`, `temp_marker_map.html`, …) under a shared `output_dir` (default `~/.siege_utilities`), so concurrent or repeated maps clobbered one another. Each saved map now gets a unique fragment before the extension.
+  - `create_custom_presentation` and `create_presentation_from_dataframe` used second-resolution timestamps with no uuid suffix, so two decks built in the same second collided; all four PPTX creators now share one uuid-suffixed naming helper.
+  - Client name and presentation `type` are now routed through the `_slugify_client_name` allow-list, and `client_code` (`get_report_output_directory`) is reduced to a single safe path segment (its final path component, hyphens preserved) before any path join, so a name like `"A/B Partners"` or a `type`/`client_code` of `../../x` can no longer build a nested path or escape `output_dir`.
 - **Maps no longer silently drop or misplace geographic units (#1540).**
   - `hex_tile_layout(components="auto")` now orders components west-to-east by geographic centroid before stitching, so a single-polygon component such as Alaska or Hawaii stays west of the contiguous block instead of being placed east of Maine. The `components` docstring states the ordering.
   - An explicit `components=[[...]]` list that omits a code present in the source now raises `ValueError` naming the omitted codes, rather than silently dropping them from the layout.

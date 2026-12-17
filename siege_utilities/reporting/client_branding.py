@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 # Client-name slug: lowercase alphanumeric + underscore. Spaces collapse
 # to underscores; other punctuation (``.``, ``/``, ``\``, ``..``, etc.)
 # is stripped rather than passed through into a filesystem path.
-_SLUG_SAFE = re.compile(r"[^a-z0-9_]+")
+_SLUG_SAFE = re.compile(r"[^a-z0-9_-]+")
 
 __all__ = [
     "BrandingColorError",
@@ -37,10 +37,11 @@ def _slugify_client_name(client_name: str) -> str:
     just `client_name.lower().replace(" ", "_")`. That left every other
     piece of punctuation untouched — including `../` and OS path
     separators — so a hostile client_name could escape config_dir.
-    The new normaliser is an allow-list: lowercase, spaces → `_`,
-    everything else stripped. Two inputs that slugify to the same value
-    collide; that's the same behaviour as before for spaces, just now
-    consistent for all punctuation.
+    The new normaliser is an allow-list: lowercase, spaces → `_`, hyphens are
+    kept (they are filesystem-safe, so `client-a` stays `client-a` rather than
+    being mangled to `client_a`, #1597), and every other character is stripped.
+    Two inputs that slugify to the same value collide; that's the same behaviour
+    as before for spaces, just now consistent for all punctuation.
     """
     if not isinstance(client_name, str) or not client_name.strip():
         raise ValueError(f"client_name must be a non-empty string, got {client_name!r}")
@@ -49,7 +50,9 @@ def _slugify_client_name(client_name: str) -> str:
     # Collapse runs of underscores produced by adjacent unsafe chars
     # (e.g., "Acme  Corp" → "acme__corp" → "acme_corp").
     s = re.sub(r"_+", "_", s)
-    s = s.strip("_")
+    # Hyphens are kept but trimmed at the edges so a slug never starts/ends
+    # with one (a leading '-' is awkward as a filename / CLI argument).
+    s = s.strip("_-")
     if not s:
         raise ValueError(
             f"client_name {client_name!r} contains no slug-safe characters"
