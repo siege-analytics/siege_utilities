@@ -245,6 +245,8 @@ def classify_by_zscore(
         log.warning("Standard deviation is zero or NaN, all values will be 'average'")
         df[output_column] = 'average'
         df[f'{change_column}_zscore'] = 0.0
+        # A geography with no data is 'unknown', not 'average' (#1518).
+        df.loc[values.isna(), output_column] = 'unknown'
         return df
 
     # Calculate z-scores
@@ -268,7 +270,9 @@ def classify_by_zscore(
         'extreme_negative',
     ]
 
-    df[output_column] = np.select(conditions, choices, default='average')
+    # Only a NaN z-score reaches the default (the five conditions partition the
+    # finite reals); such a geography has no data, so it is 'unknown' (#1518).
+    df[output_column] = np.select(conditions, choices, default='unknown')
 
     return df
 
@@ -316,11 +320,34 @@ def classify_by_quantiles(
             f"Number of labels ({len(labels)}) must match n_quantiles ({n_quantiles})"
         )
 
-    df[output_column] = pd.qcut(
+    # Ties (many identical change values — e.g. tracts with 0% change) collapse
+    # quantile edges under duplicates='drop'. pandas then raises because the
+    # fixed-length label list no longer matches the surviving bin count. Compute
+    # the surviving bins first and label only those (#1518).
+    codes, bins = pd.qcut(
         df[change_column],
         q=n_quantiles,
-        labels=labels,
-        duplicates='drop'
+        duplicates='drop',
+        labels=False,
+        retbins=True,
+    )
+    n_bins = max(len(bins) - 1, 0)
+    if n_bins == n_quantiles:
+        result_labels = labels
+    else:
+        log.warning(
+            f"'{change_column}': {n_quantiles} quantile edges collapsed to "
+            f"{n_bins} because of ties; labelling the surviving bins "
+            f"numerically ('1'..'{n_bins}')."
+        )
+        result_labels = [str(i + 1) for i in range(n_bins)]
+
+    code_to_label = {i: lbl for i, lbl in enumerate(result_labels)}
+    # ``codes`` carries NaN for NaN inputs; those stay missing.
+    df[output_column] = pd.Categorical(
+        [code_to_label.get(int(c)) if pd.notna(c) else np.nan for c in codes],
+        categories=result_labels,
+        ordered=True,
     )
 
     return df
@@ -430,7 +457,16 @@ def identify_outliers(
     else:
         raise ValueError(f"Unknown method: '{method}'. Use 'iqr' or 'zscore'.")
 
-    outlier_count = df['is_outlier'].sum()
+    # A geography with no data is neither an outlier nor 'normal' (#1518):
+    # comparisons against NaN are all False, which previously yielded
+    # is_outlier=False / outlier_type='normal'. Mark it 'unknown' / <NA>.
+    nan_mask = values.isna()
+    if nan_mask.any():
+        df['is_outlier'] = df['is_outlier'].astype('object')
+        df.loc[nan_mask, 'is_outlier'] = pd.NA
+        df.loc[nan_mask, 'outlier_type'] = 'unknown'
+
+    outlier_count = int((df['is_outlier'] == True).sum())  # noqa: E712
     log.info(f"Identified {outlier_count} outliers using {method} method")
 
     return df
