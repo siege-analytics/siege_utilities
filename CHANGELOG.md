@@ -101,6 +101,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `trend_classifier` now treats missing change values consistently with
+  `classify_trends` and no longer crashes on ties (#1518). `classify_by_zscore`
+  labels a NaN change `'unknown'` instead of `'average'`; `identify_outliers`
+  reports NaN as `outlier_type='unknown'` / `is_outlier=<NA>` instead of a
+  `'normal'` non-outlier; and `classify_by_quantiles` labels only the bins that
+  survive `duplicates='drop'`, so tied change data (many 0% tracts) no longer
+  raises "Bin labels must be one fewer than the number of bin edges".
 - `geoid_to_slug` / `slug_to_geoid` now round-trip for every level (#1489).
   `slug_to_geoid` no longer lowercases the whole slug, so alphanumeric VTD/SLD
   codes (`0100500008A`) keep their case; non-state-prefixed levels (CBSA,
