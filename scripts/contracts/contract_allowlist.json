@@ -1,4 +1,5 @@
 {
+  "_comment": "signature_changes/kind_changes are PINNED (name+baseline+before/after) and auto-expire when the baseline moves past them (#2107). Regenerate with: compare_public_api_contracts.py --baseline <old> --candidate <new> --emit-pinned. added/removed/unverified stay flat by name.",
   "added_symbols": [
     "CensusServerError",
     "s2_cell_id_to_int64",
@@ -6,7 +7,18 @@
     "DEFAULT_VALHALLA_BASE_URL",
     "build_isochrone_request",
     "get_isochrone",
-    "isochrone_to_geodataframe"
+    "isochrone_to_geodataframe",
+    "Theme",
+    "get_theme",
+    "list_themes",
+    "AssetRegistry",
+    "get_asset",
+    "list_assets",
+    "create_dot_plot",
+    "create_histogram",
+    "create_sparkline",
+    "create_status_panel",
+    "create_status_strip"
   ],
   "removed_symbols": [
     "user_config",
@@ -18,106 +30,234 @@
     "search_datasets"
   ],
   "signature_changes": [
-    "s2_index_points",
-    "s2_index_polygon",
-    "s2_region_cover",
-    "s2_cells_to_ranges",
-    "s2_cell_id_to_uint64",
-    "compare_census_datasets",
-    "compare_datasets",
-    "diagnose_environment",
-    "export_dataset_catalog",
-    "get_best_dataset_for_analysis",
-    "get_best_dataset_for_use_case",
-    "get_census_dataset_mapper",
-    "get_data_selection_guide",
-    "get_dataset_info",
-    "get_dataset_relationships",
-    "list_client_profiles",
-    "list_datasets_by_geography",
-    "list_datasets_by_type",
-    "load_client_profile",
-    "save_client_profile",
-    "BaseReportTemplate",
-    "ChartGenerator",
-    "ChartTypeRegistry",
-    "EnhancedUserProfile",
-    "construct_download_url",
-    "create_bar_chart",
-    "create_bivariate_choropleth",
-    "create_choropleth_map",
-    "create_dashboard",
-    "create_dataframe_summary_charts",
-    "create_flow_map",
-    "create_heatmap",
-    "create_line_chart",
-    "create_marker_map",
-    "create_pie_chart",
-    "create_scatter_plot",
-    "discover_boundary_types",
-    "download_data",
-    "download_dataset",
-    "download_file",
-    "download_osm_data",
-    "generate_chart_from_dataframe",
-    "get_available_boundary_types",
-    "get_available_state_fips",
-    "get_available_years",
-    "get_census_boundaries",
-    "get_census_data",
-    "get_comprehensive_state_info",
-    "get_geographic_boundaries",
-    "get_optimal_year",
-    "get_state_abbreviation",
-    "get_state_abbreviations",
-    "get_state_by_abbreviation",
-    "get_state_by_name",
-    "get_state_name",
-    "get_unified_fips_data",
-    "get_year_directory_contents",
-    "normalize_fips_code",
-    "normalize_state_abbreviation",
-    "normalize_state_identifier",
-    "normalize_state_input",
-    "normalize_state_name",
-    "refresh_discovery_cache",
-    "validate_download_url",
-    "validate_state_fips",
-    "GeocodingError",
-    "concatenate_addresses",
-    "get_country_code",
-    "get_country_name",
-    "list_countries",
-    "process_python_file",
-    "cleanup_old_connections",
-    "find_connection_by_name",
-    "get_connection_status",
-    "list_connection_profiles",
-    "load_connection_profile",
-    "save_connection_profile",
-    "update_connection_profile",
-    "verify_connection_profile",
-    "write_df_to_parquet",
-    "export_prepared_df_as_csv_to_path_using_delimiter",
-    "ReportGenerator",
-    "AnalyticsReportGenerator"
+    {
+      "name": "AnalyticsReportGenerator",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None)"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None, branding_config: Optional[Dict[str, Any]]=None, fetch_remote_assets: bool=False)"
+      }
+    },
+    {
+      "name": "BaseReportTemplate",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(output_filename: str, branding_config_path: Optional[pathlib._local.Path] = None, page_size: str = 'letter', margins: Optional[Dict[str, float]] = None)",
+        "static": "class(output_filename: str, branding_config_path: Optional[Path]=None, page_size: str='letter', margins: Optional[Dict[str, float]]=None)"
+      },
+      "after": {
+        "runtime": "(output_filename: str, branding_config_path: Optional[pathlib._local.Path] = None, page_size: str = 'letter', margins: Optional[Dict[str, float]] = None, branding_config: Optional[dict] = None, fetch_remote_assets: bool = False)",
+        "static": "class(output_filename: str, branding_config_path: Optional[Path]=None, page_size: str='letter', margins: Optional[Dict[str, float]]=None, branding_config: Optional[dict]=None, fetch_remote_assets: bool=False)"
+      }
+    },
+    {
+      "name": "ChartGenerator",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib._local.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None)",
+        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin]{}"
+      },
+      "after": {
+        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib._local.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None)",
+        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin]{}"
+      }
+    },
+    {
+      "name": "PowerPointGenerator",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None)"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None, theme: Optional[Any]=None, asset_registry: Optional[Any]=None)"
+      }
+    },
+    {
+      "name": "ReportGenerator",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None)"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_name: str, output_dir: Optional[Path]=None, branding_config: Optional[Dict[str, Any]]=None, fetch_remote_assets: bool=False, theme: Optional[Any]=None, asset_registry: Optional[Any]=None)"
+      }
+    },
+    {
+      "name": "create_bar_chart",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Optional[str] = None, title: str = '', width: int = 800, height: int = 600, **kwargs) -> Optional[Dict[str, Any]]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[str]=None, title: str='', width: int=800, height: int=600, **kwargs) -> Optional[Dict[str, Any]]"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Optional[str] = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[str]=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_bivariate_choropleth",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: str = None, y_column: str = None, geoid_column: str = 'geoid', title: str = 'Bivariate Choropleth Map', width: float = 12.0, height: float = 8.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: str=None, y_column: str=None, geoid_column: str='geoid', title: str='Bivariate Choropleth Map', width: float=12.0, height: float=8.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: str = None, y_column: str = None, geoid_column: str = 'geoid', title: str = 'Bivariate Choropleth Map', width: float = 12.0, height: float = 8.0, *, geo_data: Union[ForwardRef('gpd.GeoDataFrame'), str, pathlib._local.Path, Dict, NoneType] = None, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: str=None, y_column: str=None, geoid_column: str='geoid', title: str='Bivariate Choropleth Map', width: float=12.0, height: float=8.0, *, geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None]=None, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_choropleth_map",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], location_column: str = None, value_column: str = None, title: str = '', width: float = 8.0, height: float = 6.0, map_type: str = 'world', **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], location_column: str=None, value_column: str=None, title: str='', width: float=8.0, height: float=6.0, map_type: str='world', **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], location_column: str = None, value_column: str = None, title: str = '', width: float = 8.0, height: float = 6.0, map_type: str = 'world', *, geo_data: Union[ForwardRef('gpd.GeoDataFrame'), str, pathlib._local.Path, Dict, NoneType] = None, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], location_column: str=None, value_column: str=None, title: str='', width: float=8.0, height: float=6.0, map_type: str='world', *, geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None]=None, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_dashboard",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(charts: list, layout: str = '2x2', width: float = 12.0, height: float = 8.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(charts: list, layout: str='2x2', width: float=12.0, height: float=8.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(charts: list, layout: str = '2x2', width: float = 12.0, height: float = 8.0, **kwargs) -> 'Image'",
+        "static": "(charts: list, layout: str='2x2', width: float=12.0, height: float=8.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_dataframe_summary_charts",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(df: 'pd.DataFrame', title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(df: 'pd.DataFrame', title: str='', width: float=8.0, height: float=6.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(df: 'pd.DataFrame', title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(df: 'pd.DataFrame', title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_flow_map",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], origin_lat_column: str = None, origin_lon_column: str = None, dest_lat_column: str = None, dest_lon_column: str = None, flow_value_column: str = None, title: str = '', width: float = 12.0, height: float = 10.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], origin_lat_column: str=None, origin_lon_column: str=None, dest_lat_column: str=None, dest_lon_column: str=None, flow_value_column: str=None, title: str='', width: float=12.0, height: float=10.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], origin_lat_column: str = None, origin_lon_column: str = None, dest_lat_column: str = None, dest_lon_column: str = None, flow_value_column: str = None, title: str = '', width: float = 12.0, height: float = 10.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], origin_lat_column: str=None, origin_lon_column: str=None, dest_lat_column: str=None, dest_lon_column: str=None, flow_value_column: str=None, title: str='', width: float=12.0, height: float=10.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_heatmap",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: str = None, y_column: str = None, value_column: str = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: str=None, y_column: str=None, value_column: str=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: str = None, y_column: str = None, value_column: str = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: str=None, y_column: str=None, value_column: str=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_line_chart",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Optional[str] = None, title: str = '', width: int = 800, height: int = 600, **kwargs) -> Optional[Dict[str, Any]]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[str]=None, title: str='', width: int=800, height: int=600, **kwargs) -> Optional[Dict[str, Any]]"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Union[str, List[str], NoneType] = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[Union[str, List[str]]]=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_marker_map",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], latitude_column: str = None, longitude_column: str = None, value_column: str = None, label_column: str = None, title: str = '', width: float = 10.0, height: float = 8.0, map_style: str = 'open-street-map', zoom_level: int = 10, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], latitude_column: str=None, longitude_column: str=None, value_column: str=None, label_column: str=None, title: str='', width: float=10.0, height: float=8.0, map_style: str='open-street-map', zoom_level: int=10, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], latitude_column: str = None, longitude_column: str = None, value_column: str = None, label_column: str = None, title: str = '', width: float = 10.0, height: float = 8.0, map_style: str = 'open-street-map', zoom_level: int = 10, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], latitude_column: str=None, longitude_column: str=None, value_column: str=None, label_column: str=None, title: str='', width: float=10.0, height: float=8.0, map_style: str='open-street-map', zoom_level: int=10, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_pie_chart",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], label_column: Optional[str] = None, value_column: Optional[str] = None, title: str = '', width: int = 800, height: int = 600, **kwargs) -> Optional[Dict[str, Any]]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], label_column: Optional[str]=None, value_column: Optional[str]=None, title: str='', width: int=800, height: int=600, **kwargs) -> Optional[Dict[str, Any]]"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], label_column: Optional[str] = None, value_column: Optional[str] = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], label_column: Optional[str]=None, value_column: Optional[str]=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_scatter_plot",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Optional[str] = None, title: str = '', width: int = 800, height: int = 600, **kwargs) -> Optional[Dict[str, Any]]",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[str]=None, title: str='', width: int=800, height: int=600, **kwargs) -> Optional[Dict[str, Any]]"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], x_column: Optional[str] = None, y_column: Optional[str] = None, title: str = '', width: float = 8.0, height: float = 6.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], x_column: Optional[str]=None, y_column: Optional[str]=None, title: str='', width: float=8.0, height: float=6.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "export_prepared_df_as_csv_to_path_using_delimiter",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(df: 'DataFrame', write_path: pathlib._local.Path, delimiter: str = ',') -> None",
+        "static": "(df: 'DataFrame', write_path: pathlib.Path, delimiter: str=',') -> None"
+      },
+      "after": {
+        "runtime": "(df: 'DataFrame', write_path: pathlib._local.Path, delimiter: str = ',', mode: str = 'errorifexists') -> None",
+        "static": "(df: 'DataFrame', write_path: pathlib.Path, delimiter: str=',', mode: str='errorifexists') -> None"
+      }
+    },
+    {
+      "name": "generate_chart_from_dataframe",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(df: 'pd.DataFrame', chart_type: str = 'bar', x_column: str = None, y_columns: list = None, title: str = '', width: float = 6.0, height: float = 4.0, **kwargs) -> Optional[ForwardRef('Image')]",
+        "static": "(df: 'pd.DataFrame', chart_type: str='bar', x_column: str=None, y_columns: list=None, title: str='', width: float=6.0, height: float=4.0, **kwargs) -> Optional['Image']"
+      },
+      "after": {
+        "runtime": "(df: 'pd.DataFrame', chart_type: str = 'bar', x_column: str = None, y_columns: list = None, title: str = '', width: float = 6.0, height: float = 4.0, *, geo_data: Union[ForwardRef('gpd.GeoDataFrame'), str, pathlib._local.Path, Dict, NoneType] = None, **kwargs) -> 'Image'",
+        "static": "(df: 'pd.DataFrame', chart_type: str='bar', x_column: str=None, y_columns: list=None, title: str='', width: float=6.0, height: float=4.0, *, geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None]=None, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "write_df_to_parquet",
+      "baseline": "6.0.0",
+      "before": {
+        "runtime": "(df: 'DataFrame', path: str, mode: str = 'overwrite') -> None",
+        "static": "(df: 'DataFrame', path: str, mode: str='overwrite') -> None"
+      },
+      "after": {
+        "runtime": "(df: 'DataFrame', path: str, mode: str = 'errorifexists') -> None",
+        "static": "(df: 'DataFrame', path: str, mode: str='errorifexists') -> None"
+      }
+    }
   ],
-  "kind_changes": [
-    "BaseReportTemplate",
-    "ChartGenerator",
-    "ChartTypeRegistry",
-    "create_bar_chart",
-    "create_bivariate_choropleth",
-    "create_choropleth_map",
-    "create_dashboard",
-    "create_dataframe_summary_charts",
-    "create_flow_map",
-    "create_heatmap",
-    "create_line_chart",
-    "create_marker_map",
-    "create_pie_chart",
-    "create_scatter_plot",
-    "generate_chart_from_dataframe",
-    "GeocodingError"
-  ]
+  "kind_changes": []
 }

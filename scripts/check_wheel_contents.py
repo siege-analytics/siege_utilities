@@ -61,6 +61,14 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     ),
     # Writable directory created at runtime with mkdir(); no tracked files.
     "siege_utilities/reporting/templates/page_templates.py": (),
+    # theming.registry loads bundled <name>.theme.json token artifacts.
+    "siege_utilities/reporting/theming/registry.py": (
+        "siege_utilities/reporting/theming/tokens/*.theme.json",
+    ),
+    # theming.assets.registry loads bundled <name>.assets.yaml catalogs.
+    "siege_utilities/reporting/theming/assets/registry.py": (
+        "siege_utilities/reporting/theming/assets/*.assets.yaml",
+    ),
     # Resolves to <site-packages>/profiles, outside the package; it is a
     # user-writable location, not package data.
     "siege_utilities/admin/profile_manager.py": (),
