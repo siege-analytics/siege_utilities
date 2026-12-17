@@ -57,6 +57,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Added
+
+- Chart functions can now return a chart without reportlab (#1147). The
+  standalone `siege_utilities.reporting.chart_generator` functions
+  (`create_bar_chart`, `create_line_chart`, `create_pie_chart`,
+  `create_scatter_plot`, `create_heatmap`, `create_sparkline`,
+  `create_dot_plot`, `create_histogram`, `create_dashboard`,
+  `generate_chart_from_dataframe`, ...) accept `output=` - `"reportlab"`
+  (default, unchanged: a ReportLab `Image` for PDF embedding), `"png"` (raw PNG
+  bytes), `"data_url"` (a `data:image/png;base64,...` string) or `"figure"` (the
+  live matplotlib `Figure`). `ChartGenerator(image_output=...)` sets the same
+  mode for the engine methods. The three raster/figure modes never import
+  reportlab, so a web or non-PDF consumer can render charts without the PDF
+  dependency. `_matplotlib_to_reportlab_image` only calls `_require_reportlab()`
+  on the default path now.
 ### Fixed
 
 - `CompositeChartMixin.create_convergence_diagram` now returns the placeholder
