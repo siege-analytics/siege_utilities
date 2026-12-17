@@ -29,8 +29,12 @@ __all__ = [
 
 DEFAULT_CACHE_DIR = Path.home() / ".siege_utilities" / "cache" / "irs_soi"
 
+# The IRS publishes a single ALL-STATES ZIP-code file per tax year, named
+# with a TWO-DIGIT year, e.g. ``20zpallagi.csv`` for tax year 2020. There is
+# no per-state file (the earlier ``{tax_year}zpallagi{state}.csv`` form 404s);
+# callers select a state by filtering the ``STATE`` column after download.
 _SOI_URL_PATTERN = (
-    "https://www.irs.gov/pub/irs-soi/{tax_year}zpallagi{state_abbrev}.csv"
+    "https://www.irs.gov/pub/irs-soi/{yy}zpallagi.csv"
 )
 
 
@@ -45,6 +49,10 @@ class IRSSOIFiles:
 
         files = IRSSOIFiles()
         df = files.load(tax_year=2020, state_abbrev="tx")
+
+    The IRS ships one all-states file per tax year; ``state_abbrev`` filters
+    the downloaded data rather than selecting a per-state URL. Pass
+    ``url_override`` when the IRS reshapes the published file name.
     """
 
     _MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024  # 128 MB cap
@@ -59,22 +67,20 @@ class IRSSOIFiles:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.timeout = timeout
 
-    def url_for(self, tax_year: int, state_abbrev: str) -> str:
-        """Build the download URL for a given tax year and state.
-
-        Override this method if the IRS changes their URL conventions.
+    def url_for(self, tax_year: int, url_override: Optional[str] = None) -> str:
+        """Build the download URL for the all-states file of a tax year.
 
         Args:
             tax_year: The tax year (e.g. 2020).
-            state_abbrev: Two-letter state abbreviation, lowercase.
+            url_override: Exact URL to use instead of the built-in pattern,
+                for when the IRS reshapes the published file name.
 
         Returns:
-            Full URL to the CSV file.
+            Full URL to the all-states CSV file.
         """
-        return _SOI_URL_PATTERN.format(
-            tax_year=tax_year,
-            state_abbrev=state_abbrev.lower(),
-        )
+        if url_override:
+            return url_override
+        return _SOI_URL_PATTERN.format(yy=f"{tax_year % 100:02d}")
 
     def _stream_download_to_file(self, url: str, dest: Path) -> None:
         """Stream an HTTP response directly to disk with a size cap."""
@@ -92,58 +98,72 @@ class IRSSOIFiles:
                             )
                         f.write(chunk)
 
-    def download(self, tax_year: int, state_abbrev: str) -> Path:
-        """Download (or return cached) a state's SOI CSV.
+    def download(self, tax_year: int, url_override: Optional[str] = None) -> Path:
+        """Download (or return cached) the all-states SOI CSV for a year.
 
         Args:
             tax_year: Tax year to fetch.
-            state_abbrev: Two-letter state abbreviation.
+            url_override: Exact URL to use instead of the built-in pattern.
 
         Returns:
             Path to the local CSV file.
         """
-        state_abbrev = state_abbrev.lower()
-        csv_path = self.cache_dir / f"{tax_year}_{state_abbrev}_soi.csv"
+        csv_path = self.cache_dir / f"{tax_year}_zpallagi.csv"
 
         if csv_path.exists():
-            logger.debug(
-                "IRS SOI %s/%s already cached at %s",
-                tax_year, state_abbrev, csv_path,
-            )
+            logger.debug("IRS SOI %s already cached at %s", tax_year, csv_path)
             return csv_path
 
-        url = self.url_for(tax_year, state_abbrev)
-        logger.info("Downloading IRS SOI %s/%s from %s", tax_year, state_abbrev, url)
+        url = self.url_for(tax_year, url_override)
+        logger.info("Downloading IRS SOI %s from %s", tax_year, url)
         self._stream_download_to_file(url, csv_path)
         return csv_path
 
-    def parse(self, csv_path: Path) -> pd.DataFrame:
+    def parse(
+        self, csv_path: Path, state_abbrev: Optional[str] = None
+    ) -> pd.DataFrame:
         """Parse a downloaded IRS SOI CSV into a DataFrame.
 
         The IRS SOI files use a ``ZIPCODE`` column (5-digit string) as
         the geographic key.  ``STATEFIPS`` and ``STATE`` identify the
         state.  ``agi_stub`` encodes the AGI bracket (1-6).
 
+        Args:
+            csv_path: Path to the downloaded all-states CSV.
+            state_abbrev: If given, keep only rows whose ``STATE`` column
+                matches (case-insensitive); the file is all-states.
+
         Returns:
             DataFrame with string-typed ZIP and FIPS columns.
         """
-        dtype = {"ZIPCODE": str, "STATEFIPS": str}
+        dtype = {"ZIPCODE": str, "STATEFIPS": str, "STATE": str}
         df = pd.read_csv(csv_path, dtype=dtype)
         if "ZIPCODE" in df.columns:
             df["ZIPCODE"] = df["ZIPCODE"].str.zfill(5)
         if "STATEFIPS" in df.columns:
             df["STATEFIPS"] = df["STATEFIPS"].str.zfill(2)
+        if state_abbrev and "STATE" in df.columns:
+            mask = df["STATE"].str.upper() == state_abbrev.upper()
+            df = df[mask].reset_index(drop=True)
         return df
 
-    def load(self, tax_year: int, state_abbrev: str) -> pd.DataFrame:
+    def load(
+        self,
+        tax_year: int,
+        state_abbrev: Optional[str] = None,
+        url_override: Optional[str] = None,
+    ) -> pd.DataFrame:
         """Download + parse in one call.
 
         Args:
             tax_year: Tax year to fetch.
-            state_abbrev: Two-letter state abbreviation.
+            state_abbrev: Optional two-letter state abbreviation; filters
+                the all-states file by its ``STATE`` column. ``None``
+                returns every state.
+            url_override: Exact URL to use instead of the built-in pattern.
 
         Returns:
-            Parsed DataFrame of IRS SOI data for the state and year.
+            Parsed DataFrame of IRS SOI data, filtered to the state if given.
         """
-        csv_path = self.download(tax_year, state_abbrev)
-        return self.parse(csv_path)
+        csv_path = self.download(tax_year, url_override)
+        return self.parse(csv_path, state_abbrev=state_abbrev)
