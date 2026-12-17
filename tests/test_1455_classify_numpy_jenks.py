@@ -109,7 +109,7 @@ def test_on_break_assignments_and_edges_agree_across_backends(
     # The numpy oracle still runs when the optional backend is absent.
     if classification._MAPCLASSIFY_AVAILABLE:
         other = classification.classify_series(values, scheme, k)
-        assert other.backend == "mapclassify"
+        assert other.backend == ("mapclassify" if scheme == "quantiles" else "numpy")
         assert other.k == result.k
         np.testing.assert_array_equal(other.bins, result.bins)
         np.testing.assert_array_equal(other.breaks, result.breaks)
@@ -202,16 +202,37 @@ def test_choropleth_fallback_colours_edge_values_with_their_class(
     ([0, 1e9, 1e9 + 1, 1e9 + 2, 1e9 + 10], 5),
     ([5e8, 5e8 + 1, 5e8 + 3, 2e9, 2e9 + 1, 2e9 + 50], 4),
     ([0, 1e6, 1e6 + 1, 1e6 + 2, 1e6 + 10], 3),
+    ([0, 1e8 + 48, 1e8 + 43, 1e8 + 4, 1e8 + 48], 3),
 ])
-def test_mapclassify_natural_breaks_stay_well_formed_far_from_the_minimum(scheme, values, k):
+def test_mapclassify_natural_breaks_stay_well_formed_far_from_the_minimum(monkeypatch, scheme, values, k):
     # Runs on the default mapclassify backend; its float32 FisherJenks can
     # return unsorted or duplicated class maxima for these inputs.
     import pandas as pd
 
+    monkeypatch.setattr(classification, "_EXACT_JENKS_MAX_VALUES", 0)
     result = classification.classify_series(values, scheme, k)
-    assert result.backend == "mapclassify"
+    assert result.backend == "numpy"
     assert np.all(np.diff(result.breaks) > 0), result.breaks
     assert set(result.bins.tolist()) == set(range(result.k)), (result.bins, result.k)
     frame = classification.classify_choropleth(pd.DataFrame({"v": values}), "v", scheme, k)
     assert (frame["_break_low"] <= frame["v"]).all()
     assert (frame["v"] <= frame["_break_high"]).all()
+
+
+@pytest.mark.parametrize("scheme", ["natural_breaks", "fisher_jenks"])
+@pytest.mark.parametrize("offset", [1e5, 1e7, 1e8])
+def test_offset_jenks_keeps_optimal_partition(scheme, offset):
+    values = offset + np.array([0, 1, 2, 3, 50, 51, 52, 100])
+    result = classification.classify_series(values, scheme, 3)
+    np.testing.assert_array_equal(result.bins, [0, 0, 0, 0, 1, 1, 1, 2])
+    assert sum(_sse(values[result.bins == b]) for b in range(3)) == 7
+
+
+@pytest.mark.skipif(
+    not classification._MAPCLASSIFY_AVAILABLE,
+    reason="Install the geo extra to verify optional-backend dispatch.",
+)
+@pytest.mark.parametrize(("n", "backend"), [(128, "numpy"), (129, "mapclassify")])
+def test_exact_jenks_budget_counts_finite_observations(n, backend):
+    values = np.append(np.arange(n), np.nan)
+    assert classification.classify_series(values, "fisher_jenks", 3).backend == backend

@@ -5,7 +5,7 @@ Centralized configuration for NCES data sources and urbanicity calculations.
 This module supports the planned NCES urbanicity integration described in IMPROVEMENTS.md.
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 __all__ = [
     'NCES_BASE_URL',
@@ -18,6 +18,8 @@ __all__ = [
     'LOCALE_CODE_TO_NUMERIC',
     'POPULATION_THRESHOLDS',
     'DISTANCE_THRESHOLDS',
+    'TOWN_DISTANCE_THRESHOLDS',
+    'RURAL_UC_DISTANCE_THRESHOLDS',
     'NCES_FILE_PATTERNS',
     'NCES_SUPPORTED_FORMATS',
     'AVAILABLE_NCES_YEARS',
@@ -106,19 +108,45 @@ LOCALE_CODE_TO_NUMERIC = {v: k for k, v in LOCALE_NUMERIC_CODES.items()}
 # URBANICITY DEFINITIONS AND THRESHOLDS
 # =============================================================================
 
-# Population thresholds for locale classification (based on NCES methodology)
+# Population thresholds for City/Suburb size subtypes (NCES EDGE locale
+# framework). City size is set by the principal-city population; Suburb size by
+# the Urbanized Area population. NCES defines only two cut points:
+#   - Large  (11/21): population >= 250,000
+#   - Midsize (12/22): population >= 100,000
+#   - Small  (13/23): population  < 100,000  (no lower bound)
+# There is no 25,000 "small city" cut and no 2,500 "town" population cut in
+# NCES: Town vs Rural is decided by Urban Cluster membership, not population.
 POPULATION_THRESHOLDS = {
-    "large_city": 250000,        # Large city/suburb threshold
-    "midsize_city": 100000,      # Midsize city/suburb threshold  
-    "small_city": 25000,         # Small city/suburb threshold
-    "town_threshold": 2500       # Town vs rural threshold
+    "large_city": 250000,        # Large City/Suburb threshold (11/21)
+    "midsize_city": 100000,      # Midsize City/Suburb threshold (12/22)
 }
 
-# Distance thresholds (in miles) for fringe/distant/remote classification
+# RURAL subtype bands (miles), measured as distance to the nearest Urbanized
+# Area (UA). These are RURAL-only bands; Town uses TOWN_DISTANCE_THRESHOLDS and
+# the rural-by-Urban-Cluster rule uses RURAL_UC_DISTANCE_THRESHOLDS.
+#   Rural-Fringe (41): <= 5 mi to a UA   Rural-Distant (42): 5-25 mi
+#   Rural-Remote (43): > 25 mi
 DISTANCE_THRESHOLDS = {
-    "fringe_max": 5,      # Within 5 miles of urbanized area
-    "distant_max": 25,    # 5-25 miles from urbanized area
-    "remote_min": 25      # More than 25 miles from urbanized area
+    "fringe_max": 5,      # Rural-Fringe: within 5 miles of a UA
+    "distant_max": 25,    # Rural-Distant: 5-25 miles from a UA
+    "remote_min": 25      # Rural-Remote: more than 25 miles from a UA
+}
+
+# TOWN subtype bands (miles), measured as distance to the nearest Urbanized
+# Area. NCES town bands are WIDER than the rural bands above.
+#   Town-Fringe (31): <= 10 mi to a UA   Town-Distant (32): 10-35 mi
+#   Town-Remote (33): > 35 mi
+TOWN_DISTANCE_THRESHOLDS = {
+    "fringe_max": 10,     # Town-Fringe: within 10 miles of a UA
+    "distant_max": 35,    # Town-Distant: 10-35 miles from a UA
+}
+
+# RURAL subtype bands (miles) measured as distance to the nearest Urban
+# Cluster (UC). A rural block also qualifies for the closer subtype when it is
+# near a UC: Rural-Fringe if <= 2.5 mi to a UC, Rural-Distant if <= 10 mi.
+RURAL_UC_DISTANCE_THRESHOLDS = {
+    "fringe_max": 2.5,    # Rural-Fringe: within 2.5 miles of a UC
+    "distant_max": 10,    # Rural-Distant: within 10 miles of a UC
 }
 
 # =============================================================================
@@ -216,42 +244,123 @@ def get_locale_subcategory(locale_code: int) -> str:
     
     return LOCALE_NUMERIC_CODES[locale_code]
 
-def classify_urbanicity(population: int, distance_to_urban: float) -> str:
-    """
-    Classify urbanicity based on population and distance to urban areas.
-    
+def classify_urbanicity(
+    *,
+    in_urbanized_area: bool,
+    in_principal_city: bool = False,
+    in_urban_cluster: bool = False,
+    principal_city_population: Optional[int] = None,
+    urbanized_area_population: Optional[int] = None,
+    distance_to_ua_miles: Optional[float] = None,
+    distance_to_uc_miles: Optional[float] = None,
+) -> str:
+    """Classify a location into an NCES EDGE locale subcategory.
+
+    Implements the NCES urban-centric locale decision tree (2006 framework,
+    the current one). This is the pure-Python mirror of the spatial classifier
+    in ``siege_utilities.geo.locale.NCESLocaleClassifier`` (``classify_point``
+    and its ``_classify_ua_point`` / ``_classify_town`` / ``_classify_rural``
+    helpers); the two produce the same subcategory for the same inputs.
+
+    The classification is driven by *membership* (principal city / Urbanized
+    Area / Urban Cluster), not by distance alone, and City/Suburb size is set
+    by the *principal-city* or *Urbanized-Area* population — NOT by the
+    population of the local area (e.g. a tract) being classified:
+
+    - In an Urbanized Area (UA):
+        - Inside a principal city  -> City, sized by ``principal_city_population``
+          (``city_large`` >= 250k, ``city_midsize`` >= 100k, else ``city_small``).
+        - Otherwise                -> Suburb, sized by ``urbanized_area_population``
+          (``suburb_large`` >= 250k, ``suburb_midsize`` >= 100k, else ``suburb_small``).
+    - Not in a UA but in an Urban Cluster (UC) -> Town, by distance to the
+      nearest UA (``town_fringe`` <= 10 mi, ``town_distant`` <= 35 mi, else
+      ``town_remote``).
+    - Neither -> Rural, by distance to the nearest UA and UC
+      (``rural_fringe`` if <= 5 mi to a UA or <= 2.5 mi to a UC;
+      ``rural_distant`` if <= 25 mi to a UA or <= 10 mi to a UC;
+      else ``rural_remote``).
+
     Args:
-        population: Population of the area
-        distance_to_urban: Distance to nearest urbanized area (miles)
-        
+        in_urbanized_area: True if the location lies within a Census
+            Urbanized Area (UA) polygon.
+        in_principal_city: True if the location lies within a principal city
+            of a CBSA. Only consulted when ``in_urbanized_area`` is True.
+        in_urban_cluster: True if the location lies within a Census Urban
+            Cluster (UC) polygon. Only consulted when not in a UA.
+        principal_city_population: Population of the containing principal city.
+            Required (not None) when ``in_urbanized_area`` and
+            ``in_principal_city``.
+        urbanized_area_population: Population of the containing Urbanized Area.
+            Required (not None) when ``in_urbanized_area`` and not in a
+            principal city.
+        distance_to_ua_miles: Distance in miles to the nearest Urbanized Area.
+            Required for Town classification; used for Rural. ``None`` is
+            treated as "no UA within range" (infinite) for the Rural branch.
+        distance_to_uc_miles: Distance in miles to the nearest Urban Cluster.
+            Used for the Rural branch; ``None`` is treated as infinite.
+
     Returns:
-        Urbanicity classification string
+        An NCES locale subcategory string (e.g. ``"city_large"``,
+        ``"town_fringe"``, ``"rural_remote"``). Map it to the numeric code
+        with ``LOCALE_CODE_TO_NUMERIC``.
+
+    Raises:
+        ValueError: If a population required for the resolved City/Suburb
+            size, or the UA distance required for a Town, is ``None``.
     """
-    # Determine base type from population
-    if population >= POPULATION_THRESHOLDS["large_city"]:
-        base_type = "city_large" if distance_to_urban <= DISTANCE_THRESHOLDS["fringe_max"] else "suburb_large"
-    elif population >= POPULATION_THRESHOLDS["midsize_city"]:
-        base_type = "city_midsize" if distance_to_urban <= DISTANCE_THRESHOLDS["fringe_max"] else "suburb_midsize"
-    elif population >= POPULATION_THRESHOLDS["small_city"]:
-        base_type = "city_small" if distance_to_urban <= DISTANCE_THRESHOLDS["fringe_max"] else "suburb_small"
-    elif population >= POPULATION_THRESHOLDS["town_threshold"]:
-        # Town classification based on distance
-        if distance_to_urban <= DISTANCE_THRESHOLDS["fringe_max"]:
-            base_type = "town_fringe"
-        elif distance_to_urban <= DISTANCE_THRESHOLDS["distant_max"]:
-            base_type = "town_distant"
-        else:
-            base_type = "town_remote"
-    else:
-        # Rural classification based on distance
-        if distance_to_urban <= DISTANCE_THRESHOLDS["fringe_max"]:
-            base_type = "rural_fringe"
-        elif distance_to_urban <= DISTANCE_THRESHOLDS["distant_max"]:
-            base_type = "rural_distant"
-        else:
-            base_type = "rural_remote"
-    
-    return base_type
+    if in_urbanized_area:
+        if in_principal_city:
+            if principal_city_population is None:
+                raise ValueError(
+                    "principal_city_population is required to size a City "
+                    "(locale codes 11-13); principal-city membership alone "
+                    "does not determine the subtype"
+                )
+            if principal_city_population >= POPULATION_THRESHOLDS["large_city"]:
+                return "city_large"
+            if principal_city_population >= POPULATION_THRESHOLDS["midsize_city"]:
+                return "city_midsize"
+            return "city_small"
+
+        if urbanized_area_population is None:
+            raise ValueError(
+                "urbanized_area_population is required to size a Suburb "
+                "(locale codes 21-23)"
+            )
+        if urbanized_area_population >= POPULATION_THRESHOLDS["large_city"]:
+            return "suburb_large"
+        if urbanized_area_population >= POPULATION_THRESHOLDS["midsize_city"]:
+            return "suburb_midsize"
+        return "suburb_small"
+
+    if in_urban_cluster:
+        if distance_to_ua_miles is None:
+            raise ValueError(
+                "distance_to_ua_miles is required to classify a Town "
+                "(locale codes 31-33) by distance to the nearest Urbanized Area"
+            )
+        if distance_to_ua_miles <= TOWN_DISTANCE_THRESHOLDS["fringe_max"]:
+            return "town_fringe"
+        if distance_to_ua_miles <= TOWN_DISTANCE_THRESHOLDS["distant_max"]:
+            return "town_distant"
+        return "town_remote"
+
+    # Rural: neither in a UA nor a UC. Classify by distance to the nearest UA
+    # and UC; a missing distance means "none within range" (infinite).
+    d_ua = float("inf") if distance_to_ua_miles is None else distance_to_ua_miles
+    d_uc = float("inf") if distance_to_uc_miles is None else distance_to_uc_miles
+
+    if (
+        d_ua <= DISTANCE_THRESHOLDS["fringe_max"]
+        or d_uc <= RURAL_UC_DISTANCE_THRESHOLDS["fringe_max"]
+    ):
+        return "rural_fringe"
+    if (
+        d_ua <= DISTANCE_THRESHOLDS["distant_max"]
+        or d_uc <= RURAL_UC_DISTANCE_THRESHOLDS["distant_max"]
+    ):
+        return "rural_distant"
+    return "rural_remote"
 
 def get_nces_download_url(data_type: str, year: int) -> str:
     """
