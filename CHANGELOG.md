@@ -57,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Fixed
+
+- `StatsChartMixin.create_heatmap` no longer raises `RuntimeError: Heatmap
+  Error: float() argument must be a string or a real number, not 'NAType'`
+  when the pivoted values come from a pandas nullable dtype (`Int64`,
+  `Float64`) and contain `pd.NA` (#1957). The pivot is kept with
+  `dropna=False` and cast to `float64`, so a missing cell becomes NaN and is
+  left blank while the colour scale is taken from the non-missing values
+  only. Ordinary `float64` input with `NaN` is unaffected.
 ### Added
 
 - Chart functions can now return a chart without reportlab (#1147). The
