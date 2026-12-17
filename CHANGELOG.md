@@ -56,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Fixed
+
+- `CompositeChartMixin.create_convergence_diagram` now returns the placeholder
+  chart naming the missing package when numpy is unavailable, like the module's
+  other chart paths, instead of raising
+  `RuntimeError: Convergence Diagram Error: 'NoneType' object has no attribute 'linspace'`
+  (#2079). numpy is imported under the pandas guard, so a missing-pandas/numpy
+  install left the module `np` as `None` and `np.linspace` failed on it.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING
