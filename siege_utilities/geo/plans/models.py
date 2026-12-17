@@ -28,7 +28,25 @@ __all__ = [
     "PlanAuthority",
     "PlanDistrict",
     "RedistrictingPlan",
+    "normalize_district_id",
 ]
+
+
+def normalize_district_id(district_id: str) -> str:
+    """Normalize a district id for comparison.
+
+    District ids are stored as strings to preserve state-specific leading
+    zeros, but the same district is written different ways by different
+    sources: TIGER's ``CD119FP`` gives ``"07"`` while a hand-authored plan may
+    store ``"7"``. For a *numeric* id, leading zeros are stripped so ``"07"``,
+    ``"7"`` and ``"007"`` compare equal (``"0"``/``"00"`` → ``"0"``). A
+    non-numeric id (e.g. ``"at-large"``) is only stripped of surrounding
+    whitespace; its case and content are preserved.
+    """
+    s = str(district_id).strip()
+    if s.lstrip("+-").isdigit():
+        return str(int(s))
+    return s
 
 
 class PlanAuthority(str, enum.Enum):
@@ -187,8 +205,17 @@ class RedistrictingPlan:
         return True
 
     def district(self, district_id: str) -> Optional[PlanDistrict]:
-        """Find a district within this plan by id, or ``None``."""
+        """Find a district within this plan by id, or ``None``.
+
+        Ids are compared in normalized form (see :func:`normalize_district_id`),
+        so a lookup keyed from TIGER's zero-padded ``"07"`` finds a district
+        stored as ``"7"`` and vice versa. If the plan happens to carry more than
+        one district with the same id (e.g. a mid-plan change), the first is
+        returned; use :meth:`siege_utilities.geo.plans.registry.PlanRegistry.resolve_district_at_date`
+        to disambiguate by date.
+        """
+        target = normalize_district_id(district_id)
         for d in self.districts:
-            if d.district_id == district_id:
+            if normalize_district_id(d.district_id) == target:
                 return d
         return None

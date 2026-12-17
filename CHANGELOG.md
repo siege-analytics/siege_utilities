@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
+  district ids (#1529): `register_plan` builds a new sorted list and swaps it in
+  under the lock (copy-on-write) instead of sorting the list a lock-free reader
+  may be iterating, removing a spurious `PlanResolutionError` race. Registry
+  keys are normalized (`state_fips` zero-padded to 2 chars, `district_type`
+  lower-cased) on both register and lookup, and district ids compare in
+  normalized form (`normalize_district_id` strips leading zeros for numeric
+  ids), so `("1", "CD")`/`("01", "cd")` and `"7"`/`"07"` no longer miss.
+  `resolve_district_at_date` now selects the district row whose own
+  `covers_date` includes the date, not merely the first id match.
 - `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
   as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
   search no longer returns datasets from other states or vintages and can no

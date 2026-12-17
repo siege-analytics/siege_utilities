@@ -23,7 +23,7 @@ import logging
 import threading
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from .models import PlanDistrict, RedistrictingPlan
+from .models import PlanDistrict, RedistrictingPlan, normalize_district_id
 
 __all__ = [
     "PlanRegistry",
@@ -55,12 +55,15 @@ _StateTypeKey = Tuple[str, str]
 class PlanRegistry:
     """Stores redistricting plans and resolves them by date.
 
-    Plans are keyed by ``(state_fips, district_type)``. Within a key,
-    plans should be temporally non-overlapping; the registry detects
-    overlap at registration time (warn) and at resolution time (raise
-    in strict mode).
+    Plans are keyed by ``(state_fips, district_type)``, normalized so that
+    ``"1"``/``"01"`` and ``"CD"``/``"cd"`` address the same bucket on both
+    registration and lookup (see :func:`_norm_key`). Within a key, plans should
+    be temporally non-overlapping; the registry detects overlap at registration
+    time (warn) and at resolution time (raise in strict mode).
 
-    Thread-safe for concurrent readers; mutation under a lock.
+    Thread-safe for concurrent readers: writers build a new sorted list and
+    swap it in under the lock (copy-on-write), so a reader never observes a
+    list mid-mutation. Readers therefore do not take the lock.
     """
 
     def __init__(self) -> None:
@@ -79,9 +82,9 @@ class PlanRegistry:
         overlap — registration is forgiving so consumers can load
         partial data; resolution is the strict gate.
         """
-        key = (plan.state_fips, plan.district_type)
+        key = _norm_key(plan.state_fips, plan.district_type)
         with self._lock:
-            existing = self._plans.setdefault(key, [])
+            existing = self._plans.get(key, [])
             for other in existing:
                 if _spans_overlap(plan, other):
                     log.warning(
@@ -89,8 +92,10 @@ class PlanRegistry:
                         plan.state_fips, plan.district_type,
                         plan.plan_name, other.plan_name,
                     )
-            existing.append(plan)
-            existing.sort(key=lambda p: p.effective_from)
+            # Copy-on-write: build a new sorted list and swap it in, never
+            # mutate the list a lock-free reader may be iterating.
+            updated = sorted([*existing, plan], key=lambda p: p.effective_from)
+            self._plans[key] = updated
 
     def register_plans(self, plans: Iterable[RedistrictingPlan]) -> None:
         """Bulk-register an iterable of plans."""
@@ -113,9 +118,14 @@ class PlanRegistry:
     ) -> List[RedistrictingPlan]:
         """Return all registered plans for *state_fips* / *district_type*.
 
-        Sorted by ``effective_from`` ascending. Empty list if none.
+        Sorted by ``effective_from`` ascending. Empty list if none. The
+        ``(state_fips, district_type)`` key is normalized, so ``"1"``/``"01"``
+        and ``"CD"``/``"cd"`` resolve to the same bucket.
         """
-        return list(self._plans.get((state_fips, district_type), ()))
+        # Copy-on-write registration means the stored list is never mutated in
+        # place, so this read needs no lock; the extra ``list(...)`` keeps the
+        # caller from mutating our internal list.
+        return list(self._plans.get(_norm_key(state_fips, district_type), ()))
 
     def resolve_plan_at_date(
         self,
@@ -178,20 +188,41 @@ class PlanRegistry:
     ) -> PlanDistrict:
         """Find the specific district covering *when*.
 
-        Convenience wrapper: resolves the plan, then looks up the
-        district by id. Raises :class:`PlanResolutionError` if the plan
-        does not contain *district_id*.
+        Resolves the plan for the date, then finds the district whose id
+        matches (in normalized form, so ``"07"`` matches a stored ``"7"``) **and
+        whose own effective span covers** *when*. Consulting the district's
+        ``covers_date`` matters when a single plan carries more than one row for
+        the same district id across a mid-plan change.
+
+        Raises:
+            :class:`PlanResolutionError`: if the plan contains no district with
+                that id, or none of the matching districts covers *when*.
         """
         plan = self.resolve_plan_at_date(
             state_fips, district_type, when, strict=strict,
         )
-        district = plan.district(district_id)
-        if district is None:
+        target = normalize_district_id(district_id)
+        matching = [
+            d for d in plan.districts
+            if normalize_district_id(d.district_id) == target
+        ]
+        if not matching:
             raise PlanResolutionError(
                 f"Plan {plan.plan_name} contains no district {district_id!r}. "
                 f"Districts: {[d.district_id for d in plan.districts]}"
             )
-        return district
+        covering = [d for d in matching if d.covers_date(when)]
+        if not covering:
+            raise PlanResolutionError(
+                f"Plan {plan.plan_name} district {district_id!r} is registered "
+                f"but none of its rows covers {when}. "
+                f"Spans: {[(d.effective_from, d.effective_to) for d in matching]}"
+            )
+        # Normally exactly one row covers the date; if several do (overlapping
+        # mid-plan rows), return the most-recently-enacted, mirroring the
+        # plan-level non-strict tie-break.
+        covering.sort(key=lambda d: d.effective_from)
+        return covering[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +251,17 @@ def get_default_plan_registry() -> PlanRegistry:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _norm_key(state_fips: str, district_type: str) -> _StateTypeKey:
+    """Normalize a registry key so equivalent spellings collide.
+
+    ``state_fips`` is zero-padded to two characters (``"1"`` -> ``"01"``) and
+    ``district_type`` is lower-cased (``"CD"`` -> ``"cd"``), with surrounding
+    whitespace stripped from both. Applied on registration and lookup so a plan
+    registered as ``("1", "CD")`` is found by ``("01", "cd")``.
+    """
+    return (str(state_fips).strip().zfill(2), str(district_type).strip().lower())
+
 
 def _spans_overlap(a: RedistrictingPlan, b: RedistrictingPlan) -> bool:
     """Inclusive interval overlap; ``effective_to=None`` means open-ended."""
