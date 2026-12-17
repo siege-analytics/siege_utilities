@@ -595,6 +595,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ClientBrandingManager` no longer leaks mutations into its built-in
+  templates, and resolves client display names (#1588). `get_client_branding`
+  now returns a deep copy and looks the name up through the same slug function
+  as the disk lookup, so editing the result no longer rewrites the shared
+  template and `get_client_branding("Siege Analytics")` resolves to the
+  `siege_analytics` template instead of raising. `create_branding_from_template`
+  deep-copies the template before applying customisations, so a new client's
+  colours/fonts no longer overwrite the template's nested dicts. The
+  predefined-template delete guard uses the same slug, so a template addressed
+  by display name is still protected. (Item 1 — applying the loaded branding to
+  the PDF — landed earlier in #1789/#2002.)
 - The six `ChartGenerator` rendering chains that build a DataFrame -
   `create_bar_chart` (incl. `chart_type="stacked"`), `create_line_chart`,
   `create_pie_chart`, `create_sparkline` and `create_dot_plot` - now return the
