@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The shipped example config `configs/client/client_a/database_connections.yaml`
+  used the placeholder host `CHANGE_ME`, which `DatabaseConnection` rejects as
+  a hostname, so the entry could not be loaded. The placeholder is now
+  `client-a-db.invalid`, a valid hostname in the reserved `.invalid` domain
+  that never resolves. A new test loads every shipped config file through
+  the model the library builds from it (#1490).
 - `get_user_config()` and `UserConfigManager` no longer raise `TypeError`
   when `user_config.yaml` has a key this version does not know, such as one
   written by a newer or older version, or when the document is not a mapping.
