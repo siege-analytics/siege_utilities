@@ -167,7 +167,10 @@ class CensusGeocodeResult:
         county_fips: 3-digit county FIPS code.
         tract: 6-digit tract code.
         block: 4-digit block code.
-        match_type: "Exact", "Non_Exact", "No_Match", or "Error" for a missing row.
+        match_type: From the batch API, "Exact", "Non_Exact" or "No_Match",
+            or "Error" for a missing row. From :func:`geocode_single`,
+            "Matched", because the single-address response reports no match
+            type.
         side: Street side ("L" or "R", from TIGER).
         tiger_line_id: TIGER/Line feature ID.
     """
@@ -264,7 +267,9 @@ def _parse_single_result(result: dict) -> CensusGeocodeResult:
         county_fips=geo_data.get("COUNTY", ""),
         tract=geo_data.get("TRACT", ""),
         block=geo_data.get("BLOCK", ""),
-        match_type="Exact",
+        # The one-line response has no match-type field, so "Exact" would be
+        # a guess; see geocode_single.
+        match_type="Matched",
         side=tiger.get("side", ""),
         tiger_line_id=tiger.get("tigerLineId", ""),
     )
@@ -278,6 +283,16 @@ def geocode_single(
     vintage: CensusVintage = CensusVintage.CURRENT,
 ) -> CensusGeocodeResult:
     """Geocode a single address via the Census Bureau API.
+
+    A match has ``match_type="Matched"``. The one-line address response
+    reports no match type: per the Census Geocoding Services API
+    documentation (https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html),
+    each entry in ``addressMatches`` carries only ``tigerLine``,
+    ``coordinates``, ``addressComponents`` and ``matchedAddress``. Only the
+    batch API distinguishes "Exact" from "Non_Exact". As with every Census
+    match, the point is interpolated along a TIGER address range; the
+    library's match-quality mapping treats "Matched" as
+    ``MatchQuality.INTERPOLATED``, the same tier as a batch "Exact" match.
 
     Args:
         street: Street address (e.g., "1600 Pennsylvania Ave NW").
