@@ -360,11 +360,19 @@ class PollingAnalyzer:
                     f"no frame in data contains metric={metric!r}; keys={list(data)}"
                 )
 
-            total_value = sum(df[metric].sum() for df in frames_with_metric.values())
+            # Each frame is an alternative breakdown of the SAME population, so
+            # summing across frames counts that population once per breakdown
+            # (#1611). The headline is one breakdown's total, and every leader's
+            # share is against its own frame's total.
+            per_frame_totals = {
+                k: float(df[metric].sum()) for k, df in frames_with_metric.items()
+            }
+            total_value = next(iter(per_frame_totals.values()))
             dimensions_info = {k: len(df) for k, df in frames_with_metric.items()}
 
             top_performers: Dict[str, Dict[str, object]] = {}
             for data_type, df in frames_with_metric.items():
+                frame_total = per_frame_totals[data_type]
                 # Pick a label column explicitly rather than trusting iloc[0]
                 # to sit on the dimension. Caller can pin via name_column=.
                 if name_column and name_column in df.columns:
@@ -384,7 +392,7 @@ class PollingAnalyzer:
                 top_performers[data_type] = {
                     "name": top_item[label_col],
                     "value": value,
-                    "percentage": (value / total_value * 100) if total_value else 0.0,
+                    "percentage": (value / frame_total * 100) if frame_total else 0.0,
                 }
 
             parts = [
