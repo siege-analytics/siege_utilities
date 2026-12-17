@@ -24,8 +24,22 @@ from .batch_geocoder import (
     MatchQuality,
     normalize_addresses,
 )
+from ..geocoding_core import US_WORK_COUNTRY_CODES, is_public_nominatim
 
 log = logging.getLogger(__name__)
+
+
+def _default_user_agent() -> str:
+    """A policy-compliant User-Agent identifying the library + a contact URL."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+        ver = version("siege-utilities")
+    except PackageNotFoundError:
+        ver = "unknown"
+    return (
+        f"siege_utilities/{ver} "
+        "(+https://github.com/siege-analytics/siege_utilities)"
+    )
 
 __all__ = [
     'NominatimBatchGeocoder',
@@ -113,16 +127,22 @@ class NominatimBatchGeocoder(BatchGeocoder):
         rate_limit: Optional[float] = None,
         country_codes: Optional[list[str]] = None,
         max_retries: int = 2,
+        user_agent: Optional[str] = None,
     ):
         self._server_url = server_url or PUBLIC_NOMINATIM_URL
         if rate_limit is not None:
             self._rate_limit = rate_limit
-        elif self._server_url == PUBLIC_NOMINATIM_URL:
+        elif is_public_nominatim(self._server_url):
+            # Any scheme / trailing slash of the public host keeps the 1 req/s
+            # OSM usage-policy floor (#1545).
             self._rate_limit = DEFAULT_RATE_LIMIT
         else:
             self._rate_limit = SELF_HOSTED_RATE_LIMIT
-        self._country_codes = country_codes or ["us"]
+        # Default to the mainland + US territories, which have their own ISO
+        # codes in OSM/Nominatim (#1545); `["us"]` alone drops PR/GU/VI/AS/MP.
+        self._country_codes = country_codes or list(US_WORK_COUNTRY_CODES)
         self._max_retries = max_retries
+        self._user_agent = user_agent or _default_user_agent()
 
     @property
     def backend_name(self) -> str:
@@ -219,7 +239,7 @@ class NominatimBatchGeocoder(BatchGeocoder):
         url = f"{self._server_url}/search?{params}"
 
         req = urllib.request.Request(url, headers={
-            "User-Agent": "siege_utilities geocoder",
+            "User-Agent": self._user_agent,
         })
 
         for attempt in range(self._max_retries + 1):

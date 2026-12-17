@@ -101,6 +101,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Nominatim clients now honour the OSM usage policy (#1545). The public
+  instance is detected by parsed hostname, so `https://nominatim.openstreetmap.org/`
+  and `http://...` keep the 1 req/s floor instead of running at 20 req/s
+  (both `NominatimBatchGeocoder` and `use_nominatim_geocoder`). The User-Agent
+  is configurable and its default identifies the library + a project URL. The
+  default country filter is now the mainland + US territories
+  (`us,pr,gu,vi,as,mp`) so Puerto Rico / Guam / USVI / American Samoa /
+  Northern Marianas addresses are no longer dropped.
+
 - `populate_congressional_terms` gave the 73rd Congress `end_date`
   1935-03-04, overlapping the 74th (which starts 1935-01-03) by two months;
   the 20th Amendment ended the 73rd on 1935-01-03, so terms no longer
