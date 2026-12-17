@@ -2,7 +2,6 @@ from typing import Any, Optional, Union, Tuple, Dict, TYPE_CHECKING
 import os
 import pathlib
 from pathlib import Path
-import json
 import logging
 import re
 import urllib.parse
@@ -277,7 +276,14 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
     ) ->DataFrame:
     """
     Flattens a JSON column in a Spark DataFrame, extracting fields and adding them as columns.
-    Has fallback mechanisms for corrupt JSON data.
+
+    The schema is inferred from a sample of ``sample_size`` records using
+    Spark's own JSON reader, which merges the schemas of all sampled records:
+    every key seen in any sample becomes a column and compatible numeric types
+    are widened across records. Records that do not conform to the inferred
+    schema parse to null under from_json's PERMISSIVE mode; the number of such
+    rows is counted and logged at warning level rather than being dropped
+    silently.
 
     Args:
         df (DataFrame): The input Spark DataFrame.
@@ -288,15 +294,17 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
         explode_arrays (bool, optional): Whether to explode array columns. Defaults to False.
         flatten_level (str, optional):  "shallow" or "deep" flattening. Defaults to "shallow".
         verbose (bool, optional): Controls whether to log detailed messages. Defaults to False.
-        sample_size (int, optional): Number of samples to check. Defaults to 5.
-        show_samples (bool, optional): Whether to display sample data. Defaults to False.
+        sample_size (int, optional): Number of records to sample for schema inference. Defaults to 5.
+        show_samples (bool, optional): Whether to log a preview of the sampled JSON data. Defaults to True.
 
     Returns:
         DataFrame: The DataFrame with the JSON column flattened.
 
     Raises:
-        ValueError: If all JSON samples are corrupt and schema cannot be inferred.
-        RuntimeError: If Spark analysis fails and the fallback path also fails.
+        ValueError: If no valid JSON is available, or all sampled records are
+            corrupt, so a schema cannot be inferred.
+        RuntimeError: If Spark fails while flattening structs or exploding
+            arrays after the schema has been inferred.
     """
 
     def _log_info(message):
@@ -312,11 +320,17 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
             logger.error(message)
         else:
             log_error(message)
+
+    def _log_warning(message):
+        """Log a message using the warning level."""
+        if logger:
+            logger.warning(message)
+        else:
+            log_warning(message)
     if verbose:
         _log_info(
             f'Flattening JSON in column: {json_column} with prefix: {prefix}')
     if show_samples:
-        df.createOrReplaceTempView('json_data_view')
         sample_df = df.filter(col(json_column).isNotNull()).select(json_column
             ).limit(sample_size)
         _log_info(f'Sample of JSON data in {json_column}:')
@@ -328,74 +342,56 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
             f"No valid JSON data available in column {json_column!r}; "
             f"cannot infer schema for flattening"
         )
+    _log_info(
+        f'Inferring schema from {len(sample_json)} sampled record(s) in '
+        f'column {json_column}')
+    # Infer the schema from ALL sampled records, not just the first. Spark's
+    # own JSON reader merges the per-record schemas (every key seen in any
+    # sample becomes a field) and widens compatible numeric types across
+    # records (for example long + double -> double). So a key absent from the
+    # first record is not dropped, and a value whose type differs between
+    # records is widened rather than silently nulled under from_json.
     try:
-        _log_info(f'Inferring schema from sample JSON in column {json_column}')
-        sample_rdd = df.sparkSession.sparkContext.parallelize([sample_json[
-            0][0]])
+        sample_rdd = df.sparkSession.sparkContext.parallelize(
+            [row[0] for row in sample_json if row[0]])
         inferred_schema = df.sparkSession.read.json(sample_rdd).schema
-        if '_corrupt_record' in [field.name for field in inferred_schema.fields
-            ]:
-            _log_info(
-                f'Found corrupt JSON records in column {json_column}. Sample: {sample_json[0][0][:100]}...'
-                )
-            if len(sample_json) > 1:
-                for i in range(1, len(sample_json)):
-                    if sample_json[i][0]:
-                        _log_info(f'Trying with another sample (#{i + 1})')
-                        sample_rdd = df.sparkSession.sparkContext.parallelize([
-                            sample_json[i][0]])
-                        inferred_schema = df.sparkSession.read.json(sample_rdd
-                            ).schema
-                        if '_corrupt_record' not in [field.name for field in
-                            inferred_schema.fields]:
-                            _log_info(f'Found valid schema with sample #{i + 1}'
-                                )
-                            break
-            if '_corrupt_record' in [field.name for field in
-                inferred_schema.fields]:
-                raise ValueError(
-                    f"All JSON samples in column {json_column!r} are corrupt; "
-                    f"cannot infer schema for flattening"
-                )
-        _log_info(f'Inferred schema: {inferred_schema}')
-        df_with_json = df.withColumn('parsed_json', from_json(col(
-            json_column), inferred_schema))
-    except (_SparkAnalysisException, _Py4JError, ValueError, TypeError, KeyError, AttributeError) as e:
-        _log_error(f'Error inferring schema for {json_column}: {e}')
-        _log_info(f'Falling back to string schema for {json_column}')
-        try:
-
-            def validate_json(s):
-                """Pass-through with parse-check: return *s* if valid JSON, ``None`` otherwise.
-
-                Wrapped as a Spark UDF so .otherwise() invokes it per-row,
-                not once at plan-build time.  Returning ``None`` for
-                unparseable cells is the correct Spark idiom (marks the
-                cell as null) and is NOT an SU-1 violation -- this is a
-                per-row data transform, not a library function returning
-                empty on error.
-                """
-                if s is None:
-                    return None
-                try:
-                    json.loads(s)
-                    return s
-                except (TypeError, json.JSONDecodeError):
-                    return None
-            validate_json_udf = udf(validate_json, StringType())
-            df_with_json = df.withColumn('validated_json', when(col(
-                json_column).isNull(), lit(None)).otherwise(validate_json_udf(
-                col(json_column)))).withColumn('parsed_json', from_json(col
-                ('validated_json'), StringType(), {'mode': 'PERMISSIVE'})
-                ).drop('validated_json')
-            df_with_json = df_with_json.withColumn('parsed_json', when(col(
-                'parsed_json').isNull(), lit(None).cast(StringType())).
-                otherwise(col('parsed_json')))
-        except (_SparkAnalysisException, _Py4JError, TypeError) as fallback_exc:
-            raise ValueError(
-                f"Failed to parse JSON in column {json_column!r} even with "
-                f"string schema fallback: {fallback_exc}"
-            ) from fallback_exc
+    except (_SparkAnalysisException, _Py4JError) as e:
+        raise ValueError(
+            f"Could not infer a JSON schema for column {json_column!r}: {e}"
+        ) from e
+    # A '_corrupt_record' field means at least one sampled record failed to
+    # parse. Keep the fields inferred from the records that DID parse and drop
+    # the corrupt-record marker; if no other field was inferred, every sample
+    # was corrupt and there is nothing to flatten.
+    field_names = [field.name for field in inferred_schema.fields]
+    usable_fields = [field for field in inferred_schema.fields
+        if field.name != '_corrupt_record']
+    if '_corrupt_record' in field_names:
+        _log_warning(
+            f'Some sampled records in column {json_column} could not be '
+            f'parsed; inferring the schema from the records that did parse'
+        )
+    if not usable_fields:
+        raise ValueError(
+            f"All JSON samples in column {json_column!r} are corrupt; "
+            f"cannot infer schema for flattening"
+        )
+    inferred_schema = StructType(usable_fields)
+    _log_info(f'Inferred schema: {inferred_schema}')
+    # from_json defaults to PERMISSIVE: a record that does not conform to the
+    # inferred schema yields null instead of aborting the job. Count and
+    # report those rows so a parse failure is visible rather than silent.
+    df_with_json = df.withColumn('parsed_json', from_json(col(json_column),
+        inferred_schema))
+    nonempty_json = col(json_column).isNotNull() & (length(trim(col(
+        json_column))) > 2)
+    parse_failures = df_with_json.filter(
+        nonempty_json & col('parsed_json').isNull()).count()
+    if parse_failures:
+        _log_warning(
+            f'{parse_failures} non-empty row(s) in column {json_column} did '
+            f'not conform to the inferred schema and were set to null'
+        )
     columns_to_extract = df_with_json.select('parsed_json.*').columns
     result_df = df_with_json
     if flatten_level == 'shallow':
