@@ -3,6 +3,7 @@ Client branding management for siege_utilities reporting system.
 Handles client-specific configurations, logos, colors, and styling.
 """
 
+import copy
 import logging
 import re
 import yaml
@@ -320,8 +321,13 @@ class ClientBrandingManager:
             ClientBrandingError: If loading fails for another reason.
         """
         try:
-            if client_name.lower() in self.branding_templates:
-                return self.branding_templates[client_name.lower()]
+            # Resolve through the same slug as the disk lookup so a display
+            # name ("Siege Analytics") reaches the slug-keyed template
+            # (siege_analytics). Return a deep copy: the templates are shared
+            # state and a caller that edits the result must not mutate them.
+            slug = _slugify_client_name(client_name)
+            if slug in self.branding_templates:
+                return copy.deepcopy(self.branding_templates[slug])
 
             client_dir = self.config_dir / _slugify_client_name(client_name)
             if client_dir.exists():
@@ -410,7 +416,7 @@ class ClientBrandingManager:
             ClientBrandingNotFoundError: If no configuration exists for the client.
         """
         try:
-            if client_name.lower() in self.branding_templates:
+            if _slugify_client_name(client_name) in self.branding_templates:
                 raise ClientBrandingError(
                     f"Cannot delete predefined template: {client_name}"
                 )
@@ -448,8 +454,10 @@ class ClientBrandingManager:
             if template_name not in self.branding_templates:
                 raise ValueError(f"Template '{template_name}' not found")
             
-            # Copy template
-            branding_config = self.branding_templates[template_name].copy()
+            # Deep copy the template: a shallow copy shares the nested dicts
+            # (colors, fonts …), so the per-client customisations below would
+            # write straight into the built-in template.
+            branding_config = copy.deepcopy(self.branding_templates[template_name])
             branding_config['name'] = client_name
             
             # Apply customizations
