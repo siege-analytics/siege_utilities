@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TYPE_CHECKING, Union
 
@@ -74,6 +75,31 @@ def _require_google():
         )
 
 
+# The OAuth out-of-band redirect is retired; desktop authorization uses
+# InstalledAppFlow.run_local_server, which supplies its own loopback URI
+# (mirrors google_analytics.py, #1472 / #2094).
+_OOB_REDIRECT_URIS = frozenset({
+    "urn:ietf:wg:oauth:2.0:oob",
+    "urn:ietf:wg:oauth:2.0:oob:auto",
+    "oob",
+})
+_LOOPBACK_REDIRECT_URI = "http://localhost"
+
+
+def _drop_oob_redirect_uri(redirect_uri: Optional[str]) -> Optional[str]:
+    """Ignore the retired OAuth out-of-band redirect URI, with a warning."""
+    if redirect_uri in _OOB_REDIRECT_URIS:
+        warnings.warn(
+            f"redirect_uri={redirect_uri!r} is the retired OAuth out-of-band "
+            "redirect and is ignored; desktop authorization uses a localhost "
+            "loopback redirect. Omit redirect_uri.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return None
+    return redirect_uri
+
+
 class GoogleWorkspaceClient:
     """Authenticated client that builds Google API service objects.
 
@@ -94,15 +120,21 @@ class GoogleWorkspaceClient:
         client_id: str,
         client_secret: str,
         token_file: Optional[Union[str, Path]] = None,
-        redirect_uri: str = "urn:ietf:wg:oauth:2.0:oob",
+        redirect_uri: Optional[str] = None,
         scopes: Optional[List[str]] = None,
     ) -> "GoogleWorkspaceClient":
         """Authenticate via OAuth2 interactive flow.
 
         If *token_file* exists and contains a valid/refreshable token,
         no browser interaction is needed.
+
+        Leave *redirect_uri* as ``None``: desktop authorization uses a
+        localhost loopback redirect. The retired out-of-band URI
+        ``urn:ietf:wg:oauth:2.0:oob`` is ignored with a ``DeprecationWarning``
+        (#2094).
         """
         _require_google()
+        redirect_uri = _drop_oob_redirect_uri(redirect_uri)
         scopes = scopes or WORKSPACE_SCOPES
         creds = None
 
@@ -118,7 +150,7 @@ class GoogleWorkspaceClient:
                 "installed": {
                     "client_id": client_id,
                     "client_secret": client_secret,
-                    "redirect_uris": [redirect_uri],
+                    "redirect_uris": [redirect_uri or _LOOPBACK_REDIRECT_URI],
                     "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                     "token_uri": "https://oauth2.googleapis.com/token",
                 }

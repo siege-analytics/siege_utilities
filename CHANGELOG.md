@@ -107,6 +107,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a later call on the same connector silently ran in the overridden context
   (#2098). The session is now returned to the connector's configured default
   database and schema after each override, on success and on failure.
+- `trend_classifier` now treats missing change values consistently with
+  `classify_trends` and no longer crashes on ties (#1518). `classify_by_zscore`
+  labels a NaN change `'unknown'` instead of `'average'`; `identify_outliers`
+  reports NaN as `outlier_type='unknown'` / `is_outlier=<NA>` instead of a
+  `'normal'` non-outlier; and `classify_by_quantiles` labels only the bins that
+  survive `duplicates='drop'`, so tied change data (many 0% tracts) no longer
+  raises "Bin labels must be one fewer than the number of bin edges".
+- `GoogleWorkspaceClient.from_oauth` defaulted `redirect_uri` to the retired
+  OAuth out-of-band URI (`urn:ietf:wg:oauth:2.0:oob`), a flow Google no longer
+  supports for installed apps (#2094). The default is now `None` (desktop
+  authorization uses a localhost loopback redirect); an explicitly passed OOB
+  URI logs a `DeprecationWarning` and is ignored, matching the #1472 behaviour
+  in `google_analytics.py`.
 - `geoid_to_slug` / `slug_to_geoid` now round-trip for every level (#1489).
   `slug_to_geoid` no longer lowercases the whole slug, so alphanumeric VTD/SLD
   codes (`0100500008A`) keep their case; non-state-prefixed levels (CBSA,
