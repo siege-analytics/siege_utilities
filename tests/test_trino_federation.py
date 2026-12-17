@@ -37,7 +37,7 @@ def test_federation_view_default_source_table_uses_view_name():
     )
     assert sql == (
         'CREATE OR REPLACE VIEW "iceberg"."analytics"."persons" AS\n'
-        'SELECT * FROM "postgresql"."public"."persons";'
+        'SELECT * FROM "postgresql"."public"."persons"'
     )
 
 
@@ -98,8 +98,10 @@ def test_schema_and_view_sync_emits_schema_then_views_in_order():
     )
     assert len(statements) == 4
     assert statements[0] == (
-        'CREATE SCHEMA IF NOT EXISTS "iceberg"."analytics";'
+        'CREATE SCHEMA IF NOT EXISTS "iceberg"."analytics"'
     )
+    # No statement carries a trailing ';' (Trino client-protocol rejects it, #1609).
+    assert not any(s.rstrip().endswith(";") for s in statements)
     # Order preserved — each statement targets exactly its assigned table.
     assert '"persons"' in statements[1] and '"households"' not in statements[1]
     assert '"households"' in statements[2] and '"addresses"' not in statements[2]

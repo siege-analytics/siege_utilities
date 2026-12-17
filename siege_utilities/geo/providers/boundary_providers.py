@@ -22,6 +22,7 @@ Usage::
 from __future__ import annotations
 
 import logging
+import re
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
@@ -188,9 +189,12 @@ class CensusTIGERProvider(BoundaryProvider):
 # ---------------------------------------------------------------------------
 
 # GADM download URL template.  Level 0 = country, 1 = admin1, etc.
+# GADM 4.1 ships the directory as ``gadm4.1`` but the FILENAME prefix as
+# ``gadm41`` (version digits only), and levels >= 1 as ``.json.zip`` (#1600).
 _GADM_VERSION = '4.1'
 _GADM_BASE_URL = (
-    'https://geodata.ucdavis.edu/gadm/gadm{version}/json/gadm{version}_{country}_{level}.json'
+    'https://geodata.ucdavis.edu/gadm/gadm{version}/json/'
+    'gadm{prefix}_{country}_{level}.json'
 )
 
 _GADM_LEVELS = ['country', 'admin1', 'admin2', 'admin3']
@@ -246,11 +250,7 @@ class GADMProvider(BoundaryProvider):
                 f"Unknown GADM level {level!r}. Choose from {_GADM_LEVELS}."
             )
 
-        url = _GADM_BASE_URL.format(
-            version=self._version,
-            country=country_code,
-            level=numeric_level,
-        )
+        url = self._gadm_url(country_code, numeric_level)
 
         try:
             import geopandas as gpd
@@ -260,8 +260,43 @@ class GADMProvider(BoundaryProvider):
             ) from e
 
         logger.info('Downloading GADM boundaries: %s', url)
-        gdf = gpd.read_file(url)
+        try:
+            gdf = gpd.read_file(url)
+        except Exception as e:
+            # A 404 (wrong country/level) or any GDAL/network read error must
+            # surface as the provider's typed error, not a raw DataSourceError
+            # (#1600). Re-raised, so nothing is swallowed.
+            raise BoundaryFetchError(
+                f"GADMProvider: failed to fetch {level!r} for {country_code!r} "
+                f"from {url}: {e}"
+            ) from e
         return self._maybe_convert(gdf, engine)
+
+    def _gadm_url(self, country_code: str, numeric_level: int) -> str:
+        """Build the GADM 4.1 download URL for an ISO-3 country and level.
+
+        The directory keeps the dotted version (``gadm4.1``) while the filename
+        uses the digits only (``gadm41``); levels >= 1 ship zipped and are read
+        through the GDAL zip VFS. The ISO-3 code is validated and upper-cased so
+        ``'deu'`` resolves to the published ``DEU`` file (#1600).
+        """
+        iso3 = str(country_code).strip().upper()
+        if not re.fullmatch(r'[A-Z]{3}', iso3):
+            raise ValueError(
+                f"GADMProvider requires an ISO-3 country code (three letters); "
+                f"got {country_code!r}."
+            )
+        url = _GADM_BASE_URL.format(
+            version=self._version,
+            prefix=self._version.replace('.', ''),
+            country=iso3,
+            level=numeric_level,
+        )
+        if numeric_level >= 1:
+            # GADM ships admin levels zipped; GDAL reads a remote zip via the
+            # nested /vsizip//vsicurl/ virtual filesystem.
+            return f"/vsizip//vsicurl/{url}.zip"
+        return url
 
     def list_levels(self) -> list[str]:
         """Return GADM administrative levels."""

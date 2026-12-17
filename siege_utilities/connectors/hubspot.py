@@ -450,7 +450,35 @@ class HubSpotConnector(_SecretRedactionMixin):
         records: pd.DataFrame,
         match_field: str,
     ) -> UpsertResult:
-        """Batch upsert via HubSpot Batch API (100 records per request)."""
+        """Batch upsert via HubSpot Batch API (100 records per request).
+
+        Missing values: each row is sanitized before sending. A top-level
+        ``None``, NaN, NaT or ``pd.NA`` is omitted from that record's
+        properties, so the upsert does not send the property and does not
+        clear it. To send a null, use
+        ``update_record(object_type, record_id, {"property": None})``; whether
+        that clears the property depends on the property. Pandas dtype
+        coercion can turn a ``None`` into NaN before sanitizing. Inside a
+        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
+        Missing list items are sent as null in place. Dates and timestamps are
+        sent as ISO 8601 strings and numpy scalars as native Python values.
+        A scalar that strict JSON cannot encode, such as infinity or a
+        ``Decimal``, is sent as its string form (``"inf"``, ``"1.50"``) rather
+        than raising.
+
+        Raises:
+            ConnectorAuthError: the session expired; raised for the whole
+                call.
+            ConnectorRateLimitError: an API rate limit was hit; raised for the
+                whole call.
+            ConnectorError: before any upsert request, a nested dict value is
+                a missing pandas/numpy value, or a record holds an unsupported
+                container, an invalid JSON key, a circular reference or
+                nesting too deep to encode. Any other failed batch request is
+                not raised: that batch's records are reported as failures in
+                the returned :class:`UpsertResult`.
+        """
         from siege_utilities.connectors._protocol import UpsertError
 
         if records.empty:

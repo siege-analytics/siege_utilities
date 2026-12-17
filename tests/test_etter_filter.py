@@ -92,7 +92,8 @@ class TestFromGeoQuery:
         assert f.spatial_relation is None
         assert f.reference_location is None
         assert f.buffer_distance_m is None
-        assert f.confidence == 1.0
+        # Unknown confidence is None, not a fail-open 1.0 (#1595).
+        assert f.confidence is None
 
     def test_frozen(self):
         from dataclasses import FrozenInstanceError

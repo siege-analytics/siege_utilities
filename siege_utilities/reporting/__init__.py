@@ -23,15 +23,24 @@ def _register(names, module):
 _register(['BaseReportTemplate'], '.templates.base_template')
 _register(['ReportGenerator'], '.report_generator')
 _register([
-    'ChartGenerator', 'create_bar_chart', 'create_line_chart',
+    'ChartGenerator', 'RenderSpec', 'create_bar_chart', 'create_line_chart',
     'create_scatter_plot', 'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
+    'create_schematic_choropleth',
+    'create_region_choropleth', 'create_planogram_choropleth',
     'create_marker_map', 'create_flow_map', 'create_convergence_diagram',
-    'create_dashboard',
+    'create_dashboard', 'create_facet_grid',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
     'create_sparkline', 'create_dot_plot', 'create_histogram',
     'create_status_panel', 'create_status_strip',
 ], '.chart_generator')
+
+# Schematic frames: FrameSpec abstraction + built-in frame library + custom API.
+_register([
+    'FrameSpec', 'Region',
+    'polygon_frame', 'grid_frame', 'shelf_frame', 'planogram_frame',
+    'BUILTIN_FRAME_BUILDERS',
+], '.schematic_frames')
 _register(['ClientBrandingManager'], '.client_branding')
 _register(['Theme', 'get_theme', 'list_themes'], '.theming')
 _register(['AnalyticsReportGenerator'], '.analytics_reports')
@@ -40,7 +49,15 @@ _register(['PowerPointGenerator'], '.powerpoint_generator')
 _register(['decode_rl_image', 'show_rl_image', 'save_rl_image'], '.image_utils')
 _register(['ChartTypeRegistry'], '.chart_types')
 _register(['PollingAnalyzer'], '.analytics.polling_analyzer')
-_register(['Argument', 'TableType'], '.pages.page_models')
+_register(['Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS'], '.pages.page_models')
+
+# HTML rendering + tabular export + font registration (additive, SU#2160)
+_register(['render_html_report', 'figure_to_data_uri'], '.html_report')
+_register([
+    'export_arguments', 'export_table', 'table_to_dataframe',
+    'SUPPORTED_TABULAR_FORMATS',
+], '.tabular_export')
+_register(['register_report_fonts'], '.fonts')
 
 # Hex cartograms (tile maps): one hexagon per admin unit, three sizing modes.
 _register([
@@ -76,14 +93,21 @@ __all__ = [
     # Generators
     'ReportGenerator', 'PowerPointGenerator', 'AnalyticsReportGenerator',
     'SocialMediaReportGenerator',
-    'ChartGenerator', 'ChartTypeRegistry',
+    'ChartGenerator', 'ChartTypeRegistry', 'RenderSpec',
     # Chart creation functions
     'create_bar_chart', 'create_line_chart', 'create_scatter_plot',
     'create_pie_chart', 'create_heatmap',
     'create_choropleth_map', 'create_bivariate_choropleth',
+    'create_schematic_choropleth',
+    'create_region_choropleth', 'create_planogram_choropleth',
+    # Schematic frames
+    'FrameSpec', 'Region',
+    'polygon_frame', 'grid_frame', 'shelf_frame', 'planogram_frame',
+    'BUILTIN_FRAME_BUILDERS',
     'create_marker_map', 'create_flow_map',
     'create_convergence_diagram',
-    'create_dashboard', 'create_dataframe_summary_charts',
+    'create_dashboard', 'create_facet_grid',
+    'create_dataframe_summary_charts',
     'generate_chart_from_dataframe',
     'create_sparkline', 'create_dot_plot', 'create_histogram',
     'create_status_panel', 'create_status_strip',
@@ -96,7 +120,11 @@ __all__ = [
     # Analytics
     'PollingAnalyzer',
     # Page models
-    'Argument', 'TableType',
+    'Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS',
+    # HTML rendering + tabular export + fonts (SU#2160)
+    'render_html_report', 'figure_to_data_uri',
+    'export_arguments', 'export_table', 'table_to_dataframe',
+    'SUPPORTED_TABULAR_FORMATS', 'register_report_fonts',
     # Hex cartograms
     'Algorithm', 'Sizing',
     'BUILTIN_LAYOUTS', 'hex_tile_layout', 'hex_tile_map', 'register_layout',
@@ -139,7 +167,16 @@ def get_report_output_directory(client_code: str = None) -> Path:
         username = os.environ.get('SIEGE_USERNAME', os.environ.get('USER', 'default'))
         base_dir = get_download_directory(username)
         if client_code:
-            return base_dir / client_code / "reports"
+            # Reduce client_code to a single safe path segment before the join
+            # so it cannot inject separators or escape base_dir (e.g. a
+            # ``../../x`` traversal) (#1597). Use the final path component,
+            # which can contain no separator and so is always a direct child;
+            # otherwise-valid characters such as hyphens are preserved
+            # (``client-a`` stays ``client-a``, not re-slugged).
+            segment = os.path.basename(str(client_code).replace('\\', '/').rstrip('/'))
+            if not segment or segment in ('.', '..'):
+                segment = 'client'
+            return base_dir / segment / "reports"
         return base_dir / "reports"
     except ImportError:
         import logging as _logging

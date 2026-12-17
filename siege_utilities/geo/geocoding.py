@@ -18,10 +18,12 @@ from .geocoding_core import (
     COUNTRY_CODES,
     DEFAULT_COUNTRY_CODE,
     NOMINATIM_INTERNAL_URL,
+    US_WORK_COUNTRY_CODES,
     GeocodingError,
     concatenate_addresses,
     get_country_code,
     get_country_name,
+    is_public_nominatim,
     list_countries,
 )
 
@@ -69,9 +71,12 @@ def log_error(message: str) -> None:
 
 
 GEOCODER_CONFIG = {
-    'user_agent': 'geocoding_application_v1.0',
+    # Identify the library + a contact URL, per the OSM usage policy (#1545).
+    'user_agent': 'siege_utilities geocoder (+https://github.com/siege-analytics/siege_utilities)',
     'timeout': 10,
-    'country_codes': DEFAULT_COUNTRY_CODE,
+    # Mainland + US territories (PR/GU/VI/AS/MP have their own ISO codes); `us`
+    # alone drops every territory address (#1545).
+    'country_codes': ','.join(US_WORK_COUNTRY_CODES),
     'rate_limit_seconds': 1,
 }
 
@@ -304,10 +309,11 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
             ``__cause__``.
     """
     max_retries = _validate_max_retries(max_retries)
-    log_debug(f'Geocoding address: {query_address}')
+    # Log lines never carry the address, coordinates or exception text, which
+    # can include the request URL and so the address (#1697).
     if not query_address:
         raise ValueError('query_address must be a non-empty string')
-    log_info(f'Geocoding {query_address}')
+    log_info('Geocoding one address with Nominatim')
     if not country_codes:
         country_codes = GEOCODER_CONFIG.get('country_codes')
     # Build geocoder — use custom server domain if provided
@@ -323,8 +329,10 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
     geocoder = Nominatim(**geocoder_kwargs)
     for attempt in range(max_retries):
         try:
-            # Skip rate limiting for self-hosted servers
-            if not server_url:
+            # Keep the 1 req/s OSM floor for the public host even when its URL
+            # is passed explicitly (any scheme/trailing slash); only a genuine
+            # self-hosted server gets the fast delay (#1545).
+            if not server_url or is_public_nominatim(server_url):
                 time.sleep(GEOCODER_CONFIG.get('rate_limit_seconds'))
             else:
                 time.sleep(0.05)  # Minimal delay for self-hosted
@@ -336,26 +344,25 @@ def use_nominatim_geocoder(query_address, id=None, country_codes=None,
                     output['id'] = id
                 output['nominatim_lat'] = result.latitude
                 output['nominatim_lng'] = result.longitude
-                message = f'Successfully geocoded: {query_address}'
-                log_debug(message)
+                log_debug('Nominatim matched the address')
                 return json.dumps(output)
             else:
-                message = f'No results found for: {query_address}'
-                log_warning(message)
+                log_warning('Nominatim found no match for the address')
                 return None
         except (GeocoderTimedOut, GeocoderServiceError) as e:
-            message = f'Geocoding attempt {attempt + 1} failed: {str(e)}'
-            log_warning(message)
+            log_warning(
+                f'Geocoding attempt {attempt + 1} of {max_retries} failed: '
+                f'{type(e).__name__}'
+            )
             if attempt == max_retries - 1:
-                message = f'All geocoding attempts failed for: {query_address}'
-                log_error(message)
+                log_error(f'All {max_retries} geocoding attempts failed')
                 raise GeocodingError(
                     f'Nominatim geocoding failed for {query_address!r} '
                     f'after {max_retries} attempts'
                 ) from e
             time.sleep(2 ** attempt)
         except Exception as e:
-            log_error(f'Unexpected error during geocoding: {e}')
+            log_error(f'Unexpected error during geocoding: {type(e).__name__}')
             raise GeocodingError(
                 f'Unexpected error geocoding {query_address!r}'
             ) from e
@@ -408,14 +415,19 @@ def geocode_addresses_with_nominatim(addresses, country_codes=None,
         logged and included with ``None`` coordinates.
     """
     results = []
-    for addr in addresses:
+    for position, addr in enumerate(addresses):
         try:
             coords = get_coordinates(
                 addr, country_codes=country_codes,
                 max_retries=max_retries, server_url=server_url,
             )
         except GeocodingError as exc:
-            log_warning(f"Geocoding failed for {addr!r}: {exc}")
+            # The exception text names the address; log its position instead
+            # (#1697).
+            log_warning(
+                f"Geocoding failed for address at position {position}: "
+                f"{type(exc).__name__}"
+            )
             coords = None
         if coords is not None:
             results.append({"address": addr, "lat": coords[0], "lon": coords[1]})
@@ -654,11 +666,62 @@ def _address_hash(address: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _normalize_country_codes(country_codes) -> Optional[str]:
+    """Return country codes as a sorted, lower-case, comma-joined string.
+
+    Accepts a comma- or space-separated string or an iterable of codes, so
+    ``"US,ca"``, ``"ca us"`` and ``["us", "CA"]`` all give ``"ca,us"``.
+    ``None`` or no codes gives ``None``.
+    """
+    if country_codes is None:
+        return None
+    if isinstance(country_codes, str):
+        parts = country_codes.replace(",", " ").split()
+    else:
+        parts = [str(code) for code in country_codes]
+    codes = sorted({part.strip().lower() for part in parts if part.strip()})
+    return ",".join(codes) or None
+
+
+def _normalize_server(server_url: Optional[str]) -> Optional[str]:
+    """Return a server identity: lower-case host (and port) plus path.
+
+    The scheme and a trailing slash are ignored, so
+    ``"https://Nominatim.example.org/"`` and ``"http://nominatim.example.org"``
+    are the same server. ``None`` or an empty URL gives ``None``.
+    """
+    if not server_url:
+        return None
+    from urllib.parse import urlparse
+
+    parsed = urlparse(server_url if "://" in server_url else f"//{server_url}")
+    identity = (parsed.netloc or "").lower() + parsed.path.rstrip("/")
+    return identity or None
+
+
+def _geocode_cache_key(address: str, country_codes=None, server_url=None) -> str:
+    """Cache key for a geocode lookup in a given scope (#1553).
+
+    With no country codes and no server, the key is :func:`_address_hash`, as
+    before, so entries written without a scope keep their keys. With either,
+    the key also covers the normalized scope, so the same address fetched for
+    different countries or from different servers is stored separately.
+    """
+    codes = _normalize_country_codes(country_codes)
+    server = _normalize_server(server_url)
+    if codes is None and server is None:
+        return _address_hash(address)
+    normalized = " ".join(address.lower().split())
+    scoped = "\x1f".join((normalized, codes or "", server or ""))
+    return hashlib.sha256(scoped.encode("utf-8")).hexdigest()
+
+
 class SpatiaLiteCache:
     """SpatiaLite-backed local cache for geocoding results and boundary lookups.
 
     Stores:
-    - geocode results: address_hash → (lat, lon, WKT point, source, timestamp)
+    - geocode results: key of (address, country codes, server) → (lat, lon,
+      WKT point, source, timestamp, scope); see :meth:`put_geocode`
     - boundary lookups: geoid → (point WKT, boundary WKT, vintage_year)
     - crosswalk mappings: (source_geoid, target_geoid) → weight
 
@@ -717,9 +780,17 @@ class SpatiaLiteCache:
                     source TEXT NOT NULL DEFAULT 'nominatim',
                     raw_response TEXT,
                     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    country_codes TEXT,
+                    server TEXT
                 )
             """)
+            # Cache files created before #1553 lack the scope columns.
+            columns = {row[1] for row in cur.execute("PRAGMA table_info(geocode_cache)")}
+            if "country_codes" not in columns:
+                cur.execute("ALTER TABLE geocode_cache ADD COLUMN country_codes TEXT")
+            if "server" not in columns:
+                cur.execute("ALTER TABLE geocode_cache ADD COLUMN server TEXT")
 
             # Boundary lookup table
             cur.execute("""
@@ -775,12 +846,22 @@ class SpatiaLiteCache:
         longitude: float,
         source: str = "nominatim",
         raw_response: Optional[str] = None,
+        *,
+        country_codes=None,
+        server_url: Optional[str] = None,
     ) -> str:
-        """Store a WGS84 geocoding result. Returns the address hash."""
+        """Store a WGS84 geocoding result. Returns the cache key.
+
+        *country_codes* and *server_url* are the scope the result was
+        fetched in (#1553). They are stored, and an entry is found again only
+        with the same scope: after normalization (case, order and separators
+        of the country codes; scheme and trailing slash of the server URL).
+        With neither given, the key is the address hash, as before.
+        """
         latitude, longitude = _validate_wgs84_coordinates(
             latitude, longitude, context=f"cache entry for {address!r}"
         )
-        addr_hash = _address_hash(address)
+        addr_hash = _geocode_cache_key(address, country_codes, server_url)
         point_wkt = f"POINT({longitude} {latitude})"
         now = datetime.now(timezone.utc).isoformat()
 
@@ -789,23 +870,37 @@ class SpatiaLiteCache:
             """
             INSERT OR REPLACE INTO geocode_cache
                 (address_hash, address_raw, latitude, longitude, point_wkt,
-                 source, raw_response, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 source, raw_response, created_at, updated_at,
+                 country_codes, server)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (addr_hash, address, latitude, longitude, point_wkt,
-             source, raw_response, now, now),
+             source, raw_response, now, now,
+             _normalize_country_codes(country_codes), _normalize_server(server_url)),
         )
         conn.commit()
         return addr_hash
 
-    def get_geocode(self, address: str) -> Optional[Dict]:
-        """Look up a cached geocoding result by address string."""
-        addr_hash = _address_hash(address)
+    def get_geocode(
+        self,
+        address: str,
+        *,
+        country_codes=None,
+        server_url: Optional[str] = None,
+    ) -> Optional[Dict]:
+        """Look up a cached geocoding result by address string and scope.
+
+        Finds only an entry stored with the same *country_codes* and
+        *server_url* (see :meth:`put_geocode`); with neither given, it finds
+        entries stored without a scope. The result includes the stored
+        ``country_codes`` and ``server``.
+        """
+        addr_hash = _geocode_cache_key(address, country_codes, server_url)
         conn = self._get_conn()
         row = conn.execute(
             """
             SELECT address_raw, latitude, longitude, point_wkt, source,
-                   raw_response, created_at, updated_at
+                   raw_response, created_at, updated_at, country_codes, server
             FROM geocode_cache WHERE address_hash = ?
             """,
             (addr_hash,),
@@ -823,6 +918,8 @@ class SpatiaLiteCache:
             "raw_response": row[5],
             "created_at": row[6],
             "updated_at": row[7],
+            "country_codes": row[8],
+            "server": row[9],
         }
 
     def get_geocode_or_fetch(
@@ -833,13 +930,20 @@ class SpatiaLiteCache:
     ) -> Optional[Dict]:
         """Look up cache, falling back to Nominatim if not cached.
 
+        The cache is read and written in the scope of *country_codes* and
+        *server_url* (#1553), so the same address asked for with different
+        country codes or a different server is fetched and stored
+        separately. With neither given, it uses entries stored without a
+        scope, as before.
+
         Returns ``None`` when the cache misses AND Nominatim has no match
         for the address. Raises :class:`GeocodingError` when Nominatim
         fails (network/service/parse) — callers that want fail-open
         behavior must catch it explicitly. Raises :class:`ValueError`
         for an empty/None ``address``.
         """
-        cached = self.get_geocode(address)
+        scope = {"country_codes": country_codes, "server_url": server_url}
+        cached = self.get_geocode(address, **scope)
         if cached is not None:
             return cached
 
@@ -871,9 +975,9 @@ class SpatiaLiteCache:
 
         self.put_geocode(
             address, lat, lon,
-            source="nominatim", raw_response=result_json,
+            source="nominatim", raw_response=result_json, **scope,
         )
-        return self.get_geocode(address)
+        return self.get_geocode(address, **scope)
 
     def get_geocodes_in_bbox(
         self,

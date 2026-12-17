@@ -1,135 +1,78 @@
 {
-  "added_symbols": [
-    "CensusServerError",
-    "s2_cell_id_to_int64",
-    "DEFAULT_ORS_BASE_URL",
-    "DEFAULT_VALHALLA_BASE_URL",
-    "build_isochrone_request",
-    "get_isochrone",
-    "isochrone_to_geodataframe",
-    "Theme",
-    "get_theme",
-    "list_themes",
-    "AssetRegistry",
-    "get_asset",
-    "list_assets",
-    "create_dot_plot",
-    "create_histogram",
-    "create_sparkline",
-    "create_status_panel",
-    "create_status_strip"
-  ],
-  "removed_symbols": [
-    "user_config",
-    "get_datadotworld_connector",
-    "list_datasets",
-    "load_datadotworld_dataset",
-    "query_datadotworld_dataset",
-    "search_datadotworld_datasets",
-    "search_datasets"
-  ],
+  "_comment": "Regenerated for the v8.0.0 MAJOR release on Python 3.11.11 (the CI contract toolchain) via scripts/contracts/compare_public_api_contracts.py --emit-pinned, baseline siege-utilities==7.0.0 (latest PyPI). Pins the major-impact public-API signature changes between 7.0.0 and 8.0.0 so the contract gate passes at release. Do not hand-edit; re-emit on the pinned CI Python.",
   "signature_changes": [
-    "s2_index_points",
-    "s2_index_polygon",
-    "s2_region_cover",
-    "s2_cells_to_ranges",
-    "s2_cell_id_to_uint64",
-    "compare_census_datasets",
-    "compare_datasets",
-    "diagnose_environment",
-    "export_dataset_catalog",
-    "get_best_dataset_for_analysis",
-    "get_best_dataset_for_use_case",
-    "get_census_dataset_mapper",
-    "get_data_selection_guide",
-    "get_dataset_info",
-    "get_dataset_relationships",
-    "list_client_profiles",
-    "list_datasets_by_geography",
-    "list_datasets_by_type",
-    "load_client_profile",
-    "save_client_profile",
-    "BaseReportTemplate",
-    "ChartGenerator",
-    "ChartTypeRegistry",
-    "EnhancedUserProfile",
-    "construct_download_url",
-    "create_bar_chart",
-    "create_bivariate_choropleth",
-    "create_choropleth_map",
-    "create_dashboard",
-    "create_dataframe_summary_charts",
-    "create_flow_map",
-    "create_heatmap",
-    "create_line_chart",
-    "create_marker_map",
-    "create_pie_chart",
-    "create_scatter_plot",
-    "discover_boundary_types",
-    "download_data",
-    "download_dataset",
-    "download_file",
-    "download_osm_data",
-    "generate_chart_from_dataframe",
-    "get_available_boundary_types",
-    "get_available_state_fips",
-    "get_available_years",
-    "get_census_boundaries",
-    "get_census_data",
-    "get_comprehensive_state_info",
-    "get_geographic_boundaries",
-    "get_optimal_year",
-    "get_state_abbreviation",
-    "get_state_abbreviations",
-    "get_state_by_abbreviation",
-    "get_state_by_name",
-    "get_state_name",
-    "get_unified_fips_data",
-    "get_year_directory_contents",
-    "normalize_fips_code",
-    "normalize_state_abbreviation",
-    "normalize_state_identifier",
-    "normalize_state_input",
-    "normalize_state_name",
-    "refresh_discovery_cache",
-    "validate_download_url",
-    "validate_state_fips",
-    "GeocodingError",
-    "concatenate_addresses",
-    "get_country_code",
-    "get_country_name",
-    "list_countries",
-    "process_python_file",
-    "cleanup_old_connections",
-    "find_connection_by_name",
-    "get_connection_status",
-    "list_connection_profiles",
-    "load_connection_profile",
-    "save_connection_profile",
-    "update_connection_profile",
-    "verify_connection_profile",
-    "write_df_to_parquet",
-    "export_prepared_df_as_csv_to_path_using_delimiter",
-    "ReportGenerator",
-    "AnalyticsReportGenerator",
-    "PowerPointGenerator"
+    {
+      "name": "ChartGenerator",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None)",
+        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin]{}"
+      },
+      "after": {
+        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None, image_output: str = 'reportlab')",
+        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin, SchematicChartMixin]{}"
+      }
+    },
+    {
+      "name": "GoogleAnalyticsConnector",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: str='urn:ietf:wg:oauth:2.0:oob', auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: Optional[str]=None, auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
+      }
+    },
+    {
+      "name": "batch_retrieve_ga_data",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data') -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data', config_directory: str | None=None) -> Dict[str, Any]"
+      }
+    },
+    {
+      "name": "build_isochrone_request",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
+      },
+      "after": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
+      }
+    },
+    {
+      "name": "create_ga_account_profile",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None) -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None, credential_kind: Optional[str]=None) -> Dict[str, Any]"
+      }
+    },
+    {
+      "name": "get_isochrone",
+      "baseline": "7.0.0",
+      "before": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
+        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
+      }
+    }
   ],
-  "kind_changes": [
-    "BaseReportTemplate",
-    "ChartGenerator",
-    "ChartTypeRegistry",
-    "create_bar_chart",
-    "create_bivariate_choropleth",
-    "create_choropleth_map",
-    "create_dashboard",
-    "create_dataframe_summary_charts",
-    "create_flow_map",
-    "create_heatmap",
-    "create_line_chart",
-    "create_marker_map",
-    "create_pie_chart",
-    "create_scatter_plot",
-    "generate_chart_from_dataframe",
-    "GeocodingError"
-  ]
+  "kind_changes": []
 }

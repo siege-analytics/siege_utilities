@@ -89,12 +89,14 @@ class TestBuildIsochroneRequest:
         assert req["url"] == "https://ors.internal.local/v2/isochrones/foot-walking"
         assert req["headers"]["Authorization"] == "abc123"
 
-    def test_ors_extra_params_in_query(self):
+    def test_ors_extra_params_in_json_body(self):
+        # ORS v2 reads isochrone options from the JSON body (#1505).
         req = build_isochrone_request(
             latitude=0, longitude=0, travel_time_minutes=5,
             extra_params={"units": "mi"},
         )
-        assert req["params"]["units"] == "mi"
+        assert req["json"]["units"] == "mi"
+        assert req["params"] == {}
 
     def test_valhalla_custom_server(self):
         req = build_isochrone_request(
@@ -128,7 +130,6 @@ class TestBuildIsochroneRequest:
             "foot-walking": "pedestrian",
             "auto": "auto",
             "truck": "truck",
-            "unknown-profile": "auto",  # default fallback
         }
         for ors_profile, expected_costing in cases.items():
             req = build_isochrone_request(
@@ -137,6 +138,12 @@ class TestBuildIsochroneRequest:
             )
             assert req["json"]["costing"] == expected_costing, (
                 f"profile={ors_profile!r} → expected {expected_costing!r}"
+            )
+        # An unknown profile raises rather than silently driving (#1505).
+        with pytest.raises(ValueError, match="Unsupported Valhalla profile"):
+            build_isochrone_request(
+                latitude=0, longitude=0, travel_time_minutes=5,
+                provider="valhalla", profile="unknown-profile",
             )
 
     def test_returns_isochrone_request_typed_dict(self):

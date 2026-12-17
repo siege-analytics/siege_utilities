@@ -24,8 +24,22 @@ from .batch_geocoder import (
     MatchQuality,
     normalize_addresses,
 )
+from ..geocoding_core import US_WORK_COUNTRY_CODES, is_public_nominatim
 
 log = logging.getLogger(__name__)
+
+
+def _default_user_agent() -> str:
+    """A policy-compliant User-Agent identifying the library + a contact URL."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+        ver = version("siege-utilities")
+    except PackageNotFoundError:
+        ver = "unknown"
+    return (
+        f"siege_utilities/{ver} "
+        "(+https://github.com/siege-analytics/siege_utilities)"
+    )
 
 __all__ = [
     'NominatimBatchGeocoder',
@@ -37,6 +51,60 @@ __all__ = [
 PUBLIC_NOMINATIM_URL = "https://nominatim.openstreetmap.org"
 DEFAULT_RATE_LIMIT = 1.0  # seconds between requests for public instance
 SELF_HOSTED_RATE_LIMIT = 0.05
+
+
+def _nominatim_match_quality(hit: dict) -> str:
+    """Map one Nominatim ``format=jsonv2`` search result to a match quality.
+
+    Nominatim reports what it matched through ``place_rank`` (its search
+    rank), ``category`` (``class`` in ``format=json``), ``type`` and
+    ``osm_type`` (#1411):
+
+    ======================================================  ================
+    Nominatim result                                         Match quality
+    ======================================================  ================
+    rank 30, category ``building``                           ``exact``
+    rank 30, ``place``/``house``, ``osm_type`` ``node``      ``exact``
+    rank 30, ``place``/``house``, ``osm_type`` ``way``       ``interpolated``
+    other rank 30 (POIs, ``place``/``houses``)               ``approximate``
+    rank 28 (house-number interpolation)                     ``interpolated``
+    rank 26-27 (streets)                                     ``approximate``
+    any other rank (localities, postcodes, cities, regions)  ``centroid``
+    missing or non-integer ``place_rank``                    ``centroid``
+    ======================================================  ================
+
+    A mapped address point is a node tagged ``place=house``. An interpolated
+    house number, from an OSM address-interpolation line or a US TIGER
+    address range, is returned as ``place``/``house`` at rank 30 on a way,
+    so ``osm_type`` is what tells the two apart. Sources: Nominatim's
+    ``src/nominatim_api/results.py`` (``create_from_osmline_row`` and
+    ``create_from_tiger_row`` build ``('place', 'house')`` with rank 30) and
+    ``src/nominatim_api/v1/format_json.py`` (``place_rank`` is the search
+    rank), and https://nominatim.org/release-docs/latest/customize/Ranking/
+    (rank 26-27 streets, rank 28 interpolations, rank 30 house numbers and
+    POIs). A rare address-only area tagged ``place=house`` is also a way and
+    is labelled ``interpolated``, the lower tier.
+    """
+    rank = hit.get("place_rank")
+    if isinstance(rank, str) and rank.isascii() and rank.isdigit():
+        rank = int(rank)
+    if isinstance(rank, bool) or not isinstance(rank, int):
+        return MatchQuality.CENTROID.value
+    category = hit.get("category") or hit.get("class")
+    place_type = hit.get("type")
+    if rank == 30:
+        if category == "building":
+            return MatchQuality.EXACT.value
+        if category == "place" and place_type == "house":
+            if hit.get("osm_type") == "node":
+                return MatchQuality.EXACT.value
+            return MatchQuality.INTERPOLATED.value
+        return MatchQuality.APPROXIMATE.value
+    if rank == 28:
+        return MatchQuality.INTERPOLATED.value
+    if rank in (26, 27):
+        return MatchQuality.APPROXIMATE.value
+    return MatchQuality.CENTROID.value
 
 
 class NominatimBatchGeocoder(BatchGeocoder):
@@ -59,16 +127,22 @@ class NominatimBatchGeocoder(BatchGeocoder):
         rate_limit: Optional[float] = None,
         country_codes: Optional[list[str]] = None,
         max_retries: int = 2,
+        user_agent: Optional[str] = None,
     ):
         self._server_url = server_url or PUBLIC_NOMINATIM_URL
         if rate_limit is not None:
             self._rate_limit = rate_limit
-        elif self._server_url == PUBLIC_NOMINATIM_URL:
+        elif is_public_nominatim(self._server_url):
+            # Any scheme / trailing slash of the public host keeps the 1 req/s
+            # OSM usage-policy floor (#1545).
             self._rate_limit = DEFAULT_RATE_LIMIT
         else:
             self._rate_limit = SELF_HOSTED_RATE_LIMIT
-        self._country_codes = country_codes or ["us"]
+        # Default to the mainland + US territories, which have their own ISO
+        # codes in OSM/Nominatim (#1545); `["us"]` alone drops PR/GU/VI/AS/MP.
+        self._country_codes = country_codes or list(US_WORK_COUNTRY_CODES)
         self._max_retries = max_retries
+        self._user_agent = user_agent or _default_user_agent()
 
     @property
     def backend_name(self) -> str:
@@ -110,19 +184,24 @@ class NominatimBatchGeocoder(BatchGeocoder):
     def _geocode_single(
         self, addr: AddressInput, errors: Optional[list[str]] = None,
     ) -> GeocodingResult:
-        """Geocode a single address via Nominatim HTTP API."""
+        """Geocode a single address via Nominatim HTTP API.
+
+        A request or response failure that persists after retries gives an
+        ``error`` result, so callers and the composite geocoder can tell an
+        outage from an address Nominatim does not know (``no_match``).
+        """
         query = ""
         try:
             query = addr.one_line
-            coords = self._nominatim_request(query) if query else None
-            if coords is not None:
-                lat, lon = coords
+            hit = self._nominatim_request(query) if query else None
+            if hit is not None:
+                lat, lon, quality = hit
                 return GeocodingResult(
                     input_address=query,
                     input_id=addr.input_id,
                     lat=lat,
                     lon=lon,
-                    match_quality=MatchQuality.APPROXIMATE.value,
+                    match_quality=quality,
                     backend=self.backend_name,
                 )
         except Exception as exc:
@@ -131,6 +210,12 @@ class NominatimBatchGeocoder(BatchGeocoder):
             log.warning("%s", error)
             if errors is not None:
                 errors.append(error)
+            return GeocodingResult(
+                input_address=query,
+                input_id=addr.input_id,
+                match_quality=MatchQuality.ERROR.value,
+                backend=self.backend_name,
+            )
 
         return GeocodingResult(
             input_address=query,
@@ -139,21 +224,22 @@ class NominatimBatchGeocoder(BatchGeocoder):
             backend=self.backend_name,
         )
 
-    def _nominatim_request(self, query: str) -> Optional[tuple[float, float]]:
+    def _nominatim_request(self, query: str) -> Optional[tuple[float, float, str]]:
         """Make a single Nominatim search request.
 
-        Returns (lat, lon) or None if no match.
+        Returns ``(lat, lon, match_quality)`` for the first hit, with the
+        quality from :func:`_nominatim_match_quality`, or None if no match.
         """
         params = urllib.parse.urlencode({
             "q": query,
-            "format": "json",
+            "format": "jsonv2",
             "limit": "1",
             "countrycodes": ",".join(self._country_codes),
         })
         url = f"{self._server_url}/search?{params}"
 
         req = urllib.request.Request(url, headers={
-            "User-Agent": "siege_utilities geocoder",
+            "User-Agent": self._user_agent,
         })
 
         for attempt in range(self._max_retries + 1):
@@ -161,9 +247,10 @@ class NominatimBatchGeocoder(BatchGeocoder):
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     if data and len(data) > 0:
-                        lat = float(data[0]["lat"])
-                        lon = float(data[0]["lon"])
-                        return (lat, lon)
+                        hit = data[0]
+                        lat = float(hit["lat"])
+                        lon = float(hit["lon"])
+                        return (lat, lon, _nominatim_match_quality(hit))
                     return None
             except Exception:
                 # Retry on any request/parse failure up to max_retries, then

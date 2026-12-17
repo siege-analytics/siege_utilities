@@ -62,7 +62,6 @@ UNCONSUMED_ALLOWED: Dict[str, str] = {
     "fiona": "I/O engine geopandas uses for shapefiles and GeoPackages",
     "rtree": "spatial index engine geopandas uses for sjoin and sindex",
     "branca": "folium's rendering dependency, declared for its version floor",
-    "openpyxl": "engine pandas uses for read_excel/to_excel on .xlsx",
     "lxml": "parser engine for beautifulsoup4 and pandas.read_html",
     "soupsieve": "security floor for beautifulsoup4's CSS selector engine (#1895)",
     "google-auth-httplib2": "auth transport googleapiclient uses with google-auth credentials",

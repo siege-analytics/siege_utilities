@@ -326,20 +326,30 @@ def _km_per_deg_lon(lat_deg: float) -> float:
 
 
 def _buffer_geometry(geometry: Any, buffer_km: float) -> Any:
-    """Buffer *geometry* by *buffer_km* (in lat-degree-equivalent units)."""
+    """Buffer *geometry* (lon/lat, EPSG:4326) by *buffer_km*.
+
+    Buffering in degrees by ``max(lat_deg, lon_deg)`` inflated the north-south
+    reach by ``1/cos(lat)`` away from the equator (25 km became ~52 km at 61N,
+    #1595). Instead reproject to a local azimuthal-equidistant CRS centred on
+    the geometry's centroid, buffer in metres, and reproject back — so the
+    buffer's N-S and E-W reach both equal ``buffer_km`` to within ~1% near the
+    centre, at any latitude.
+    """
+    from pyproj import Transformer
+    from shapely.ops import transform as shapely_transform
+
     centroid = geometry.centroid
-    # Convert km to degrees. Use the geometry's own centroid latitude
-    # to scale longitude. For polygons spanning many degrees of
-    # latitude this is approximate; consumers needing precise buffers
-    # should reproject to a metric CRS first.
     lat = float(centroid.y)
-    lat_deg = buffer_km / _KM_PER_DEG_LAT
-    lon_deg = buffer_km / max(_km_per_deg_lon(lat), 1e-6)
-    # shapely's .buffer takes a single distance — using the larger of
-    # the two avoids producing a polygon smaller than buffer_km in
-    # either axis. Slightly over-buffers near the equator but consumers
-    # asking for "near" want a generous boundary.
-    return geometry.buffer(max(lat_deg, lon_deg))
+    lon = float(centroid.x)
+    aeqd = (
+        f"+proj=aeqd +lat_0={lat} +lon_0={lon} +units=m "
+        "+datum=WGS84 +no_defs"
+    )
+    to_aeqd = Transformer.from_crs("EPSG:4326", aeqd, always_xy=True).transform
+    to_wgs84 = Transformer.from_crs(aeqd, "EPSG:4326", always_xy=True).transform
+    geometry_m = shapely_transform(to_aeqd, geometry)
+    buffered_m = geometry_m.buffer(buffer_km * 1000.0)
+    return shapely_transform(to_wgs84, buffered_m)
 
 
 def _bounded_directional_buffer(
@@ -352,10 +362,13 @@ def _bounded_directional_buffer(
     cx, cy = float(centroid.x), float(centroid.y)
     half_lat = buffer_km / _KM_PER_DEG_LAT
     half_lon = buffer_km / max(_km_per_deg_lon(cy), 1e-6)
-    # Center of the directional buffer is shifted by buffer_km in the
-    # (dx, dy) direction, then we draw a 2*buffer_km square around it.
-    ox = cx + dx * half_lon * 2
-    oy = cy + dy * half_lat * 2
+    # The box must start AT the centroid and extend 2*buffer_km in the
+    # (dx, dy) direction, so "N km north of X" includes the band immediately
+    # north of X (#1595). Shift the centre by buffer_km, then draw a
+    # 2*buffer_km square: the near edge sits on the centroid, the far edge at
+    # 2*buffer_km.
+    ox = cx + dx * half_lon
+    oy = cy + dy * half_lat
     minx = ox - half_lon
     miny = oy - half_lat
     maxx = ox + half_lon

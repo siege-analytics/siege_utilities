@@ -128,9 +128,10 @@ def pytest_configure(config):
     # Prevent paths.py from auto-creating real directories
     os.environ['SIEGE_AUTO_INIT_DIRS'] = 'false'
 
-    # Point all path env vars into the isolated HOME. config.paths._env_path
-    # refuses overrides outside Path.home(), so directories beside HOME were
-    # silently replaced by defaults.
+    # Point all path env vars into the isolated HOME so the suite's I/O stays
+    # inside the sandbox. (config.paths._env_path honours explicit operator
+    # paths wherever they resolve as of #1547; keeping them under HOME here is
+    # about test isolation, not the guard.)
     _subdirs = {
         'SIEGE_UTILITIES': 'siege_utilities',
         'SIEGE_UTILITIES_TEST': 'siege_utilities_test',

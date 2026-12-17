@@ -205,8 +205,18 @@ def compute_allocation_efficiency(
     """
     df = _normalize_crosswalk_columns(crosswalk_df)
 
-    if df.empty or "weight" not in df.columns:
+    if df.empty:
+        # Genuinely no relationships — zero metrics is the right answer.
         return AllocationEfficiencyMetrics()
+    if "weight" not in df.columns:
+        # A populated crosswalk with no weight/area_weight column is a schema
+        # mismatch, not "no relationships"; fail loudly rather than silently
+        # reporting zero (#1514).
+        raise ValueError(
+            "crosswalk_df has rows but no 'weight' (or 'area_weight') column; "
+            f"got columns {list(df.columns)}. Pass CrosswalkClient.get_crosswalk() "
+            "output or a frame with a weight column."
+        )
 
     weights = df["weight"].astype(float)
     n = len(weights)
@@ -387,6 +397,9 @@ def _normalize_crosswalk_columns(df: pd.DataFrame) -> pd.DataFrame:
         "GEOID_SOURCE": "source_geoid",
         "GEOID_TARGET": "target_geoid",
         "WEIGHT": "weight",
+        # The library's own CrosswalkClient.get_crosswalk() emits `area_weight`;
+        # map it so these analytics can consume their intended input (#1514).
+        "area_weight": "weight",
         "source_boundary_id": "source_geoid",
         "target_boundary_id": "target_geoid",
     }
