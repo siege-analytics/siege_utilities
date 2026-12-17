@@ -112,24 +112,61 @@ def contingency_table(
         work["_count"] = 1
         value_var = "_count"
 
-    if weight_var is not None and weight_var in work.columns:
+    if weight_var is not None:
+        # A misspelled weight column must be an error, not a silently
+        # unweighted table.
+        if weight_var not in work.columns:
+            raise KeyError(
+                f"weight_var '{weight_var}' not found in columns: "
+                f"{list(df.columns)}"
+            )
         work[value_var] = work[value_var] * work[weight_var]
 
     agg_map = {"sum": "sum", "mean": "mean", "count": "count"}
     agg_fn = agg_map.get(aggfunc, aggfunc)
 
-    ct = pd.pivot_table(
-        work,
+    # ``fill_value=0`` is right for counts and sums (an empty cell is a true
+    # zero) but invents a mean of 0 for an empty cell under ``mean``. Leave
+    # empty mean cells as NaN (missing), which is what they are.
+    pivot_kwargs = dict(
         values=value_var,
         index=row_var,
         columns=col_var,
         aggfunc=agg_fn,
-        fill_value=0,
         margins=margins,
         margins_name="Total",
     )
+    if aggfunc in ("sum", "count"):
+        pivot_kwargs["fill_value"] = 0
+
+    ct = pd.pivot_table(work, **pivot_kwargs)
+
+    # Track whether margins were added, so downstream consumers can strip them
+    # explicitly instead of guessing from a "Total" label (a real category may
+    # legitimately be named "Total").
+    ct.attrs["siege_has_margins"] = bool(margins)
 
     return ct
+
+
+def _strip_margins(ct: pd.DataFrame) -> pd.DataFrame:
+    """Drop the margin row/column from a contingency table.
+
+    Margins are identified by the ``siege_has_margins`` attribute that
+    :func:`contingency_table` sets, NOT by the ``"Total"`` label, so a real
+    category named "Total" is preserved when the table was built with
+    ``margins=False``. When the attribute is absent (a hand-built frame), fall
+    back to label detection for backward compatibility.
+    """
+    has_margins = ct.attrs.get("siege_has_margins", None)
+    if has_margins is False:
+        return ct
+    inner = ct
+    if "Total" in inner.index:
+        inner = inner.drop(index="Total")
+    if "Total" in inner.columns:
+        inner = inner.drop(columns="Total")
+    return inner
 
 
 def rate_table(
@@ -158,15 +195,12 @@ def rate_table(
     ValueError
         When *normalize* is not one of the accepted values.
     """
-    # Strip margins if present before normalizing
-    has_total_row = "Total" in ct.index
-    has_total_col = "Total" in ct.columns
-
-    inner = ct
-    if has_total_row:
-        inner = inner.drop(index="Total")
-    if has_total_col:
-        inner = inner.drop(columns="Total")
+    # Strip margins before normalizing -- but only when the table actually has
+    # margins. ``contingency_table`` records this in ``attrs['siege_has_margins']``;
+    # when the flag is False a "Total" row/column is a real category and is
+    # kept. Only when the flag is absent (a hand-built frame) do we fall back to
+    # detecting a "Total" label.
+    inner = _strip_margins(ct)
 
     if normalize == "all":
         total = inner.values.sum()
@@ -218,12 +252,9 @@ def chi_square_test(ct: pd.DataFrame) -> ChiSquareResult:
             "Install with: pip install 'siege-utilities[analytics]'"
         ) from exc
 
-    # Strip margins
-    inner = ct
-    if "Total" in inner.index:
-        inner = inner.drop(index="Total")
-    if "Total" in inner.columns:
-        inner = inner.drop(columns="Total")
+    # Strip margins only when the table actually has them (see _strip_margins);
+    # a real category named "Total" stays in the test.
+    inner = _strip_margins(ct)
 
     stat, p, dof, expected = chi2_contingency(inner.values)
 
@@ -233,7 +264,9 @@ def chi_square_test(ct: pd.DataFrame) -> ChiSquareResult:
 
     return ChiSquareResult(
         statistic=round(stat, 6),
-        p_value=round(p, 6),
+        # Return the p-value unrounded: rounding to 6 decimals reports any
+        # p < 5e-7 (routine at census-scale counts) as exactly 0.0.
+        p_value=p,
         dof=dof,
         expected_freq=expected_df,
     )
@@ -292,8 +325,9 @@ def moe_cross_tab(
 
     result = pd.DataFrame(result_records)
 
-    # Pivot to table form
-    moe_table = result.pivot(index=row_var, columns=col_var, values="moe").fillna(0)
+    # Pivot to table form. A cell with no (row, col) pair is absent from the
+    # data, not a zero-MOE estimate, so leave it NaN rather than filling 0.
+    moe_table = result.pivot(index=row_var, columns=col_var, values="moe")
     return moe_table
 
 
