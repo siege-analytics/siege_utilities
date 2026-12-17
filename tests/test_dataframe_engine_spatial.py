@@ -68,8 +68,13 @@ class TestPandasSpatial:
     def test_spatial_join_intersects(self, sample_points, sample_polygons):
         result = self.engine.spatial_join(sample_points, sample_polygons)
         assert isinstance(result, gpd.GeoDataFrame)
-        assert len(result) >= 1
         assert "zone" in result.columns
+        # Which point landed in which zone, not just "has a zone column":
+        # a=(0,0) in west; b=(1,1) and c=(2,2) in east. A swapped-zone
+        # regression would keep the old shape-only assertion green.
+        assert sorted(zip(result["name"], result["zone"])) == [
+            ("a", "west"), ("b", "east"), ("c", "east"),
+        ]
 
     def test_spatial_join_within(self, sample_points, sample_polygons):
         result = self.engine.spatial_join(
@@ -121,6 +126,9 @@ class TestPandasSpatial:
         result = self.engine.point_in_polygon(sample_points, sample_polygons)
         assert isinstance(result, gpd.GeoDataFrame)
         assert "zone" in result.columns
+        assert sorted(zip(result["name"], result["zone"])) == [
+            ("a", "west"), ("b", "east"), ("c", "east"),
+        ]
 
     def test_dissolve(self, sample_polygons):
         # Add a grouping column
@@ -155,6 +163,10 @@ class TestDuckDBSpatial:
         result = self.engine.spatial_join(sample_points, sample_polygons)
         assert isinstance(result, gpd.GeoDataFrame)
         assert "zone" in result.columns
+        # DuckDB must agree with Pandas on the point->zone assignment.
+        assert sorted(zip(result["name"], result["zone"])) == [
+            ("a", "west"), ("b", "east"), ("c", "east"),
+        ]
 
     def test_buffer(self, sample_points):
         buffered = self.engine.buffer(sample_points, 0.5)
@@ -182,6 +194,9 @@ class TestDuckDBSpatial:
     def test_point_in_polygon(self, sample_points, sample_polygons):
         result = self.engine.point_in_polygon(sample_points, sample_polygons)
         assert isinstance(result, gpd.GeoDataFrame)
+        assert sorted(zip(result["name"], result["zone"])) == [
+            ("a", "west"), ("b", "east"), ("c", "east"),
+        ]
 
 
 # ---------------------------------------------------------------------------

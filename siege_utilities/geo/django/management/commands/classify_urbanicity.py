@@ -21,8 +21,11 @@ class Command(BaseCommand):
     """Classify Census tracts into NCES locale codes using population and distance to urban areas."""
 
     help = (
-        "Classify Census tract urbanicity (NCES locale codes 11-43) "
-        "using tract population and distance to nearest Census Urban Area."
+        "Classify Census tract urbanicity (NCES locale codes 11-43). "
+        "Currently unavailable: NCES classification requires principal-city "
+        "and Urbanized-Area population and membership sources that are not "
+        "yet integrated (issue #1443), so this command fails cleanly rather "
+        "than writing approximate, wrong codes."
     )
 
     def add_arguments(self, parser):
@@ -99,14 +102,17 @@ class Command(BaseCommand):
         )
 
         service = UrbanicityClassificationService()
-        result = service.classify(
-            year=year,
-            state_fips=state_fips,
-            urban_area_year=urban_area_year,
-            dataset=dataset,
-            batch_size=batch_size,
-            overwrite=overwrite,
-        )
+        try:
+            result = service.classify(
+                year=year,
+                state_fips=state_fips,
+                urban_area_year=urban_area_year,
+                dataset=dataset,
+                batch_size=batch_size,
+                overwrite=overwrite,
+            )
+        except NotImplementedError as exc:
+            raise CommandError(str(exc)) from exc
 
         self.stdout.write("")
         self.stdout.write(
