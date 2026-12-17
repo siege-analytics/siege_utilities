@@ -763,6 +763,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Maps no longer silently drop or misplace geographic units (#1540).**
+  - `hex_tile_layout(components="auto")` now orders components west-to-east by geographic centroid before stitching, so a single-polygon component such as Alaska or Hawaii stays west of the contiguous block instead of being placed east of Maine. The `components` docstring states the ordering.
+  - An explicit `components=[[...]]` list that omits a code present in the source now raises `ValueError` naming the omitted codes, rather than silently dropping them from the layout.
+  - `hex_tile_map` proportional/√ sizing now sizes by `abs(value)` relative to the largest magnitude in the data, so negative values (margins, swings) and the all-negative case render at full size; known zero/near-zero values keep a visible minimum-size outline. The `VALUE_SQRT` docstrings now match the code (area ∝ `√|value|` ⇒ side ∝ `|value|^(1/4)`).
+  - `create_advanced_choropleth` draws polygons with no matching data in a "No data" style (`missing_kwds`) and warns with a count, instead of silently omitting them so the map looks complete.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.
   - Rows whose value is `None` or NaN (including standard text NaN spellings) always come last, in input order, in both directions. NaN used to scramble the order, and `None` came first on a descending sort. Embedded currency such as `1$2` remains ordinary text rather than being interpreted as an amount.
