@@ -293,7 +293,8 @@ def test_design_kit_reexport_with_a_real_zero_prior_rewrites_the_comparison(
     with (root / 'tables/period_comparison.csv').open() as stream:
         rows = {row[0]: row[1:] for row in csv.reader(stream)}
     assert rows['Sessions'] == ['100', '0', 'N/A']
-    assert rows['Bounce Rate'] == ['45.0%', '0.0%', 'N/A']
+    # A zero-session prior has no bounce rate (0/0): N/A, not an invented 0.0%.
+    assert rows['Bounce Rate'] == ['45.0%', 'N/A', 'N/A']
     assert (root / 'tables/notes.csv').exists()
     metadata = yaml.safe_load((root / 'metadata.yaml').read_text())
     assert metadata['table_files'] == sorted(CURRENT_TABLES + ['period_comparison.csv'])
@@ -313,6 +314,56 @@ def test_design_kit_comparison_csv_never_fabricates_a_missing_prior_value(
     assert rows['Users'][:2] == ['100', '50']
     assert rows['Bounce Rate'][1] == 'N/A'
     assert rows['Avg Duration'][1] == 'N/A'
+
+
+def test_zero_session_period_has_no_bounce_rate(fetch):
+    # A session-weighted rate over zero sessions is 0/0: unavailable, not 0.0.
+    data, _ = fetch(daily=_daily_frame([0], [0]))
+    assert data['totals']['sessions'] == 0
+    assert data['totals']['avg_bounce_rate'] is None
+    insights = report.generate_insights(data)
+    assert not any('bounce rate' in insight.lower() for insight in insights)
+    recommendations = report.generate_recommendations(data)
+    assert not any('bounce rate' in recommendation.lower() for recommendation in recommendations)
+
+
+def test_zero_session_prior_has_no_bounce_rate(fetch):
+    data, _ = fetch(prior=_daily_frame([0], [0], duration=0))
+    assert data['prior_period']['sessions'] == 0
+    assert data['prior_period']['avg_bounce_rate'] is None
+
+
+def test_zero_session_period_renders_bounce_rate_as_na(fetch, tmp_path, no_charts):
+    data, _ = fetch(
+        daily=_daily_frame([0], [0]),
+        prior=_daily_frame([80], [0.50], users=[50], duration=100),
+    )
+    report.export_design_kit(data, str(tmp_path))
+    with (tmp_path / 'tables/kpi_summary.csv').open() as stream:
+        kpi = {row[0]: row[1:] for row in csv.reader(stream)}
+    assert kpi['Avg Bounce Rate'] == ['N/A', 'N/A']
+    with (tmp_path / 'tables/period_comparison.csv').open() as stream:
+        comparison = {row[0]: row[1:] for row in csv.reader(stream)}
+    assert comparison['Bounce Rate'] == ['N/A', '50.0%', 'N/A']
+    assert '| Bounce Rate | N/A | N/A |' in (tmp_path / 'text/report_text.md').read_text()
+    metadata = yaml.safe_load((tmp_path / 'metadata.yaml').read_text())
+    assert metadata['totals']['avg_bounce_rate'] is None
+
+    output = export_report_idml(data, str(tmp_path / 'report.idml'))
+    with zipfile.ZipFile(output) as archive:
+        stories = '\n'.join(archive.read(name).decode() for name in archive.namelist()
+                            if name.startswith('Stories/'))
+    assert 'Bounce Rate: N/A' in stories
+
+
+def test_zero_session_period_pdf_shows_na_bounce_rate(fetch, tmp_path, no_charts):
+    pytest.importorskip('reportlab')
+    data, _ = fetch(daily=_daily_frame([0], [0]))
+    table = report.create_kpi_dashboard(data)[0]
+    assert table._cellvalues[0][2].value == 'N/A'
+    output = tmp_path / 'report.pdf'
+    report.generate_ga_report_pdf(data, str(output))
+    assert output.read_bytes().startswith(b'%PDF')
 
 
 def test_pdf_comparison_table_never_shows_a_fabricated_zero_prior(
