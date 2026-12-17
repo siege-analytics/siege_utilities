@@ -27,9 +27,16 @@ __all__ = [
     'CensusBatchGeocoder',
 ]
 
+# Census locates every match by interpolating along a TIGER address range,
+# never at a rooftop or parcel, so no Census match is EXACT. "Exact" means the
+# input address matched a range exactly; "Non_Exact" means it matched only
+# after the Census Geocoder relaxed parts of the address. "Matched" is the
+# library's label for single-address lookups, whose response reports no match
+# type (see census_geocoder.geocode_single).
 _MATCH_TYPE_MAP = {
-    "Exact": MatchQuality.EXACT.value,
-    "Non_Exact": MatchQuality.INTERPOLATED.value,
+    "Exact": MatchQuality.INTERPOLATED.value,
+    "Matched": MatchQuality.INTERPOLATED.value,
+    "Non_Exact": MatchQuality.APPROXIMATE.value,
     "No_Match": MatchQuality.NO_MATCH.value,
     "Error": MatchQuality.ERROR.value,
 }
