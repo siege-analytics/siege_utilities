@@ -311,11 +311,14 @@ class BaseChartEngine:
         map_path.parent.mkdir(parents=True, exist_ok=True)
         folium_map.save(str(map_path))
         log.info(f"{label}: interactive map saved to {map_path}; "
-                 f"the report shows a placeholder pointing at {filename}")
+                 f"the report shows a placeholder pointing at {unique_name}")
+        # Name the ACTUAL (unique) file the reader can open, not the base name
+        # — the base file is never written once the unique fragment is inserted
+        # (#1597), so the placeholder and its label must reference unique_name.
         placeholder = self._create_placeholder_chart(
-            width, height, f"{label}\nInteractive map — open {filename}")
+            width, height, f"{label}\nInteractive map - open {unique_name}")
         placeholder.su_is_placeholder = True
-        placeholder.su_interactive_map = filename
+        placeholder.su_interactive_map = unique_name
         placeholder.su_interactive_map_path = str(map_path)
         return placeholder
 
