@@ -269,6 +269,12 @@ class XTwitterConnector:
     ) -> pd.DataFrame:
         """Tweets published in the given date range.
 
+        The window covers the UTC calendar days ``start_date`` through
+        ``end_date``: ``start_time`` is 00:00:00Z on ``start_date`` and
+        ``end_time`` is 23:59:59Z on ``end_date``, whatever the host
+        timezone is. This matches the UTC date that labels
+        :meth:`get_account_insights`.
+
         ``limit=0`` returns an empty frame with the post columns without
         authentication or API requests. ``None`` retrieves all matching tweets.
         ``published_at`` is UTC-aware (NaT if unavailable); ``metrics`` holds
@@ -284,15 +290,14 @@ class XTwitterConnector:
         all_tweets: list[dict[str, Any]] = []
         max_results = max(5, min(limit or 100, 100))
 
+        # Aware UTC bounds (#1444), formatted with the "Z" suffix X expects.
+        start_utc = datetime.combine(start_date, datetime.min.time(), timezone.utc)
+        end_utc = datetime.combine(end_date, datetime.max.time(), timezone.utc)
         params: dict[str, Any] = {
             "tweet.fields": "created_at,public_metrics,text,entities",
             "max_results": max_results,
-            "start_time": datetime.combine(start_date, datetime.min.time()).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
-            "end_time": datetime.combine(end_date, datetime.max.time()).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
+            "start_time": start_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end_time": end_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 
         next_token = None

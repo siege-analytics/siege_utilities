@@ -58,16 +58,24 @@ class _MockCensusResult:
 
 
 class TestCensusResultConverter:
-    def test_exact_match(self):
+    def test_exact_match_is_interpolated_not_exact(self):
+        # Census "Exact" is an exact address-range match; the point is still
+        # interpolated along the range, not a rooftop or parcel (#1411).
         cr = _MockCensusResult(match_type="Exact")
         gr = _census_result_to_geocoding_result(cr)
-        assert gr.match_quality == MatchQuality.EXACT.value
+        assert gr.match_quality == MatchQuality.INTERPOLATED.value
         assert gr.matched
         assert gr.block_geoid == "170310101001001"
         assert gr.backend == "census"
 
-    def test_non_exact(self):
+    def test_non_exact_is_approximate(self):
         cr = _MockCensusResult(match_type="Non_Exact")
+        gr = _census_result_to_geocoding_result(cr)
+        assert gr.match_quality == MatchQuality.APPROXIMATE.value
+        assert gr.matched
+
+    def test_single_lookup_matched_is_interpolated(self):
+        cr = _MockCensusResult(match_type="Matched")
         gr = _census_result_to_geocoding_result(cr)
         assert gr.match_quality == MatchQuality.INTERPOLATED.value
         assert gr.matched
