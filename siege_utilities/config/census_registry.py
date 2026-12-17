@@ -12,7 +12,7 @@ shim in ``census_constants.py``).
 
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 __all__ = [
     'SurveyType',
@@ -579,17 +579,119 @@ def normalize_state_identifier(state_input: str) -> str:
     raise ValueError(f"Unrecognized state identifier: {state_input}")
 
 
-def get_tiger_url(year: int, state_fips: str, geographic_level: str) -> str:
-    """Generate TIGER/Line download URL."""
-    geographic_level = resolve_geographic_level(geographic_level)
-    if geographic_level not in TIGER_FILE_PATTERNS:
-        raise ValueError(f"Unsupported geographic level: {geographic_level}")
+# TIGER/Line congressional-district files are named for the Congress whose
+# plan they depict. That number does NOT track the sitting Congress by a
+# simple formula (verified against the live www2.census.gov directory
+# listings), so it is tabulated here.
+#
+# This MUST stay in sync with the authoritative builder's copy,
+# ``siege_utilities.geo.spatial_data.YEAR_TO_CONGRESS``. config is the lower,
+# dependency-light layer and cannot import the geo module (it pulls heavy
+# geospatial deps and would break the core-only build), so the small table is
+# mirrored here rather than imported. 2010 is intentionally omitted: it uses a
+# nested per-vintage directory layout this helper does not model.
+TIGER_CD_CONGRESS: Dict[int, int] = {
+    2011: 112, 2012: 112, 2013: 113, 2014: 114, 2015: 114,
+    2016: 115, 2017: 115, 2018: 116, 2019: 116, 2020: 116,
+    2021: 116, 2022: 118, 2023: 118, 2024: 119, 2025: 119, 2026: 120,
+}
+
+# Census dropped the single national CD file and publishes per-state CD files
+# from this year onward (2022 is a transition year that carries both; the
+# per-state redistricting plan is the authoritative choice).
+_TIGER_CD_PER_STATE_FROM = 2022
+
+
+def _tiger_dir_and_file(
+    level: str,
+    year: int,
+    state_fips: Optional[str],
+    congress_number: Optional[int],
+) -> tuple:
+    """Return the (directory, filename) for a TIGER/Line download.
+
+    The TIGER directory name is NOT the canonical level upper-cased for several
+    levels, and some filenames carry a vintage suffix that depends on ``year``.
+    Both are resolved here from values verified against the live Census
+    directory listings.
+    """
+    # Census blocks: directory + filename flip from the 2010 vintage to the
+    # 2020 vintage at data year 2020. The explicit tabblock10/tabblock20
+    # levels pin a vintage regardless of year.
+    if level in ("block", "tabblock20", "tabblock10"):
+        if level == "tabblock10" or (level == "block" and year < 2020):
+            return "TABBLOCK", f"tl_{year}_{state_fips}_tabblock10.zip"
+        return "TABBLOCK20", f"tl_{year}_{state_fips}_tabblock20.zip"
+    # Block groups live in BG/, not BLOCK_GROUP/, with no vintage suffix.
+    if level == "block_group":
+        return "BG", f"tl_{year}_{state_fips}_bg.zip"
+    # ZCTAs: ZCTA5/zcta510 before 2020, ZCTA520/zcta520 from 2020.
+    if level == "zcta":
+        if year < 2020:
+            return "ZCTA5", f"tl_{year}_us_zcta510.zip"
+        return "ZCTA520", f"tl_{year}_us_zcta520.zip"
+    # PUMAs stay in PUMA/; the filename suffix flips from puma10 to puma20 at
+    # data year 2022 (the 2020-census PUMA definitions).
+    if level == "puma":
+        suffix = "20" if year >= 2022 else "10"
+        return "PUMA", f"tl_{year}_{state_fips}_puma{suffix}.zip"
+    # Congressional districts: national file (…_us_cd{n}) through 2021, per-
+    # state file (…_{fips}_cd{n}) from 2022. The congress number defaults to
+    # the published vintage for the year.
+    if level == "cd":
+        if congress_number is None:
+            congress_number = TIGER_CD_CONGRESS.get(year)
+            if congress_number is None:
+                raise ValueError(
+                    f"TIGER congress number is unknown for year {year}; "
+                    f"pass congress_number explicitly."
+                )
+        if year >= _TIGER_CD_PER_STATE_FROM:
+            if not state_fips:
+                raise ValueError(
+                    f"Congressional-district files for {year} are published "
+                    f"per state; state_fips is required."
+                )
+            return "CD", f"tl_{year}_{state_fips}_cd{congress_number}.zip"
+        return "CD", f"tl_{year}_us_cd{congress_number}.zip"
+    # Everything else: the TIGER directory is the canonical name upper-cased
+    # and the filename pattern is non-vintage.
+    filename = TIGER_FILE_PATTERNS[level].format(year=year, state_fips=state_fips)
+    return level.upper(), filename
+
+
+def get_tiger_url(
+    year: int,
+    state_fips: Optional[str],
+    geographic_level: str,
+    congress_number: Optional[int] = None,
+) -> str:
+    """Generate a TIGER/Line download URL.
+
+    Directory names and vintage-dependent filename suffixes are resolved so the
+    URL matches the names Census actually publishes (e.g. block groups live in
+    ``BG/``, pre-2020 blocks are ``tabblock10`` in ``TABBLOCK/``, ZCTAs are
+    ``zcta510``/``ZCTA5`` before 2020). For congressional districts, pass
+    ``congress_number`` or let it default to the vintage published for ``year``.
+
+    2010 uses a nested per-vintage TIGER layout this helper does not model; use
+    the ``TigerDiscovery`` builder in ``siege_utilities.geo.spatial_data`` for
+    2010.
+    """
+    level = resolve_geographic_level(geographic_level)
+    if level not in TIGER_FILE_PATTERNS:
+        raise ValueError(f"Unsupported geographic level: {level}")
     if year not in AVAILABLE_CENSUS_YEARS:
         raise ValueError(f"Census year {year} not available")
-    filename = TIGER_FILE_PATTERNS[geographic_level].format(
-        year=year, state_fips=state_fips
+    if year == 2010:
+        raise ValueError(
+            "get_tiger_url does not support 2010 (nested per-vintage TIGER "
+            "layout); use siege_utilities.geo.spatial_data TigerDiscovery."
+        )
+    directory, filename = _tiger_dir_and_file(
+        level, year, state_fips, congress_number
     )
-    return f"{CENSUS_BASE_URL}/TIGER{year}/{geographic_level.upper()}/{filename}"
+    return f"{CENSUS_BASE_URL}/TIGER{year}/{directory}/{filename}"
 
 
 def validate_geographic_level(level: str) -> bool:
