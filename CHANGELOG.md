@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
+- `geo.locale.NCESLocaleClassifier.classify_polygon` / `classify_polygons` now
+  classify each fragment with the same NCES decision tree as `classify_point`
+  (#1446). They previously hard-coded three codes — every Urbanized-Area
+  intersection became `21` (Suburb-Large) ignoring principal-city overlap and
+  UA size, every Urban-Cluster intersection `31` (Town-Fringe) ignoring
+  distance, and all remaining area `43` (Rural-Remote) ignoring distance — so
+  a polygon wholly inside a large principal city returned Suburb-Large instead
+  of City-Large, a polygon 1 mi outside a UA returned Rural-Remote instead of
+  Rural-Fringe, and point/polygon classification of the same territory
+  disagreed. Overlapping UA/UC layers were summed, so distribution fractions
+  could exceed 1.0; they are now dissolved as each fragment is assigned, so the
+  fractions sum to ~1.0. A **zero-area / empty polygon now raises
+  `ValueError`** instead of returning a `majority`-shaped `{"locale_code": 43,
+  ...}` dict for every method (including `distribution`). `"area_weighted"`
+  and `"distribution"` both return the area-weighted fraction per code, as
+  before. **Migration:** callers that relied on the old flat 21/31/43 output
+  or on a dict for a degenerate polygon must update; results now reflect
+  principal-city membership, UA/UC population and distance bands.
 - `config.nces_constants.classify_urbanicity` now implements the NCES EDGE
   locale rules and takes keyword-only membership inputs instead of
   `(population, distance_to_urban)` (#1443). The old signature decided City vs
