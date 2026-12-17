@@ -56,6 +56,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or rename the object to its upper-case form
   (`ALTER TABLE "events" RENAME TO EVENTS`).
 
+### Fixed
+
+- The six `ChartGenerator` rendering chains that build a DataFrame -
+  `create_bar_chart` (incl. `chart_type="stacked"`), `create_line_chart`,
+  `create_pie_chart`, `create_sparkline` and `create_dot_plot` - now return the
+  dependency placeholder that names pandas when pandas is unavailable, like the
+  matplotlib guard already does, instead of a generic
+  `RuntimeError('Chart generation failed')` wrapping
+  `AttributeError("'NoneType' object has no attribute 'DataFrame'")` (#2163). A
+  `PANDAS_AVAILABLE` guard now runs before any `pd.DataFrame(...)` call.
+
 ## [7.0.0] - 2026-12-01
 
 ### BREAKING

@@ -190,6 +190,8 @@ class DesignGeomsMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if not PANDAS_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="pandas")
 
         fig = None
         try:
@@ -262,6 +264,8 @@ class DesignGeomsMixin:
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if not PANDAS_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="pandas")
 
         fig = None
         try:
