@@ -111,6 +111,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which Trino's client/REST protocol rejects (`mismatched input ';'`) — only
   the interactive CLI strips it. Statements are now returned without a
   terminator, so programmatic `cursor.execute` works (#1609).
+- `crosswalk_analytics` could not consume its own `get_crosswalk()` output:
+  it read a `weight` column but the client emits `area_weight`, so
+  `compute_boundary_stability`/`build_reallocation_chain` raised KeyError and
+  `compute_allocation_efficiency` silently returned `n_relationships=0`
+  (#1514). `_normalize_crosswalk_columns` now maps `area_weight`→`weight`, and
+  a populated crosswalk with no weight column raises ValueError instead of
+  reporting zero (an empty frame still returns zero metrics).
 
 - `GADMProvider` built `gadm4.1_{ISO}_{level}.json` URLs, but GADM 4.1
   publishes `gadm41_{ISO}_{level}.json` (version digits only in the filename,
