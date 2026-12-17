@@ -691,15 +691,21 @@ class TestGetCredentialInstance:
         assert result == 'secret-value'
 
     def test_skips_unavailable_backends(self, mock_op_available):
-        """If 1password is not available, skip it and try next backend."""
+        """If 1password is not available, skip it and try next backend.
+
+        External-backend detection is lazy (#2134): the availability probe runs
+        when the backend is first consulted, so the "1Password unavailable"
+        condition (``op account list`` -> returncode 1) must hold during the
+        lookup, not only at construction.
+        """
         with patch('siege_utilities.config.credential_manager.subprocess.run') as mock_run:
             # 1password check fails, but env should work
             mock_run.return_value = Mock(returncode=1, stdout='', stderr='')
             manager = CredentialManager(backend_priority=['1password', 'env'])
 
-        with patch.dict(os.environ, {'MYSERVICE_PASSWORD': 'env_secret'}):
-            result = manager.get_credential('myservice', 'user', 'password')
-            assert result == 'env_secret'
+            with patch.dict(os.environ, {'MYSERVICE_PASSWORD': 'env_secret'}):
+                result = manager.get_credential('myservice', 'user', 'password')
+                assert result == 'env_secret'
 
     def test_raises_when_all_backends_fail(self, mock_op_available):
         """Aggregate get_credential raises CredentialNotFoundError when
