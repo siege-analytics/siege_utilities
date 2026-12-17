@@ -61,8 +61,18 @@ class SeatAssignment:
 
 def _current_districts_at(
     assignments: list[SeatAssignment], reference_year: int,
+    prefer_ongoing: bool = True,
 ) -> list[SeatAssignment]:
-    """Choose a covering start-year group, preferring groups with ongoing rows."""
+    """Choose a start-year group covering *reference_year*.
+
+    With ``prefer_ongoing`` (the default, used by the inferred
+    :attr:`SeatsOverlayResult.current_districts`), the newest start-year group
+    that contains an ongoing row wins, falling back to the newest group. With
+    ``prefer_ongoing=False`` (used by :meth:`SeatsOverlayResult.districts_as_of`
+    for an explicit as-of year), the newest start-year group covering the year
+    wins outright, so a stale open-ended seat does not override a
+    newer-enacted plan that also covers the date.
+    """
     candidates = [
         a for a in assignments
         if (a.from_year or 0) <= reference_year
@@ -73,6 +83,8 @@ def _current_districts_at(
     groups: dict[int, list[SeatAssignment]] = {}
     for assignment in candidates:
         groups.setdefault(assignment.from_year or 0, []).append(assignment)
+    if not prefer_ongoing:
+        return groups[max(groups)]
     ongoing_starts = [
         start for start, group in groups.items()
         if any(a.to_year is None for a in group)
@@ -119,6 +131,29 @@ class SeatsOverlayResult:
         result = []
         for assignments in assignments_by_office.values():
             result.extend(_current_districts_at(assignments, reference_year))
+        return result
+
+    def districts_as_of(self, as_of_year: int) -> list[SeatAssignment]:
+        """Current districts resolved against an explicit as-of year.
+
+        Unlike :attr:`current_districts`, which infers a reference year from the
+        data and can report a stale open-ended seat over a newer finite plan,
+        this resolves against *as_of_year* and returns, per office, the
+        newest-enacted start-year group whose rows cover that year -- a stale
+        ongoing row does not win over a newer plan that also covers the date.
+        Example: district A (2022 to open-ended) and district B (2026 to 2031),
+        ``districts_as_of(2027)`` returns B.
+        """
+        if not self.assignments:
+            return []
+        assignments_by_office: dict[str, list[SeatAssignment]] = {}
+        for assignment in self.assignments:
+            assignments_by_office.setdefault(assignment.office, []).append(assignment)
+        result = []
+        for assignments in assignments_by_office.values():
+            result.extend(
+                _current_districts_at(assignments, as_of_year, prefer_ongoing=False)
+            )
         return result
 
     @property

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
-from siege_utilities.config.census_registry import FIPS_TO_STATE
+from siege_utilities.config.census_registry import normalize_state_identifier
 from siege_utilities.geo.overlay_registry import PlaceHistoryOverlay
 
 log = logging.getLogger(__name__)
@@ -143,20 +143,23 @@ class DictRedistrictingDataProvider(RedistrictingDataProvider):
         """Return assignments overlapping the inclusive years, in either order.
 
         Assignments use [from_date, to_date), with None for an unbounded end.
-        Empty spans never apply. The state filter accepts FIPS codes or
-        abbreviations and is applied before span validation, so inverted bounds
-        raise ValueError only for assignments within the queried state; rows for
-        other states are filtered out first.
+        Empty spans never apply. The state filter normalizes both the query and
+        each row through ``normalize_state_identifier`` (FIPS code, abbreviation
+        or full name), so ``"48"``, ``"TX"`` and ``"Texas"`` are equivalent; an
+        unrecognized state identifier raises ``ValueError`` rather than silently
+        matching nothing. The filter is applied before span validation, so
+        inverted bounds raise ValueError only for assignments within the queried
+        state; rows for other states are filtered out first.
         """
         from_date = date(min(from_year, to_year), 1, 1)
         to_date = date(max(from_year, to_year), 12, 31)
-        state = FIPS_TO_STATE.get(state_fips, state_fips.upper()) if state_fips else None
+        state = normalize_state_identifier(state_fips) if state_fips else None
         results = []
         for a in self._assignments:
             # Scope to the queried state before validating spans, so an invalid
             # span in an unrelated state cannot abort a valid in-state query.
             # A queried-state inverted span still raises in _has_nonempty_span.
-            if state and a.state.upper() != state:
+            if state and normalize_state_identifier(a.state) != state:
                 continue
             if not _has_nonempty_span(a):
                 continue
