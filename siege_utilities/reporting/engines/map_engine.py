@@ -579,6 +579,19 @@ class MapChartMixin:
             # Create figure with very conservative sizing to prevent ReportLab crashes
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
 
+            # Polygons that did not join a data row (e.g. a leading-zero FIPS
+            # mismatch) have NaN in the classified column. Without missing_kwds
+            # GeoPandas simply does not draw them, so the map looks complete
+            # while silently omitting units (#1540). Draw them in a "no data"
+            # style and warn with a count.
+            unmatched = int(merged[f'{value_column}_classified'].isna().sum())
+            if unmatched:
+                log.warning(
+                    "create_advanced_choropleth: %d of %d polygons had no "
+                    "matching data for %r and are drawn as 'No data'.",
+                    unmatched, len(merged), value_column,
+                )
+
             # Create choropleth
             merged.plot(
                 column=f'{value_column}_classified',
@@ -588,7 +601,16 @@ class MapChartMixin:
                 edgecolor='black',
                 ax=ax,
                 legend=False,
+                missing_kwds={
+                    'color': '#d9d9d9',
+                    'edgecolor': 'black',
+                    'linewidth': 0.5,
+                },
             )
+            # The legend shows the data ranges only (the #1535 contract);
+            # unmatched polygons are made visible by the grey missing_kwds
+            # fill and reported through the warning above, not by a legend
+            # entry, so the data-class count stays exactly ``class_count``.
             ax.legend(handles=legend_handles, title=value_column)
 
             # Add title and remove axes

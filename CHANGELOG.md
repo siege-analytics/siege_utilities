@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ChartGenerator.create_facet_grid` (and the top-level `create_facet_grid`
+  wrapper) renders small multiples that share **one** category order — an
+  honest facet, as distinct from `create_dashboard`'s free composite where
+  each panel keeps its own axis. `order_by="worst_first"`/`"best_first"`
+  derives the shared order from the aggregate of each category's first-dataset
+  values across panels; `category_order=[...]` sets it explicitly. Every panel
+  is re-indexed onto that one order, a `None`/missing category is a gap (never
+  a zero bar — absence ≠ zero), and a panel with no plottable data is dropped
+  (hidden) rather than drawn as a blank box.
+- `RenderSpec` — a per-channel render profile (DPI, canvas size, byte cap and
+  format) with `RenderSpec.for_channel("mms"|"email")`. Its `save_figure`
+  honours a hard byte cap by degrading the DPI once and, if the result is
+  still over the cap, dropping the file and returning `None` so an oversized
+  image is never shipped. `create_facet_grid` accepts an optional
+  `render_spec` + `output_path` to route through that byte-aware save. Both
+  additions are additive and opt-in; no existing chart path constructs or
+  requires a `RenderSpec`.
+
 - `ChartGenerator.create_bar_chart` and `create_line_chart` gain additive,
   opt-in design-language options; every default is unchanged, so existing
   charts render exactly as before. `direct_labels=True` suppresses the legend
@@ -70,6 +88,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An entry cached by 7.0.0 through `get_geocode_or_fetch` with explicit
   `country_codes` or `server_url` was stored without its scope; such a call
   now misses it once and fetches again.
+### BREAKING
+
+- `build_isochrone_request` and `get_isochrone`, and the `fetch` methods of
+  `OpenRouteServiceProvider` and `ValhallaProvider`, now request the
+  isochrone the caller asked for (#1505):
+  - Fractional minutes are kept. 7.0.0 truncated them with `int()`, so
+    7.5 minutes was 7 and 0.5 minutes was a 0-second contour. ORS now
+    receives `round(minutes * 60)` seconds (7.5 → 450) and Valhalla the
+    minutes as a float (7.5). `travel_time_minutes` is annotated `float`.
+  - A value that rounds to 0 seconds (under about 0.0084 minutes), or a
+    non-finite value, raises `ValueError`.
+  - A Valhalla profile outside `driving-car`, `driving-hgv`,
+    `cycling-regular`, `foot-walking`, `auto`, `truck`, `bicycle` and
+    `pedestrian` raises `ValueError`. 7.0.0 computed it as a driving
+    (`auto`) isochrone; examples are `foot-hiking` and `wheelchair`.
+  - ORS `extra_params` are merged into the JSON body, where ORS v2 reads
+    options such as `range_type`, `smoothing` and `attributes`. 7.0.0
+    sent them as query-string parameters, where they were ignored.
+
+  **Migration:**
+  - Expect exact contours for fractional minutes.
+  - Pass a supported Valhalla profile, or choose ORS for other profiles.
+  - Pass ORS options through `extra_params` as before; they now take
+    effect.
+  - Authenticate with the `api_key` argument (the `Authorization` header).
+    An `api_key` passed inside `extra_params` now goes into the body
+    rather than the query string.
+- The `ReportGenerator` section builders now reject, at build time, a section
+  that `generate_pdf_report` cannot draw, with the same `ValueError` message
+  the PDF build would give, and leave the report unchanged (#2090). This covers
+  `add_section` (an unknown type, or content of the wrong shape for its type),
+  `add_text_section` (for example `None`), `add_table_section`, `add_map_section`,
+  `add_chart_section` (for example a generator, a set, a pandas Series or a
+  number in place of a list of charts) and `add_appendix`. Through 7.0.0 the
+  bad section was added and only
+  `generate_pdf_report` raised. `generate_pdf_report` now also raises
+  `ValueError` for a report with no sections and no title, and writes no file,
+  where it used to write a 0-page PDF. `create_content_page` raises
+  `ValueError` for a content section `type` other than `title`, `paragraph`,
+  `table`, `bullets` or `spacing`, before drawing anything; it used to skip
+  that section silently. **Migration:** catch `ValueError` at the builder call
+  instead of at `generate_pdf_report`, give an empty report a title or a
+  section, and use one of the five `create_content_page` types.
+- `add_appendix(..., appendix_type=...)` now accepts only `'data'` (the
+  default), `'text'` or `'charts'`, and raises `ValueError` for any other value
+  (#2090). Through 7.0.0 the argument was ignored, so calls such as
+  `appendix_type="tables"`, `"methodology"`, `"DATA"` or `None` built the
+  appendix and now raise. With `appendix_type="charts"`, text is no longer drawn
+  as text: a mapping with a `text` string, or a string that does not name an
+  existing file, now raises `ValueError`, and a string naming an existing file
+  is drawn as that image. **Migration:** omit `appendix_type`, or pass one of
+  the three values; pass text with `appendix_type="text"` (or the default).
+
+### Deprecated
+
+- `add_chart_section(layout=...)` and `add_map_section(map_type=...)` never
+  changed the PDF. Any value other than the defaults (`'vertical'`,
+  `'choropleth'`) now raises a `DeprecationWarning`, and both arguments will be
+  removed (#2090).
+
+### Fixed
+
+- `create_analytics_report(..., charts=None)` builds a report with no chart
+  section instead of raising `TypeError` (#2090).
+- `ReportGenerator(output_dir=...)` accepts a `str` as well as a `Path`; a
+  string used to raise `AttributeError` (#2090).
+- `add_table_section` with no rows and explicit `headers` draws the header row,
+  as an empty DataFrame already did, instead of only the section heading
+  (#2090).
+- `add_appendix` now uses `appendix_type`, which it used to ignore, and stores
+  it on the section: `'data'` (the default) draws a DataFrame, a list of rows or
+  a list of record dictionaries as a table and text as text; `'text'` accepts
+  text only; `'charts'` draws images as `add_chart_section` does. Through 7.0.0
+  an appendix holding a DataFrame or images was built and then rejected by
+  `generate_pdf_report` (#2090). The new restriction on the argument's values
+  is listed under BREAKING.
+- `add_chart_section` accepts one image as well as a list: a `str` or `Path`, a
+  matplotlib figure, a PIL image, an `io.BytesIO` or a ReportLab flowable,
+  the single items the PDF build can draw (#2090). Any other non-list value is
+  rejected at the builder (see BREAKING).
+
+### Documentation
+
+- Correction to the `generate_pdf_report` note under `[5.0.0]` → `BREAKING`,
+  which says that non-string content in a `text`, `executive_summary`,
+  `methodology`, `data_summary` or `appendix` section raises `ValueError`. A
+  mapping whose `text` value is a string is also accepted; the section raises
+  only when neither holds, for example for `None`, a DataFrame, or a mapping
+  without a string `text`. The supported section types are `text`,
+  `executive_summary`, `methodology`, `data_summary`, `appendix`, `insights`,
+  `recommendations`, `title_page`, `table_of_contents`, `appendix_header`,
+  `table`, `chart`, `charts`, `map` and `maps`. The released note is left as
+  released (#2090).
 
 ### BREAKING
 
@@ -767,6 +878,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `_save_folium_map` wrote every map of a given type to a fixed name (`temp_choropleth_map.html`, `temp_marker_map.html`, …) under a shared `output_dir` (default `~/.siege_utilities`), so concurrent or repeated maps clobbered one another. Each saved map now gets a unique fragment before the extension.
   - `create_custom_presentation` and `create_presentation_from_dataframe` used second-resolution timestamps with no uuid suffix, so two decks built in the same second collided; all four PPTX creators now share one uuid-suffixed naming helper.
   - Client name and presentation `type` are now routed through the `_slugify_client_name` allow-list, and `client_code` (`get_report_output_directory`) is reduced to a single safe path segment (its final path component, hyphens preserved) before any path join, so a name like `"A/B Partners"` or a `type`/`client_code` of `../../x` can no longer build a nested path or escape `output_dir`.
+- **Maps no longer silently drop or misplace geographic units (#1540).**
+  - `hex_tile_layout(components="auto")` now orders components west-to-east by geographic centroid before stitching, so a single-polygon component such as Alaska or Hawaii stays west of the contiguous block instead of being placed east of Maine. The `components` docstring states the ordering.
+  - An explicit `components=[[...]]` list that omits a code present in the source now raises `ValueError` naming the omitted codes, rather than silently dropping them from the layout.
+  - `hex_tile_map` proportional/√ sizing now sizes by `abs(value)` relative to the largest magnitude in the data, so negative values (margins, swings) and the all-negative case render at full size; known zero/near-zero values keep a visible minimum-size outline. The `VALUE_SQRT` docstrings now match the code (area ∝ `√|value|` ⇒ side ∝ `|value|^(1/4)`).
+  - `create_advanced_choropleth` draws polygons with no matching data in a "No data" style (`missing_kwds`) and warns with a count, instead of silently omitting them so the map looks complete.
+- **IDML export writes a valid UCF container and no longer crashes on missing totals (#1573).** `_save_manual` now writes the `mimetype` entry first and uncompressed (`ZIP_STORED`), as the UCF/IDML container rules require, instead of leaving it deflated by the archive default. `export_report_idml` renders an absent or null KPI total as `"N/A"` rather than raising `ValueError: Cannot specify ',' with 's'`, so a GA property with no `users`/`pageviews` total still produces an IDML file.
 - **Folium maps reproject to WGS84 before serializing (#1549).** `MapChartMixin._resolve_geo_data` (used by `create_choropleth_map`) and the Folium `create_bivariate_choropleth` previously serialized whatever CRS the caller passed, because GeoPandas' `to_json()` does not reproject. A projected GeoDataFrame (e.g. Albers EPSG:5070) was emitted in metres and the map centred on metre bounds read as lat/lon, producing an empty or broken map with no error. Both paths now reproject to EPSG:4326 (and compute the centre from the reprojected bounds) via a shared `_to_wgs84` helper; a GeoDataFrame with no declared CRS is assumed to be in degrees and passed through with a warning.
 - **`sort_table_data` orders report tables correctly (#1602).** It backs `add_table_section`, `add_table_slide` and `ContentPageTemplate.add_table`.
   - Formatted numbers sort by value. That covers currency symbols (`$ € £ ¥ ₹ ₩`), thousands separators, percent signs, accounting negatives such as `(1,234)` and the Unicode minus sign `−`. `"$1,200"` used to sort as text, after every number.

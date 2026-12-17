@@ -122,14 +122,21 @@ class TestReportGeneratorErrors:
                 output_path="/dev/null/impossible/path/report.pdf",
             )
 
-    def test_generate_pdf_report_empty_content_succeeds(self, tmp_path):
-        """Empty content produces a trivial PDF and returns None (success)."""
+    def test_generate_pdf_report_empty_content_raises(self, tmp_path):
+        """A report with nothing to draw raises instead of writing an empty PDF (#2090)."""
         from siege_utilities.reporting.report_generator import ReportGenerator
         gen = ReportGenerator(client_name="test", output_dir=tmp_path)
         out = tmp_path / "empty.pdf"
-        # Returns None on success and raises on failure (documented contract);
-        # previously asserted isinstance(result, bool).
-        result = gen.generate_pdf_report(report_content={}, output_path=str(out))
+        with pytest.raises(ValueError, match="nothing to draw"):
+            gen.generate_pdf_report(report_content={}, output_path=str(out))
+        assert not out.exists()
+
+    def test_generate_pdf_report_title_only_succeeds(self, tmp_path):
+        """A report with only a title still builds; it returns None on success."""
+        from siege_utilities.reporting.report_generator import ReportGenerator
+        gen = ReportGenerator(client_name="test", output_dir=tmp_path)
+        out = tmp_path / "title.pdf"
+        result = gen.generate_pdf_report(report_content={"title": "T"}, output_path=str(out))
         assert result is None
         assert out.exists()
 
