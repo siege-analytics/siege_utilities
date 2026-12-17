@@ -85,7 +85,9 @@ def reproject_if_needed(gdf, crs: str | None = None):
     """Reproject *gdf* to *crs* if it differs from the GeoDataFrame's current CRS.
 
     If *crs* is ``None``, uses :func:`get_default_crs`.
-    Returns the GeoDataFrame unchanged if it is already in *crs* or is empty.
+    Returns the GeoDataFrame unchanged if it is already in *crs*. Empty
+    GeoDataFrames retain their rows (none) while their CRS metadata is still
+    normalized to the requested target.
 
     When the GeoDataFrame has no CRS (``gdf.crs is None``) and a target is
     specified, the target CRS is **set** (not reprojected) on the assumption
@@ -95,7 +97,7 @@ def reproject_if_needed(gdf, crs: str | None = None):
     if gdf is None:
         return None
     target = crs or get_default_crs()
-    if not target or len(gdf) == 0:
+    if not target:
         return gdf
     if gdf.crs is None:
         log.warning(
