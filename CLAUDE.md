@@ -188,6 +188,15 @@ capabilities to users and serve as informal integration tests. Contract
 changes to library functions must check for notebook impact (see the
 `notebook-impact` skill in `claude-configs-public`).
 
+## Reporting table conventions
+
+When sorting row-list tables, pass column labels separately as `headers=`;
+without headers every row is data. The report and PowerPoint builders use
+DataFrame columns as headers; content templates accept row lists only.
+Formatted currency sorts numerically; embedded currency like `1$2` stays text.
+Missing values, including parsed text NaN, remain last in either direction. Cover PDF, PowerPoint and content-template consumers when changing
+shared table sorting.
+
 ## Branch and merge conventions
 
 - All work branches from `develop`. PRs target `develop`, not `main`.

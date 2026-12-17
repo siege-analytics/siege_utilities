@@ -31,6 +31,36 @@ Charts and Visualization
    :members:
    :show-inheritance:
 
+Design-language charts
+~~~~~~~~~~~~~~~~~~~~~~
+
+These opt-in chart methods return ReportLab images. Install the ``reporting``
+extra for Matplotlib and ReportLab. The five ``create_*`` methods below also
+have top-level ``siege_utilities`` wrappers.
+
+* ``create_sparkline`` draws a compact trend, marking the last observation.
+  Missing values break the line rather than dipping to zero.
+* ``create_dot_plot`` ranks categories by a single numeric value, omitting
+  missing observations. Pass ``sort=False`` to retain input order.
+* ``create_histogram`` bins raw observations, excluding missing values. The
+  default p50 and p90 markers use linear interpolation; pass
+  ``percentiles=()`` to hide them.
+* ``create_status_panel`` renders a title and a message in place of a chart,
+  for example when a metric was not collected.
+* ``create_status_strip`` uses one lane per entity. Supply rows with ``name``
+  and a string of one-character ``slots``. The default codes are ``U`` (up),
+  ``D`` (down), ``M`` (maintenance), and ``?`` (unknown). Short lanes are
+  padded with ``?``; custom legends must include it.
+
+For composition, pass ``chart_type="stacked"`` to ``create_bar_chart`` with
+``group_by`` naming the series column and ``y_column`` naming the measure, for
+example ``chart_type="stacked", group_by="series_id", y_column="count"``.
+If omitted, ``y_column`` defaults to the first numeric column, which could be
+the series ID rather than the measure. Positive and negative segments stack
+independently; the label shows the net total. Missing and non-finite values
+are excluded before summing; an all-missing category has no total label,
+unlike a category with a real zero. Existing bar modes are unchanged.
+
 Chart Engines
 -------------
 
@@ -60,6 +90,28 @@ Chart Engines
 
 Reports and Documents
 ---------------------
+
+Sorted tables
+~~~~~~~~~~~~~
+
+``ReportGenerator.add_table_section``, ``PowerPointGenerator.add_table_slide``
+and ``ContentPageTemplate.add_table`` accept ``sort_by`` and ``sort_order``.
+Supply row-list column labels separately with ``headers=[...]``; without
+``headers`` every row is sorted as data. The report and PowerPoint builders
+accept DataFrames and use their column names as headers;
+``ContentPageTemplate.add_table`` accepts row lists, not DataFrames.
+When migrating a row list that embeds its own header, move that first row to
+``headers`` before sorting by column name.
+
+Currency symbols (``$ € £ ¥ ₹ ₩``), comma thousands separators, percentages,
+accounting negatives such as ``($1,200)`` and Unicode minus ``−`` sort by
+numeric value. Decimal points use ``.``; locale-specific decimal commas are
+not supported. Equal values retain input order. ``None``, NaN, pandas NA and
+NaT remain last, in input order, for both ``asc`` and ``desc``. Standard
+float spellings of text NaN (case-insensitive, with optional whitespace/sign)
+are also missing. Embedded currency such as ``1$2`` remains ordinary text,
+after numbers in ascending order and before them in descending order.
+
 
 ``SocialMediaReportGenerator`` and ``AnalyticsReportGenerator`` write PDFs
 under their ``output_dir`` and return a ``pathlib.Path`` after rendering
