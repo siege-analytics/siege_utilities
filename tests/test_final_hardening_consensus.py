@@ -377,15 +377,19 @@ def test_snowflake_create_table_quotes_identifiers(monkeypatch):
 
     create = [s for s in executed if "CREATE TABLE" in s]
     assert create, f"no CREATE TABLE executed: {executed}"
-    assert '"amount"' in create[0] and '"events"' in create[0], create[0]
+    # The column keeps its exact case; the plain lower-case table name is
+    # quoted in its stored, upper-case form, as an unquoted name resolves
+    # (#1421).
+    assert '"amount"' in create[0] and '"EVENTS"' in create[0], create[0]
     # write_pandas must not be forced to unquoted identifiers (regression guard).
     assert wp["kwargs"].get("quote_identifiers") is not False
 
 
 def test_snowflake_get_table_info_quotes_identifier(monkeypatch):
-    # Finding #5: get_table_info must quote the table identifier so a
-    # quoted-created (case-sensitive) table is addressable. DESCRIBE/SELECT
-    # must use "table", not bare table (which Snowflake uppercases).
+    # Finding #5: a quoted-created (case-sensitive) table must stay
+    # addressable. Since #1421 a plain lower-case name resolves as an unquoted
+    # name, so the caller passes the quoted spelling '"events"', and
+    # DESCRIBE/SELECT must use exactly "events".
     pytest.importorskip("snowflake.connector")
     import siege_utilities.analytics.snowflake_connector as sc
 
@@ -403,7 +407,7 @@ def test_snowflake_get_table_info_quotes_identifier(monkeypatch):
     conn = sc.SnowflakeConnector(account="a", user="u")
     conn.connection = object()
     conn.cursor = _Cur()
-    conn.get_table_info("events")
+    conn.get_table_info('"events"')
 
     describe = [s for s in executed if s.startswith("DESCRIBE TABLE")]
     count = [s for s in executed if s.startswith("SELECT COUNT(*)")]

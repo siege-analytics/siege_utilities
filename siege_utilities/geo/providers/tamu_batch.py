@@ -15,6 +15,7 @@ import os
 import time
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from typing import Optional, Union
 
 from siege_utilities.core._http import redact_url_secrets
@@ -47,6 +48,26 @@ _MATCH_QUALITY_MAP = {
     "interpolated": MatchQuality.INTERPOLATED.value,
     "approximate": MatchQuality.APPROXIMATE.value,
 }
+
+_GEOID_LENGTHS = {"tract": 11, "block": 15}
+
+
+def _checked_geoid(
+    geoid: str, kind: str, input_id: str, errors: Optional[list[str]],
+) -> str:
+    """Return *geoid* if it is the right number of ASCII digits, else ``""``.
+
+    A rejected GEOID is reported in *errors* by input_id, so a malformed
+    census field never reaches callers as a GEOID.
+    """
+    length = _GEOID_LENGTHS[kind]
+    if len(geoid) == length and geoid.isascii() and geoid.isdigit():
+        return geoid
+    error = f"TAMU {kind} GEOID for {input_id} is not {length} digits; left empty"
+    log.warning("%s", error)
+    if errors is not None:
+        errors.append(error)
+    return ""
 
 
 class TAMUBatchGeocoder(BatchGeocoder):
@@ -122,19 +143,43 @@ class TAMUBatchGeocoder(BatchGeocoder):
     def _geocode_single(
         self, addr: AddressInput, errors: Optional[list[str]] = None,
     ) -> GeocodingResult:
-        """Geocode a single address via TAMU."""
+        """Geocode a single address via TAMU.
+
+        A request or response failure that persists after retries gives an
+        ``error`` result, so callers and the composite geocoder can tell an
+        outage from an address TAMU does not know (``no_match``).
+
+        Tract and block GEOIDs are returned only when they are 11 and 15
+        digits. A malformed one is left empty (a block also when its tract is
+        malformed), with a message naming the input_id appended to *errors*;
+        the point, match quality and the state and county GEOIDs are kept.
+        """
         query = ""
         try:
             query = addr.one_line
             resp = self._tamu_request(addr) if query else None
             if resp is not None:
-                return resp
+                tract_geoid = resp.tract_geoid and _checked_geoid(
+                    resp.tract_geoid, "tract", addr.input_id, errors,
+                )
+                block_geoid = ""
+                if resp.block_geoid and tract_geoid:
+                    block_geoid = _checked_geoid(
+                        resp.block_geoid, "block", addr.input_id, errors,
+                    )
+                return replace(resp, tract_geoid=tract_geoid, block_geoid=block_geoid)
         except Exception as exc:
             # Exception text may contain the address or request URL.
             error = f"TAMU geocode failed for {addr.input_id}: {type(exc).__name__}"
             log.warning("%s", error)
             if errors is not None:
                 errors.append(error)
+            return GeocodingResult(
+                input_address=query,
+                input_id=addr.input_id,
+                match_quality=MatchQuality.ERROR.value,
+                backend=self.backend_name,
+            )
 
         return GeocodingResult(
             input_address=query,
