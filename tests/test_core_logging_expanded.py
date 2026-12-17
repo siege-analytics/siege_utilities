@@ -104,9 +104,12 @@ class TestParseLogLevel:
         assert parse_log_level(10) == 10
         assert parse_log_level(20) == 20
 
-    def test_invalid_string_returns_info(self):
+    def test_invalid_string_raises(self):
+        # Unknown level names raise instead of silently becoming INFO (#1548).
+        import pytest
         from siege_utilities.core.logging import parse_log_level
-        assert parse_log_level("NONEXISTENT") == logging.INFO
+        with pytest.raises(ValueError):
+            parse_log_level("NONEXISTENT")
 
 
 class TestLoggingConfig:
