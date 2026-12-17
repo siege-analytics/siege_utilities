@@ -13,7 +13,7 @@ import yaml
 from pathlib import Path
 from typing import Optional
 import os
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict, field, fields
 from pydantic import SecretStr
 
 from ._home import _fallback_home_directory, _home_directory
@@ -148,6 +148,9 @@ class UserConfigManager:
                 self._read_only = True
 
         self.user_config_file = self.config_dir / "user_config.yaml"
+        # Keys this version does not know (e.g. written by a newer version);
+        # carried through saves so they are not erased (#1564).
+        self._unknown_profile_keys: dict = {}
         self.user_profile = self._load_user_profile()
 
         if not self.user_profile.preferred_download_directory:
@@ -228,11 +231,36 @@ class UserConfigManager:
             try:
                 with open(self.user_config_file, 'r', encoding='utf-8') as f:
                     config_data = yaml.safe_load(f)
-                    if config_data:
-                        # Convert lists back to tuples for specific fields
-                        if 'default_figure_size' in config_data and isinstance(config_data['default_figure_size'], list):
-                            config_data['default_figure_size'] = tuple(config_data['default_figure_size'])
-                        return UserProfile(**config_data)
+                if config_data and not isinstance(config_data, dict):
+                    log.warning(
+                        "Ignoring user config %s: expected a mapping, got %s; "
+                        "using the default profile",
+                        self.user_config_file, type(config_data).__name__,
+                    )
+                elif config_data:
+                    # The file is shared across library versions: keep keys
+                    # this version does not know instead of failing (#1564).
+                    # Only key names are logged; values may be secrets.
+                    known = {f.name for f in fields(UserProfile)}
+                    self._unknown_profile_keys = {
+                        k: v for k, v in config_data.items() if k not in known
+                    }
+                    unknown_names = sorted(
+                        map(str, self._unknown_profile_keys)
+                    )
+                    if unknown_names:
+                        log.warning(
+                            "User config %s has keys this version does not "
+                            "use; keeping them unchanged: %s",
+                            self.user_config_file, ", ".join(unknown_names),
+                        )
+                    config_data = {
+                        k: v for k, v in config_data.items() if k in known
+                    }
+                    # Convert lists back to tuples for specific fields
+                    if 'default_figure_size' in config_data and isinstance(config_data['default_figure_size'], list):
+                        config_data['default_figure_size'] = tuple(config_data['default_figure_size'])
+                    return UserProfile(**config_data)
             except (OSError, yaml.YAMLError, ValueError, KeyError) as e:
                 log.warning(f"Failed to load user config: {e}")
 
@@ -247,7 +275,10 @@ class UserConfigManager:
             return
         temporary_file = None
         try:
-            config_dict = asdict(self.user_profile)
+            # Carried unknown keys first, so this version's fields win (#1564).
+            config_dict = {
+                **self._unknown_profile_keys, **asdict(self.user_profile),
+            }
             # Convert tuples to lists for YAML compatibility
             config_dict = self._convert_to_yaml_safe(config_dict)
             try:
