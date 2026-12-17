@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source that merged into a larger target is no longer double-counted as
   "unchanged" and `change_rate` uses a single source-unit denominator.
   `compute_boundary_stability` likewise ignores zero-weight rows.
+- `PageTemplateManager` no longer writes custom templates into its own
+  installed package directory (#1711). The default custom-template location is
+  now the library's config home (`get_file_path("home")/templates`, honouring
+  the `SIEGE_UTILITIES` override) instead of `site-packages/.../templates`, and
+  the directory is created lazily on the first save rather than at construction
+  — so merely constructing a manager has no filesystem side effects, and
+  read-only installs no longer raise `PermissionError`. Custom templates
+  previously saved inside the package are not auto-migrated; re-save them to
+  the new location.
 
 ## [8.0.0] - 2026-12-17
 

@@ -20,6 +20,19 @@ __all__ = [
 ]
 
 
+def _default_templates_dir() -> Path:
+    """Return the default directory for custom templates.
+
+    This lives under the library's user/config home (honouring the
+    ``SIEGE_UTILITIES`` environment override), never inside the installed
+    package tree. Resolving it does not create any directory.
+    """
+    # Imported lazily to avoid an import-time cycle with the config package.
+    from siege_utilities.config.constants import get_file_path
+
+    return get_file_path("home") / "templates"
+
+
 @dataclass
 class PageTemplate:
     """Base page template configuration."""
@@ -69,11 +82,16 @@ class PageTemplateManager:
         Initialize the page template manager.
         
         Args:
-            templates_dir: Directory containing template files
+            templates_dir: Directory containing custom template files. When
+                omitted, defaults to the library's user/config home (never the
+                installed package directory). The directory is created lazily
+                the first time a custom template is saved, not at construction.
         """
-        self.templates_dir = templates_dir or Path(__file__).parent / "templates"
-        self.templates_dir.mkdir(parents=True, exist_ok=True)
-        
+        self.templates_dir = (
+            Path(templates_dir) if templates_dir is not None
+            else _default_templates_dir()
+        )
+
         self.templates: Dict[str, PageTemplate] = {}
         self._load_default_templates()
         self._load_custom_templates()
@@ -224,10 +242,16 @@ class PageTemplateManager:
         })
     
     def _load_custom_templates(self):
-        """Load custom templates from configuration files."""
+        """Load custom templates from configuration files.
+
+        Reads from disk only if the custom-template directory already exists;
+        it is never created here so that merely constructing a manager has no
+        filesystem side effects.
+        """
         custom_templates_dir = self.templates_dir / "custom"
-        custom_templates_dir.mkdir(exist_ok=True)
-        
+        if not custom_templates_dir.is_dir():
+            return
+
         for template_file in custom_templates_dir.glob("*.yaml"):
             try:
                 with open(template_file, 'r', encoding='utf-8') as f:
@@ -276,9 +300,13 @@ class PageTemplateManager:
         self._save_custom_template(template)
     
     def _save_custom_template(self, template: PageTemplate):
-        """Save custom template to file."""
+        """Save custom template to file.
+
+        Creates the custom-template directory lazily (including parents) on the
+        first save, so no directory is created until a template is written.
+        """
         custom_templates_dir = self.templates_dir / "custom"
-        custom_templates_dir.mkdir(exist_ok=True)
+        custom_templates_dir.mkdir(parents=True, exist_ok=True)
         
         template_file = custom_templates_dir / f"{template.name}.yaml"
         try:
