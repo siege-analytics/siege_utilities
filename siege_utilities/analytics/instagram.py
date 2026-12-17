@@ -316,6 +316,12 @@ class InstagramConnector:
     ) -> pd.DataFrame:
         """Posts with valid timestamps in the inclusive date range.
 
+        The window covers the UTC calendar days ``start_date`` through
+        ``end_date``, the same timezone as :meth:`get_account_insights`. A
+        post belongs to it when its timestamp, converted to UTC, falls in
+        that range, whatever offset Graph writes it in and whatever the
+        host timezone is. A timestamp without an offset is read as UTC.
+
         Apply the date window and total ``limit`` to every page. Media is
         normally newest first; stop when a whole page predates the window.
         A mixed-date page must not hide matching posts on a later page.
@@ -333,8 +339,11 @@ class InstagramConnector:
             "limit": min(limit or 50, 50),
         }
 
-        start_dt = datetime.combine(start_date, datetime.min.time())
-        end_dt = datetime.combine(end_date, datetime.max.time())
+        # Aware UTC bounds (#1444): the previous naive bounds compared against
+        # timestamps whose offset was dropped without converting to UTC.
+        utc = timezone.utc
+        start_dt = datetime.combine(start_date, datetime.min.time(), utc)
+        end_dt = datetime.combine(end_date, datetime.max.time(), utc)
 
         try:
             for data in self._iter_pages(f"/{self._ig_user_id}/media", params=params):
@@ -345,11 +354,17 @@ class InstagramConnector:
                     if ts_str:
                         try:
                             post_dt = datetime.fromisoformat(ts_str.replace("+0000", "+00:00"))
-                            post_dt = post_dt.replace(tzinfo=None)
                         except ValueError:
                             post_dt = None
                     else:
                         post_dt = None
+                    if post_dt is not None:
+                        # Convert any offset to UTC instead of dropping it; a
+                        # timestamp without an offset is read as UTC (#1444).
+                        if post_dt.tzinfo is None:
+                            post_dt = post_dt.replace(tzinfo=timezone.utc)
+                        else:
+                            post_dt = post_dt.astimezone(timezone.utc)
 
                     if post_dt is None or post_dt >= start_dt:
                         page_before_window = False
@@ -828,7 +843,15 @@ class InstagramConnector:
                 "metrics": {key: p[key] for key in ("like_count", "comments_count") if key in p},
             })
         df = pd.DataFrame(rows, columns=_POST_COLUMNS)
-        df["published_at"] = pd.to_datetime(df["published_at"], format="ISO8601", utc=True, errors="coerce")
+        # Parse each timestamp on its own (#1444): parsing the column at once
+        # gives an offset-less value its neighbour's offset. Alone, it is read
+        # as UTC, the same rule get_posts applies to its window.
+        df["published_at"] = pd.to_datetime(
+            df["published_at"].map(
+                lambda value: pd.to_datetime(value, format="ISO8601", utc=True, errors="coerce")
+            ),
+            utc=True,
+        )
         if not df.empty:
             log.info("Retrieved %d posts", len(df))
         return df
