@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-only installs no longer raise `PermissionError`. Custom templates
   previously saved inside the package are not auto-migrated; re-save them to
   the new location.
+- IRS SOI and NCES loaders now build URLs that match published file names and
+  expose a `url_override` escape hatch (#1577). `IRSSOIFiles` downloads the IRS
+  all-states ZIP-code file (two-digit year, e.g. `20zpallagi.csv`) and filters
+  by `STATE` in data instead of fetching a non-existent per-state URL; `url_for`
+  / `download` / `load` all accept `url_override`. Every `NCESFiles` CCD/EDGE
+  loader accepts `url_override` (NCES file names carry an untemplatable
+  release-date suffix). CCD identifier columns with leading zeros — `FIPST`,
+  `CONUM`, `LZIP`, `MZIP`, `LZIP4`, `MZIP4`, `ST_LEAID` — are now read as `str`.
 
 ## [8.0.0] - 2026-12-17
 

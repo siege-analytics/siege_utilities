@@ -9,23 +9,28 @@ from siege_utilities.economic.irs.soi import IRSSOIFiles, DEFAULT_CACHE_DIR
 
 
 class TestIRSSOIFilesURL:
-    """url_for builds the correct IRS download URL."""
+    """url_for builds the real IRS all-states download URL (#1577)."""
 
     def test_default_url_pattern(self):
+        # Real published name: a single all-states file with a TWO-DIGIT
+        # year (verified live). The old {year}zpallagi{state}.csv 404s.
         files = IRSSOIFiles.__new__(IRSSOIFiles)
-        url = files.url_for(2020, "tx")
-        assert url == "https://www.irs.gov/pub/irs-soi/2020zpallagitx.csv"
+        url = files.url_for(2020)
+        assert url == "https://www.irs.gov/pub/irs-soi/20zpallagi.csv"
 
-    def test_uppercase_state_lowered(self):
+    def test_two_digit_year_zero_padded(self):
         files = IRSSOIFiles.__new__(IRSSOIFiles)
-        url = files.url_for(2021, "CA")
-        assert "ca" in url
+        assert files.url_for(2005) == "https://www.irs.gov/pub/irs-soi/05zpallagi.csv"
 
     def test_different_year(self):
         files = IRSSOIFiles.__new__(IRSSOIFiles)
-        url = files.url_for(2019, "ny")
-        assert "2019" in url
-        assert "ny" in url
+        url = files.url_for(2019)
+        assert url == "https://www.irs.gov/pub/irs-soi/19zpallagi.csv"
+
+    def test_url_override_used_verbatim(self):
+        files = IRSSOIFiles.__new__(IRSSOIFiles)
+        override = "https://www.irs.gov/pub/irs-soi/20zpallagi_v2.csv"
+        assert files.url_for(2020, url_override=override) == override
 
 
 class TestIRSSOIFilesParse:
@@ -58,13 +63,13 @@ class TestIRSSOIFilesParse:
 
 
 class TestIRSSOIFilesDownload:
-    """download caches and returns CSV path."""
+    """download caches and returns the all-states CSV path (#1577)."""
 
     def test_returns_cached_path(self, tmp_path):
-        cached = tmp_path / "2020_tx_soi.csv"
+        cached = tmp_path / "2020_zpallagi.csv"
         cached.write_text("ZIPCODE,N1\n78701,100\n")
         files = IRSSOIFiles(cache_dir=tmp_path)
-        result = files.download(2020, "tx")
+        result = files.download(2020)
         assert result == cached
 
     @patch("siege_utilities.economic.irs.soi.requests.get")
@@ -75,23 +80,61 @@ class TestIRSSOIFilesDownload:
         mock_resp.__exit__ = MagicMock(return_value=False)
         mock_get.return_value = mock_resp
         files = IRSSOIFiles(cache_dir=tmp_path)
-        result = files.download(2020, "tx")
+        result = files.download(2020)
         assert result.exists()
-        assert result.name == "2020_tx_soi.csv"
+        assert result.name == "2020_zpallagi.csv"
+        # The all-states two-digit-year URL is what gets fetched.
+        called_url = mock_get.call_args[0][0]
+        assert called_url == "https://www.irs.gov/pub/irs-soi/20zpallagi.csv"
         mock_get.assert_called_once()
+
+    @patch("siege_utilities.economic.irs.soi.requests.get")
+    def test_url_override_is_fetched(self, mock_get, tmp_path):
+        mock_resp = MagicMock()
+        mock_resp.iter_content.return_value = [b"ZIPCODE,N1\n78701,100\n"]
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        mock_get.return_value = mock_resp
+        files = IRSSOIFiles(cache_dir=tmp_path)
+        override = "https://example.test/custom_zpallagi.csv"
+        files.download(2020, url_override=override)
+        assert mock_get.call_args[0][0] == override
 
 
 class TestIRSSOIFilesLoad:
-    """load combines download + parse."""
+    """load combines download + parse and filters by state in data (#1577)."""
 
     def test_load_returns_dataframe(self, tmp_path):
-        cached = tmp_path / "2020_tx_soi.csv"
-        cached.write_text("ZIPCODE,STATEFIPS,N1\n78701,48,100\n")
+        cached = tmp_path / "2020_zpallagi.csv"
+        cached.write_text("ZIPCODE,STATE,STATEFIPS,N1\n78701,TX,48,100\n")
         files = IRSSOIFiles(cache_dir=tmp_path)
         df = files.load(2020, "tx")
         assert isinstance(df, pd.DataFrame)
         assert len(df) == 1
         assert df["ZIPCODE"].iloc[0] == "78701"
+
+    def test_state_filter_on_all_states_file(self, tmp_path):
+        # The published file is ALL states; load(state) must filter in data.
+        cached = tmp_path / "2020_zpallagi.csv"
+        cached.write_text(
+            "ZIPCODE,STATE,STATEFIPS,N1\n"
+            "78701,TX,48,100\n"
+            "02134,MA,25,200\n"
+            "90001,CA,06,300\n"
+        )
+        files = IRSSOIFiles(cache_dir=tmp_path)
+        df = files.load(2020, "ma")
+        assert list(df["STATE"]) == ["MA"]
+        assert df["ZIPCODE"].iloc[0] == "02134"
+
+    def test_no_state_returns_all_rows(self, tmp_path):
+        cached = tmp_path / "2020_zpallagi.csv"
+        cached.write_text(
+            "ZIPCODE,STATE,N1\n78701,TX,100\n02134,MA,200\n"
+        )
+        files = IRSSOIFiles(cache_dir=tmp_path)
+        df = files.load(2020)
+        assert len(df) == 2
 
 
 class TestIRSSOIFilesInit:

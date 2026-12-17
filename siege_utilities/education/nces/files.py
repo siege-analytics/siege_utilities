@@ -44,8 +44,10 @@ __all__ = [
 # Default cache location.
 DEFAULT_CACHE_DIR = Path.home() / ".siege_utilities" / "cache" / "nces"
 
-# NCES URL patterns. These URLs evolve per release; the helper accepts
-# a `url_override` kwarg if NCES reshapes a file's pattern.
+# NCES URL patterns. Published CCD file names carry an unpredictable
+# release-date suffix (e.g. ``ccd_lea_029_2223_w_1a_083023.zip``) that cannot
+# be templated, so every loader accepts a ``url_override`` kwarg to pass the
+# exact published URL when the built-in pattern does not resolve.
 CCD_DIRECTORY_URL = (
     "https://nces.ed.gov/ccd/data/zip/ccd_lea_029_{end_2digit}_l_1a.zip"
 )
@@ -64,6 +66,24 @@ CCD_SCHOOL_NONFISCAL_URL = (
 EDGE_DISTRICT_DEMOGRAPHICS_URL = (
     "https://nces.ed.gov/programs/edge/data/EDGE_ACS_{acs_endpoint}_DISTRICT.csv"
 )
+
+# CCD identifier columns that carry leading zeros and MUST be read as str:
+# state FIPS (FIPST), county FIPS (CONUM), location/mailing ZIP codes
+# (LZIP/MZIP and their +4 forms), and the state LEA id (ST_LEAID). Parsed as
+# ints, "02134" becomes 2134 and "06" becomes 6. Keys absent from a given file
+# are ignored by pandas, so one map is safe to apply to every CCD loader.
+_CCD_STR_DTYPES = {
+    "LEAID": str,
+    "NCESSCH": str,
+    "STATEFIPS": str,
+    "FIPST": str,
+    "CONUM": str,
+    "LZIP": str,
+    "MZIP": str,
+    "LZIP4": str,
+    "MZIP4": str,
+    "ST_LEAID": str,
+}
 
 
 class NCESFiles:
@@ -137,52 +157,63 @@ class NCESFiles:
 
     # ── District-level CCD loaders ────────────────────────────────────
 
-    def load_ccd_directory(self, school_year: str) -> pd.DataFrame:
+    def load_ccd_directory(
+        self, school_year: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         _, end = self._parse_school_year(school_year)
-        url = CCD_DIRECTORY_URL.format(end_2digit=str(end)[-2:])
+        url = url_override or CCD_DIRECTORY_URL.format(end_2digit=str(end)[-2:])
         path = self._download_zip(url, f"ccd_lea_directory_{school_year}")
-        return pd.read_csv(path, dtype={"LEAID": str, "STATEFIPS": str}, low_memory=False)
+        return pd.read_csv(path, dtype=_CCD_STR_DTYPES, low_memory=False)
 
-    def load_ccd_nonfiscal(self, school_year: str) -> pd.DataFrame:
+    def load_ccd_nonfiscal(
+        self, school_year: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         _, end = self._parse_school_year(school_year)
-        url = CCD_NONFISCAL_URL.format(end_2digit=str(end)[-2:])
+        url = url_override or CCD_NONFISCAL_URL.format(end_2digit=str(end)[-2:])
         path = self._download_zip(url, f"ccd_lea_nonfiscal_{school_year}")
-        return pd.read_csv(path, dtype={"LEAID": str}, low_memory=False)
+        return pd.read_csv(path, dtype=_CCD_STR_DTYPES, low_memory=False)
 
-    def load_ccd_finance(self, school_year: str) -> pd.DataFrame:
+    def load_ccd_finance(
+        self, school_year: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         _, end = self._parse_school_year(school_year)
-        url = CCD_F33_URL.format(end_2digit=str(end)[-2:])
+        url = url_override or CCD_F33_URL.format(end_2digit=str(end)[-2:])
         path = self._download_zip(url, f"ccd_lea_finance_{school_year}")
-        return pd.read_csv(path, dtype={"LEAID": str}, low_memory=False)
+        return pd.read_csv(path, dtype=_CCD_STR_DTYPES, low_memory=False)
 
     # ── School-level CCD loaders ─────────────────────────────────────
 
-    def load_ccd_school_directory(self, school_year: str) -> pd.DataFrame:
+    def load_ccd_school_directory(
+        self, school_year: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         _, end = self._parse_school_year(school_year)
-        url = CCD_SCHOOL_DIRECTORY_URL.format(end_2digit=str(end)[-2:])
+        url = url_override or CCD_SCHOOL_DIRECTORY_URL.format(end_2digit=str(end)[-2:])
         path = self._download_zip(url, f"ccd_sch_directory_{school_year}")
-        return pd.read_csv(
-            path,
-            dtype={"NCESSCH": str, "LEAID": str, "STATEFIPS": str},
-            low_memory=False,
-        )
+        return pd.read_csv(path, dtype=_CCD_STR_DTYPES, low_memory=False)
 
-    def load_ccd_school_nonfiscal(self, school_year: str) -> pd.DataFrame:
+    def load_ccd_school_nonfiscal(
+        self, school_year: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         _, end = self._parse_school_year(school_year)
-        url = CCD_SCHOOL_NONFISCAL_URL.format(end_2digit=str(end)[-2:])
+        url = url_override or CCD_SCHOOL_NONFISCAL_URL.format(end_2digit=str(end)[-2:])
         path = self._download_zip(url, f"ccd_sch_nonfiscal_{school_year}")
-        return pd.read_csv(path, dtype={"NCESSCH": str, "LEAID": str}, low_memory=False)
+        return pd.read_csv(path, dtype=_CCD_STR_DTYPES, low_memory=False)
 
     # ── EDGE per-district demographics ───────────────────────────────
 
-    def load_edge_district_demographics(self, acs_endpoint: str) -> pd.DataFrame:
+    def load_edge_district_demographics(
+        self, acs_endpoint: str, url_override: Optional[str] = None
+    ) -> pd.DataFrame:
         """Load EDGE per-school-district demographic estimates.
 
         `acs_endpoint` is the ACS 5-year endpoint range like "2018-22".
         Returns a DataFrame with LEAID + the EDGE demographic variables.
-        Unlike CCD files, EDGE is a direct CSV (no zip).
+        Unlike CCD files, EDGE is a direct CSV (no zip). Pass `url_override`
+        to use an exact published URL when the built-in pattern changes.
         """
-        url = EDGE_DISTRICT_DEMOGRAPHICS_URL.format(acs_endpoint=acs_endpoint)
+        url = url_override or EDGE_DISTRICT_DEMOGRAPHICS_URL.format(
+            acs_endpoint=acs_endpoint
+        )
         cache_name = f"edge_district_{acs_endpoint}"
         csv_path = self.cache_dir / f"{cache_name}.csv"
         if not csv_path.exists():

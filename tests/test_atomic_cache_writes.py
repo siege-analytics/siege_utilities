@@ -26,14 +26,14 @@ def test_soi_interrupted_download_is_not_cached(tmp_path, monkeypatch):
     get = MagicMock(return_value=response)
     monkeypatch.setattr("siege_utilities.economic.irs.soi.requests.get", get)
     downloader = IRSSOIFiles(cache_dir=tmp_path, timeout=5)
-    csv_path = tmp_path / "2020_tx_soi.csv"
+    csv_path = tmp_path / "2020_zpallagi.csv"
 
     with pytest.raises(requests.exceptions.ChunkedEncodingError):
-        downloader.download(2020, "tx")
+        downloader.download(2020)
 
     assert not csv_path.exists()
     assert list(tmp_path.iterdir()) == []
-    assert downloader.download(2020, "tx") == csv_path
+    assert downloader.download(2020) == csv_path
     assert get.call_count == 2
     assert csv_path.read_bytes() == b"ZIPCODE,N1\n78701,100\n78702,200\n"
 
