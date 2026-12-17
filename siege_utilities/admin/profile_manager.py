@@ -4,9 +4,12 @@ Handles default locations, custom locations, and profile migration.
 """
 
 import logging
+import os
 import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional, Dict, List, Tuple
+from ..config._home import _home_directory
 from ..config.enhanced_config import (
     UserProfile, ClientProfile,
     save_user_profile,
@@ -32,14 +35,16 @@ PROFILE_LOCATIONS: Dict[str, Path] = {}
 
 def get_default_profile_location() -> Path:
     """
-    Get the default profile location (project-local profiles directory).
-    
+    Get the default profile location.
+
+    This is the library's user config directory (``~/.siege_utilities/profiles``,
+    the same tree :mod:`siege_utilities.config.enhanced_config` saves profiles
+    under), never the installed package tree. Resolving it creates nothing.
+
     Returns:
         Path to the default profiles directory
     """
-    # Get the siege_utilities package root
-    package_root = Path(__file__).parent.parent.parent
-    return package_root / "profiles"
+    return _home_directory() / ".siege_utilities" / "profiles"
 
 def get_profile_location(profile_type: str = "default") -> Path:
     """
@@ -88,34 +93,29 @@ def list_profile_locations() -> Dict[str, Path]:
 def validate_profile_location(location: Path) -> bool:
     """
     Validate that a profile location is usable.
-    
+
+    This is a side-effect-free predicate: it creates no directories, writes no
+    files, and never overwrites anything at ``location``. An existing location
+    is valid when it is a writable directory; a non-existent one is valid when
+    its parent exists and is writable (so the directory can be created later).
+
     Args:
         location: Path to validate
-    
+
     Returns:
         True if location is valid, False otherwise
     """
     try:
-        # Check if it's a valid path
         location = Path(location).resolve()
-        
-        # Check if parent directory exists and is writable
-        parent = location.parent
-        if not parent.exists():
-            return False
-        
-        # Try to create the directory if it doesn't exist
-        location.mkdir(parents=True, exist_ok=True)
-        
-        # Test write permissions
-        test_file = location / ".write_test"
-        test_file.write_text("test")
-        test_file.unlink()
-        
-        return True
     except OSError as e:
         log.debug(f"Profile location validation failed: {e}")
         return False
+
+    if location.exists():
+        return location.is_dir() and os.access(location, os.W_OK | os.X_OK)
+
+    parent = location.parent
+    return parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
 
 def create_default_profiles(profile_location: Optional[Path] = None) -> Tuple[UserProfile, List[ClientProfile]]:
     """
@@ -222,11 +222,18 @@ def migrate_profiles(
     if not source_location.exists():
         raise FileNotFoundError(f"Source location does not exist: {source_location}")
     
-    # Create backup if requested and target exists
+    # Create a timestamped backup if requested and target exists. Each backup
+    # gets a unique name so a previous backup is never destroyed, and the copy
+    # happens before anything at the target is overwritten.
     if backup and target_location.exists():
-        backup_location = target_location.parent / f"{target_location.name}.backup"
-        if backup_location.exists():
-            shutil.rmtree(backup_location)
+        stamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        backup_location = target_location.parent / f"{target_location.name}.backup-{stamp}"
+        suffix = 1
+        while backup_location.exists():
+            backup_location = (
+                target_location.parent / f"{target_location.name}.backup-{stamp}-{suffix}"
+            )
+            suffix += 1
         shutil.copytree(target_location, backup_location)
         log.info(f"Created backup at {backup_location}")
     
