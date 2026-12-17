@@ -126,6 +126,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headline total was N× too large and every leader's share was 1/N of its
   true value (#1611). The headline now uses one breakdown's total and each
   leader's share is computed against its own frame's total.
+- The timezone loader swapped standard/DST offsets for every DST-observing
+  *southern*-hemisphere zone (#1624). `_lookup_offset` assumed January is
+  standard time and July is DST, which is only true in the northern
+  hemisphere; it now identifies standard time by `dst() == 0` and follows
+  `vintage_year`. The hard-coded `Australia/Sydney` row is corrected to
+  `(10.0, 11.0, True)`. `TimezoneGeometry.__str__` no longer raises
+  `ValueError` for a 0.0 offset (UTC, Europe/London in winter) or a None
+  offset.
 - `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
   alone, so a result fetched with `country_codes="us"`, or from one server,
   was returned for a later `country_codes="ca"` call or for a different
