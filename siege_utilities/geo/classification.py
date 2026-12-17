@@ -7,7 +7,7 @@ as the primary backend; when it is not, numpy implementations use the same
 upper-inclusive bin convention: a value on an interior edge belongs to the
 lower bin. Natural-break edges are class maxima in both backends.
 
-Backend dispatch (in priority order):
+Small natural-breaks inputs use NumPy for numerical accuracy. Otherwise:
 1. **mapclassify** — PySAL's mapclassify library (when installed)
 2. **numpy** — pure-numpy implementations (always available)
 """
@@ -91,6 +91,10 @@ def _natural_break_edges(minimum: float, upper_bounds: np.ndarray) -> np.ndarray
     """Prepend a lower edge without merging a class containing only the minimum."""
     lower = np.nextafter(minimum, -np.inf) if minimum == upper_bounds[0] else minimum
     return np.concatenate([[lower], upper_bounds])
+
+
+# Bound the quadratic float64 partition on the optional-backend path.
+_EXACT_JENKS_MAX_VALUES = 128
 
 
 def _classify_natural_breaks(values: np.ndarray, k: int) -> tuple[np.ndarray, int]:
@@ -245,7 +249,7 @@ _MC_SCHEME_MAP = {
     "quantiles": "Quantiles",
     "equal_interval": "EqualInterval",
     # "natural_breaks" is documented as Fisher-Jenks (see AVAILABLE_SCHEMES) and
-    # the numpy fallback aliases the two. Use the exact FisherJenks classifier
+    # the numpy fallback aliases the two. Use the FisherJenks classifier
     # for both -- mapclassify's "NaturalBreaks" is a k-means approximation that
     # produces suboptimal, non-aliased breaks.
     "natural_breaks": "FisherJenks",
@@ -268,6 +272,7 @@ def _classify_with_mapclassify(
             f"Available: {sorted(_MC_SCHEME_MAP.keys())}"
         )
 
+    backend = "mapclassify"
     cls = getattr(_mc, mc_name)
     if scheme in ("percentiles", "boxplot"):
         classifier = cls(values)
@@ -282,6 +287,7 @@ def _classify_with_mapclassify(
         upper = np.asarray(classifier.bins, dtype=float)
         if len(upper) != k or np.any(np.diff(upper) <= 0):
             breaks, _ = _classify_natural_breaks(values, k)
+            backend = "numpy"
         else:
             breaks = _natural_break_edges(values.min(), upper)
     else:
@@ -297,7 +303,7 @@ def _classify_with_mapclassify(
         breaks=breaks,
         k=actual_k,
         scheme=scheme,
-        backend="mapclassify",
+        backend=backend,
     )
 
 
@@ -313,6 +319,10 @@ def classify_series(
     """Classify numeric values into k bins using the named scheme.
 
     Backend dispatch: mapclassify (when installed) → pure numpy.
+    Natural breaks (both aliases) uses the float64 NumPy partition for up to
+    128 finite values, even with mapclassify installed. Above that budget,
+    mapclassify may give suboptimal breaks for offset data. Malformed edges
+    still trigger the NumPy fallback, which takes O(k * n**2) time.
     Bins are upper-inclusive: a value equal to an interior break belongs to
     the lower bin. NaN and positive/negative infinity are missing (bin -1)
     and do not contribute to break calculations.
@@ -359,18 +369,20 @@ def classify_series(
         )
         k = len(clean)
 
-    if scheme in ("natural_breaks", "fisher_jenks"):
+    natural_breaks = scheme in ("natural_breaks", "fisher_jenks")
+    if natural_breaks:
         k = min(k, n_unique)
 
-    if _MAPCLASSIFY_AVAILABLE and scheme in _MC_SCHEME_MAP:
+    exact_jenks = natural_breaks and len(clean) <= _EXACT_JENKS_MAX_VALUES
+    if _MAPCLASSIFY_AVAILABLE and scheme in _MC_SCHEME_MAP and not exact_jenks:
         try:
             result = _classify_with_mapclassify(clean, scheme, k)
             full_bins = np.full(len(arr), -1, dtype=np.intp)
             full_bins[~missing_mask] = result.bins
             result.bins = full_bins
             log.info(
-                "Classified %d values into %d bins (scheme=%s, backend=mapclassify)",
-                len(clean), result.k, scheme,
+                "Classified %d values into %d bins (scheme=%s, backend=%s)",
+                len(clean), result.k, scheme, result.backend,
             )
             return result
         except Exception as exc:

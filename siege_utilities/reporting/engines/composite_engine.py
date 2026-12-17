@@ -84,10 +84,17 @@ class CompositeChartMixin:
             magnitude_key: Dict key to read magnitude from.
 
         Returns:
-            ReportLab Image object.
+            ReportLab Image object. When matplotlib or numpy is unavailable,
+            the placeholder chart naming the missing package is returned
+            instead (the diagram needs ``numpy.linspace`` to lay out nodes), as
+            the other chart paths do; it never raises on a missing dependency.
         """
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if np is None:
+            # numpy is imported under the pandas guard; without it np.linspace
+            # below would raise AttributeError on None (#2079).
+            return self._create_placeholder_chart(width, height, missing="numpy")
 
         try:
             if not sources:

@@ -382,6 +382,16 @@ _register_lazy([
     'export_branding_config', 'import_branding_config', 'export_chart_type_config',
 ], '.reporting', deps=['matplotlib', 'reportlab'])
 
+# Theming layer is pydantic-only (no matplotlib/reportlab), so it stays
+# importable in core-only installs.
+_register_lazy(['Theme', 'get_theme', 'list_themes'], '.reporting.theming')
+
+# Design-asset registry (pydantic + pyyaml only; resolves a Theme's logo /
+# brand-mark asset keys to local files). Core-only safe, like the theming layer.
+_register_lazy(
+    ['AssetRegistry', 'get_asset', 'list_assets'], '.reporting.theming.assets'
+)
+
 _register_lazy(['ChartTypeRegistry'], '.reporting.chart_types', deps=['matplotlib'])
 _register_lazy(['PollingAnalyzer'], '.reporting.analytics.polling_analyzer', deps=['matplotlib'])
 
@@ -391,6 +401,8 @@ _register_lazy([
     'create_marker_map', 'create_flow_map', 'create_dashboard', 'create_facet_grid',
     'RenderSpec',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
 ], '.reporting.chart_generator', deps=['matplotlib'])  # seaborn is optional (#2041)
 
 # ── Runtime guard (stdlib-only, always importable) ────────────────
@@ -587,19 +599,32 @@ __all__ = [
     'create_dashboard',
     'create_dataframe_summary_charts',
     'create_facet_grid',
+    'create_dot_plot',
     'create_flow_map',
     'create_heatmap',
+    'create_histogram',
     'create_line_chart',
     'create_marker_map',
     'create_pie_chart',
     'create_powerpoint_generator',
     'create_report_generator',
     'create_scatter_plot',
+    'create_sparkline',
+    'create_status_panel',
+    'create_status_strip',
     'export_branding_config',
     'export_chart_type_config',
     'generate_chart_from_dataframe',
     'get_report_output_directory',
     'import_branding_config',
+    # theming layer (pydantic-only; see .reporting.theming)
+    'Theme',
+    'get_theme',
+    'list_themes',
+    # design-asset registry (see .reporting.theming.assets)
+    'AssetRegistry',
+    'get_asset',
+    'list_assets',
     # databricks (18 symbols, batch 3)
     # NOTE: `quote_ident` is intentionally not a top-level symbol.
     # Both `.databricks.lakehouse_federation` and `.trino.federation`

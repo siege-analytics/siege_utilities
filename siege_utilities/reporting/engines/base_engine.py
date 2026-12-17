@@ -13,6 +13,7 @@ from .._markup import _escape_paragraph
 
 if TYPE_CHECKING:
     import geopandas as gpd
+    from matplotlib.transforms import BboxBase
 
 # Core plotting libraries. seaborn is optional styling only: it is guarded
 # separately so a missing seaborn never disables matplotlib (#2041).
@@ -104,10 +105,16 @@ __all__ = [
 class BaseChartEngine:
     """Core infrastructure: init, colors, styling, scaling, save helpers."""
 
+    #: Output modes for matplotlib charts. ``"reportlab"`` (default) returns a
+    #: ReportLab ``Image`` for PDF embedding and needs reportlab; the others
+    #: return the chart without reportlab (#1147).
+    IMAGE_OUTPUTS = ("reportlab", "png", "data_url", "figure")
+
     def __init__(self, branding_config: Optional[Dict[str, Any]] = None,
                  output_dir: Optional[Path] = None,
                  max_chart_width: Optional[float] = None,
-                 max_chart_height: Optional[float] = None):
+                 max_chart_height: Optional[float] = None,
+                 image_output: str = "reportlab"):
         """
         Initialize the chart generator.
 
@@ -121,7 +128,19 @@ class BaseChartEngine:
             max_chart_height: Maximum chart height in inches for ReportLab output.
                               When set, charts taller than this are uniformly scaled
                               down to fit.  ``None`` disables height clamping.
+            image_output: How matplotlib charts are returned (#1147). ``"reportlab"``
+                          (default) returns a ReportLab ``Image`` and requires
+                          reportlab; ``"png"`` returns raw PNG bytes, ``"data_url"``
+                          a ``data:image/png;base64,...`` string, and ``"figure"`` the
+                          live matplotlib ``Figure`` (caller closes it). The last
+                          three never import reportlab, so a web/non-PDF consumer
+                          can render charts without the PDF dependency.
         """
+        if image_output not in self.IMAGE_OUTPUTS:
+            raise ValueError(
+                f"image_output must be one of {self.IMAGE_OUTPUTS}, got {image_output!r}"
+            )
+        self.image_output = image_output
         self.branding_config = branding_config or {}
         self.output_dir = Path(output_dir) if output_dir is not None else Path.home() / ".siege_utilities"
         self.max_chart_width = max_chart_width
@@ -256,23 +275,37 @@ class BaseChartEngine:
         """Save a Folium map to *self.output_dir* and return a placeholder chart.
 
         Consolidates the identical mkdir → save → log → placeholder pattern
-        used by every Folium-based method.
+        used by every Folium-based method. Folium maps are interactive HTML, so
+        a static report (PDF/slides) cannot embed the map itself; the returned
+        image is a labelled placeholder that points a reader at the saved HTML
+        file. The placeholder is detectable so callers can tell it from a real
+        map (#1937): ``img.su_is_placeholder`` is ``True``, ``img.su_interactive_map``
+        holds the file name and ``img.su_interactive_map_path`` the full path.
+        The label shown to a reader names the file only, never an absolute local
+        path (which is meaningless in a shared report).
 
         Args:
             folium_map: A ``folium.Map`` instance.
             filename: File name (e.g. ``"temp_choropleth_map.html"``).
-            label: Human-readable label shown in the placeholder image.
+            label: Human-readable label for the map (e.g. ``"Marker Map"``).
             width: Placeholder chart width (inches).
             height: Placeholder chart height (inches).
 
         Returns:
-            ReportLab Image placeholder.
+            ReportLab Image placeholder pointing at the saved interactive HTML
+            map; detect it via ``img.su_is_placeholder``.
         """
         map_path = self.output_dir / filename
         map_path.parent.mkdir(parents=True, exist_ok=True)
         folium_map.save(str(map_path))
-        log.info(f"{label} saved to {map_path}")
-        return self._create_placeholder_chart(width, height, f"{label} — saved to {map_path}")
+        log.info(f"{label}: interactive map saved to {map_path}; "
+                 f"the report shows a placeholder pointing at {filename}")
+        placeholder = self._create_placeholder_chart(
+            width, height, f"{label}\nInteractive map — open {filename}")
+        placeholder.su_is_placeholder = True
+        placeholder.su_interactive_map = filename
+        placeholder.su_interactive_map_path = str(map_path)
+        return placeholder
 
     def save_figure_as_vector(self, fig, output_path: Union[str, Path],
                               fmt: str = 'svg') -> Path:
@@ -307,7 +340,8 @@ class BaseChartEngine:
                                        max_width: Optional[float] = None,
                                        max_height: Optional[float] = None,
                                        vector_export_path: Optional[Union[str, Path]] = None,
-                                       vector_format: str = 'svg') -> Image:
+                                       vector_format: str = 'svg',
+                                       *, bbox_inches: Optional['BboxBase'] = None) -> Image:
         """
         Convert matplotlib figure to ReportLab Image with size optimization.
 
@@ -323,15 +357,25 @@ class BaseChartEngine:
             max_height: Per-call max height override for ``_scale_dimensions``.
             vector_export_path: If provided, save a vector copy to this path.
             vector_format: Format for vector export (``'svg'``, ``'eps'``, ``'pdf'``).
+            bbox_inches: Optional explicit PNG export bounds in figure inches.
 
         Returns:
-            ReportLab Image object
+            By default a ReportLab ``Image``. When this engine's ``image_output``
+            is ``"png"`` the raw PNG bytes are returned, ``"data_url"`` a
+            ``data:image/png;base64,...`` string, and ``"figure"`` the live
+            matplotlib ``Figure`` (the caller owns and closes it). Only the
+            default ``"reportlab"`` path imports reportlab (#1147).
         """
-        _require_reportlab()
+        output = getattr(self, "image_output", "reportlab")
         try:
             # Save vector copy if requested (before closing the figure)
             if vector_export_path is not None:
                 self.save_figure_as_vector(fig, vector_export_path, fmt=vector_format)
+
+            # "figure" mode hands back the live Figure without rendering or
+            # closing it, and never needs reportlab.
+            if output == "figure":
+                return fig
 
             # Use high DPI for crisp, professional quality
             optimal_dpi = self.default_dpi
@@ -339,7 +383,8 @@ class BaseChartEngine:
             # Save figure to bytes buffer with optimized settings
             img_buffer = io.BytesIO()
             fig.savefig(img_buffer, format='png', dpi=optimal_dpi,
-                       facecolor='white', edgecolor='none', pad_inches=0.1)
+                       facecolor='white', edgecolor='none', pad_inches=0.1,
+                       bbox_inches=bbox_inches)
             img_buffer.seek(0)
 
             # Check if image is still too large
@@ -348,17 +393,31 @@ class BaseChartEngine:
                 log.warning(f"Image size {img_size/1024/1024:.1f}MB exceeds limit, reducing quality")
                 img_buffer.seek(0)
                 fig.savefig(img_buffer, format='png', dpi=100,
-                           facecolor='white', edgecolor='none', pad_inches=0.1)
+                           facecolor='white', edgecolor='none', pad_inches=0.1,
+                           bbox_inches=bbox_inches)
                 img_buffer.seek(0)
 
+            png_bytes = img_buffer.getvalue()
+
             # Encode as base64
-            img_data = base64.b64encode(img_buffer.getvalue()).decode()
+            img_data = base64.b64encode(png_bytes).decode()
 
             # Create data URL
             data_url = f"data:image/png;base64,{img_data}"
 
             # Close the figure to free memory
             plt.close(fig)
+
+            # Raster-only output modes return here without importing reportlab,
+            # so a web/non-PDF consumer can render charts without reportlab.
+            if output == "png":
+                return png_bytes
+            if output == "data_url":
+                return data_url
+
+            # Default "reportlab" path: wrap the rendered PNG in a ReportLab
+            # Image for PDF embedding.
+            _require_reportlab()
 
             # Auto-scale to fit within max bounds (if configured)
             scaled_w, scaled_h = self._scale_dimensions(
