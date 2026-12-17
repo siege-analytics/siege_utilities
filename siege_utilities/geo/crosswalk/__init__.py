@@ -76,6 +76,7 @@ from .crosswalk_processor import (
     CrosswalkProcessor,
     # Main functions
     apply_crosswalk,
+    apply_crosswalk_chain,
     normalize_to_year,
     # Analysis functions
     identify_boundary_changes,
@@ -101,6 +102,7 @@ __all__ = [
     # Processor
     'CrosswalkProcessor',
     'apply_crosswalk',
+    'apply_crosswalk_chain',
     'normalize_to_year',
     # Analysis
     'identify_boundary_changes',
