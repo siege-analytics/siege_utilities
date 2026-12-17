@@ -418,7 +418,12 @@ class TestCensusAPIResponseNormalization:
 
         result = CensusAPI._convert_numeric_columns(raw)
 
-        assert result[variable].isna().all()
+        if variable.endswith('M'):
+            # -555555555 in an MOE is a controlled estimate: its MOE is 0 (#1403).
+            expected = [0.0 if value == -555555555 else float('nan') for value in self.JAM_VALUES]
+            pd.testing.assert_series_equal(result[variable], pd.Series(expected, name=variable))
+        else:
+            assert result[variable].isna().all()
         assert pd.api.types.is_numeric_dtype(result[variable])
         pd.testing.assert_frame_equal(raw, original)
 
@@ -581,8 +586,13 @@ class TestCensusAPIResponseNormalization:
 
         api_result, bulk_result = self._api_and_bulk(values, tmp_path, monkeypatch)
 
+        controlled = self.JAM_VALUES.index(-555555555)
         for result in (api_result, bulk_result):
-            assert result.iloc[:9].isna().all().all(), encoding
+            assert result['B01001_001E'].iloc[:9].isna().all(), encoding
+            # -555555555 in an MOE is a controlled estimate: its MOE is 0 (#1403).
+            moe = result['B01001_001M'].iloc[:9]
+            assert moe.iloc[controlled] == 0.0, encoding
+            assert moe.drop(moe.index[controlled]).isna().all(), encoding
             assert result['B01001_001E'].iloc[9:].tolist() == [1234.0, 0.0, 12.5]
         pd.testing.assert_frame_equal(api_result, bulk_result)
 

@@ -199,6 +199,27 @@ def _validate_spatial_join_crs(left: Any, right: Any) -> None:
 # ABC
 # ---------------------------------------------------------------------------
 
+def _reattach_target_labels(labels: Any, totals: Any, out_col: str) -> Any:
+    """Attach apportioned totals to their targets' attribute columns.
+
+    ``labels`` holds the target attribute columns in target order; ``totals``
+    is indexed by target position. Targets without a total (no overlap) get
+    no row. Rows are ordered as the former ``groupby`` ordered its groups,
+    using pandas' own group ordering, so mixed int/str labels sort as before
+    (numbers first) instead of raising; nulls come last and ties keep target
+    order (#1527).
+    """
+    import numpy as np
+
+    result = labels.iloc[totals.index.to_numpy()].reset_index(drop=True)
+    result[out_col] = totals.to_numpy()
+    label_cols = [c for c in result.columns if c != out_col]
+    if label_cols:
+        rank = result.groupby(label_cols, sort=True, dropna=False, observed=True).ngroup()
+        result = result.iloc[np.argsort(rank.to_numpy(), kind="stable")].reset_index(drop=True)
+    return result
+
+
 class DataFrameEngine(ABC):
     """Abstract base class for engine-agnostic DataFrame operations."""
 
@@ -742,8 +763,27 @@ class DataFrameEngine(ABC):
         without ``crs`` on them raises; with a projected default configured
         (for example EPSG:5070) the call runs in that CRS. The result is a
         table of target attributes and apportioned values.
+
+        The result has one row per target that overlaps a source: the
+        target's attribute columns, unchanged and including nulls, followed by
+        ``apportioned_<weight_col>``. Targets are identified by position, so
+        targets with identical attributes stay separate, and column names
+        shared with the source (such as ``GEOID`` or ``weight_col``) are kept
+        as target labels. Targets with no overlap are omitted; with categorical
+        target columns this includes unused categories and combinations, which
+        the former groupby returned as zero-valued rows. Rows are ordered by the
+        target attributes as the former groupby ordered them, nulls last.
+
+        The returned total is checked against the total of the overlay pieces
+        before aggregation, and a mismatch beyond float tolerance logs a
+        warning with both values. It catches weight lost or duplicated while
+        aggregating or re-attaching target labels; it does not check the
+        apportioning formula. A target column already
+        named ``apportioned_<weight_col>`` raises ``ValueError``.
         """
         import geopandas as gpd
+        import numpy as np
+        import pandas as pd
 
         src = self._operation_frame(source_polys, source_geom, crs)
         tgt = self._operation_frame(target_polys, target_geom, crs)
@@ -765,18 +805,46 @@ class DataFrameEngine(ABC):
             )
             src = src.loc[~zero_area_src].copy()
 
-        # Compute intersection. We carry _src_area through so the ratio
-        # computation doesn't have to re-index against the original src.
-        overlay = gpd.overlay(src, tgt, how="intersection")
-        overlay["_isect_area"] = overlay.geometry.area
-        overlay["_ratio"] = overlay["_isect_area"] / overlay["_src_area"]
-        overlay[f"apportioned_{weight_col}"] = overlay[weight_col] * overlay["_ratio"]
+        out_col = f"apportioned_{weight_col}"
+        label_cols = [c for c in tgt.columns if c not in (target_geom, tgt.geometry.name)]
+        if out_col in label_cols:
+            raise ValueError(
+                f"apportion: target_polys already has a column named {out_col!r}; "
+                "rename it before apportioning"
+            )
 
-        # Aggregate by target
-        tgt_id_cols = [c for c in tgt.columns if c != target_geom]
-        return overlay.groupby(tgt_id_cols).agg(
-            {f"apportioned_{weight_col}": "sum"}
-        ).reset_index()
+        # Overlay only private columns, so no name is shared between the
+        # sides (gpd.overlay would suffix GEOID or weight_col as _1/_2), and
+        # identify each target by its position (#1527). Target attributes are
+        # pass-through labels: grouping by them dropped every target with a
+        # null attribute and merged targets with identical attributes.
+        src_slim = gpd.GeoDataFrame(
+            {"_src_weight": src[weight_col].to_numpy(), "_src_area": src["_src_area"].to_numpy()},
+            geometry=src.geometry.to_numpy(), crs=src.crs,
+        )
+        tgt_slim = gpd.GeoDataFrame(
+            {"_tgt_pos": range(len(tgt))}, geometry=tgt.geometry.to_numpy(), crs=tgt.crs,
+        )
+        overlay = gpd.overlay(src_slim, tgt_slim, how="intersection")
+        overlay[out_col] = overlay["_src_weight"] * (overlay.geometry.area / overlay["_src_area"])
+        totals = overlay.groupby("_tgt_pos")[out_col].sum()
+        result = _reattach_target_labels(pd.DataFrame(tgt[label_cols]), totals, out_col)
+
+        # Integrity check: the returned total must equal the total of the
+        # overlay pieces before aggregation. A mismatch means weight was lost
+        # or duplicated while aggregating or re-attaching target labels; it
+        # does not check the apportioning formula itself.
+        pieces_total = float(overlay[out_col].sum())
+        returned_total = float(result[out_col].sum())
+        if not np.isclose(returned_total, pieces_total, rtol=1e-9, atol=1e-9):
+            _log.warning(
+                "apportion: returned %s total %r differs from the overlay pieces' "
+                "total %r; weight was lost or duplicated while aggregating or "
+                "re-attaching target labels.",
+                out_col, returned_total, pieces_total,
+            )
+
+        return result
 
     def nearest(
         self,

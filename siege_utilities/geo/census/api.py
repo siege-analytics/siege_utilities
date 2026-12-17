@@ -483,7 +483,7 @@ class CensusAPI:
                 if _ACS_ESTIMATE_OR_MOE.fullmatch(str(col)):
                     # By value after parsing, so padded, decimal and
                     # scientific encodings of a jam value are masked too.
-                    parsed = _mask_acs_sentinels(parsed)
+                    parsed = _mask_acs_sentinels(parsed, col)
                 df[col] = parsed
             except (ValueError, TypeError) as exc:
                 log.warning(
