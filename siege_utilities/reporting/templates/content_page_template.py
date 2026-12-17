@@ -375,7 +375,20 @@ def create_content_page(canvas_obj: "canvas.Canvas",
             {'type': 'bullets', 'items': ['Item 1', 'Item 2']},
             {'type': 'spacing', 'points': 20}
         ]
+
+    Raises:
+        ValueError: If a section has any other ``type``. Every section is
+            checked before anything is drawn.
     """
+    known_types = ('title', 'paragraph', 'table', 'bullets', 'spacing')
+    for section in content_sections:
+        section_type = section.get('type', '')
+        if section_type not in known_types:
+            raise ValueError(
+                f"Unknown content section type: {section_type!r}; expected one of "
+                f"{', '.join(map(repr, known_types))}"
+            )
+
     template = ContentPageTemplate(canvas_obj, page_size)
     template.start_page(page_title, page_number, section_name)
     

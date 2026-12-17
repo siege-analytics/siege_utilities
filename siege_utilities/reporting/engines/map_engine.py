@@ -206,10 +206,29 @@ class MapChartMixin:
 
             ) from e
 
+    @staticmethod
+    def _to_wgs84(gdf: 'gpd.GeoDataFrame') -> 'gpd.GeoDataFrame':
+        """Return ``gdf`` reprojected to EPSG:4326 for Folium/Leaflet.
+
+        Folium and Leaflet expect WGS84 longitude/latitude. GeoPandas'
+        ``to_json()`` does *not* reproject (``to_wgs84=False`` by default), so a
+        projected GeoDataFrame (e.g. Albers EPSG:5070) would be emitted in
+        metres and the map centred on metre bounds read as lat/lon (#1549).
+        A GeoDataFrame with no declared CRS is assumed to be in degrees already
+        and returned unchanged, with a warning.
+        """
+        if gdf.crs is None:
+            log.warning(
+                "GeoDataFrame has no CRS; assuming it is already EPSG:4326 "
+                "(WGS84 lon/lat). Set .crs to reproject correctly."
+            )
+            return gdf
+        return gdf.to_crs(epsg=4326)
+
     def _resolve_geo_data(self, geo_data) -> Union[str, Dict]:
         """Convert geo_data argument to a format Folium accepts (GeoJSON dict or path string)."""
         if GEOPANDAS_AVAILABLE and isinstance(geo_data, gpd.GeoDataFrame):
-            return json.loads(geo_data.to_json())
+            return json.loads(self._to_wgs84(geo_data).to_json())
         if isinstance(geo_data, (str, Path)):
             return str(geo_data)
         if isinstance(geo_data, dict):
@@ -560,6 +579,19 @@ class MapChartMixin:
             # Create figure with very conservative sizing to prevent ReportLab crashes
             fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
 
+            # Polygons that did not join a data row (e.g. a leading-zero FIPS
+            # mismatch) have NaN in the classified column. Without missing_kwds
+            # GeoPandas simply does not draw them, so the map looks complete
+            # while silently omitting units (#1540). Draw them in a "no data"
+            # style and warn with a count.
+            unmatched = int(merged[f'{value_column}_classified'].isna().sum())
+            if unmatched:
+                log.warning(
+                    "create_advanced_choropleth: %d of %d polygons had no "
+                    "matching data for %r and are drawn as 'No data'.",
+                    unmatched, len(merged), value_column,
+                )
+
             # Create choropleth
             merged.plot(
                 column=f'{value_column}_classified',
@@ -569,7 +601,16 @@ class MapChartMixin:
                 edgecolor='black',
                 ax=ax,
                 legend=False,
+                missing_kwds={
+                    'color': '#d9d9d9',
+                    'edgecolor': 'black',
+                    'linewidth': 0.5,
+                },
             )
+            # The legend shows the data ranges only (the #1535 contract);
+            # unmatched polygons are made visible by the grey missing_kwds
+            # fill and reported through the warning above, not by a legend
+            # entry, so the data-class count stays exactly ``class_count``.
             ax.legend(handles=legend_handles, title=value_column)
 
             # Add title and remove axes
@@ -1112,6 +1153,13 @@ class MapChartMixin:
             # Apply bivariate classification using existing helpers
             color_matrix = self._create_bivariate_color_matrix(color_scheme)
             gdf = self._apply_bivariate_colors(gdf, value_column1, value_column2, color_matrix)
+
+            # Reproject to WGS84 before computing the centre or serializing:
+            # Leaflet reads coordinates as lon/lat degrees, so a projected CRS
+            # (e.g. EPSG:5070 metres) would misplace both the layer and the
+            # view centre (#1549).
+            if GEOPANDAS_AVAILABLE and isinstance(gdf, gpd.GeoDataFrame):
+                gdf = self._to_wgs84(gdf)
 
             # Build a color lookup keyed by index for the style_function
             color_lookup = gdf['bivariate_color'].to_dict()

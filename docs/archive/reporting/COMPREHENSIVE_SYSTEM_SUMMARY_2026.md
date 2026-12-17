@@ -160,7 +160,6 @@ report_content = report_gen.add_map_section(
     report_content,
     "Regional Analysis",
     [bivariate_map],
-    map_type="bivariate_choropleth"
 )
 
 # Generate PDF
