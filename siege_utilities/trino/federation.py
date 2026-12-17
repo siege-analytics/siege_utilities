@@ -79,7 +79,11 @@ def build_trino_federation_view_sql(
             sides).
 
     Returns:
-        A single SQL statement ending in ``;``.
+        A single SQL statement with NO trailing ``;`` — Trino's client/REST
+        protocol (the ``trino`` Python client, JDBC, SQLAlchemy, Airflow's
+        TrinoOperator) rejects a trailing semicolon (``mismatched input ';'``);
+        only the interactive CLI strips it. Join with ``;\\n`` for script output
+        (#1609).
 
     Example:
         >>> build_trino_federation_view_sql(
@@ -89,7 +93,7 @@ def build_trino_federation_view_sql(
         ...     postgres_catalog="postgresql",
         ...     source_schema="public",
         ... )
-        'CREATE OR REPLACE VIEW "iceberg"."analytics"."persons" AS\\nSELECT * FROM "postgresql"."public"."persons";'
+        'CREATE OR REPLACE VIEW "iceberg"."analytics"."persons" AS\\nSELECT * FROM "postgresql"."public"."persons"'
     """
     resolved_source = source_table or target_view
     validate_sql_identifier(target_catalog, "target_catalog")
@@ -102,7 +106,7 @@ def build_trino_federation_view_sql(
     source_fq = _join_fq([postgres_catalog, source_schema, resolved_source])
     return (
         f"CREATE OR REPLACE VIEW {target_fq} AS\n"
-        f"SELECT * FROM {source_fq};"
+        f"SELECT * FROM {source_fq}"
     )
 
 
@@ -135,7 +139,6 @@ def build_trino_schema_and_view_sync_sql(
     statements: List[str] = [
         "CREATE SCHEMA IF NOT EXISTS "
         + _join_fq([target_catalog, target_schema])
-        + ";"
     ]
     for table in tables:
         statements.append(
