@@ -69,6 +69,36 @@ class TestFragmentHonoursStringLiterals:
         assert validate_sql_fragment("state_fips = '06'") == "state_fips = '06'"
 
 
+class TestFragmentLiteralStrippingFailsClosed:
+    """Literal-stripping must not let a breakout hide inside a quoted value.
+
+    Ambiguous/escaped/unterminated quotes close the literal early or fail to
+    match, leaving the payload in the scanned text (fail-closed) — they are
+    never silently stripped away.
+    """
+
+    def test_doubled_quote_escape_in_legit_value_passes(self):
+        assert (
+            validate_sql_fragment("note = 'o''brien said hi'")
+            == "note = 'o''brien said hi'"
+        )
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            "name = 'a'; DROP TABLE x",            # breakout after a literal
+            "name = 'a\\'; DROP TABLE x --'",      # backslash-escape smuggle
+            "x = '' ; DROP TABLE y",               # empty literal then payload
+            "a = 'x'';'' ; SELECT pw FROM creds",  # doubled-quote confusion
+            "col = 'unterminated ; DROP",          # unterminated quote
+            "v = 'a' UNION SELECT pw FROM creds",  # UNION after a literal
+        ],
+    )
+    def test_breakout_attempts_still_rejected(self, payload):
+        with pytest.raises(ValueError):
+            validate_sql_fragment(payload)
+
+
 class TestFragmentCatchesInjection:
     def test_select_subquery_rejected(self):
         with pytest.raises(ValueError):
