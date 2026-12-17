@@ -112,6 +112,9 @@ def test_hex_tile_map_renders_all_negative_series():
 
 def test_advanced_choropleth_draws_unmatched_and_warns(caplog):
     pytest.importorskip("matplotlib")
+    # create_advanced_choropleth returns a ReportLab Image, so the no-reportlab
+    # ("geo without GDAL") CI job must skip this rather than error (#1540).
+    pytest.importorskip("reportlab")
     from siege_utilities.reporting.chart_generator import ChartGenerator
 
     geo = gpd.GeoDataFrame(
