@@ -17,7 +17,6 @@ and is covered by ``tests/test_1993_table_fit_branding.py``.
 """
 
 import copy
-from pathlib import Path
 
 import pytest
 
