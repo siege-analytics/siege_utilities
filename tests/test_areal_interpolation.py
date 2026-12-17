@@ -97,6 +97,40 @@ class TestInterpolateExtensive:
         np.testing.assert_allclose(total, 1000.0, atol=1.0)
 
 
+    def test_high_latitude_uses_true_area_not_planar_degrees(self):
+        """#1407: overlap areas must be measured in an equal-area CRS, not in
+        EPSG:4326 degrees. A north/south split of a 30-45 degN source spans
+        equal LATITUDE height, so a planar-degree computation allocates the
+        population 50/50. In true (equal-area) terms the southern band is
+        larger (a degree of longitude shrinks toward the pole), so the south
+        must receive materially MORE than the north."""
+        from siege_utilities.geo.interpolation import interpolate_extensive
+
+        source = gpd.GeoDataFrame(
+            {"total_pop": [1000]},
+            geometry=[box(-100, 30, -99, 45)],
+            crs="EPSG:4326",
+        )
+        target = gpd.GeoDataFrame(
+            {"name": ["south", "north"]},
+            geometry=[box(-100, 30, -99, 37.5), box(-100, 37.5, -99, 45)],
+            crs="EPSG:4326",
+        )
+        result = interpolate_extensive(
+            source_gdf=source, target_gdf=target, variables=["total_pop"],
+        )
+        by_name = result.data.set_index("name")["total_pop"]
+
+        # Mass is conserved.
+        np.testing.assert_allclose(by_name.sum(), 1000.0, atol=1.0)
+        # Planar degrees would give 500/500; true area gives south > north.
+        assert by_name["south"] > by_name["north"]
+        # The separation is well beyond rounding (observed ~535/465); require a
+        # clear margin so a regression to degree-area (50/50) fails loudly.
+        assert by_name["south"] - by_name["north"] > 30.0
+        assert by_name["south"] < 560.0  # but not wildly off; still a split
+
+
 class TestInterpolateIntensive:
     """Tests for intensive (rate/density) variable interpolation."""
 
