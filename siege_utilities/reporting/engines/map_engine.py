@@ -586,13 +586,13 @@ class MapChartMixin:
                     'color': '#d9d9d9',
                     'edgecolor': 'black',
                     'linewidth': 0.5,
-                    'label': 'No data',
                 },
             )
-            legend_patches = list(legend_handles)
-            if unmatched:
-                legend_patches.append(Patch(facecolor='#d9d9d9', label='No data'))
-            ax.legend(handles=legend_patches, title=value_column)
+            # The legend shows the data ranges only (the #1535 contract);
+            # unmatched polygons are made visible by the grey missing_kwds
+            # fill and reported through the warning above, not by a legend
+            # entry, so the data-class count stays exactly ``class_count``.
+            ax.legend(handles=legend_handles, title=value_column)
 
             # Add title and remove axes
             ax.set_title(title or f"Choropleth Map: {value_column}")
