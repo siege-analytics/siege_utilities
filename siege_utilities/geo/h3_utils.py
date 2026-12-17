@@ -316,7 +316,9 @@ def h3_hex_to_boundary(hex_id: str) -> list:
         hex_id: H3 hex ID string.
 
     Returns:
-        list of (lat, lng) tuples forming the hex boundary (closed ring).
+        list of (lat, lng) tuples forming the hex boundary. This is h3's
+        open vertex list (the first vertex is NOT repeated at the end);
+        close the ring yourself if a consumer requires it.
 
     Raises:
         ImportError: If h3 is not installed.

@@ -132,12 +132,18 @@ def index_points(
                 f"index_points(grid='h3') got unexpected keyword argument(s): "
                 f"{sorted(kwargs)}"
             )
-        return h3_index_points(df, lat_col, lon_col, resolution or 8)
+        # resolution=0 (H3) is a valid continent-scale cell, so default only
+        # when it was not supplied (`is None`), never with a falsy `or`.
+        return h3_index_points(
+            df, lat_col, lon_col, resolution if resolution is not None else 8
+        )
     else:
         from .s2_utils import s2_index_points
         # Ditto for S2: 'resolution=' with grid='s2' is rejected by infer_grid,
-        # so on the S2 path resolution is None.
-        return s2_index_points(df, lat_col, lon_col, level or 12, **kwargs)
+        # so on the S2 path resolution is None. level=0 is a valid face cell.
+        return s2_index_points(
+            df, lat_col, lon_col, level if level is not None else 12, **kwargs
+        )
 
 
 def index_polygon(
@@ -183,8 +189,10 @@ def index_polygon(
     if chosen == "h3":
         from .h3_utils import h3_index_polygon
         # `level` is rejected by infer_grid when grid='h3'; resolution is
-        # the only path here.
-        return h3_index_polygon(geometry, resolution or 8)
+        # the only path here. resolution=0 is valid — default only on None.
+        return h3_index_polygon(
+            geometry, resolution if resolution is not None else 8
+        )
 
     # S2 path
     from .s2_utils import s2_index_polygon, s2_region_cover
@@ -197,5 +205,8 @@ def index_polygon(
             max_cells=max_cells if max_cells is not None else 100,
         )
     # Single-level coverage. `resolution` is rejected by infer_grid when
-    # grid='s2', so only `level` reaches here.
-    return s2_index_polygon(geometry, level or 12, refine=refine)
+    # grid='s2', so only `level` reaches here. level=0 is valid — default
+    # only on None.
+    return s2_index_polygon(
+        geometry, level if level is not None else 12, refine=refine
+    )
