@@ -36,6 +36,27 @@ def test_resolve_geo_data_reprojects_projected_crs(engine):
         assert -90 <= lat <= 90, f"latitude {lat} out of WGS84 range"
 
 
+def test_resolve_geo_data_reprojects_epsg3857(engine):
+    """A Web-Mercator (EPSG:3857) GeoDataFrame is serialized as WGS84 degrees,
+    not raw metres (#1549). 3857 easily exceeds the WGS84 degree range, so an
+    un-reprojected serialization would be caught here."""
+    gdf = gpd.GeoDataFrame(
+        {"geoid": ["48"]}, geometry=[box(-100, 30, -99, 31)], crs="EPSG:4326",
+    ).to_crs("EPSG:3857")
+    # Sanity: in 3857 these coordinates are metres in the millions.
+    raw = gdf.geometry.iloc[0].bounds
+    assert abs(raw[0]) > 1000, "fixture is not actually projected to metres"
+
+    gj = engine._resolve_geo_data(gdf)
+    lons = [lon for lon, _ in _coords(gj)]
+    lats = [lat for _, lat in _coords(gj)]
+    # Serialized output is degrees back at the original extent, not metres.
+    for lon, lat in zip(lons, lats):
+        assert -180 <= lon <= 180 and -90 <= lat <= 90, f"({lon},{lat}) not WGS84"
+    assert min(lons) == pytest.approx(-100, abs=0.5)
+    assert max(lats) == pytest.approx(31, abs=0.5)
+
+
 def test_resolve_geo_data_matches_wgs84_source(engine):
     """Reprojected coordinates match the original WGS84 geometry within tolerance."""
     gj = engine._resolve_geo_data(_projected_gdf())
