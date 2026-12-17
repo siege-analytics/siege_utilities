@@ -337,6 +337,11 @@ class InstagramConnector:
         limit retries. First-page failures and other errors propagate.
         """
         self._ensure_connected()
+        # limit=0 is an explicit zero-row request (no fetch), distinct from
+        # limit=None (no limit); align with the cross-provider convention
+        # (#1834 / CRM #1429) instead of treating 0 as falsy/unlimited.
+        if limit == 0:
+            return self._posts_to_dataframe([])
         all_posts: list[dict[str, Any]] = []
         params: dict[str, Any] = {
             "fields": DEFAULT_MEDIA_FIELDS,
@@ -374,7 +379,7 @@ class InstagramConnector:
                         page_before_window = False
                     if post_dt is not None and start_dt <= post_dt <= end_dt:
                         all_posts.append(post)
-                        if limit and len(all_posts) >= limit:
+                        if limit is not None and len(all_posts) >= limit:
                             return self._posts_to_dataframe(all_posts)
 
                 if page_before_window:

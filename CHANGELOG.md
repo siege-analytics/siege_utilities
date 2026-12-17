@@ -107,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   boundary fetch 404'd (#1600). The URL now uses the digit-only prefix, reads
   zipped levels through `/vsizip//vsicurl/`, upper-cases and validates the
   ISO-3 code, and wraps fetch failures in `BoundaryFetchError`.
+- `InstagramConnector.get_posts` treated `limit=0` as falsy (unlimited);
+  now `limit=0` is an explicit zero-row request (returns empty, no fetch)
+  and `limit=None` means no limit, matching the cross-provider convention
+  (#1834).
 
 - The Snowflake connector's per-call database/schema override
   (`upload_dataframe`, `get_table_info`, `list_tables`) issued
