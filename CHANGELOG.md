@@ -101,6 +101,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- GEOID handling in `geo/locale` and `geo/validators` (#1512).
+  `LocaleIndex.from_dataframe` dropped leading zeros when the GEOID column was
+  read as int64/float, so every lookup for states 01-09 missed and float
+  columns produced `"6037101100.0"` keys; it now takes an optional
+  `geography_level` and normalizes GEOIDs through `normalize_geoid`.
+  `is_valid_county_fips` / `is_valid_tract_geoid` / `is_valid_block_group_geoid`
+  (and the Django validators that delegate to them) switched from
+  `re.match(r'^\d{n}$', …)` to `re.fullmatch(r'[0-9]{n}', …)`, so a trailing
+  newline and non-ASCII decimal digits are now rejected.
 - `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
   alone, so a result fetched with `country_codes="us"`, or from one server,
   was returned for a later `country_codes="ca"` call or for a different
