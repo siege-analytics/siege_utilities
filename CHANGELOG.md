@@ -101,6 +101,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Etter query geometry (#1595). A bounded directional buffer ("5 km north of
+  X") was offset by 2x the buffer, excluding the band 0-buffer km adjacent to
+  the reference; it now spans 0 to 2*buffer. The "near" proximity buffer was
+  computed in degrees and inflated the north-south reach by 1/cos(lat) away
+  from the equator (25 km became ~52 km at 61N); it is now computed in a local
+  azimuthal-equidistant CRS so the N-S and E-W reach match the requested
+  distance within ~1%. `EtterFilter` no longer fails open to confidence 1.0
+  when the upstream reports no confidence — it is `None` (unknown), which
+  `strict_mode` now rejects.
+
 - `trend_classifier` now treats missing change values consistently with
   `classify_trends` and no longer crashes on ties (#1518). `classify_by_zscore`
   labels a NaN change `'unknown'` instead of `'average'`; `identify_outliers`

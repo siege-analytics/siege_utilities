@@ -95,7 +95,7 @@ class EtterFilter:
     spatial_relation: Optional[str]
     reference_location: Optional[str]
     buffer_distance_m: Optional[float] = None
-    confidence: float = 1.0
+    confidence: Optional[float] = None
     raw: Any = field(default=None, repr=False, compare=False)
 
     @classmethod
@@ -116,23 +116,23 @@ class EtterFilter:
 
         # Confidence: upstream exposes a per-field breakdown plus an
         # overall score — pick whichever is present.
+        # Confidence must NOT fail open: a result whose confidence the upstream
+        # never reported is `None` (unknown), so strict_mode can reject it
+        # instead of treating it as fully confident (#1595).
         confidence = getattr(geo_query, "overall_confidence", None)
         if confidence is None:
             breakdown = getattr(geo_query, "confidence_breakdown", None)
-            if breakdown is not None:
-                values = [
-                    v for v in vars(breakdown).values() if isinstance(v, (int, float))
-                ] if hasattr(breakdown, "__dict__") else []
-                confidence = min(values) if values else 1.0
-            else:
-                confidence = 1.0
+            values = [
+                v for v in vars(breakdown).values() if isinstance(v, (int, float))
+            ] if breakdown is not None and hasattr(breakdown, "__dict__") else []
+            confidence = min(values) if values else None
 
         return cls(
             original_query=original_query,
             spatial_relation=getattr(geo_query, "spatial_relation", None),
             reference_location=getattr(geo_query, "reference_location", None),
             buffer_distance_m=buffer_m,
-            confidence=float(confidence),
+            confidence=float(confidence) if confidence is not None else None,
             raw=geo_query,
         )
 
@@ -290,6 +290,21 @@ class EtterParser:
             ) from exc
 
         result = EtterFilter.from_geoquery(query, geo_query)
+
+        # Unknown confidence (upstream reported none) must not pass strict mode
+        # as if it were fully confident (#1595).
+        if result.confidence is None:
+            if self._strict_mode:
+                raise EtterLowConfidenceError(
+                    f"Etter parsed {query!r} with unknown confidence; "
+                    "rejected in strict mode"
+                )
+            log.warning(
+                "Etter parsed %r with unknown confidence. Result still "
+                "returned; caller should verify.",
+                query,
+            )
+            return result
 
         if self._strict_mode and result.confidence < self._confidence_threshold:
             raise EtterLowConfidenceError(
