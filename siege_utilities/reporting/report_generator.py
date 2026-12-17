@@ -71,6 +71,21 @@ __all__ = [
 ]
 
 
+def _coerce_theme(theme: Any) -> Any:
+    """Return a ``Theme`` from a ``Theme`` instance or a theme-name string.
+
+    ``None`` passes through unchanged; a string is looked up with
+    :func:`~siege_utilities.reporting.theming.get_theme`. The theming layer is
+    pydantic-only, so this import pulls in no heavy rendering dependencies.
+    """
+    if theme is None:
+        return None
+    if isinstance(theme, str):
+        from .theming import get_theme
+        return get_theme(theme)
+    return theme
+
+
 class TableRowTooTallError(ValueError):
     """Raised when a report table row is taller than a page and cannot be split.
 
@@ -334,7 +349,9 @@ class ReportGenerator:
 
     def __init__(self, client_name: str, output_dir: Optional[Path] = None,
                  branding_config: Optional[Dict[str, Any]] = None,
-                 fetch_remote_assets: bool = False):
+                 fetch_remote_assets: bool = False,
+                 theme: Optional[Any] = None,
+                 asset_registry: Optional[Any] = None):
         """
         Initialize the report generator.
 
@@ -352,6 +369,16 @@ class ReportGenerator:
                 branding when building a PDF. Off by default, so PDF builds
                 make no network calls: remote logos are left out (logged once
                 per document) and local logo paths still work.
+            theme: Optional :class:`~siege_utilities.reporting.theming.theme.Theme`
+                or theme-name string. When given and ``branding_config`` is
+                ``None`` the theme supplies the branding config; its ``logo``
+                asset key is resolved to a local file through the design-asset
+                registry and placed in the branding ``logo`` slot (unless the
+                branding already carries a logo ``image_url``).
+            asset_registry: Optional
+                :class:`~siege_utilities.reporting.theming.assets.AssetRegistry`
+                used to resolve the theme's logo key. Defaults to the bundled
+                registry (configurable via ``SIEGE_DESIGN_ASSETS_*`` env vars).
 
         Raises:
             TypeError: If ``branding_config`` is neither None nor a dict.
@@ -367,6 +394,11 @@ class ReportGenerator:
         self.output_dir = output_dir or Path.cwd() / "reports"
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
+        # A theme can both supply the branding config and name its logo asset.
+        self.theme = _coerce_theme(theme)
+        if self.theme is not None and branding_config is None:
+            branding_config = self.theme.to_branding_config()
+
         self.branding_manager = ClientBrandingManager()
         if branding_config is not None:
             if not isinstance(branding_config, dict):
@@ -380,6 +412,13 @@ class ReportGenerator:
             except ClientBrandingNotFoundError:
                 log.warning(f"No branding configuration found for {client_name}, using defaults")
                 self.branding_config = {}
+
+        # Resolve the theme's logo asset key to a local file and place it in
+        # the branding ``logo`` slot the page template reads, unless an
+        # explicit logo is already configured. Fetch happens here (not at
+        # render time) because the caller opted into a themed build.
+        if self.theme is not None:
+            self._apply_theme_logo(asset_registry)
         # Charts hand these colours to matplotlib/seaborn at once, so a bad
         # one is reported here, by name, rather than as a palette error; the
         # page-layout entries are checked here too, before any PDF is built.
@@ -391,7 +430,30 @@ class ReportGenerator:
             max_chart_width=6.0, max_chart_height=8.5,
         )
 
-    def create_analytics_report(self, title: str, charts: List[ImageType], 
+    def _apply_theme_logo(self, asset_registry: Optional[Any]) -> None:
+        """Resolve the theme's logo asset key into the branding ``logo`` slot.
+
+        No-op when the theme names no logo or the branding already carries a
+        logo ``image_url``. The resolved asset is a local file path the page
+        template draws directly, so no remote fetch happens at render time.
+        """
+        existing = self.branding_config.get("logo")
+        if isinstance(existing, dict) and existing.get("image_url"):
+            return
+        from .theming.assets import resolve_theme_assets
+
+        resolved = resolve_theme_assets(
+            self.theme, registry=asset_registry, keys=("logo",)
+        )
+        logo_path = resolved.get("logo")
+        if logo_path is not None:
+            self.branding_config["logo"] = {
+                "image_url": str(logo_path),
+                "width": 1.5,
+                "height": 0,
+            }
+
+    def create_analytics_report(self, title: str, charts: List[ImageType],
                                data_summary: str = "", insights: List[str] = None,
                                recommendations: List[str] = None, 
                                executive_summary: str = None,
@@ -651,8 +713,11 @@ class ReportGenerator:
             table_data = [headers] + table_data
 
         if sort_by is not None:
+            # A header row was prepended exactly when headers is set; a
+            # headerless table's first row is data and is sorted (#1602).
             table_data = sort_table_data(
-                table_data, sort_by=sort_by, sort_order=sort_order
+                table_data, sort_by=sort_by, sort_order=sort_order,
+                has_header=bool(headers),
             )
 
         content = {

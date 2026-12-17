@@ -12,6 +12,7 @@ from .map_engine import MapChartMixin
 from .stats_engine import StatsChartMixin
 from .composite_engine import CompositeChartMixin
 from .schematic_engine import SchematicChartMixin
+from .design_geoms_engine import DesignGeomsMixin
 
 __all__ = [
     "BaseChartEngine",
@@ -20,4 +21,5 @@ __all__ = [
     "StatsChartMixin",
     "CompositeChartMixin",
     "SchematicChartMixin",
+    "DesignGeomsMixin",
 ]

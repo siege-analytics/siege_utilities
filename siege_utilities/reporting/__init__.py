@@ -31,6 +31,8 @@ _register([
     'create_marker_map', 'create_flow_map', 'create_convergence_diagram',
     'create_dashboard',
     'create_dataframe_summary_charts', 'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
 ], '.chart_generator')
 
 # Schematic frames: FrameSpec abstraction + built-in frame library + custom API.
@@ -40,13 +42,22 @@ _register([
     'BUILTIN_FRAME_BUILDERS',
 ], '.schematic_frames')
 _register(['ClientBrandingManager'], '.client_branding')
+_register(['Theme', 'get_theme', 'list_themes'], '.theming')
 _register(['AnalyticsReportGenerator'], '.analytics_reports')
 _register(['SocialMediaReportGenerator'], '.social_media_reports')
 _register(['PowerPointGenerator'], '.powerpoint_generator')
 _register(['decode_rl_image', 'show_rl_image', 'save_rl_image'], '.image_utils')
 _register(['ChartTypeRegistry'], '.chart_types')
 _register(['PollingAnalyzer'], '.analytics.polling_analyzer')
-_register(['Argument', 'TableType'], '.pages.page_models')
+_register(['Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS'], '.pages.page_models')
+
+# HTML rendering + tabular export + font registration (additive, SU#2160)
+_register(['render_html_report', 'figure_to_data_uri'], '.html_report')
+_register([
+    'export_arguments', 'export_table', 'table_to_dataframe',
+    'SUPPORTED_TABULAR_FORMATS',
+], '.tabular_export')
+_register(['register_report_fonts'], '.fonts')
 
 # Hex cartograms (tile maps): one hexagon per admin unit, three sizing modes.
 _register([
@@ -97,14 +108,22 @@ __all__ = [
     'create_convergence_diagram',
     'create_dashboard', 'create_dataframe_summary_charts',
     'generate_chart_from_dataframe',
+    'create_sparkline', 'create_dot_plot', 'create_histogram',
+    'create_status_panel', 'create_status_strip',
     # Branding
     'ClientBrandingManager',
+    # Theming
+    'Theme', 'get_theme', 'list_themes',
     # Image utilities
     'decode_rl_image', 'show_rl_image', 'save_rl_image',
     # Analytics
     'PollingAnalyzer',
     # Page models
-    'Argument', 'TableType',
+    'Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS',
+    # HTML rendering + tabular export + fonts (SU#2160)
+    'render_html_report', 'figure_to_data_uri',
+    'export_arguments', 'export_table', 'table_to_dataframe',
+    'SUPPORTED_TABULAR_FORMATS', 'register_report_fonts',
     # Hex cartograms
     'Algorithm', 'Sizing',
     'BUILTIN_LAYOUTS', 'hex_tile_layout', 'hex_tile_map', 'register_layout',
