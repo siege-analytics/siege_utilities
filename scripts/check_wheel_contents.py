@@ -67,9 +67,6 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     "siege_utilities/reporting/theming/assets/registry.py": (
         "siege_utilities/reporting/theming/assets/*.assets.yaml",
     ),
-    # Resolves to <site-packages>/profiles, outside the package; it is a
-    # user-writable location, not package data.
-    "siege_utilities/admin/profile_manager.py": (),
 }
 
 # Always required, independent of any code reference.

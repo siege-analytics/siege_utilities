@@ -37,7 +37,8 @@ class TestValidateProfileLocation:
     def test_writable_tmp_path_is_valid(self, tmp_path):
         target = tmp_path / "profiles"
         assert pm.validate_profile_location(target) is True
-        assert target.exists()
+        # validate is a pure predicate (#1598): it must not create the dir.
+        assert not target.exists()
 
     def test_parent_missing_is_invalid(self, tmp_path):
         # Parent of a path whose parent doesn't exist
@@ -135,9 +136,10 @@ class TestMigrateProfiles:
         (dst / "existing.txt").write_text("before")
 
         pm.migrate_profiles(src, dst, backup=True)
-        backup = dst.parent / f"{dst.name}.backup"
-        assert backup.exists()
-        assert (backup / "existing.txt").read_text() == "before"
+        # Backups are timestamped (#1598): find the one just created.
+        backups = list(dst.parent.glob(f"{dst.name}.backup-*"))
+        assert len(backups) == 1
+        assert (backups[0] / "existing.txt").read_text() == "before"
 
 
 class TestGetProfileSummary:

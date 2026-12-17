@@ -1,14 +1,5 @@
 [
   {
-    "scope": "validate_profile_location",
-    "rule": "write_text",
-    "sha256": "af2a78864eb8f32e8667b2e13762440816f872c27c91ebdebdca9f767fe67fab",
-    "call": "test_file.write_text('test')",
-    "file": "admin/profile_manager.py",
-    "count": 1,
-    "reason": "Disposable .write_test permission probe, removed immediately; no cached or persistent payload."
-  },
-  {
     "scope": "create_standard_project_structure",
     "rule": "write_text",
     "sha256": "adfb40041a30c88e8b6e9d5dbfbb268253d23677f659e97424faf7e63ac7c261",

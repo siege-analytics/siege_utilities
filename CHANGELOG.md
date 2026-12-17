@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `admin.profile_manager` no longer stores profiles inside the installed
+  package (#1598). `get_default_profile_location()` now returns
+  `~/.siege_utilities/profiles` (the tree `enhanced_config` already saves
+  under) instead of `<site-packages>/profiles`, so `create_default_profiles()`
+  no longer writes into the interpreter tree or raises `PermissionError` on a
+  read-only install. `migrate_profiles()` writes a uniquely timestamped backup
+  and never deletes a previous one (it used to `rmtree` the single
+  `<target>.backup` before copying, destroying the only prior backup). And
+  `validate_profile_location()` is now a side-effect-free predicate — it no
+  longer creates the directory or writes/removes a `.write_test` probe.
 - Crosswalk relationship classification now ignores non-material (zero land
   overlap) rows, so a tract that merely borders water or a lake is no longer
   reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`
