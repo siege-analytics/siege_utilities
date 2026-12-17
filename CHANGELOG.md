@@ -32,7 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ValueError`.
   - Remove any `where_raw` workaround for date filters.
 
-## [7.0.0] - 2026-12-01
 ### Fixed
 
 - `SpatiaLiteCache.get_geocode_or_fetch` keyed the cache on the address
