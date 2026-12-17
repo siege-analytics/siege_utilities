@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-17
+
 ### BREAKING
 
 - **Sorted tables without `headers` sort every row (#1602).** `ReportGenerator.add_table_section(..., sort_by=...)` and `PowerPointGenerator.add_table_slide(..., sort_by=...)` treated the first row of a list `table_data` as a header and kept it on top, even when no `headers` were given. That pinned the first data row unsorted. Now the first row is a header only when `headers` is given (or the data is a DataFrame, whose columns become the headers).
