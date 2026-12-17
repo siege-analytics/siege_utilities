@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Dict, Optional, List
 
-from ._home import _fallback_home_directory, _home_directory
+from ._home import _home_directory
 
 __all__ = [
     'SIEGE_UTILITIES_HOME',
@@ -55,24 +55,27 @@ log = logging.getLogger(__name__)
 
 
 def _env_path(name: str, default: Path | Callable[[], Path]) -> Path:
-    """Read a path-shaped env var with a safety guard.
+    """Read a path-shaped env var, honouring explicit operator overrides.
 
-    Without this guard, ``SIEGE_OUTPUT=/etc`` (or any other system path)
-    would happily flow into the package's I/O routines. We resolve the
-    candidate and refuse paths that escape the home directory (or its
-    temporary substitute when home lookup fails). Setting
-    ``SIEGE_ALLOW_UNSAFE_PATHS=1`` opts out of the check for power
-    users who genuinely want a non-home target.
+    An env var is explicit operator configuration and is TRUSTED: a value such
+    as ``SIEGE_CACHE=/data/cache`` is honoured even when it resolves outside
+    ``$HOME`` (the container/Airflow mount case the previous blanket ``$HOME``
+    guard wrongly rejected — #1547). ``config.constants`` already honoured it,
+    so refusing it here made one env var resolve to two different directories.
 
-    Resolution uses ``Path.expanduser().resolve()`` so ``~`` and
-    relative components are handled consistently. A callable default is
-    evaluated only if the override is absent or rejected.
+    The traversal protection is kept but NARROWED to the untrusted signature:
+    a value containing a ``..`` path-traversal component is refused (falling
+    back to *default* with a warning) rather than silently followed. Setting
+    ``SIEGE_ALLOW_UNSAFE_PATHS=1`` forces even a ``..`` value through for power
+    users. ``~`` is expanded; a callable *default* is evaluated only if the
+    override is absent or refused.
     """
     raw = os.getenv(name)
     if not raw:
         return default() if callable(default) else default
     try:
-        resolved = Path(raw).expanduser().resolve()
+        expanded = Path(raw).expanduser()
+        resolved = expanded.resolve()
     except (OSError, RuntimeError, KeyError):
         fallback = default() if callable(default) else default
         log.warning("Env var %s=%r could not be resolved; using default %s.",
@@ -80,21 +83,17 @@ def _env_path(name: str, default: Path | Callable[[], Path]) -> Path:
         return fallback
     if os.environ.get("SIEGE_ALLOW_UNSAFE_PATHS", "").lower() in ("1", "true", "yes"):
         return resolved
-    # Validate the override without evaluating any home-based default or
-    # calling Path.home(). expanduser also supports passwd lookup without HOME.
-    try:
-        home = Path('~').expanduser().resolve()
-    except (RuntimeError, KeyError):
-        home = _fallback_home_directory().resolve()
-    try:
-        resolved.relative_to(home)
-    except ValueError:
+    # A ``..`` component is the path-traversal signature we still refuse; an
+    # explicit operator path WITHOUT it is trusted and honoured, wherever it
+    # resolves (#1547). Check the pre-resolution parts, since ``resolve()``
+    # collapses ``..`` away.
+    if '..' in expanded.parts:
         fallback = default() if callable(default) else default
         log.warning(
-            "Env var %s=%r resolves outside $HOME (%s). Refusing as a "
-            "path-traversal safety guard; using default %s. Set "
+            "Env var %s=%r contains a '..' path-traversal segment; refusing "
+            "as a safety guard and using default %s. Set "
             "SIEGE_ALLOW_UNSAFE_PATHS=1 to opt out.",
-            name, str(resolved), home, fallback,
+            name, raw, fallback,
         )
         return fallback
     return resolved
