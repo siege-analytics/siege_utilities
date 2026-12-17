@@ -47,7 +47,7 @@ TIMEZONE_OFFSETS = {
     "Europe/Moscow": (3.0, 3.0, False),
     "Asia/Tokyo": (9.0, 9.0, False),
     "Asia/Shanghai": (8.0, 8.0, False),
-    "Australia/Sydney": (11.0, 10.0, True),
+    "Australia/Sydney": (10.0, 11.0, True),
 }
 
 
@@ -153,7 +153,7 @@ class TimezonePopulationService:
                 if offsets:
                     utc_std, utc_dst, obs_dst = offsets
                 else:
-                    utc_std, utc_dst, obs_dst = self._lookup_offset(tz_id)
+                    utc_std, utc_dst, obs_dst = self._lookup_offset(tz_id, vintage_year)
 
                 if existing:
                     existing.geometry = geom
@@ -197,27 +197,51 @@ class TimezonePopulationService:
         )
         return result
 
-    def _lookup_offset(self, tz_id: str):
+    def _lookup_offset(self, tz_id: str, vintage_year: int = 2024):
         """
         Attempt to resolve UTC offset from the standard library zoneinfo.
 
         Returns (utc_offset_std, utc_offset_dst, observes_dst) tuple.
         Raises ValueError if resolution fails, preventing invalid persistence.
+
+        Standard time is identified by ``dst() == 0`` rather than by assuming
+        January is standard (which is only true in the northern hemisphere):
+        in the southern hemisphere DST is in effect in January, so the old
+        Jan=std / Jul=dst rule swapped the two offsets (#1624). The reference
+        year follows ``vintage_year``.
         """
         try:
-            from datetime import datetime
+            from datetime import datetime, timedelta
             from zoneinfo import ZoneInfo
 
             tz = ZoneInfo(tz_id)
-            # January for standard time
-            jan = datetime(2024, 1, 15, 12, 0, tzinfo=tz)
-            # July for DST
-            jul = datetime(2024, 7, 15, 12, 0, tzinfo=tz)
+            # Sample mid-January and mid-July; one is standard time and (for a
+            # DST-observing zone) the other is DST, in either hemisphere.
+            samples = [
+                datetime(vintage_year, 1, 15, 12, 0, tzinfo=tz),
+                datetime(vintage_year, 7, 15, 12, 0, tzinfo=tz),
+            ]
+            std_offset = None
+            dst_offset = None
+            for dt in samples:
+                offset = dt.utcoffset().total_seconds() / 3600
+                in_dst = (dt.dst() or timedelta()).total_seconds() != 0
+                if in_dst:
+                    dst_offset = offset
+                else:
+                    std_offset = offset
 
-            std_offset = jan.utcoffset().total_seconds() / 3600
-            dst_offset = jul.utcoffset().total_seconds() / 3600
+            if std_offset is None:
+                # No standard-time sample (should not happen with Jan+Jul);
+                # fall back to the smaller magnitude-adjusted offset.
+                std_offset = min(
+                    dt.utcoffset().total_seconds() / 3600 for dt in samples
+                )
+            if dst_offset is None:
+                # Zone does not observe DST: dst == std.
+                dst_offset = std_offset
+
             observes_dst = abs(std_offset - dst_offset) > 0.1
-
             return std_offset, dst_offset, observes_dst
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             raise ValueError(f"Could not resolve timezone {tz_id!r}") from exc

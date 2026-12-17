@@ -75,5 +75,9 @@ class TimezoneGeometry(TemporalBoundary):
         return super().prepare_for_bulk()
 
     def __str__(self):
-        offset = self.utc_offset_std or "?"
-        return f"{self.timezone_id} (UTC{offset:+})"
+        # 0.0 is a valid offset (UTC, Europe/London in winter) and must not be
+        # treated as "missing"; an unresolved offset is None. Only apply the
+        # sign specifier to a real number (#1624).
+        if self.utc_offset_std is None:
+            return f"{self.timezone_id} (UTC?)"
+        return f"{self.timezone_id} (UTC{self.utc_offset_std:+})"
