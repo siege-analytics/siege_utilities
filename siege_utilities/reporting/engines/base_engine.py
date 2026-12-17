@@ -257,23 +257,37 @@ class BaseChartEngine:
         """Save a Folium map to *self.output_dir* and return a placeholder chart.
 
         Consolidates the identical mkdir → save → log → placeholder pattern
-        used by every Folium-based method.
+        used by every Folium-based method. Folium maps are interactive HTML, so
+        a static report (PDF/slides) cannot embed the map itself; the returned
+        image is a labelled placeholder that points a reader at the saved HTML
+        file. The placeholder is detectable so callers can tell it from a real
+        map (#1937): ``img.su_is_placeholder`` is ``True``, ``img.su_interactive_map``
+        holds the file name and ``img.su_interactive_map_path`` the full path.
+        The label shown to a reader names the file only, never an absolute local
+        path (which is meaningless in a shared report).
 
         Args:
             folium_map: A ``folium.Map`` instance.
             filename: File name (e.g. ``"temp_choropleth_map.html"``).
-            label: Human-readable label shown in the placeholder image.
+            label: Human-readable label for the map (e.g. ``"Marker Map"``).
             width: Placeholder chart width (inches).
             height: Placeholder chart height (inches).
 
         Returns:
-            ReportLab Image placeholder.
+            ReportLab Image placeholder pointing at the saved interactive HTML
+            map; detect it via ``img.su_is_placeholder``.
         """
         map_path = self.output_dir / filename
         map_path.parent.mkdir(parents=True, exist_ok=True)
         folium_map.save(str(map_path))
-        log.info(f"{label} saved to {map_path}")
-        return self._create_placeholder_chart(width, height, f"{label} — saved to {map_path}")
+        log.info(f"{label}: interactive map saved to {map_path}; "
+                 f"the report shows a placeholder pointing at {filename}")
+        placeholder = self._create_placeholder_chart(
+            width, height, f"{label}\nInteractive map — open {filename}")
+        placeholder.su_is_placeholder = True
+        placeholder.su_interactive_map = filename
+        placeholder.su_interactive_map_path = str(map_path)
+        return placeholder
 
     def save_figure_as_vector(self, fig, output_path: Union[str, Path],
                               fmt: str = 'svg') -> Path:
