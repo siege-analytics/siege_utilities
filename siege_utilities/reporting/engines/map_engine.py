@@ -147,7 +147,8 @@ class MapChartMixin:
             fill_color: Brewer color scheme name (e.g. 'YlOrRd', 'BuGn', 'Blues')
 
         Returns:
-            ReportLab Image object (placeholder — HTML saved to output_dir)
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")
@@ -614,7 +615,8 @@ class MapChartMixin:
             zoom_level: Initial zoom level for the map
 
         Returns:
-            ReportLab Image object
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")
@@ -790,7 +792,8 @@ class MapChartMixin:
             blur_radius: Blur radius for smoothing
 
         Returns:
-            ReportLab Image object
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")
@@ -863,7 +866,8 @@ class MapChartMixin:
             max_cluster_radius: Maximum radius for clustering
 
         Returns:
-            ReportLab Image object
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")
@@ -957,7 +961,8 @@ class MapChartMixin:
             height: Map height in inches
 
         Returns:
-            ReportLab Image object
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")
@@ -1068,7 +1073,8 @@ class MapChartMixin:
             color_scheme: Bivariate color scheme ('default', 'blue_red', 'green_orange')
 
         Returns:
-            ReportLab Image object (placeholder — HTML saved to output_dir)
+            ReportLab Image placeholder pointing at the saved interactive
+            HTML map under ``output_dir``; detect via ``img.su_is_placeholder``.
         """
         if not FOLIUM_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="folium")

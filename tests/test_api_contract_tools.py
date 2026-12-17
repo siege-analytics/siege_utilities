@@ -77,7 +77,7 @@ def test_allowlist_filters_changes_before_evaluation():
     candidate = _contract({"foo": {"kind": "function", "signature": "(x, y=None)"}})
 
     raw = mod.diff_contracts(baseline, candidate)
-    filtered = mod.apply_allowlist(raw, {"signature_changes": ["foo"]})
+    filtered, _ = mod.apply_allowlist(raw, {"signature_changes": ["foo"]}, baseline, candidate)
     ok, _ = mod.evaluate(filtered, "major")
 
     assert ok
