@@ -114,6 +114,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authorization uses a localhost loopback redirect); an explicitly passed OOB
   URI logs a `DeprecationWarning` and is ignored, matching the #1472 behaviour
   in `google_analytics.py`.
+- GEOID handling in `geo/locale` and `geo/validators` (#1512).
+  `LocaleIndex.from_dataframe` dropped leading zeros when the GEOID column was
+  read as int64/float, so every lookup for states 01-09 missed and float
+  columns produced `"6037101100.0"` keys; it now takes an optional
+  `geography_level` and normalizes GEOIDs through `normalize_geoid`.
+  `is_valid_county_fips` / `is_valid_tract_geoid` / `is_valid_block_group_geoid`
+  (and the Django validators that delegate to them) switched from
+  `re.match(r'^\d{n}$', …)` to `re.fullmatch(r'[0-9]{n}', …)`, so a trailing
+  newline and non-ASCII decimal digits are now rejected.
 - `geoid_to_slug` / `slug_to_geoid` now round-trip for every level (#1489).
   `slug_to_geoid` no longer lowercases the whole slug, so alphanumeric VTD/SLD
   codes (`0100500008A`) keep their case; non-state-prefixed levels (CBSA,

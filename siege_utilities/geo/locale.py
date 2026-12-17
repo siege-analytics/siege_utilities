@@ -15,8 +15,10 @@ See docs/design/nces-locale-classification.md for full algorithm description.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from enum import IntEnum
+from numbers import Integral, Real
 from typing import Any, Dict, List, Optional
 
 from siege_utilities.conf import settings
@@ -190,10 +192,36 @@ class LocaleIndex:
         df: Any,
         geoid_col: str = "geoid",
         locale_col: str = "locale_code",
+        geography_level: Optional[str] = None,
     ) -> "LocaleIndex":
+        """Build an index from a GEOID/locale-code frame.
+
+        When ``geography_level`` is given (e.g. ``"tract"``, ``"county"``) the
+        GEOIDs are normalized with :func:`normalize_geoid`, restoring the
+        leading zeros that a GEOID column read as int64/float would otherwise
+        drop (every lookup for states 01-09 missed, and float columns produced
+        ``"6037101100.0"`` keys — #1512). Rows whose GEOID cannot be normalized
+        to that level are skipped. When ``geography_level`` is ``None`` the
+        historical string behaviour is preserved, except that an integral
+        numeric value no longer carries a spurious ``.0`` suffix.
+        """
+        from siege_utilities.geo.geoid_utils import normalize_geoid
+
         mapping = {}
         for _, row in df.iterrows():
-            geoid = str(row[geoid_col]).strip()
+            raw = row[geoid_col]
+            if geography_level is not None:
+                try:
+                    geoid = normalize_geoid(raw, geography_level)
+                except (ValueError, TypeError):
+                    continue
+            else:
+                # Drop a trailing ".0" from an integral float so a numeric
+                # column does not key on "6037101100.0".
+                if isinstance(raw, Real) and not isinstance(raw, Integral):
+                    if math.isfinite(raw) and raw == int(raw):
+                        raw = int(raw)
+                geoid = str(raw).strip()
             try:
                 code = int(row[locale_col])
                 if validate_locale_code(code):

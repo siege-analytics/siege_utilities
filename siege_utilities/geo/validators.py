@@ -44,21 +44,24 @@ def is_valid_state_fips(value: str) -> bool:
 
 def is_valid_county_fips(value: str) -> bool:
     """Validate a 5-digit county FIPS code (2-digit state + 3-digit county)."""
-    if not isinstance(value, str) or not re.match(r'^\d{5}$', value):
+    # fullmatch + an explicit ASCII [0-9] class: ``re.match`` with ``$`` lets a
+    # trailing newline through and ``\d`` matches any Unicode decimal digit
+    # (e.g. Arabic-Indic), neither of which is a valid GEOID (#1512).
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{5}', value):
         return False
     return value[:2] in FIPS_TO_STATE
 
 
 def is_valid_tract_geoid(value: str) -> bool:
     """Validate an 11-digit tract GEOID (2-digit state + 3-digit county + 6-digit tract)."""
-    if not isinstance(value, str) or not re.match(r'^\d{11}$', value):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{11}', value):
         return False
     return value[:2] in FIPS_TO_STATE
 
 
 def is_valid_block_group_geoid(value: str) -> bool:
     """Validate a 12-digit block group GEOID (state + county + tract + block group)."""
-    if not isinstance(value, str) or not re.match(r'^\d{12}$', value):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{12}', value):
         return False
     return value[:2] in FIPS_TO_STATE
 
