@@ -35,6 +35,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`RedistrictingOverlay.fetch` raising on an in-state inverted row with a state
   filter, and `place_history` recording that failure in `result.errors` while
   omitting the overlay) now have test coverage.
+- `core.logging` now behaves as a well-behaved library and stops mutating
+  process-wide logging (#1548). Unconfigured siege loggers attach only a
+  `NullHandler` and keep `propagate=True`, so under a host that configured the
+  root logger (Airflow, `logging.basicConfig`, Databricks) messages are no
+  longer emitted twice and siege DEBUG no longer leaks to the host's handlers.
+  `get_logger`/`_configure_logger` no longer clear handlers the host attached to
+  a shared stdlib logger (only siege-managed handlers are replaced), and an
+  unconfigured default logger is reset to the library default (`propagate=True`,
+  level `NOTSET`) so it is never left silenced by an earlier configuration.
+  `propagate` is kept `True` throughout (siege never forces it off) so
+  `caplog`-based tests and child loggers still reach the host root unchanged.
+  `init_logger(level=)` is honoured without a shared file;
+  `temporary_logging_config` now reconfigures existing loggers and restores
+  their prior level/propagate/handlers on exit; and `parse_log_level` validates
+  against the real level names and raises `ValueError` on unknown names (e.g.
+  `"BASIC_FORMAT"` or a typo like `"debg"`) instead of silently returning INFO.
 - `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
   district ids (#1529): `register_plan` builds a new sorted list and swaps it in
   under the lock (copy-on-write) instead of sorting the list a lock-free reader

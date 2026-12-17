@@ -161,9 +161,12 @@ class TestLoggerManager:
         assert self.manager._parse_log_level(logging.DEBUG) == logging.DEBUG
         assert self.manager._parse_log_level(logging.INFO) == logging.INFO
         
-        # Test invalid levels
-        assert self.manager._parse_log_level("INVALID") == logging.INFO
-        assert self.manager._parse_log_level(None) == logging.INFO
+        # Unknown level names now raise instead of silently becoming INFO,
+        # which masked misconfiguration (#1548 defect 6).
+        import pytest
+        for bad in ("INVALID", "BASIC_FORMAT", "debg", None):
+            with pytest.raises(ValueError):
+                self.manager._parse_log_level(bad)
 
 
 class TestGlobalFunctions:

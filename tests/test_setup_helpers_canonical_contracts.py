@@ -87,8 +87,16 @@ def test_shared_logging_contract_test_leaves_the_library_logger_usable(tmp_path)
 
         assert manager._shared_config is None
         emitter = core_logging.get_logger()
-        assert emitter.level != logging.NOTSET
+        # Library-safe contract (#1548): a default logger is not silenced, but it
+        # no longer forces its own non-NOTSET level. "Usable / not silenced"
+        # means it has a handler AND a record can reach one — either it
+        # propagates to the host's root handlers, or it carries its own real
+        # (non-Null) handler. (The old `level != NOTSET` proxy no longer holds:
+        # an unconfigured library logger is correctly NOTSET and defers to root.)
         assert emitter.handlers
+        assert emitter.propagate or any(
+            not isinstance(h, logging.NullHandler) for h in emitter.handlers
+        )
     finally:
         core_logging.cleanup_all_loggers()
         manager._shared_config, manager._default_name = saved[0], saved[1]

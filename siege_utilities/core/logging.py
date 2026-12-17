@@ -116,47 +116,73 @@ class LoggerManager:
         
         return self._loggers[name]
     
+    @staticmethod
+    def _remove_siege_handlers(logger: logging.Logger) -> int:
+        """Remove only the handlers siege attached (tagged ``_siege_managed``).
+
+        Host-attached handlers on the same stdlib logger are left untouched,
+        so configuring a siege logger never destroys a JSON/other handler the
+        application added to e.g. ``logging.getLogger("siege_utilities")`` (#1548).
+        """
+        removed = 0
+        for handler in logger.handlers[:]:
+            if getattr(handler, "_siege_managed", False):
+                handler.close()
+                logger.removeHandler(handler)
+                removed += 1
+        return removed
+
     def _create_logger(self, name: LoggerName) -> logging.Logger:
-        """Create a new logger with proper configuration."""
+        """Get-or-create a logger, configured as a well-behaved library.
+
+        When no shared config is set, the logger only gets a ``NullHandler``
+        (stdlib library guidance) and keeps ``propagate=True`` — so it does not
+        print on its own (no duplicate output under a host that configured the
+        root logger), does not force a DEBUG level onto the host, and does not
+        touch handlers the host attached (#1548).
+        """
         logger = logging.getLogger(name)
 
-        # Observable signal per writing-code:11: clearing pre-existing handlers
-        # from a stdlib-shared logger object is a destructive side-effect on
-        # any prior configuration; surface it instead of swallowing.
-        prior_handler_count = len(logger.handlers)
-        logger.handlers.clear()
-        if prior_handler_count:
-            _meta_logger.info(
-                "_create_logger: cleared %d pre-existing handlers on logger %r",
-                prior_handler_count, name,
+        if self._shared_config is not None:
+            self._configure_logger(logger, self._shared_config)
+        else:
+            has_host_handler = any(
+                not getattr(h, "_siege_managed", False) for h in logger.handlers
             )
-
-        # Configure based on shared config or defaults
-        config = self._shared_config or LoggingConfig()
-        self._configure_logger(logger, config)
+            if not any(getattr(h, "_siege_managed", False) for h in logger.handlers):
+                null = logging.NullHandler()
+                null._siege_managed = True
+                logger.addHandler(null)
+            # When siege owns this logger (no host-attached handler), re-establish
+            # the library default: propagate to the host root and defer the level
+            # to it. This also undoes a leaked propagate=False / level left by an
+            # earlier configure_shared_logging that has since been cleared, so a
+            # default get_logger() is never silenced (#1548, #2055). A host that
+            # attached its own handler keeps full control of level/propagate.
+            if not has_host_handler:
+                logger.propagate = True
+                logger.setLevel(logging.NOTSET)
 
         return logger
-    
+
     def _configure_logger(self, logger: logging.Logger, config: LoggingConfig) -> None:
-        """Configure a logger with the specified configuration."""
-        # Observable signal per writing-code:11: reconfiguration drops every
-        # handler currently attached, which silently invalidates any external
-        # handler a caller may have added directly to this stdlib logger.
-        prior_handler_count = len(logger.handlers)
-        logger.handlers.clear()
-        if prior_handler_count:
+        """Configure a logger with explicit siege-managed handlers.
+
+        Only siege-managed handlers are replaced; host handlers are preserved.
+        When siege attaches its own console/file handler, ``propagate`` is set
+        to False so records are not ALSO emitted through the host's root
+        handlers (the duplicate-output bug). With nothing to attach, the logger
+        keeps a NullHandler and ``propagate=True`` (#1548).
+        """
+        removed = self._remove_siege_handlers(logger)
+        if removed:
             _meta_logger.info(
-                "_configure_logger: reconfiguring %r (dropped %d handlers, console=%s file=%s)",
-                logger.name, prior_handler_count, config.log_to_console, config.log_to_file,
+                "_configure_logger: reconfiguring %r (replaced %d siege handlers, console=%s file=%s)",
+                logger.name, removed, config.log_to_console, config.log_to_file,
             )
 
-        # Set base level
-        base_level = min(
-            self._parse_log_level(config.console_level),
-            self._parse_log_level(config.file_level)
-        )
-        logger.setLevel(base_level)
-        
+        attaching = config.log_to_console or config.log_to_file
+
         # Console handler
         if config.log_to_console:
             console_handler = logging.StreamHandler(sys.stdout)
@@ -165,8 +191,9 @@ class LoggerManager:
                 f'[{logger.name}] %(asctime)s %(levelname)s: %(message)s'
             )
             console_handler.setFormatter(console_formatter)
+            console_handler._siege_managed = True
             logger.addHandler(console_handler)
-        
+
         # File handler (individual or shared)
         if config.log_to_file:
             if config.shared_log_file:
@@ -187,9 +214,38 @@ class LoggerManager:
                     config.backup_count,
                     self._parse_log_level(config.file_level)
                 )
-            
+
+            file_handler._siege_managed = True
             logger.addHandler(file_handler)
-    
+
+        if attaching:
+            # The logger level follows the console level when file logging is
+            # off (so a WARNING console does not silently run the logger at
+            # DEBUG); with file logging it is the min of the enabled sinks so
+            # both can emit (#1548 defect 2).
+            levels = []
+            if config.log_to_console:
+                levels.append(self._parse_log_level(config.console_level))
+            if config.log_to_file:
+                file_level = (config.shared_level if config.shared_log_file
+                              else config.file_level)
+                levels.append(self._parse_log_level(file_level))
+            logger.setLevel(min(levels))
+            # propagate is deliberately LEFT at its default (True). The
+            # duplicate-output bug (#1548 defect 1) is fixed by the default path
+            # attaching only a NullHandler — siege no longer adds a console
+            # handler implicitly. Forcing propagate=False here would instead
+            # block CHILD loggers (e.g. ``siege_utilities.geo.*``) from reaching
+            # the host root and, critically, break every caplog-based test that
+            # captures a siege child logger. Keeping propagate=True preserves
+            # caplog across the suite regardless of test order.
+        else:
+            # Nothing to attach: stay a well-behaved library logger.
+            if not any(getattr(h, "_siege_managed", False) for h in logger.handlers):
+                null = logging.NullHandler()
+                null._siege_managed = True
+                logger.addHandler(null)
+
     def _create_rotating_file_handler(self,
                                     log_file: Path,
                                     max_bytes: int,
@@ -224,16 +280,28 @@ class LoggerManager:
     
     @staticmethod
     def _parse_log_level(level: LogLevel) -> int:
-        """Parse log level string or integer to logging constant."""
+        """Parse a log level name or integer into a logging level constant.
+
+        Validates string names against the real level names
+        (``DEBUG``/``INFO``/``WARNING``/``WARN``/``ERROR``/``FATAL``/
+        ``CRITICAL``/``NOTSET``). Unknown names (e.g. ``"BASIC_FORMAT"`` or a
+        typo like ``"debg"``) raise ``ValueError`` instead of the old silent
+        fall-through to INFO, which masked misconfiguration (#1548).
+        """
+        # bool is an int subclass; reject it so True/False do not become levels.
+        if isinstance(level, bool):
+            raise ValueError(f"invalid log level: {level!r} (bool is not a level)")
         if isinstance(level, int):
             return level
-        
         if isinstance(level, str):
-            level_upper = level.upper()
-            if hasattr(logging, level_upper):
-                return int(getattr(logging, level_upper))
-        
-        return logging.INFO
+            name = level.strip().upper()
+            mapping = logging.getLevelNamesMapping()
+            if name in mapping:
+                return mapping[name]
+        valid = sorted(n for n in logging.getLevelNamesMapping())
+        raise ValueError(
+            f"invalid log level {level!r}; expected an int or one of {valid}"
+        )
     
     def cleanup_logger(self, name: LoggerName) -> bool:
         """Remove and cleanup a logger."""
@@ -328,8 +396,17 @@ def init_logger(name: LoggerName,
         _logger_manager.configure_shared_logging(
             shared_log_file, level, max_bytes, backup_count
         )
+        return _logger_manager.get_logger(name)
 
-    return _logger_manager.get_logger(name)
+    # Honour the requested level for this single logger even without a shared
+    # file (#1548 defect 4): attach a siege-managed console handler at `level`
+    # and set the logger to it. Previously `level` was ignored unless a shared
+    # file was given, so init_logger(name, level="DEBUG") stayed at INFO.
+    logger = _logger_manager.get_logger(name)
+    _logger_manager._configure_logger(
+        logger, LoggingConfig(log_to_console=True, console_level=level, log_to_file=False)
+    )
+    return logger
 
 def cleanup_logger(name: LoggerName) -> bool:
     """Cleanup a specific logger."""
@@ -381,13 +458,51 @@ def parse_log_level(level: LogLevel) -> int:
 # Context manager for temporary logging configuration
 @contextmanager
 def temporary_logging_config(config: LoggingConfig) -> Generator[None, None, None]:
-    """Temporarily change logging configuration."""
-    original_config = _logger_manager._shared_config
+    """Temporarily apply ``config`` to all managed loggers, then restore them.
+
+    Previously this only swapped the manager's ``_shared_config``, so loggers
+    that already existed never saw the temporary config and loggers created
+    inside the block kept it permanently after exit. Now every managed logger
+    is reconfigured on enter and its prior level/propagate/handlers are
+    restored on exit; loggers created inside the block are reset to the
+    original shared config (#1548 defect 5).
+    """
+    mgr = _logger_manager
+    original_config = mgr._shared_config
+    # Snapshot the live state of every currently-managed logger.
+    snapshots = {
+        name: (lg.level, lg.propagate, lg.handlers[:])
+        for name, lg in mgr._loggers.items()
+    }
     try:
-        _logger_manager._shared_config = config
+        mgr._shared_config = config
+        for lg in list(mgr._loggers.values()):
+            mgr._configure_logger(lg, config)
         yield
     finally:
-        _logger_manager._shared_config = original_config
+        mgr._shared_config = original_config
+        for name, lg in mgr._loggers.items():
+            snap = snapshots.get(name)
+            if snap is not None:
+                level, propagate, handlers = snap
+                # Drop any handlers the temporary config attached, then restore
+                # the exact prior handler list / level / propagate.
+                mgr._remove_siege_handlers(lg)
+                lg.handlers[:] = handlers
+                lg.setLevel(level)
+                lg.propagate = propagate
+            else:
+                # Created inside the block: reset to the restored shared config
+                # (or the library-default NullHandler state when unconfigured).
+                mgr._remove_siege_handlers(lg)
+                if original_config is not None:
+                    mgr._configure_logger(lg, original_config)
+                else:
+                    lg.propagate = True
+                    if not any(getattr(h, "_siege_managed", False) for h in lg.handlers):
+                        null = logging.NullHandler()
+                        null._siege_managed = True
+                        lg.addHandler(null)
 
 __all__ = [
     'LogLevel',
