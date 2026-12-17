@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
+  as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
+  search no longer returns datasets from other states or vintages and can no
+  longer surface a wrong plan as the top hit; the relevance score only orders
+  the entries that already passed the filters, and `query` affects ranking only.
+  A search with no filter and no query now raises `ValueError`, as the docstring
+  already documented (#1534).
 - Crosswalk relationship classification now ignores non-material (zero land
   overlap) rows, so a tract that merely borders water or a lake is no longer
   reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`

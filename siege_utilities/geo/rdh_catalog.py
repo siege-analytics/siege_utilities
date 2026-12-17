@@ -299,14 +299,37 @@ class RDHCatalog:
             limit: Maximum results to return.
 
         Returns:
-            List of SearchResult sorted by relevance score (descending).
+            List of SearchResult sorted by relevance score (descending). Only
+            entries matching every supplied filter are returned; the score only
+            orders those matches.
+
+        Raises:
+            ValueError: If no filter and no query is supplied.
         """
+        if not any([state, year, chamber, dataset_type, format, query]):
+            raise ValueError(
+                "RDHCatalog.search requires at least one filter "
+                "(state, year, chamber, dataset_type, format) or a query."
+            )
+
         results: list[SearchResult] = []
 
         for entry in self._entries:
-            if format and entry.format.lower() != format.lower():
+            # Hard filters: state, year, chamber, dataset_type and format must
+            # all match. Previously only `format` filtered and the rest were
+            # mere score boosts, so searches leaked wrong-state / wrong-vintage
+            # datasets and could surface a wrong plan as the top hit.
+            if not entry.matches(
+                state=state,
+                year=year,
+                chamber=chamber,
+                dataset_type=dataset_type,
+                format=format,
+            ):
                 continue
 
+            # Scoring only orders the entries that already passed the filters;
+            # `query` affects the ranking only, never membership.
             score = _score_entry(
                 entry,
                 state=state,
@@ -316,8 +339,7 @@ class RDHCatalog:
                 query=query,
             )
 
-            if score > 0:
-                results.append(SearchResult(entry=entry, score=score))
+            results.append(SearchResult(entry=entry, score=score))
 
         results.sort(key=lambda r: r.score, reverse=True)
         return results[:limit]
