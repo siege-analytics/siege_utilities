@@ -178,6 +178,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loader accepts `url_override` (NCES file names carry an untemplatable
   release-date suffix). CCD identifier columns with leading zeros — `FIPST`,
   `CONUM`, `LZIP`, `MZIP`, `LZIP4`, `MZIP4`, `ST_LEAID` — are now read as `str`.
+- `census_registry.get_tiger_url` now builds TIGER/Line URLs that match the
+  names Census publishes (#1558). Block groups resolve to `BG/` (not
+  `BLOCK_GROUP/`); blocks use `TABBLOCK/tabblock10` before 2020 and
+  `TABBLOCK20/tabblock20` from 2020; ZCTAs use `ZCTA5/zcta510` before 2020 and
+  `ZCTA520/zcta520` from 2020; PUMAs flip to `puma20` at 2022. Congressional
+  districts take an optional `congress_number` (defaulting to the vintage
+  published for the year) instead of raising `KeyError`, and switch to the
+  per-state file from 2022. 2010 (nested per-vintage layout) raises a clear
+  error directing callers to the `TigerDiscovery` builder.
 
 ## [8.0.0] - 2026-12-17
 
