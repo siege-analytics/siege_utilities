@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returning all national ZCTAs. MOE expansion only appends an `…M` variant to
   real ACS estimate cells (`B`/`C`/`DP`/`S` tables), so `NAME` is no longer
   turned into the API-rejected `NAMM`.
+- `NCESDownloader` no longer mis-reads XLSX archives or invents a phantom
+  locale (#1605). When an NCES archive ships only an `.xlsx`, it is now read
+  with `pd.read_excel` instead of `pd.read_csv` (which produced a raw
+  `UnicodeDecodeError`), and any parse failure is wrapped in
+  `NCESDownloadError`. Missing or unparseable locale codes are kept as a
+  nullable `Int64` `<NA>` rather than the integer `0`, so a blank LOCALE no
+  longer shows up as a real locale in a `groupby`. (The partial-extraction
+  cache defect was already fixed on develop.)
 - `UserProfile.duckdb_path` is no longer echoed in the dataclass repr
   (`repr=False`, matching its sensitive siblings and the pydantic model's
   `sensitive` marker, which already redacts it on export); it stays a plain

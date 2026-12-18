@@ -191,7 +191,7 @@ class NCESDownloader:
         return shapefiles[0]
 
     def _find_csv(self, directory: Path) -> Path:
-        """Find a CSV file in a directory."""
+        """Find a tabular data file (CSV, else XLSX) in a directory."""
         csvfiles = list(directory.rglob("*.csv"))
         if not csvfiles:
             # Fall back to xlsx
@@ -202,6 +202,37 @@ class NCESDownloader:
                 f"No CSV or XLSX file found in {directory}"
             )
         return csvfiles[0]
+
+    def _read_table(self, path: Path):
+        """Read a CSV or XLSX NCES data file as all-string columns.
+
+        `_find_csv` returns an ``.xlsx`` when an archive ships no CSV; feeding
+        that to ``pd.read_csv`` raised a raw ``UnicodeDecodeError`` / parser
+        error (an XLSX is a ZIP container). Dispatch on the file suffix and wrap
+        any parse failure in :class:`NCESDownloadError`.
+        """
+        import pandas as pd
+
+        try:
+            if path.suffix.lower() in (".xlsx", ".xls"):
+                return pd.read_excel(path, dtype=str)
+            return pd.read_csv(path, dtype=str, low_memory=False)
+        except (ValueError, OSError, UnicodeDecodeError, pd.errors.ParserError) as e:
+            raise NCESDownloadError(
+                f"Failed to parse NCES data file {path}: {e}"
+            ) from e
+
+    @staticmethod
+    def _coerce_locale_codes(series):
+        """Coerce locale codes to a nullable ``Int64``.
+
+        A missing or unparseable code stays ``<NA>`` (never the integer ``0``,
+        which is indistinguishable from real data and would invent a phantom
+        locale in a ``groupby``).
+        """
+        import pandas as pd
+
+        return pd.to_numeric(series, errors="coerce").astype("Int64")
 
     def download_locale_boundaries(
         self,
@@ -255,12 +286,21 @@ class NCESDownloader:
                 f"Available columns: {list(gdf.columns)}"
             )
 
-        # Ensure integer codes
-        gdf["locale_code"] = gdf[locale_col].astype(int)
+        # Nullable integer codes — a missing/unparseable locale stays <NA>
+        # instead of crashing astype(int) on a single null.
+        gdf["locale_code"] = self._coerce_locale_codes(gdf[locale_col])
 
-        # Add derived columns
-        gdf["locale_category"] = gdf["locale_code"].apply(get_locale_category)
-        gdf["locale_subcategory"] = gdf["locale_code"].apply(get_locale_subcategory)
+        # Add derived columns only for rows with a valid locale code; leave the
+        # rest unclassified rather than mapping a <NA>.
+        valid_codes = gdf["locale_code"].between(11, 43).fillna(False)
+        gdf["locale_category"] = None
+        gdf["locale_subcategory"] = None
+        gdf.loc[valid_codes, "locale_category"] = (
+            gdf.loc[valid_codes, "locale_code"].apply(get_locale_category)
+        )
+        gdf.loc[valid_codes, "locale_subcategory"] = (
+            gdf.loc[valid_codes, "locale_code"].apply(get_locale_subcategory)
+        )
 
         # Add name column if not present
         if "NAME" not in gdf.columns:
@@ -320,7 +360,7 @@ class NCESDownloader:
         except NCESDownloadError as shp_err:
             # Try CSV with lat/lon columns
             csv_path = self._find_csv(extract_dir)
-            df = pd.read_csv(csv_path, dtype=str, low_memory=False)
+            df = self._read_table(csv_path)
             # Normalize column names
             col_upper = {c: c.upper() for c in df.columns}
             df = df.rename(columns=col_upper)
@@ -359,8 +399,8 @@ class NCESDownloader:
 
         # Add locale classification columns
         if "locale_code" in gdf.columns:
-            gdf["locale_code"] = pd.to_numeric(gdf["locale_code"], errors="coerce").fillna(0).astype(int)
-            valid_codes = gdf["locale_code"].between(11, 43)
+            gdf["locale_code"] = self._coerce_locale_codes(gdf["locale_code"])
+            valid_codes = gdf["locale_code"].between(11, 43).fillna(False)
             gdf.loc[valid_codes, "locale_category"] = gdf.loc[valid_codes, "locale_code"].apply(get_locale_category)
             gdf.loc[valid_codes, "locale_subcategory"] = gdf.loc[valid_codes, "locale_code"].apply(get_locale_subcategory)
 
@@ -384,8 +424,6 @@ class NCESDownloader:
             DataFrame with columns: lea_id, lea_name, state_abbr,
             locale_code, locale_category, locale_subcategory, survey_year.
         """
-        import pandas as pd
-
         from siege_utilities.config.nces_constants import (
             get_locale_category,
             get_locale_subcategory,
@@ -397,7 +435,7 @@ class NCESDownloader:
         extract_dir = self._download_and_extract(url, "district_boundaries", year)
         csv_path = self._find_csv(extract_dir)
 
-        df = pd.read_csv(csv_path, dtype=str, low_memory=False)
+        df = self._read_table(csv_path)
 
         # Normalize column names
         col_upper = {c: c.upper() for c in df.columns}
@@ -412,8 +450,8 @@ class NCESDownloader:
 
         # Parse locale codes
         if "locale_code" in df.columns:
-            df["locale_code"] = pd.to_numeric(df["locale_code"], errors="coerce").fillna(0).astype(int)
-            valid_codes = df["locale_code"].between(11, 43)
+            df["locale_code"] = self._coerce_locale_codes(df["locale_code"])
+            valid_codes = df["locale_code"].between(11, 43).fillna(False)
             df.loc[valid_codes, "locale_category"] = df.loc[valid_codes, "locale_code"].apply(get_locale_category)
             df.loc[valid_codes, "locale_subcategory"] = df.loc[valid_codes, "locale_code"].apply(get_locale_subcategory)
 
