@@ -32,16 +32,44 @@ _TABLE_ID_RE = re.compile(
     r"(?P<suffix>[A-Z])?$"
 )
 
-# Variable code pattern: table_id + underscore + sequence number + estimate/moe
-# Examples: B19001_001E, B19001_001M
+# Variable-code grammars (#1544 item 1). The ACS-era code shapes:
+#   - detailed / race / Puerto-Rico iterations: B19001_001E, B19001A_001E,
+#     C17001_001E, B05001PR_001E (1-3 alpha, 5 digits, 0-2 letter suffix)
+#   - data profiles: DP02_0001E, DP1_0001C (DP + 1-2 digits)
+#   - subject tables: S0101_001E, S0101_C01_001E (S + 4 digits, optional _Cnn)
+# followed by "_" + a 3-4 digit cell number + an optional stat-type suffix.
+#
+# Decennial (P1_001N, H1_001N) and underscore-less 2010 SF codes (P001001) are
+# deliberately NOT handled here — their table-id derivation needs a grammar-
+# aware splitter and touches parse_table_id / family detection; tracked as 1b.
 _VARIABLE_CODE_RE = re.compile(
-    r"^(?P<table>[A-Z]{1,3}\d{5}[A-Z]?)"
-    r"_"
-    r"(?P<seq>\d{3})"
-    r"(?P<stat_type>[EM]?)$"
+    r"^(?P<table>[A-Z]{1,3}\d{5}[A-Z]{0,2}|DP\d{1,2}|S\d{4}(?:_C\d{2})?)"
+    r"_(?P<seq>\d{3,4})"
+    # Valid stat-type suffixes only: estimate/MOE (E/M, annotation flag EA/MA),
+    # profile count/percent (C/PE/PM/PC). A bogus suffix like `X` is rejected.
+    r"(?P<stat_type>PE|PM|PC|EA|MA|E|M|C)?$"
 )
 
-__all__ = ["CensusCatalog", "CensusCatalogDataset", "CensusFamily", "CensusSubject", "CensusTable", "CensusVariable", "FamilyType", "SearchLevel", "SearchResult", "detect_race_iteration_families", "detect_topical_families", "parse_table_id"]
+
+def parse_variable_code(code: str) -> Optional[dict]:
+    """Parse a Census variable code into ``{table_id, seq, stat_type}``.
+
+    Accepts ACS detailed and race/PR iterations, data-profile (DP) and subject
+    (S) tables. Returns ``None`` for anything else (including decennial/SF
+    codes, tracked separately as #1544 item 1b). ``stat_type`` is ``"M"`` for a
+    margin-of-error cell and ``"E"`` otherwise.
+    """
+    m = _VARIABLE_CODE_RE.match(code)
+    if m:
+        stat = m.group("stat_type")
+        return {
+            "table_id": m.group("table"),
+            "seq": m.group("seq"),
+            "stat_type": "M" if stat in ("M", "MA", "PM") else "E",
+        }
+    return None
+
+__all__ = ["CensusCatalog", "CensusCatalogDataset", "CensusFamily", "CensusSubject", "CensusTable", "CensusVariable", "FamilyType", "SearchLevel", "SearchResult", "detect_race_iteration_families", "detect_topical_families", "parse_table_id", "parse_variable_code"]
 
 
 class SearchLevel(Enum):
@@ -76,14 +104,7 @@ class CensusVariable:
 
     @classmethod
     def parse_code(cls, code: str) -> Optional[dict]:
-        m = _VARIABLE_CODE_RE.match(code)
-        if not m:
-            return None
-        return {
-            "table_id": m.group("table"),
-            "seq": m.group("seq"),
-            "stat_type": m.group("stat_type") or "E",
-        }
+        return parse_variable_code(code)
 
 
 @dataclass

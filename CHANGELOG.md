@@ -23,6 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CensusCatalogPopulator` now recognises data-profile, subject and
+  Puerto-Rico variable codes, and fails loudly on an empty result (#1544,
+  item 1a). A new `catalog.parse_variable_code` accepts ACS detailed
+  (`B19001_001E`), race/PR iterations (`B05001PR_001E`), data profiles
+  (`DP02_0001E`, `DP1_0001C`) and subject tables (`S0101_C01_001E`), replacing
+  an ACS-only regex that silently dropped the rest; `CensusVariable.parse_code`
+  delegates to it. `populate` now raises `ValueError` when a year-based dataset
+  returns variables but yields zero tables, instead of logging success with a
+  silently-empty catalog. (Decennial / 2010-SF grammars — `P1_001N`,
+  `P001001` — are tracked as item 1b; catalog `geography_levels` population is
+  tracked in #2241.)
 - Census dataset recommenders (`census_dataset_mapper`, `census_data_selector`)
   now give correct answers (#1555). Use-case scoring consults each dataset's
   `variables`, so `get_best_dataset_for_analysis('income', 'tract')` recommends

@@ -121,7 +121,10 @@ def test_dataset_defaults_to_yearless():
     assert ds.timeseries_groups is None
 
 
-def test_year_based_exact_urls_unchanged(mock_get):
+def test_year_based_exact_urls_unchanged(mock_get, responses):
+    # A real code so a table is built (a year-based dataset that yields no
+    # tables from non-empty metadata now raises — see #1544).
+    responses[0].json.return_value = {"variables": {"B01001_001E": {"label": "x"}}}
     CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2023)
 
     assert mock_get.call_args_list == [
@@ -130,7 +133,8 @@ def test_year_based_exact_urls_unchanged(mock_get):
     ]
 
 
-def test_year_based_dataset_id_unchanged():
+def test_year_based_dataset_id_unchanged(responses):
+    responses[0].json.return_value = {"variables": {"B01001_001E": {"label": "x"}}}
     catalog = CensusCatalogPopulator().populate("acs5", 2023)
 
     assert list(catalog.datasets) == ["acs5_2023"]
