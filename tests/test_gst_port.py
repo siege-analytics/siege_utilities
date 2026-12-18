@@ -28,8 +28,11 @@ class TestDistanceToDecimalDegrees:
     def test_zero_distance(self):
         assert distance_to_decimal_degrees(0.0, 30.0) == 0.0
 
-    def test_pole_returns_zero(self):
-        assert distance_to_decimal_degrees(1000.0, 90.0) == 0.0
+    def test_pole_clamps_to_hemisphere(self):
+        # At the pole a degree of longitude has ~zero length, so any nonzero
+        # distance spans all longitudes. The function clamps to 180 (one
+        # hemisphere) rather than the old degenerate 0.0 (#1537).
+        assert distance_to_decimal_degrees(1000.0, 90.0) == 180.0
 
     def test_negative_latitude(self):
         pos = distance_to_decimal_degrees(1000.0, 30.0)

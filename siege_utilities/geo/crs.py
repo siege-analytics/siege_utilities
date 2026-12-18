@@ -279,7 +279,12 @@ def distance_to_decimal_degrees(distance_meters: float, latitude: float) -> floa
 
     Returns:
         Approximate equivalent distance in decimal degrees of
-        longitude at *latitude*.
+        longitude at *latitude*, clamped to one hemisphere. A degree of
+        longitude shrinks to zero length at the poles, so the magnitude is
+        capped at 180 degrees (a half-turn around the globe): a span wider
+        than that wraps past the antipode and has no geometric meaning. At
+        ``|lat| == 90`` any nonzero distance covers all longitudes, so the
+        result is 180 (sign-preserving), never 0.
 
     Raises:
         ValueError: If *latitude* is outside [-90, 90].
@@ -291,5 +296,17 @@ def distance_to_decimal_degrees(distance_meters: float, latitude: float) -> floa
 
     meters_per_degree = 111_320 * math.cos(math.radians(latitude))
     if abs(meters_per_degree) < 1e-10:
-        return 0.0
-    return distance_meters / meters_per_degree
+        # At the pole a degree of longitude has ~zero length; any nonzero
+        # distance spans the whole hemisphere. Clamp to +/-180 rather than
+        # the old degenerate 0.0, preserving the sign of the distance.
+        if distance_meters == 0:
+            return 0.0
+        return 180.0 if distance_meters > 0 else -180.0
+    degrees = distance_meters / meters_per_degree
+    # A longitudinal span wider than a hemisphere is meaningless (it wraps
+    # past the antipode), so clamp magnitude to 180 degrees.
+    if degrees > 180.0:
+        return 180.0
+    if degrees < -180.0:
+        return -180.0
+    return degrees
