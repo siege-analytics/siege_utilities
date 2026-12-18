@@ -136,7 +136,7 @@ class SpatioTemporalEvent(TemporalGeographicFeature):
     from TemporalGeographicFeature. Adds geometry and event-specific fields.
     """
 
-    geometry = gis_models.GeometryCollectionField(
+    geometry = gis_models.GeometryField(
         srid=4326,
         null=True,
         blank=True,
