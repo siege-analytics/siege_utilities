@@ -15,12 +15,40 @@ never as a modification to an existing version. The consumer's
 import re
 import unicodedata
 
+# The runtime's Unicode database version. normalize_name_v1 and _v2 read it
+# (NFKD / casefold / category), so a seed is only reproducible on a worker with
+# the same Unicode version. Consumers SHOULD record this alongside each seed
+# (e.g. a canonical_seed_unidata_version column) so a cross-version seed is
+# detectable rather than a silent UUID drift (#1584).
+NORMALIZER_UNIDATA_VERSION: str = unicodedata.unidata_version
+
 NORMALIZER_VERSIONS: dict[str, str] = {
     "normalize_name_v1": (
         "Initial version. Unicode NFKD decomposition with combining-mark "
         "removal, locale-independent casefold, strip non-word punctuation "
         "while preserving word characters and whitespace, collapse "
-        "multi-whitespace to single space, strip leading/trailing whitespace."
+        "multi-whitespace to single space, strip leading/trailing whitespace. "
+        "⚠️ Output is Unicode-version-dependent: it uses unicodedata.combining, "
+        "casefold and re's \\w, so a code point whose assignment/casefold/mark "
+        "class changed across the supported Pythons (3.11=U14.0 .. 3.14=U16.0) "
+        "can normalize differently per worker, and combining-mark removal drops "
+        "Mn letters (Devanagari virama/anusvara, Arabic harakat), merging "
+        "distinct non-Latin names. Fixed in normalize_name_v2; see "
+        "NORMALIZER_UNIDATA_VERSION. Frozen — do not modify."
+    ),
+    "normalize_name_v2": (
+        "Pins the mark-stripping behaviour to a version-STABLE set of "
+        "combining-diacritic Unicode blocks (U+0300–036F etc.; see "
+        "_V2_DIACRITIC_BLOCKS) instead of unicodedata.combining(), so (a) "
+        "Latin/Greek/Cyrillic accents still strip (café->cafe) while (b) "
+        "Indic/Arabic combining marks that are letters in their own right are "
+        "KEPT, so क्ष and कष stay distinct. Punctuation stripping keeps letters, "
+        "numbers and combining marks (category L/N/M) and underscore, so those "
+        "marks survive that step too. NFKD + casefold remain; the residual "
+        "Unicode-version dependence is limited to code points first assigned in "
+        "U15/16 (near-absent in person names) and is detectable via "
+        "NORMALIZER_UNIDATA_VERSION recorded with the seed. Frozen once "
+        "released — new behaviour goes in normalize_name_v3."
     ),
     "normalize_phone_v1": (
         "Initial version. Drop a trailing extension (x, ext, extension), keep "
@@ -85,8 +113,10 @@ _STATE_CODES: dict[str, str] = {
 }
 
 __all__ = [
+    "NORMALIZER_UNIDATA_VERSION",
     "normalize_address_v1",
     "normalize_name_v1",
+    "normalize_name_v2",
     "normalize_phone_v1",
 ]
 
@@ -116,6 +146,82 @@ def normalize_name_v1(name: str) -> str:
     cased = no_marks.casefold()
     no_punct = _PUNCTUATION_RE.sub("", cased)
     collapsed = _WHITESPACE_RE.sub(" ", no_punct)
+    return collapsed.strip()
+
+
+# Combining-diacritic Unicode blocks. normalize_name_v2 strips marks ONLY in
+# these ranges — deliberately NOT via unicodedata.combining(). Two reasons
+# (#1584):
+#   1. Membership here is version-STABLE: every code point in these blocks was
+#      assigned no later than Unicode 5.x, so the set does not change across the
+#      supported Pythons (U14.0 .. U16.0). combining() instead returns 0 for a
+#      mark assigned in a later Unicode, so it strips differently per runtime.
+#   2. These blocks hold the accents NFKD produces for Latin/Greek/Cyrillic
+#      precomposed letters (café -> cafe) but NOT the Indic/Arabic combining
+#      marks that are letters in their own right (Devanagari virama U+094D,
+#      anusvara U+0902; Arabic harakat U+064B–065F). combining() would drop
+#      those too, merging क्ष with कष — a silent identity collision.
+_V2_DIACRITIC_BLOCKS: tuple[tuple[int, int], ...] = (
+    (0x0300, 0x036F),  # Combining Diacritical Marks
+    (0x1AB0, 0x1AFF),  # Combining Diacritical Marks Extended
+    (0x1DC0, 0x1DFF),  # Combining Diacritical Marks Supplement
+    (0x20D0, 0x20FF),  # Combining Diacritical Marks for Symbols
+    (0xFE20, 0xFE2F),  # Combining Half Marks
+)
+
+
+def _in_v2_diacritic_block(ch: str) -> bool:
+    code = ord(ch)
+    return any(lo <= code <= hi for lo, hi in _V2_DIACRITIC_BLOCKS)
+
+
+def _v2_is_kept(ch: str) -> bool:
+    """Keep letters, numbers, combining marks and underscore (and whitespace
+    is handled separately); drop punctuation / symbols / separators.
+
+    Keeping combining marks (category ``M*``) is what lets the Indic/Arabic
+    marks survive the punctuation step — ``re``'s ``\\w`` (used by v1) does not
+    match them, so v1 silently dropped them here even if they had been kept
+    during mark-stripping.
+    """
+    if ch == "_":
+        return True
+    return unicodedata.category(ch)[0] in ("L", "N", "M")
+
+
+def normalize_name_v2(name: str) -> str:
+    """
+    Normalize a human-readable name to a stable seed string (v2).
+
+    Rules (v2, frozen once released):
+    - NFKD decomposition
+    - Drop combining marks ONLY in the stable diacritic blocks
+      (:data:`_V2_DIACRITIC_BLOCKS`): strips Latin/Greek/Cyrillic accents
+      (``café`` -> ``cafe``) but KEEPS Indic/Arabic marks that are letters in
+      their own right, so ``क्ष`` and ``कष`` stay distinct
+    - Casefold (lowercase; locale-independent)
+    - Keep letters, numbers, combining marks and underscore; drop punctuation
+      and symbols; collapse whitespace to a single space; strip ends
+
+    This differs from v1 in two ways, both to stop v1's silent merging of
+    distinct non-Latin names and to reduce v1's Unicode-version dependence to a
+    rare, detectable residual (see NORMALIZER_VERSIONS / NORMALIZER_UNIDATA_VERSION
+    and #1584). It is a NEW normalizer: it does not re-seed anything. Whether and
+    how a consumer migrates existing v1 seeds to v2 is the consumer's decision
+    (people-layer epic sm#3409), not this function's.
+
+    Returns an empty string if input is ``None`` or empty after normalization.
+
+    This function MUST NOT be modified once released. New behavior goes in a
+    new version.
+    """
+    if not name:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", name)
+    no_marks = "".join(c for c in decomposed if not _in_v2_diacritic_block(c))
+    cased = no_marks.casefold()
+    kept = "".join(c for c in cased if _v2_is_kept(c) or c.isspace())
+    collapsed = _WHITESPACE_RE.sub(" ", kept)
     return collapsed.strip()
 
 

@@ -42,9 +42,11 @@ from siege_utilities.identifiers.namespaces import (
     derive_sub_namespace,
 )
 from siege_utilities.identifiers.normalize import (
+    NORMALIZER_UNIDATA_VERSION,
     NORMALIZER_VERSIONS,
     normalize_address_v1,
     normalize_name_v1,
+    normalize_name_v2,
     normalize_phone_v1,
 )
 from siege_utilities.identifiers.uuid_generation import (
@@ -53,12 +55,14 @@ from siege_utilities.identifiers.uuid_generation import (
 )
 
 __all__ = [
+    "NORMALIZER_UNIDATA_VERSION",
     "NORMALIZER_VERSIONS",
     "attestation_uuid",
     "derive_root",
     "derive_sub_namespace",
     "normalize_address_v1",
     "normalize_name_v1",
+    "normalize_name_v2",
     "normalize_phone_v1",
     "uuid5_from_seed",
 ]
