@@ -211,15 +211,17 @@ class TestWKBConversion:
         transformer._convert_to_wkb(sample_gdf, output_path=out)
         assert Path(out).exists()
 
-    def test_wkb_pickle_roundtrip(self, transformer, sample_gdf, tmp_path):
-        import pandas as pd
+    def test_wkb_geoparquet_roundtrip(self, transformer, sample_gdf, tmp_path):
+        # #1586/#1590: wkb now writes GeoParquet (real OGC WKB geometry, CRS
+        # preserved), not a pandas pickle. Read it back with a safe reader.
+        from siege_utilities.geo.spatial_transformations import read_wkb_geoparquet
 
-        out = str(tmp_path / "out.wkb")
+        out = str(tmp_path / "out.parquet")
         transformer._convert_to_wkb(sample_gdf, output_path=out)
-        loaded = pd.read_pickle(out)
+        loaded = read_wkb_geoparquet(out)
         assert len(loaded) == 2
-        # geometry column should be bytes (WKB)
-        assert isinstance(loaded["geometry"].iloc[0], bytes)
+        assert loaded.crs.to_epsg() == 4326
+        assert loaded.geometry.iloc[0].equals(sample_gdf.geometry.iloc[0])
 
 
 class TestPostGISConversion:
@@ -233,12 +235,15 @@ class TestPostGISConversion:
         out = str(tmp_path / "out.sql")
         transformer._convert_to_postgis(sample_gdf, output_path=out)
         content = Path(out).read_text()
-        assert "INSERT INTO spatial_table" in content
+        # #1586: a loadable script now — CREATE TABLE + one INSERT per row,
+        # every attribute column carried, SRID preserved.
+        assert "CREATE TABLE IF NOT EXISTS spatial_table" in content
         assert "ST_GeomFromText" in content
         assert "POINT" in content
-        # One INSERT per row
-        lines = [l for l in content.strip().split("\n") if l.strip()]
-        assert len(lines) == 2
+        assert "name" in content          # attribute column kept
+        assert "4326" in content          # SRID preserved
+        insert_lines = [l for l in content.splitlines() if l.startswith("INSERT INTO")]
+        assert len(insert_lines) == 2     # one INSERT per row
 
 
 class TestKMLConversion:
@@ -630,6 +635,7 @@ class TestModuleExports:
             "PostGISConnector",
             "DuckDBConnector",
             "convert_spatial_format",
+            "read_wkb_geoparquet",
             "upload_to_postgis",
             "download_from_postgis",
             "execute_postgis_query",

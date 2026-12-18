@@ -21,6 +21,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CrosswalkProcessor.transform` now document the manual-chaining limitation and
   point to it.
 
+### Changed
+
+- **BREAKING:** `convert_spatial_format(gdf, "wkb", ...)` now writes
+  **GeoParquet** (OGC Well-Known Binary geometry in a standard container, CRS
+  preserved in the file's `geo` metadata) instead of a pandas **pickle** named
+  `*.wkb` (#1586, #1590). The previous output was not WKB, dropped the CRS, and
+  could only be read with `pd.read_pickle`, which executes arbitrary code on a
+  tampered file. The default `output_path` is now `output.parquet`. Read the
+  output back with the new `read_wkb_geoparquet(path)` (or
+  `geopandas.read_parquet`). Files produced by the old behaviour are
+  intentionally **not** readable by the new reader — re-export them; no pickle
+  reader is kept, by design, so the unsafe-deserialization path is removed.
+- `convert_spatial_format(gdf, "postgis", ...)` now emits a loadable script —
+  `CREATE TABLE` plus one `INSERT` per row carrying **every** attribute column
+  and `ST_GeomFromText(wkt, <epsg>)` so the **SRID is preserved** — and honours
+  a `table_name` kwarg (identifier-validated; default `spatial_table`). It
+  previously wrote geometry-only `INSERT`s with SRID 0 into a hard-coded
+  `spatial_table`, dropping all attributes (#1586, the #516 defect on the
+  SQL-file path).
+- `convert_spatial_format(gdf, "duckdb", ...)` now takes an `if_exists`
+  (`"fail"` default / `"replace"` / `"append"`) and raises instead of silently
+  keeping the existing table while reporting success (#1586).
+- `convert_spatial_format(gdf, "wkt", ...)` now writes a `<output_path>.crs`
+  sidecar so the CRS is not silently lost in the CSV output (#1586).
+
 ### Fixed
 
 - Census dataset recommenders (`census_dataset_mapper`, `census_data_selector`)
