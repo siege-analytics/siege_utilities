@@ -399,41 +399,121 @@ class SpatialDataTransformer:
             gdf.to_file(str(tmp), driver='GML')
         log.info(f"Successfully converted to GML: {output_path}")
 
+    @staticmethod
+    def _write_crs_sidecar(output_path, crs) -> None:
+        """Record *crs* in a ``<output_path>.crs`` sidecar (PROJ WKT).
+
+        Text/CSV outputs cannot carry CRS metadata, so without this the
+        round-trip silently loses the CRS (#1586). No sidecar is written
+        when the frame has no CRS.
+        """
+        if crs is None:
+            return
+        from siege_utilities.files.operations import atomic_write_path
+        with atomic_write_path(str(output_path) + '.crs') as tmp:
+            tmp.write_text(crs.to_wkt(), encoding='utf-8')
+
     def _convert_to_wkt(self, gdf: GeoDataFrame, **kwargs) -> None:
-        """Convert to WKT (Well-Known Text) format."""
+        """Convert to WKT (Well-Known Text) CSV, with a CRS sidecar.
+
+        The geometry column is written as WKT strings. Because CSV cannot
+        carry CRS metadata, the CRS is recorded in a ``<output_path>.crs``
+        sidecar so the round-trip is not silently CRS-less (#1586).
+        """
         output_path = kwargs.get('output_path', 'output.wkt')
         from siege_utilities.files.operations import atomic_write_path
         wkt_data = gdf.copy()
         wkt_data['geometry'] = wkt_data.geometry.astype(str)
         with atomic_write_path(output_path) as tmp:
             wkt_data.to_csv(str(tmp), index=False)
-        log.info(f"Successfully converted to WKT: {output_path}")
+        self._write_crs_sidecar(output_path, gdf.crs)
+        log.info(f"Successfully converted to WKT: {output_path} (+ .crs sidecar)")
 
     def _convert_to_wkb(self, gdf: GeoDataFrame, **kwargs) -> None:
-        """Convert to WKB (Well-Known Binary) format."""
-        output_path = kwargs.get('output_path', 'output.wkb')
-        from siege_utilities.files.operations import atomic_write_path
-        wkb_data = gdf.copy()
-        wkb_data['geometry'] = wkb_data.geometry.apply(lambda geom: geom.wkb)
-        with atomic_write_path(output_path) as tmp:
-            wkb_data.to_pickle(str(tmp))
-        log.info(f"Successfully converted to WKB: {output_path}")
-    
-    def _convert_to_postgis(self, gdf: GeoDataFrame, **kwargs) -> None:
-        """Convert to PostGIS format (generate SQL file)."""
-        output_path = kwargs.get('output_path', 'output.sql')
+        """Write WKB-encoded geometry as GeoParquet.
 
-        from siege_utilities.core.sql_safety import escape_sql_string_literal as escape_string_literal
-        wkt_series = gdf.geometry.apply(lambda g: escape_string_literal(g.wkt))
-        sql_lines = (
-            "INSERT INTO spatial_table (geom) VALUES (ST_GeomFromText('"
-            + wkt_series
-            + "'));"
+        GeoParquet stores geometry as OGC Well-Known Binary in a standard,
+        tool-readable container and preserves the CRS in the file's ``geo``
+        metadata. Read it back with :func:`read_wkb_geoparquet` or
+        ``geopandas.read_parquet``.
+
+        .. versionchanged:: 8.1.0
+            **BREAKING.** Previously wrote a *pandas pickle* named ``*.wkb``
+            (not WKB, CRS dropped, unsafe to load from untrusted sources —
+            #1586 / #1590). It now writes GeoParquet. Files produced by the
+            old behaviour are intentionally **not** readable by the new
+            reader; re-export them. See CHANGELOG.
+        """
+        output_path = kwargs.get('output_path', 'output.parquet')
+        from siege_utilities.files.operations import atomic_write_path
+        with atomic_write_path(output_path) as tmp:
+            # geometry_encoding="WKB" is the GeoParquet default; pass it
+            # explicitly so the "real WKB" guarantee does not depend on the
+            # geopandas version's default.
+            gdf.to_parquet(str(tmp), geometry_encoding="WKB")
+        log.info(f"Successfully converted to WKB GeoParquet: {output_path}")
+
+    def _convert_to_postgis(self, gdf: GeoDataFrame, **kwargs) -> None:
+        """Convert to a loadable PostGIS SQL script (CREATE TABLE + INSERTs).
+
+        Emits a ``CREATE TABLE IF NOT EXISTS`` carrying every attribute
+        column plus a typed geometry column, then one ``INSERT`` per row
+        with all columns and ``ST_GeomFromText(wkt, <epsg>)`` so the SRID is
+        preserved. The table name is taken from the ``table_name`` kwarg
+        (default ``spatial_table``) and identifier-validated (#1586; the
+        geom-only / SRID-0 / hard-coded-table defect of #516 on the SQL-file
+        path).
+        """
+        output_path = kwargs.get('output_path', 'output.sql')
+        table_name = kwargs.get('table_name', 'spatial_table')
+
+        from siege_utilities.core.sql_safety import (
+            escape_sql_string_literal as escape_string_literal,
+            validate_sql_identifier,
+        )
+        validate_sql_identifier(table_name, label="table name", allow_dotted=False)
+
+        geom_name = gdf.geometry.name
+        attr_cols = [c for c in gdf.columns if c != geom_name]
+        for col in attr_cols + [geom_name]:
+            validate_sql_identifier(str(col), label="column name", allow_dotted=False)
+
+        epsg = gdf.crs.to_epsg() if gdf.crs is not None else None
+        geom_type = f"geometry(Geometry, {epsg})" if epsg is not None else "geometry(Geometry)"
+
+        col_defs = [f"{col} {_postgis_sql_type(gdf[col].dtype)}" for col in attr_cols]
+        col_defs.append(f"{geom_name} {geom_type}")
+        create_stmt = (
+            f"CREATE TABLE IF NOT EXISTS {table_name} (\n    "
+            + ",\n    ".join(col_defs)
+            + "\n);"
         )
 
+        column_list = ", ".join(attr_cols + [geom_name])
+
+        # Vectorised row rendering — one Series.map per column, pandas string
+        # concat across them. NOT iterrows (a hot-path regression guarded by
+        # tests/perf/test_iterrows_regressions.py).
+        geom_wkt = gdf.geometry.map(lambda g: escape_string_literal(g.wkt))
+        if epsg is not None:
+            geom_sql = "ST_GeomFromText('" + geom_wkt + f"', {epsg})"
+        else:
+            geom_sql = "ST_GeomFromText('" + geom_wkt + "')"
+        rendered = [gdf[col].map(_postgis_sql_value) for col in attr_cols]
+        rendered.append(geom_sql)
+        values_joined = rendered[0].astype(str)
+        for series in rendered[1:]:
+            values_joined = values_joined + ", " + series.astype(str)
+        insert_series = (
+            f"INSERT INTO {table_name} ({column_list}) VALUES ("
+            + values_joined
+            + ");"
+        )
+        lines = [create_stmt] + insert_series.tolist()
+
         from siege_utilities.files.operations import atomic_write_path
         with atomic_write_path(output_path) as tmp:
-            tmp.write_text('\n'.join(sql_lines), encoding='utf-8')
+            tmp.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
         log.info(f"Successfully generated PostGIS SQL: {output_path}")
 
@@ -451,6 +531,11 @@ class SpatialDataTransformer:
                 log.warning(f"user_config.get_database_connection('duckdb') failed: {e}")
         db_path = db_path or ':memory:'
         table_name = kwargs.get('table_name', 'spatial_data')
+        if_exists = kwargs.get('if_exists', 'fail')
+        if if_exists not in ('fail', 'replace', 'append'):
+            raise ValueError(
+                f"if_exists must be 'fail', 'replace' or 'append', got {if_exists!r}"
+            )
 
         from siege_utilities.core.sql_safety import validate_sql_identifier as validate_identifier
         validate_identifier(table_name, label="table name", allow_dotted=False)
@@ -458,13 +543,33 @@ class SpatialDataTransformer:
         with duckdb.connect(db_path) as con:
             df = gdf.copy()
             df['geometry_wkt'] = df.geometry.apply(lambda geom: geom.wkt)
-            df = df.drop(columns=['geometry'])
+            df = df.drop(columns=[gdf.geometry.name])
+            # Fully drain the result (fetchall) before any further work on the
+            # connection; a half-consumed result makes DuckDB raise
+            # ResourceInUseException on the next register()/execute().
+            table_exists = len(con.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_name = ?",
+                [table_name],
+            ).fetchall()) > 0
+            # The old code used CREATE TABLE IF NOT EXISTS, which silently
+            # kept the existing rows and still logged success — a write that
+            # never happened (#1586). Honour an explicit if_exists instead.
+            if table_exists and if_exists == 'fail':
+                raise ValueError(
+                    f"DuckDB table {table_name!r} already exists in {db_path!r}; "
+                    f"pass if_exists='replace' or if_exists='append'"
+                )
             con.register("siege_upload_df", df)
             try:
-                con.execute(
-                    f"CREATE TABLE IF NOT EXISTS {table_name} "
-                    f"AS SELECT * FROM siege_upload_df"
-                )
+                if if_exists == 'append' and table_exists:
+                    con.execute(
+                        f"INSERT INTO {table_name} SELECT * FROM siege_upload_df"
+                    )
+                else:
+                    con.execute(
+                        f"CREATE OR REPLACE TABLE {table_name} "
+                        f"AS SELECT * FROM siege_upload_df"
+                    )
             finally:
                 try:
                     con.unregister("siege_upload_df")
@@ -1379,6 +1484,53 @@ class DuckDBConnector:
             raise SpatialQueryError(f"DuckDB query failed: {e}") from e
 
 
+def _postgis_sql_type(dtype) -> str:
+    """Map a pandas dtype to a PostGIS/PostgreSQL column type for the
+    generated ``CREATE TABLE`` (#1586). Unknown dtypes fall back to TEXT."""
+    import pandas as pd
+    if pd.api.types.is_bool_dtype(dtype):
+        return "BOOLEAN"
+    if pd.api.types.is_integer_dtype(dtype):
+        return "BIGINT"
+    if pd.api.types.is_float_dtype(dtype):
+        return "DOUBLE PRECISION"
+    return "TEXT"
+
+
+def _postgis_sql_value(value) -> str:
+    """Render a scalar as a SQL literal for an INSERT VALUES list (#1586).
+
+    NULL / NaN -> ``NULL``; bool -> ``TRUE``/``FALSE``; numbers verbatim;
+    everything else as a single-quoted, escaped string literal. Missing
+    values are detected by identity / ``math.isnan`` (no ``pd.isna`` on
+    arbitrary objects, which would raise on array-likes).
+    """
+    import math
+    import numpy as np
+    import pandas as pd
+    from siege_utilities.core.sql_safety import escape_sql_string_literal
+    if value is None or value is pd.NA or value is pd.NaT:
+        return "NULL"
+    if isinstance(value, (bool, np.bool_)):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, np.integer)):
+        return repr(int(value))
+    if isinstance(value, (float, np.floating)):
+        return "NULL" if math.isnan(float(value)) else repr(float(value))
+    return "'" + escape_sql_string_literal(str(value)) + "'"
+
+
+def read_wkb_geoparquet(path) -> "GeoDataFrame":
+    """Read a GeoParquet file written by ``convert_spatial_format(..., 'wkb')``.
+
+    Returns a GeoDataFrame with geometry decoded from WKB and the CRS
+    restored from the file's ``geo`` metadata. This is a safe reader — no
+    pickle, unlike the pre-8.1 ``*.wkb`` output (#1586 / #1590).
+    """
+    import geopandas as _gpd
+    return _gpd.read_parquet(str(path))
+
+
 # Convenience functions
 def convert_spatial_format(gdf: GeoDataFrame, output_format: str, **kwargs) -> None:
     """Convert spatial data to different format.
@@ -1387,16 +1539,30 @@ def convert_spatial_format(gdf: GeoDataFrame, output_format: str, **kwargs) -> N
         gdf: Input GeoDataFrame.
         output_format: Target format (``'shp'``, ``'geojson'``, ``'gpkg'``,
             ``'kml'``, ``'gml'``, ``'wkt'``, ``'wkb'``, ``'postgis'``,
-            ``'duckdb'``).
+            ``'duckdb'``). ``'wkb'`` writes **GeoParquet** (OGC WKB geometry,
+            CRS preserved); read it back with :func:`read_wkb_geoparquet`.
         **kwargs: Format-specific parameters:
-            output_path (str): Output file path (default varies by format).
-            db_path (str): DuckDB database path (``'duckdb'`` format only).
-            table_name (str): DuckDB table name (``'duckdb'`` format only,
-                default ``'spatial_data'``).
+            output_path (str): Output file path (default varies by format;
+                ``'wkb'`` defaults to ``output.parquet``). ``'wkt'`` also
+                writes a ``<output_path>.crs`` sidecar.
+            table_name (str): Table name for ``'postgis'`` (default
+                ``'spatial_table'``) and ``'duckdb'`` (default
+                ``'spatial_data'``); identifier-validated.
+            db_path (str): DuckDB database path (``'duckdb'`` only).
+            if_exists (str): ``'fail'`` (default), ``'replace'`` or
+                ``'append'`` when the DuckDB table already exists
+                (``'duckdb'`` only). ``'fail'`` raises instead of silently
+                no-op'ing.
 
     Raises:
-        ValueError: If *output_format* is unsupported.
+        ValueError: If *output_format* is unsupported, an identifier is
+            invalid, or a DuckDB table exists under ``if_exists='fail'``.
         ImportError: If a required dependency is not available.
+
+    .. versionchanged:: 8.1.0
+        BREAKING: ``'wkb'`` now writes GeoParquet instead of a pandas
+        pickle; ``'postgis'`` carries all columns + SRID + a ``table_name``;
+        ``'duckdb'`` honours ``if_exists`` and no longer silently no-ops.
     """
     transformer = SpatialDataTransformer()
     transformer.convert_format(gdf, output_format, **kwargs)
@@ -1556,6 +1722,7 @@ __all__ = [
     'PostGISConnector',
     'DuckDBConnector',
     'convert_spatial_format',
+    'read_wkb_geoparquet',
     'upload_to_postgis',
     'download_from_postgis',
     'execute_postgis_query',
