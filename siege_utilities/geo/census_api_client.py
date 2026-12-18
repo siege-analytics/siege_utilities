@@ -316,6 +316,34 @@ class CensusAPIClient:
 # CONVENIENCE FUNCTIONS
 # =============================================================================
 
+def latest_published_acs_year(
+    dataset: str = 'acs5', today: Optional[datetime] = None
+) -> int:
+    """Return the most recent Census vintage year published for ``dataset``.
+
+    Census release lag (documented cadence):
+
+    * ``acs5`` — 5-year estimates for year Y publish ~December of Y+1.
+    * ``acs1`` — 1-year estimates for year Y publish ~September of Y+1.
+    * ``dec``  — decennial counts; the latest decade whose products have shipped.
+
+    Defaulting to ``datetime.now().year - 1`` asked for a vintage that does not
+    exist for most of the year (e.g. the 2025 acs5 is unpublished until
+    ~December 2026), so the call failed after the retry/backoff loop.
+    """
+    now = today or datetime.now()
+    year, month = now.year, now.month
+    ds = (dataset or 'acs5').lower()
+    if ds in ('acs1', 'acs1yr', 'acs_1yr'):
+        return year - 1 if month >= 9 else year - 2
+    if ds in ('dec', 'decennial', 'sf1', 'pl'):
+        # Decennial products for decade D ship by ~D+2; pick the latest decade
+        # that has certainly been published.
+        return (year - 2) // 10 * 10
+    # acs5 (and any unknown dataset, treated as acs5): published ~December of Y+1.
+    return year - 1 if month >= 12 else year - 2
+
+
 def get_demographics(
     state: str,
     geography: str = 'county',
@@ -339,7 +367,7 @@ def get_demographics(
         DataFrame with demographic data
     """
     if year is None:
-        year = datetime.now().year - 1
+        year = latest_published_acs_year(dataset)
 
     state_fips = normalize_state_identifier(state)
 
@@ -362,7 +390,7 @@ def get_population(
 ) -> pd.DataFrame:
     """Convenience function to get population data."""
     if year is None:
-        year = datetime.now().year - 1
+        year = latest_published_acs_year(dataset)
 
     state_fips = normalize_state_identifier(state)
 
@@ -386,7 +414,7 @@ def get_income_data(
 ) -> pd.DataFrame:
     """Convenience function to get income data."""
     if year is None:
-        year = datetime.now().year - 1
+        year = latest_published_acs_year(dataset)
 
     state_fips = normalize_state_identifier(state)
 
@@ -410,7 +438,7 @@ def get_education_data(
 ) -> pd.DataFrame:
     """Convenience function to get educational attainment data."""
     if year is None:
-        year = datetime.now().year - 1
+        year = latest_published_acs_year(dataset)
 
     state_fips = normalize_state_identifier(state)
 
@@ -434,7 +462,7 @@ def get_housing_data(
 ) -> pd.DataFrame:
     """Convenience function to get housing data."""
     if year is None:
-        year = datetime.now().year - 1
+        year = latest_published_acs_year(dataset)
 
     state_fips = normalize_state_identifier(state)
 

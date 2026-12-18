@@ -156,6 +156,19 @@ class DatasetSelector:
             return "for=place:*"
 
         elif geography == 'zcta':
+            # Since the 2020 ACS, ZCTAs are no longer nested within states in
+            # the Census API — there is no `in=state:` form for them. Returning
+            # the national `for=...:*` while silently ignoring the requested
+            # state would hand back ~33k nationwide ZCTAs mislabelled as one
+            # state's pull, so a state request is refused rather than answered
+            # with the wrong geography.
+            if state_fips:
+                raise ValueError(
+                    "ZCTA data cannot be filtered by state in the Census API "
+                    "(ZCTAs are not state-nested since the 2020 ACS). Request "
+                    "zcta without a state and filter with a ZCTA-to-state "
+                    "crosswalk, or choose a state-nested geography."
+                )
             return "for=zip%20code%20tabulation%20area:*"
 
         raise ValueError(f"Unsupported geography: {geography}")
