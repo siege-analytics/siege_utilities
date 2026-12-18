@@ -55,7 +55,18 @@ __all__ = [
     'get_google_oauth_from_1password',
     'get_google_oauth_document_from_1password',
     'create_temporary_service_account_file',
+    'GA_OAUTH_ITEM_TITLE',
+    'GA_SERVICE_ACCOUNT_ITEM_TITLE',
 ]
+
+# 1Password reads and writes target the exact item title. A store helper and
+# its matching getter MUST use the same title, or the round-trip silently
+# fails: the item is created but the getter looks under a different name,
+# raises CredentialNotFoundError, and (for stores that gate file deletion on
+# a read-back) invites duplicate creates on retry (#1525). These constants are
+# the single source of truth for the Google Analytics item titles.
+GA_OAUTH_ITEM_TITLE = "Google Analytics API"
+GA_SERVICE_ACCOUNT_ITEM_TITLE = "Google Analytics Service Account"
 
 try:
     from ..core.logging import log_info, log_warning, log_error
@@ -898,7 +909,7 @@ class CredentialManager:
         return True
 
     def store_google_analytics_credentials(self, credentials_data: Dict[str, Any],
-                                         item_title: str = "Google Analytics API",
+                                         item_title: str = GA_OAUTH_ITEM_TITLE,
                                          vault: Optional[str] = None) -> bool:
         """
         Store Google Analytics OAuth credentials.
@@ -952,13 +963,20 @@ class CredentialManager:
             if result.returncode == 0:
                 log_info(f"Stored Google Analytics credentials: '{item_title}'")
 
-                # Verify storage. get_credential now raises on total miss
-                # (SU-1, #801); treat the raise the same as the empty-value
-                # path -- the prior contract was "verification failed ->
-                # return False" and that's preserved.
+                # Verify storage by reading back the EXACT item we just
+                # created, from 1Password only (by its title). The old code
+                # verified via get_credential('google-analytics', ...), which
+                # (a) looked up a DIFFERENT title than the one written, so a
+                # successful store "failed" verification and returned False,
+                # and (b) fell through the whole backend chain down to the
+                # interactive prompt, so a *store* could ask the operator to
+                # type a client_id (#1525). _get_from_1password targets the
+                # item title directly and never falls through. It raises
+                # RuntimeError on a nonzero op exit; treat that (and an empty
+                # value) as "could not verify".
                 try:
-                    test_client_id = self.get_credential('google-analytics', 'api', 'client_id')
-                except CredentialNotFoundError:
+                    test_client_id = self._get_from_1password(item_title, 'client_id')
+                except RuntimeError:
                     test_client_id = None
                 if test_client_id:
                     log_info("Google Analytics credential storage verified")
@@ -974,7 +992,7 @@ class CredentialManager:
             log_error(f"Error storing Google Analytics credentials: {_safe_error(e)}")
             return False
 
-    def get_google_analytics_credentials(self, item_title: str = "Google Analytics API") -> Tuple[str, str]:
+    def get_google_analytics_credentials(self, item_title: str = GA_OAUTH_ITEM_TITLE) -> Tuple[str, str]:
         """
         Get Google Analytics credentials for GoogleAnalyticsConnector.
 
@@ -1224,7 +1242,7 @@ def store_credential(service: str, username: str, value: str,
 
 
 def store_ga_credentials_from_file(credentials_file: Union[str, Path],
-                                 item_title: str = "Google Analytics API - Multi-Client Reporter",
+                                 item_title: str = GA_OAUTH_ITEM_TITLE,
                                  vault: str = "Private",
                                  delete_file: bool = True) -> bool:
     """
@@ -1289,7 +1307,7 @@ def credential_status() -> Dict[str, Dict[str, Any]]:
 
 
 def store_ga_service_account_from_file(credentials_file: Union[str, Path],
-                                      item_title: str = "Google Analytics Service Account",
+                                      item_title: str = GA_SERVICE_ACCOUNT_ITEM_TITLE,
                                       vault: str = "Private",
                                       delete_file: bool = False) -> bool:
     """
@@ -1369,9 +1387,17 @@ def store_ga_service_account_from_file(credentials_file: Union[str, Path],
         return False
 
 
-def get_ga_service_account_credentials() -> Dict[str, str]:
+def get_ga_service_account_credentials(
+    item_title: str = GA_SERVICE_ACCOUNT_ITEM_TITLE,
+) -> Dict[str, str]:
     """
     Get Google Analytics service account credentials.
+
+    Args:
+        item_title: 1Password item title to read. Defaults to
+            :data:`GA_SERVICE_ACCOUNT_ITEM_TITLE`, the same title
+            :func:`store_ga_service_account_from_file` writes, so the two
+            round-trip with default arguments.
 
     Returns:
         Dict with keys ``client_email``, ``project_id``, ``private_key``,
@@ -1385,12 +1411,15 @@ def get_ga_service_account_credentials() -> Dict[str, str]:
             message instead of a generic "service account not configured."
     """
     manager = CredentialManager()
-    service = 'google-analytics-sa'
+    # Resolve against the item TITLE the store helper wrote. The old code
+    # looked up the service name 'google-analytics-sa', which no store helper
+    # ever creates, so the round-trip always missed (#1525). get_credential's
+    # 1Password backend treats its first argument as the item title.
     return {
-        'client_email': manager.get_credential(service, 'service', 'client_email'),
-        'project_id': manager.get_credential(service, 'service', 'project_id'),
-        'private_key': manager.get_credential(service, 'service', 'private_key'),
-        'private_key_id': manager.get_credential(service, 'service', 'private_key_id'),
+        'client_email': manager.get_credential(item_title, 'service', 'client_email'),
+        'project_id': manager.get_credential(item_title, 'service', 'project_id'),
+        'private_key': manager.get_credential(item_title, 'service', 'private_key'),
+        'private_key_id': manager.get_credential(item_title, 'service', 'private_key_id'),
         'type': 'service_account',
     }
 
