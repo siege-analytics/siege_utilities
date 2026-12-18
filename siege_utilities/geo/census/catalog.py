@@ -114,6 +114,13 @@ class CensusTable:
     concept: str
     universe: str = ""
     variables: list[CensusVariable] = field(default_factory=list)
+    # DATASET-level geography availability (the levels this dataset publishes,
+    # from its geography.json), NOT per-table: `geo_level in t.geography_levels`
+    # means "the dataset offers this level", not "THIS table is queryable there"
+    # (the Census API does not expose per-table geography and errors at query
+    # time if a specific table isn't available at a geography). Populated by
+    # CensusCatalogPopulator; an empty list ALWAYS means the geography.json
+    # sub-fetch failed/was unavailable (logged at WARN), never "no levels".
     geography_levels: list[str] = field(default_factory=list)
 
     @property

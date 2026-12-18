@@ -31,7 +31,7 @@ class TestDecennialViaGroup:
             "H1_001N": {"label": "Total", "concept": "OCCUPANCY", "group": "H1"},
             "NAME": {"label": "Geography", "group": "N/A"},  # metadata, no table
         }
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("dec/pl", 2020)
         assert set(catalog.tables) >= {"P1", "H1"}
         assert "NAME" not in catalog.tables  # metadata var not a table
@@ -44,7 +44,7 @@ class TestDecennialViaGroup:
             "P001001": {"label": "Total", "concept": "POP", "group": "P1"},
             "H001001": {"label": "Total", "concept": "HU", "group": "H1"},
         }
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("dec/sf1", 2010)
         assert set(catalog.tables) >= {"P1", "H1"}
         assert "P001" not in catalog.tables
@@ -56,7 +56,7 @@ class TestDecennialViaGroup:
             "B01001_001E": {"label": "Total", "concept": "SEX BY AGE", "group": "B01001"},
             "B01001_001M": {"label": "MOE", "group": "B01001"},
         }
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2022)
         assert "B01001" in catalog.tables
 
@@ -73,7 +73,7 @@ class TestGroupFallback:
         # A real estimate code without a group still resolves through the parse
         # fallback (so the fallback is exercised, not dead).
         variables = {"B01001_001E": {"label": "Total", "concept": "SEX BY AGE"}}
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2022)
         assert "B01001" in catalog.tables
 
@@ -86,7 +86,7 @@ class TestGroupFallback:
             "PLACE": {"label": "Place"},
             "CD": {"label": "Congressional District"},
         }
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2022)
         assert set(catalog.tables) == {"B01001"}
 
@@ -97,7 +97,7 @@ class TestGroupFallback:
             "B19013_001E": {"label": "x", "concept": "INCOME", "group": ""},
             "B19013_001M": {"label": "m", "group": "N/A"},
         }
-        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []})]
+        mock_get.side_effect = [_resp({"variables": variables}), _resp({"groups": []}), _resp({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]})]
         catalog = CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2022)
         assert "B19013" in catalog.tables
         assert "" not in catalog.tables and "N/A" not in catalog.tables

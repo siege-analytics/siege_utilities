@@ -45,6 +45,9 @@ def test_catalog_survives_disk_round_trip(
     request = Mock(side_effect=[
         Mock(json=Mock(return_value={"variables": variables})),
         Mock(json=Mock(return_value={"groups": groups})),
+        # geography.json — only fetched on the year-based (dec/pl) case (#2241);
+        # unused by the year=None timeseries cases.
+        Mock(json=Mock(return_value={"fips": [{"name": "us"}, {"name": "state"}]})),
     ])
     monkeypatch.setattr(
         "siege_utilities.geo.census.catalog_populator.requests.get", request,
@@ -62,7 +65,9 @@ def test_catalog_survives_disk_round_trip(
     reader = CatalogLoader(cache=CatalogCache(cache_dir=cache_dir))
     restored = reader.load(dataset, year)
     assert restored is not original
-    assert request.call_count == 2
+    # year-based populate also fetches geography.json (#2241) → 3 calls; the
+    # timeseries (year=None) path fetches only variables + groups → 2.
+    assert request.call_count == (2 if year is None else 3)
     dataset_id = dataset if year is None else f"{dataset}_{year}"
     restored_dataset = restored.get_dataset(dataset_id)
     assert restored_dataset is not None
