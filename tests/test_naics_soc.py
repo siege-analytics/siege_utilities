@@ -90,8 +90,11 @@ class TestNAICSToSector:
 class TestCrosswalkNAICS:
 
     def test_2017_to_2022_known(self):
-        result = crosswalk_naics("454110", from_year=2017, to_year=2022)
-        assert result == ["455110"]
+        # Authoritative Census concordance (bundled), not the old hand-table:
+        # a clean 1->1 rename and a split preserved as a list.
+        assert crosswalk_naics("511110", from_year=2017, to_year=2022) == ["513110"]
+        assert crosswalk_naics("517312", from_year=2017, to_year=2022) == [
+            "517112", "517122"]
 
     def test_2017_to_2022_unchanged(self):
         result = crosswalk_naics("423990", from_year=2017, to_year=2022)
