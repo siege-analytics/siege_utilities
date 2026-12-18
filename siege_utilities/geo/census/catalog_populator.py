@@ -194,18 +194,15 @@ class CensusCatalogPopulator:
         tables = self._build_tables(raw_variables)
 
         # A year-based dataset that returns variables but yields no tables means
-        # the variable-code grammar did not match this dataset — fail loudly
-        # instead of returning a silently-empty catalog that logs success. The
-        # common cause is a decennial / 2010-SF dataset (e.g. dec/pl, dec/sf1):
-        # those code grammars are a KNOWN, tracked limitation, not an opaque
-        # crash — see the 1b issue referenced below.
+        # neither the authoritative `group` field nor the variable-code grammar
+        # recognised any of this dataset's variables — fail loudly instead of
+        # returning a silently-empty catalog that logs success.
         if year is not None and raw_variables and not tables:
             raise ValueError(
                 f"{dataset}/{year}: fetched {len(raw_variables)} variables but "
-                f"recognised no tables — the variable-code grammar does not "
-                f"match this dataset's codes. Decennial (P1_001N/H1_001N) and "
-                f"2010-SF (P001001) catalog grammars are not supported yet "
-                f"(siege-analytics/siege_utilities#2246)."
+                f"recognised no tables — none carried a usable `group` id and no "
+                f"code matched the known grammars. The variable metadata may be "
+                f"an unexpected shape for this dataset."
             )
 
         subjects = self._build_subjects(raw_groups, tables)
@@ -271,16 +268,35 @@ class CensusCatalogPopulator:
         data = resp.json()
         return data.get("groups", [])
 
+    # A Census variable's ``group`` is the authoritative table id. It resolves
+    # grammars parse_variable_code deliberately does not: 2020 decennial
+    # ``P1_001N`` -> ``P1`` and 2010-SF ``P001001`` -> ``P1`` (NOT ``P001``),
+    # while ACS ``B01001_001E`` -> ``B01001`` matches the parsed id. Metadata-
+    # only variables (NAME, GEO_ID) carry no usable group (empty / ``N/A``).
+    _TABLE_GROUP_RE = re.compile(r"^[A-Z]{1,3}\d{1,5}[A-Z]{0,2}$")
+
     def _build_tables(self, raw_variables: dict) -> list[CensusTable]:
         table_vars: dict[str, list[CensusVariable]] = {}
         table_meta: dict[str, dict] = {}
 
         for code, meta in raw_variables.items():
+            group = (meta.get("group") or "").strip()
             parsed = parse_variable_code(code)
-            if parsed is None:
+
+            # Prefer the authoritative group id; fall back to the parsed code
+            # (ACS grammars) only when there is no usable group (#1544 item 1b).
+            if self._TABLE_GROUP_RE.match(group):
+                table_id = group
+                stat_type = (
+                    parsed["stat_type"] if parsed
+                    else ("M" if code.endswith("M") else "E")
+                )
+            elif parsed is not None:
+                table_id = parsed["table_id"]
+                stat_type = parsed["stat_type"]
+            else:
                 continue
 
-            table_id = parsed["table_id"]
             label = meta.get("label", "")
             concept = meta.get("concept", "")
 
@@ -289,7 +305,7 @@ class CensusCatalogPopulator:
                 label=label,
                 concept=concept,
                 table_id=table_id,
-                stat_type=parsed["stat_type"],
+                stat_type=stat_type,
             )
 
             table_vars.setdefault(table_id, []).append(var)

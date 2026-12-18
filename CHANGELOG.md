@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CensusCatalogPopulator` now builds catalogs for decennial and 2010-SF
+  datasets (#1544 item 1b). `_build_tables` uses each variable's authoritative
+  Census `group` field as the table id — so 2020 `dec/pl` `P1_001N` and 2010
+  `dec/sf1` `P001001` both group under `P1` (the API's group, not the `P001`
+  that parsing the code would wrongly infer), and `populate('dec/pl', 2020)`
+  builds the P1/H1 tables instead of raising the item-1a zero-tables guard.
+  ACS behaviour is unchanged (group equals the parsed table id), and
+  `parse_table_id` / race-iteration family detection are untouched.
 - GeoDjango loaders no longer issue a query per input row (#1630). The
   per-row existence SELECT in `BoundaryPopulationService.populate` /
   `link_parent_relationships`, `DemographicPopulationService.populate`,
