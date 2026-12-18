@@ -34,6 +34,12 @@ def test_catalog_survives_disk_round_trip(
     variables = {
         "time": {"label": "Time", "predicateType": "string"},
         "cell_value": {"label": "Value", "predicateType": "float"},
+        # A parseable code so the year-based (dec/pl) case builds a table — a
+        # year-based dataset that yields no tables now raises (#1544). This is a
+        # cache-mechanics test (slash-id round-trip), not decennial semantics,
+        # so an ACS-shaped code is fine. For the timeseries (year=None) cases
+        # this is just another raw variable.
+        "B01001_001E": {"label": "Total", "concept": "SEX BY AGE"},
     }
     groups = [{"name": "series", "description": "Series metadata"}]
     request = Mock(side_effect=[

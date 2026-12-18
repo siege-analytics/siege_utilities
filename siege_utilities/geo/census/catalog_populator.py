@@ -28,7 +28,7 @@ from .catalog import (
     CensusSubject,
     CensusTable,
     CensusVariable,
-    parse_table_id,
+    parse_variable_code,
 )
 
 __all__ = [
@@ -49,10 +49,6 @@ _DATASET_PATHS = {
 _TIMESERIES_PATHS = {
     "eits/resconst": "timeseries/eits/resconst",
 }
-
-_VARIABLE_CODE_RE = re.compile(
-    r"^[A-Z]{1,3}\d{5}[A-Z]?_\d{3}[EM]?$"
-)
 
 
 class CensusCatalogPopulator:
@@ -196,6 +192,22 @@ class CensusCatalogPopulator:
         raw_groups = self._fetch_groups(dataset_path, year)
 
         tables = self._build_tables(raw_variables)
+
+        # A year-based dataset that returns variables but yields no tables means
+        # the variable-code grammar did not match this dataset — fail loudly
+        # instead of returning a silently-empty catalog that logs success. The
+        # common cause is a decennial / 2010-SF dataset (e.g. dec/pl, dec/sf1):
+        # those code grammars are a KNOWN, tracked limitation, not an opaque
+        # crash — see the 1b issue referenced below.
+        if year is not None and raw_variables and not tables:
+            raise ValueError(
+                f"{dataset}/{year}: fetched {len(raw_variables)} variables but "
+                f"recognised no tables — the variable-code grammar does not "
+                f"match this dataset's codes. Decennial (P1_001N/H1_001N) and "
+                f"2010-SF (P001001) catalog grammars are not supported yet "
+                f"(siege-analytics/siege_utilities#2246)."
+            )
+
         subjects = self._build_subjects(raw_groups, tables)
 
         catalog = CensusCatalog()
@@ -264,14 +276,11 @@ class CensusCatalogPopulator:
         table_meta: dict[str, dict] = {}
 
         for code, meta in raw_variables.items():
-            if not _VARIABLE_CODE_RE.match(code):
-                continue
-
-            parsed = parse_table_id(code.rsplit("_", 1)[0])
+            parsed = parse_variable_code(code)
             if parsed is None:
                 continue
 
-            table_id = code.rsplit("_", 1)[0]
+            table_id = parsed["table_id"]
             label = meta.get("label", "")
             concept = meta.get("concept", "")
 
@@ -280,7 +289,7 @@ class CensusCatalogPopulator:
                 label=label,
                 concept=concept,
                 table_id=table_id,
-                stat_type="M" if code.endswith("M") else "E",
+                stat_type=parsed["stat_type"],
             )
 
             table_vars.setdefault(table_id, []).append(var)
