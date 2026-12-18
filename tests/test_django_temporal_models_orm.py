@@ -392,6 +392,44 @@ class TestSpatioTemporalEventORM:
         assert evt.event_category == "NATURAL_DISASTER"
         assert evt.geometry is not None
 
+    def test_create_with_bare_polygon(self, db):
+        # #1626: the field is now a generic GeometryField, so a bare Polygon
+        # (the documented "polygon for affected area") inserts directly. Under
+        # the old GeometryCollectionField, PostGIS typmod rejected this with
+        # DataError unless the caller wrapped it in a GeometryCollection.
+        from siege_utilities.geo.django.models import SpatioTemporalEvent
+
+        poly = Polygon(((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)))
+        evt = SpatioTemporalEvent.objects.create(
+            feature_id="hurricane-ian-2022",
+            name="Hurricane Ian",
+            vintage_year=2022,
+            event_start=datetime(2022, 9, 28, tzinfo=timezone.utc),
+            event_category="NATURAL_DISASTER",
+            geometry=poly,
+        )
+        evt.refresh_from_db()
+        assert evt.geometry.srid == 4326
+        assert evt.geometry.equals(poly)
+
+    def test_create_with_bare_point(self, db):
+        # #1626: a bare Point (the documented "point for location") inserts
+        # directly, no GeometryCollection wrapper.
+        from siege_utilities.geo.django.models import SpatioTemporalEvent
+
+        pt = Point(-97.0, 30.0)
+        evt = SpatioTemporalEvent.objects.create(
+            feature_id="courthouse-ruling-2019",
+            name="Rucho v. Common Cause",
+            vintage_year=2019,
+            event_start=datetime(2019, 6, 27, tzinfo=timezone.utc),
+            event_category="COURT_RULING",
+            geometry=pt,
+        )
+        evt.refresh_from_db()
+        assert evt.geometry.srid == 4326
+        assert evt.geometry.equals(pt)
+
     def test_create_without_geometry(self, db):
         from siege_utilities.geo.django.models import SpatioTemporalEvent
 
