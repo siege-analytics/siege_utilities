@@ -325,6 +325,12 @@ class BoundaryManager(gis_models.Manager):
             are not returned (#1539). Returned instances have no primary key.
         """
         from django.contrib.gis.geos import GEOSGeometry
+        from siege_utilities.geo.crs import reproject_to_epsg
+
+        # Reproject from the frame's real CRS to the stamped SRID instead of
+        # trusting the `srid` constant (which mislabelled a differently-projected
+        # source); raises if the frame has no CRS (#1627).
+        gdf = reproject_to_epsg(gdf, srid)
 
         objects = []
         for _, row in gdf.iterrows():

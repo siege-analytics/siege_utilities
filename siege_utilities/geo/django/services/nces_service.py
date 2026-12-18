@@ -128,6 +128,13 @@ class NCESPopulationService:
             "vintage_year", "geometry", "source", "updated_at",
         )
 
+        # Reproject to STORAGE_CRS (the SRID stamped below) from the frame's
+        # real CRS — NCESDownloader returns the process default CRS, which is
+        # not necessarily STORAGE_CRS, so labelling STORAGE_CRS blindly caused a
+        # double ST_Transform / datum mislabel. Raises if no CRS (#1627).
+        from siege_utilities.geo.crs import reproject_to_epsg
+        gdf = reproject_to_epsg(gdf, settings.STORAGE_CRS)
+
         for idx, row in gdf.iterrows():
             try:
                 locale_code = int(row["locale_code"])
@@ -267,6 +274,11 @@ class NCESPopulationService:
             "locale_category", "locale_subcategory", "name",
             "vintage_year", "geometry", "source", "updated_at",
         )
+
+        # School points are stamped srid=4326 below; reproject from the frame's
+        # real CRS to 4326 rather than trusting the constant (#1627).
+        from siege_utilities.geo.crs import reproject_to_epsg
+        gdf = reproject_to_epsg(gdf, 4326)
 
         for idx, row in gdf.iterrows():
             try:

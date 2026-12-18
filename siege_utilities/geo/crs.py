@@ -47,6 +47,7 @@ __all__ = [
     "get_default_crs",
     "set_default_crs",
     "reproject_if_needed",
+    "reproject_to_epsg",
     "detect_crs",
     "distance_to_decimal_degrees",
     "reproject_geom",
@@ -109,6 +110,32 @@ def reproject_if_needed(gdf, crs: str | None = None):
         return gdf
     from pyproj import CRS as _CRS
     target_crs = _CRS.from_user_input(target)
+    if gdf.crs != target_crs:
+        return gdf.to_crs(target_crs)
+    return gdf
+
+
+def reproject_to_epsg(gdf, epsg: int):
+    """Reproject *gdf* to ``EPSG:epsg``, **raising** if it has no CRS.
+
+    Unlike :func:`reproject_if_needed` (which *assumes* the target and merely
+    labels a CRS-less frame), this is for storage loaders that must not trust a
+    constant: the geometries are reprojected from their real CRS to ``epsg`` so
+    the stamped SRID matches the coordinates. A frame with ``gdf.crs is None``
+    cannot be reprojected safely, so it raises ``ValueError`` rather than
+    silently mislabelling.
+
+    Returns the frame reprojected to ``epsg`` (unchanged if already there).
+    """
+    if gdf is None:
+        return None
+    if gdf.crs is None:
+        raise ValueError(
+            f"GeoDataFrame has no CRS; cannot reproject to EPSG:{epsg} for "
+            f"storage. Set the source CRS (gdf.set_crs(...)) before loading."
+        )
+    from pyproj import CRS as _CRS
+    target_crs = _CRS.from_epsg(epsg)
     if gdf.crs != target_crs:
         return gdf.to_crs(target_crs)
     return gdf

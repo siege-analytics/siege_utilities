@@ -48,6 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- GeoDjango loaders no longer stamp a constant SRID on geometries without
+  checking the source CRS (#1627). `RDHLoaderService.load_enacted_plan` /
+  `load_precinct_results`, `NCESPopulationService.populate_locale_boundaries` /
+  `populate_school_locations`, and `BoundaryManager.bulk_create_from_geodataframe`
+  now reproject the frame from its real `crs` to the SRID being stored (via the
+  new `geo.crs.reproject_to_epsg`, which raises on a missing CRS) instead of
+  labelling a constant — so a projected or NAD83 source is stored correctly
+  rather than as mislabelled/garbage coordinates.
 - The 2024/2025 `CPI_U_ANNUAL` inflation deflators are corrected to their
   sourced BLS values (#1542). The table carried unsourced `2024: 313.2` /
   `2025: 319.5` while citing a January-2024 PDF that cannot contain those
