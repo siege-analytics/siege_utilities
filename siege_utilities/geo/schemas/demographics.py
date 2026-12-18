@@ -141,3 +141,22 @@ class DemographicTimeSeriesSchema(BaseModel):
     trend_direction: str = ""
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def validate_series_consistency(self):
+        """Year range must be ordered and the parallel arrays must align.
+
+        ``years`` need not span every year between start and end (sparse
+        series are valid), but each value must have a matching year.
+        """
+        if self.end_year < self.start_year:
+            raise ValueError(
+                f"end_year ({self.end_year}) cannot be before start_year "
+                f"({self.start_year})"
+            )
+        if len(self.years) != len(self.values):
+            raise ValueError(
+                f"years ({len(self.years)}) and values ({len(self.values)}) "
+                f"must have the same length"
+            )
+        return self
