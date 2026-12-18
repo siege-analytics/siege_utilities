@@ -64,6 +64,45 @@ log = logging.getLogger(__name__)
 # Default equal-area CRS for measuring source and overlap areas (World Mollweide).
 _DEFAULT_AREA_CRS = "ESRI:54009"
 
+# Default max edge length (degrees of arc) for densifying polygon boundaries in
+# EPSG:4326 before reprojecting to the equal-area CRS. See ``_to_area_crs``.
+# 0.05 degrees bounds the reprojection chord error well under the areal tests'
+# tolerance with margin (0.1 already conserves to 1.0000 on PROJ 9.8; 0.05 and
+# 0.01 are indistinguishable), while keeping the added vertex count modest.
+_DEFAULT_DENSIFY_DEGREES = 0.05
+
+
+def _to_area_crs(
+    gdf: gpd.GeoDataFrame,
+    area_crs: str,
+    *,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
+) -> gpd.GeoDataFrame:
+    """Reproject *gdf* to ``area_crs`` after densifying its edges in lon/lat.
+
+    A polygon with long straight lon/lat edges (e.g. a multi-degree Census
+    boundary) loses area when reprojected to an equal-area CRS: each straight
+    edge is a chord of the curved meridian/parallel the projection maps it to,
+    and the chord-vs-curve error grows with edge length and latitude. Two
+    frames whose edges are subdivided differently -- a tall source band and the
+    shorter target bands that exactly tile it -- then fail to nest after
+    reprojection, so their intersection drops area and an extensive total
+    under-conserves. The effect is latent on the pinned stack and severe on
+    PROJ >= 9.8, where a tiling split leaked ~40% of its mass (#2188).
+
+    Densifying every edge to at most ``densify_degrees`` of arc in EPSG:4326
+    before the projection makes each sub-segment's chord hug the curve, so area
+    and overlap are conserved regardless of the PROJ version. The densified
+    vertices are added only for the area/overlap math; the caller keeps its own
+    output geometry. ``densify_degrees <= 0`` disables densification.
+    """
+    if densify_degrees and densify_degrees > 0:
+        geographic = gdf.to_crs("EPSG:4326")
+        densified = geographic.copy()
+        densified["geometry"] = geographic.geometry.segmentize(densify_degrees)
+        return densified.to_crs(area_crs)
+    return gdf.to_crs(area_crs)
+
 
 def _validate_area_crs(area_crs: Any) -> str:
     """Return ``area_crs`` as an authority string, rejecting non-projected CRSs.
@@ -160,14 +199,16 @@ def _interpolate_tobler(
     allocate_total: bool,
     n_jobs: int,
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> gpd.GeoDataFrame:
     from scipy.sparse import coo_matrix
 
     # Tobler measures areas in the frames' own CRS; give it equal-area frames.
     # Rows keep their order, and values are assigned back to the target by
-    # position, so the output geometry and CRS are unaffected.
-    source_ea = source.to_crs(area_crs)
-    target_ea = target.to_crs(area_crs)
+    # position, so the output geometry and CRS are unaffected. Densify edges
+    # before the projection so area/overlap conserve on any PROJ (#2188).
+    source_ea = _to_area_crs(source, area_crs, densify_degrees=densify_degrees)
+    target_ea = _to_area_crs(target, area_crs, densify_degrees=densify_degrees)
     # Tobler's own table would hold every pair that intersects in area_crs,
     # including the sliver of a pair that only touches in the working CRS, and
     # allocate_total divides each source by its row sum, so even a tiny sliver
@@ -206,14 +247,16 @@ def _interpolate_duckdb(
     extensive_variables: list[str],
     intensive_variables: list[str],
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> gpd.GeoDataFrame:
     """Area-weighted interpolation via DuckDB spatial SQL in an equal-area CRS."""
     import pandas as pd
 
     # Project only the geometries used for area math; retain target geometry
-    # and attributes in the returned frame, as in compute_area_weights.
-    source_ea = source.to_crs(area_crs)
-    target_ea = target.to_crs(area_crs)
+    # and attributes in the returned frame, as in compute_area_weights. Densify
+    # edges before the projection so area/overlap conserve on any PROJ (#2188).
+    source_ea = _to_area_crs(source, area_crs, densify_degrees=densify_degrees)
+    target_ea = _to_area_crs(target, area_crs, densify_degrees=densify_degrees)
 
     con = _duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
@@ -299,14 +342,17 @@ def _interpolate_shapely(
     extensive_variables: list[str],
     intensive_variables: list[str],
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> gpd.GeoDataFrame:
     """Area-weighted interpolation via Shapely STRtree (no GDAL, no DuckDB)."""
     # Which pairs overlap is decided in the working CRS; how much they overlap
     # is measured in area_crs, the same equal-area measure as the source areas,
-    # regardless of the common working CRS or the requested output CRS.
+    # regardless of the common working CRS or the requested output CRS. Edges
+    # are densified before the projection so area/overlap conserve on any PROJ
+    # (#2188).
     src_pos, tgt_pos = _supported_pairs(source, target)
-    src_geoms = source.to_crs(area_crs).geometry.values
-    tgt_geoms = target.to_crs(area_crs).geometry.values
+    src_geoms = _to_area_crs(source, area_crs, densify_degrees=densify_degrees).geometry.values
+    tgt_geoms = _to_area_crs(target, area_crs, densify_degrees=densify_degrees).geometry.values
 
     src_areas = np.array([g.area for g in src_geoms])
     n_tgt = len(tgt_geoms)
@@ -433,6 +479,7 @@ def interpolate_areal(
     *,
     crs: str | None = None,
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> ArealInterpolationResult:
     """Transfer attribute data between non-coincident geographies.
 
@@ -472,6 +519,14 @@ def interpolate_areal(
             projected (geographic, or geocentric such as ``EPSG:4978``) is
             rejected; a projected CRS is not otherwise checked for the
             equal-area property, so choose an equal-area projection.
+        densify_degrees: Max edge length (degrees of arc) for densifying
+            boundaries in EPSG:4326 before reprojecting to ``area_crs``
+            (default ``0.05``). This makes overlap areas conserve independently
+            of the PROJ version: without it, long straight lon/lat edges become
+            coarse chords of curved meridians/parallels and a tiling split can
+            under-conserve its total on PROJ >= 9.8 (#2188). Set ``0`` to
+            disable (e.g. for already-fine or non-geographic inputs where the
+            extra vertices are pure overhead).
 
     Returns:
         ArealInterpolationResult with interpolated GeoDataFrame in *crs*,
@@ -527,10 +582,17 @@ def interpolate_areal(
         if backend == "tobler":
             return _interpolate_tobler(
                 src, tgt, ext_vars, int_vars, allocate_total, n_jobs, area_crs,
+                densify_degrees=densify_degrees,
             )
         if backend == "duckdb":
-            return _interpolate_duckdb(src, tgt, ext_vars, int_vars, area_crs)
-        return _interpolate_shapely(src, tgt, ext_vars, int_vars, area_crs)
+            return _interpolate_duckdb(
+                src, tgt, ext_vars, int_vars, area_crs,
+                densify_degrees=densify_degrees,
+            )
+        return _interpolate_shapely(
+            src, tgt, ext_vars, int_vars, area_crs,
+            densify_degrees=densify_degrees,
+        )
 
     def _run_backend(src, tgt, ext_vars, int_vars):
         # Overlap is decided per pair in the working CRS, where shared edges
@@ -645,6 +707,7 @@ def interpolate_extensive(
     *,
     crs: str | None = None,
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> ArealInterpolationResult:
     """Interpolate extensive (total/count) variables between geographies."""
     return interpolate_areal(
@@ -655,6 +718,7 @@ def interpolate_extensive(
         n_jobs=n_jobs,
         crs=crs,
         area_crs=area_crs,
+        densify_degrees=densify_degrees,
     )
 
 
@@ -667,6 +731,7 @@ def interpolate_intensive(
     *,
     crs: str | None = None,
     area_crs: str = _DEFAULT_AREA_CRS,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> ArealInterpolationResult:
     """Interpolate intensive (rate/density) variables between geographies."""
     return interpolate_areal(
@@ -677,6 +742,7 @@ def interpolate_intensive(
         n_jobs=n_jobs,
         crs=crs,
         area_crs=area_crs,
+        densify_degrees=densify_degrees,
     )
 
 
@@ -685,6 +751,7 @@ def compute_area_weights(
     target_gdf: gpd.GeoDataFrame,
     *,
     crs: str | None = None,
+    densify_degrees: float = _DEFAULT_DENSIFY_DEGREES,
 ) -> gpd.GeoDataFrame:
     """Compute the area overlap matrix between source and target polygons.
 
@@ -699,14 +766,17 @@ def compute_area_weights(
         source_gdf: Source polygons.
         target_gdf: Target polygons.
         crs: Output CRS (default: source CRS).
+        densify_degrees: Max edge length (degrees) for densifying boundaries
+            before the equal-area reprojection, so overlap areas conserve on
+            any PROJ version (see ``_to_area_crs``).
 
     Returns:
         GeoDataFrame with overlap weights in *crs*.
     """
     source, target, _ = _ensure_common_crs(source_gdf, target_gdf)
 
-    source_ea = source.to_crs("ESRI:54009")
-    target_ea = target.to_crs("ESRI:54009")
+    source_ea = _to_area_crs(source, "ESRI:54009", densify_degrees=densify_degrees)
+    target_ea = _to_area_crs(target, "ESRI:54009", densify_degrees=densify_degrees)
 
     source_areas = source_ea.geometry.area
     target_areas = target_ea.geometry.area
