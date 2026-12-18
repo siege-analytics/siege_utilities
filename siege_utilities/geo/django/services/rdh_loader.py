@@ -222,6 +222,11 @@ class RDHLoaderService:
         )
 
         created_count = 0
+        # RDH shapefiles arrive in their native CRS; reproject to 4326 (the
+        # Django geometry-column SRID) instead of labelling 4326 blindly, which
+        # mislabelled a projected source. Raises if the frame has no CRS (#1627).
+        from siege_utilities.geo.crs import reproject_to_epsg
+        gdf = reproject_to_epsg(gdf, 4326)
         # Every district in the new file, including rows skipped below for bad
         # geometry: only districts absent from the file are removed.
         file_districts = set()
@@ -402,6 +407,10 @@ class RDHLoaderService:
 
         if gdf.empty:
             raise ValueError(f"No precinct results for {state} {election_year}")
+        # Reproject to the 4326 Django column SRID from the shapefile's native
+        # CRS rather than labelling 4326 blindly (#1627).
+        from siege_utilities.geo.crs import reproject_to_epsg
+        gdf = reproject_to_epsg(gdf, 4326)
         vote_cols = []
         column_years = {}
         source_vote_cols = [col for col in gdf.columns if _VEST_VOTE_PREFIX_RE.match(col.upper())]
