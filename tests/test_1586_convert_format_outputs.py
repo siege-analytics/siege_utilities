@@ -80,6 +80,12 @@ class TestWKBGeoParquet:
 
 
 class TestDuckDBIfExists:
+    @pytest.fixture(autouse=True)
+    def _require_duckdb(self):
+        # duckdb is absent in the geo-without-GDAL CI env (and this pod); skip
+        # rather than fail on the import.
+        pytest.importorskip("duckdb")
+
     def test_fail_on_existing_table_does_not_falsely_succeed(self, transformer, gdf, tmp_path):
         db = str(tmp_path / "x.duckdb")
         transformer._convert_to_duckdb(gdf, db_path=db, table_name="t")
