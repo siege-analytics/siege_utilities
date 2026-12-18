@@ -205,6 +205,15 @@ class CensusCatalogPopulator:
                 f"an unexpected shape for this dataset."
             )
 
+        # Populate each table's dataset-level geography availability from the
+        # dataset's geography.json (#2241). A sub-fetch failure degrades to []
+        # (WARN) rather than hard-failing the whole catalog build; a malformed
+        # response raises (inside _fetch_geography_levels).
+        if year is not None and tables:
+            geography_levels = self._fetch_geography_levels(dataset_path, year)
+            for table in tables:
+                table.geography_levels = list(geography_levels)
+
         subjects = self._build_subjects(raw_groups, tables)
 
         catalog = CensusCatalog()
@@ -267,6 +276,42 @@ class CensusCatalogPopulator:
         resp.raise_for_status()
         data = resp.json()
         return data.get("groups", [])
+
+    def _fetch_geography_levels(self, dataset_path: str, year: int) -> list[str]:
+        """Return the dataset's published geography-level NAMES from geography.json.
+
+        e.g. ``["us", "region", "state", "county", "tract", ...]``. These are
+        DATASET-level availability (what levels the dataset publishes), not
+        per-table — the Census API does not expose per-table geography, so every
+        table in a dataset gets the same list.
+
+        Defensive (the aperture guard): a missing endpoint is a loud warn + ``[]``
+        (never silent); a present-but-unexpected shape RAISES rather than
+        emitting empty geography_levels, so a future/changed dataset shape is
+        detected, not dropped.
+        """
+        url = f"{self.base_url}/{year}/{dataset_path}/geography.json"
+        log.debug("Fetching geography from %s", url)
+        try:
+            resp = requests.get(url, timeout=self.timeout)
+            resp.raise_for_status()
+        except requests.RequestException as exc:
+            log.warning(
+                "No geography.json for %s/%s (%s); geography_levels left empty.",
+                dataset_path, year, exc,
+            )
+            return []
+        data = resp.json()
+        fips = data.get("fips")
+        if not fips or not isinstance(fips, list) or not all(
+            isinstance(g, dict) and g.get("name") for g in fips
+        ):
+            raise ValueError(
+                f"Unexpected geography.json shape for {dataset_path}/{year}: "
+                f"expected a non-empty top-level 'fips' list of {{'name': ...}} "
+                f"objects, got keys {list(data.keys())}."
+            )
+        return [g["name"] for g in fips]
 
     # A Census variable's ``group`` is the authoritative table id. It resolves
     # grammars parse_variable_code deliberately does not: 2020 decennial

@@ -174,6 +174,7 @@ class TestPopulatorIntegration:
         mock_get.side_effect = [
             _mock_response(mock_variables),
             _mock_response(mock_groups),
+            _mock_response({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]}),
         ]
 
         pop = CensusCatalogPopulator(base_url=BASE_URL)
@@ -190,6 +191,7 @@ class TestPopulatorIntegration:
         mock_get.side_effect = [
             _mock_response(mock_variables),
             _mock_response(mock_groups),
+            _mock_response({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]}),
         ]
 
         pop = CensusCatalogPopulator(base_url=BASE_URL)
@@ -219,12 +221,14 @@ class TestPopulatorIntegration:
         mock_get.side_effect = [
             _mock_response(mock_variables),
             _mock_response(mock_groups),
+            _mock_response({"fips": [{"name": "us"}, {"name": "state"}, {"name": "county"}, {"name": "tract"}]}),
         ]
 
         pop = CensusCatalogPopulator(base_url=BASE_URL)
         pop.populate("acs5", 2022)
 
         calls = mock_get.call_args_list
-        assert len(calls) == 2
+        assert len(calls) == 3
         assert "2022/acs/acs5/variables.json" in calls[0].args[0]
         assert "2022/acs/acs5/groups.json" in calls[1].args[0]
+        assert "2022/acs/acs5/geography.json" in calls[2].args[0]

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CensusCatalog` tables now carry their geography availability, so
+  `tables_for_geography()` / `geography_for_table()` return results instead of
+  always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
+  fetches the dataset's `geography.json` and sets each table's
+  `geography_levels` to the published level names (e.g. us/state/county/tract).
+  This is DATASET-level availability (not per-table — the API doesn't publish
+  per-table geography). The sub-fetch is resilient: a missing endpoint degrades
+  to `[]` with a WARN (an empty list ALWAYS means the fetch failed, never 'no
+  levels'), while a malformed `geography.json` raises rather than silently
+  shipping empty levels.
 - `CensusCatalogPopulator` now builds catalogs for decennial and 2010-SF
   datasets (#1544 item 1b). `_build_tables` uses each variable's authoritative
   Census `group` field as the table id — so 2020 `dec/pl` `P1_001N` and 2010

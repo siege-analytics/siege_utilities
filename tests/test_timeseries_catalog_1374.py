@@ -125,16 +125,19 @@ def test_year_based_exact_urls_unchanged(mock_get, responses):
     # A real code so a table is built (a year-based dataset that yields no
     # tables from non-empty metadata now raises — see #1544).
     responses[0].json.return_value = {"variables": {"B01001_001E": {"label": "x"}}}
+    mock_get.side_effect = responses + [Mock(json=Mock(return_value={"fips": [{"name": "us"}, {"name": "state"}]}))]
     CensusCatalogPopulator(base_url=BASE_URL).populate("acs5", 2023)
 
     assert mock_get.call_args_list == [
         call(f"{BASE_URL}/2023/acs/acs5/variables.json", timeout=30),
         call(f"{BASE_URL}/2023/acs/acs5/groups.json", timeout=30),
+        call(f"{BASE_URL}/2023/acs/acs5/geography.json", timeout=30),
     ]
 
 
-def test_year_based_dataset_id_unchanged(responses):
+def test_year_based_dataset_id_unchanged(mock_get, responses):
     responses[0].json.return_value = {"variables": {"B01001_001E": {"label": "x"}}}
+    mock_get.side_effect = responses + [Mock(json=Mock(return_value={"fips": [{"name": "us"}, {"name": "state"}]}))]
     catalog = CensusCatalogPopulator().populate("acs5", 2023)
 
     assert list(catalog.datasets) == ["acs5_2023"]
@@ -143,7 +146,7 @@ def test_year_based_dataset_id_unchanged(responses):
     assert ds.year == 2023
 
 
-def test_year_based_metadata_and_logging(responses, caplog):
+def test_year_based_metadata_and_logging(mock_get, responses, caplog):
     responses[0].json.return_value = {
         "variables": {
             "B01001_001E": {"label": "Estimate!!Total:", "concept": "SEX BY AGE"},
@@ -152,6 +155,7 @@ def test_year_based_metadata_and_logging(responses, caplog):
     responses[1].json.return_value = {
         "groups": [{"name": "B01001", "description": "Age-Sex--SEX BY AGE"}],
     }
+    mock_get.side_effect = responses + [Mock(json=Mock(return_value={"fips": [{"name": "us"}, {"name": "state"}]}))]
     with caplog.at_level(logging.INFO, logger=LOGGER):
         catalog = CensusCatalogPopulator().populate("acs5", 2023)
     ds = catalog.get_dataset("acs5_2023")
