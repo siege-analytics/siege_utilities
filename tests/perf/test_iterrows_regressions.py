@@ -25,7 +25,10 @@ def test_convert_to_postgis_output_matches_iterrows_baseline(tmp_path):
     gpd = pytest.importorskip("geopandas")
     shapely = pytest.importorskip("shapely.geometry")
     from siege_utilities.core.sql_safety import escape_sql_string_literal as escape
-    from siege_utilities.geo.spatial_transformations import SpatialDataTransformer
+    from siege_utilities.geo.spatial_transformations import (
+        SpatialDataTransformer,
+        _postgis_sql_value,
+    )
 
     geoms = [shapely.Point(i, i * 2) for i in range(200)] + [
         shapely.Point(0, 0),
@@ -39,11 +42,20 @@ def test_convert_to_postgis_output_matches_iterrows_baseline(tmp_path):
     # verified by the output file comparison below.
     transformer._convert_to_postgis(gdf, output_path=str(out_path))
 
-    expected = "\n".join(
-        f"INSERT INTO spatial_table (geom) VALUES (ST_GeomFromText('{escape(g.wkt)}'));"
-        for g in geoms
-    )
-    assert out_path.read_text() == expected
+    # #1586: the output is now a loadable script — a CREATE TABLE header plus
+    # one INSERT per row carrying every column and the SRID. The per-row INSERT
+    # lines are what the vectorised path must keep byte-identical to a
+    # row-at-a-time baseline (ordering / escaping / no missing rows); the CREATE
+    # header cosmetics are not pinned here.
+    lines = out_path.read_text().splitlines()
+    assert lines[0].startswith("CREATE TABLE IF NOT EXISTS spatial_table")
+    insert_lines = [line for line in lines if line.startswith("INSERT INTO")]
+    expected_inserts = [
+        f"INSERT INTO spatial_table (value, geometry) VALUES "
+        f"({_postgis_sql_value(i)}, ST_GeomFromText('{escape(g.wkt)}', 4326));"
+        for i, g in enumerate(geoms)
+    ]
+    assert insert_lines == expected_inserts
 
 
 # enrich_school_districts is exercised by

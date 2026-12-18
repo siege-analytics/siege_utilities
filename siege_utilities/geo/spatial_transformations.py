@@ -490,17 +490,26 @@ class SpatialDataTransformer:
         )
 
         column_list = ", ".join(attr_cols + [geom_name])
-        lines = [create_stmt]
-        for _, row in gdf.iterrows():
-            values = [_postgis_sql_value(row[col]) for col in attr_cols]
-            wkt = escape_string_literal(row[geom_name].wkt)
-            if epsg is not None:
-                values.append(f"ST_GeomFromText('{wkt}', {epsg})")
-            else:
-                values.append(f"ST_GeomFromText('{wkt}')")
-            lines.append(
-                f"INSERT INTO {table_name} ({column_list}) VALUES ({', '.join(values)});"
-            )
+
+        # Vectorised row rendering — one Series.map per column, pandas string
+        # concat across them. NOT iterrows (a hot-path regression guarded by
+        # tests/perf/test_iterrows_regressions.py).
+        geom_wkt = gdf.geometry.map(lambda g: escape_string_literal(g.wkt))
+        if epsg is not None:
+            geom_sql = "ST_GeomFromText('" + geom_wkt + f"', {epsg})"
+        else:
+            geom_sql = "ST_GeomFromText('" + geom_wkt + "')"
+        rendered = [gdf[col].map(_postgis_sql_value) for col in attr_cols]
+        rendered.append(geom_sql)
+        values_joined = rendered[0].astype(str)
+        for series in rendered[1:]:
+            values_joined = values_joined + ", " + series.astype(str)
+        insert_series = (
+            f"INSERT INTO {table_name} ({column_list}) VALUES ("
+            + values_joined
+            + ");"
+        )
+        lines = [create_stmt] + insert_series.tolist()
 
         from siege_utilities.files.operations import atomic_write_path
         with atomic_write_path(output_path) as tmp:
