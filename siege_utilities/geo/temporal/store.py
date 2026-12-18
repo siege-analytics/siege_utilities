@@ -105,10 +105,40 @@ class TemporalDataStore:
         else:
             gdf = _gpd.read_parquet(str(path))
 
-        if state_fips and "state_fips" in gdf.columns:
-            gdf = gdf[gdf["state_fips"] == state_fips].copy()
+        if state_fips:
+            gdf = self._filter_by_state(gdf, state_fips, geography_type, vintage_year)
 
         return gdf
+
+    @staticmethod
+    def _filter_by_state(
+        gdf: "gpd.GeoDataFrame",
+        state_fips: str,
+        geography_type: str,
+        vintage_year: int,
+    ) -> "gpd.GeoDataFrame":
+        """Filter to one state, recognising TIGER state-FIPS column variants.
+
+        TIGER layers carry ``STATEFP`` / ``STATEFP20`` / ``STATEFP10`` rather
+        than a literal ``state_fips`` column; filtering only on the latter was a
+        silent no-op that returned national data. Falls back to a GEOID prefix,
+        and raises if ``state_fips`` is requested but no state column is found —
+        rather than silently returning every state.
+        """
+        for col in ("state_fips", "STATEFP", "STATEFP20", "STATEFP10"):
+            if col in gdf.columns:
+                return gdf[gdf[col].astype(str).str.zfill(2) == str(state_fips).zfill(2)].copy()
+
+        for geoid_col in ("geoid", "GEOID", "GEOID20", "GEOID10"):
+            if geoid_col in gdf.columns:
+                prefix = gdf[geoid_col].astype(str).str[:2]
+                return gdf[prefix == str(state_fips).zfill(2)].copy()
+
+        raise ValueError(
+            f"state_fips={state_fips!r} requested for {geography_type}/"
+            f"{vintage_year}, but no state-FIPS column (state_fips / STATEFP[20|10]) "
+            f"or GEOID column was found to filter on; columns: {list(gdf.columns)}"
+        )
 
     def query_boundaries_at_date(
         self,
@@ -116,10 +146,13 @@ class TemporalDataStore:
         query_date: date,
         state_fips: str | None = None,
     ) -> "gpd.GeoDataFrame":
-        """Load the best-matching vintage for a given date.
+        """Load the vintage valid for a given date.
 
-        If boundaries have valid_from/valid_to columns, those are checked.
-        Otherwise, the nearest vintage_year <= query_date.year is used.
+        The nearest vintage_year <= ``query_date.year`` is used (then any
+        valid_from/valid_to columns are applied). A date that predates every
+        stored vintage raises ``ValueError`` rather than silently loading the
+        earliest (future) vintage — that would return boundaries that did not
+        exist on the query date.
         """
         vintages = self.list_available_vintages(geography_type)
         if not vintages:
@@ -127,10 +160,15 @@ class TemporalDataStore:
                 f"No vintages found for {geography_type}"
             )
 
-        # Pick the most recent vintage on or before query_date
+        # Pick the most recent vintage on or before query_date. A date before
+        # the earliest vintage has no valid answer — fail loudly.
         candidates = [v for v in vintages if v <= query_date.year]
         if not candidates:
-            candidates = vintages  # fall back to earliest available
+            raise ValueError(
+                f"{geography_type}: query date {query_date.isoformat()} predates "
+                f"the earliest available vintage ({min(vintages)}); no boundaries "
+                f"were valid on that date."
+            )
         best = max(candidates)
 
         gdf = self.load_boundaries(geography_type, best, state_fips)

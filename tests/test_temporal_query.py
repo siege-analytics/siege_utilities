@@ -85,11 +85,18 @@ class TestTemporalFilter:
         assert len(result) == 1
         assert result.iloc[0]["vintage_year"] == 2020
 
-    def test_fallback_before_all_vintages(self, boundaries_vintages_only):
+    def test_before_all_vintages_is_empty(self, boundaries_vintages_only):
+        # A date before every vintage has no valid answer (#1471): returning
+        # the earliest (future) vintage would be a boundary that did not exist.
         result = temporal_filter(
             boundaries_vintages_only, date(2005, 1, 1)
         )
-        # Should fall back to earliest vintage
+        assert len(result) == 0
+
+    def test_before_all_vintages_opt_in_returns_earliest(self, boundaries_vintages_only):
+        result = temporal_filter(
+            boundaries_vintages_only, date(2005, 1, 1), allow_future_vintage=True
+        )
         assert len(result) == 1
         assert result.iloc[0]["vintage_year"] == 2010
 
