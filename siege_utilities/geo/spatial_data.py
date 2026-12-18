@@ -2245,7 +2245,14 @@ def download_data(
     Returns:
         GeoDataFrame with boundaries in *crs*, or None if failed.
     """
-    gdf = _get_census_source().get_geographic_boundaries(year, geographic_level, state_fips)
+    # Delegate by keyword so the caller's year is forwarded (never defaulted)
+    # and state_fips can never land on the method's 4th positional parameter,
+    # county_fips (#2123 / #1493).
+    gdf = _get_census_source().get_geographic_boundaries(
+        year=year,
+        geographic_level=geographic_level,
+        state_fips=state_fips,
+    )
     return reproject_if_needed(gdf, crs)
 
 def get_geographic_boundaries(
@@ -2272,11 +2279,14 @@ def get_geographic_boundaries(
         DeprecationWarning,
         stacklevel=2,
     )
-    # state_identifier takes precedence, as in get_census_boundaries. It must
-    # not be passed positionally: the fourth parameter of the method is
-    # county_fips.
+    # state_identifier takes precedence, as in get_census_boundaries. Pass it
+    # as the state_fips KEYWORD: the method's fourth positional parameter is
+    # county_fips, so a positional call would mis-bind the state there
+    # (#2123 / #1482).
     gdf = _get_census_source().get_geographic_boundaries(
-        year, geographic_level, state_identifier or state_fips,
+        year=year,
+        geographic_level=geographic_level,
+        state_fips=state_identifier or state_fips,
     )
     return reproject_if_needed(gdf, crs)
 

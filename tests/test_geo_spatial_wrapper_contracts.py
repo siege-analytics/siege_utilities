@@ -33,9 +33,12 @@ class FakeCensusSource:
         self.calls.append(("validate_download_url", url))
         return url.startswith("https://")
 
-    def get_geographic_boundaries(self, year, geographic_level, state_fips=None, state_identifier=None):
+    def get_geographic_boundaries(self, year, geographic_level, state_fips=None, county_fips=None):
+        # The real CensusDataSource.get_geographic_boundaries fourth parameter
+        # is county_fips (#2123 item 4); the fake must mirror it so a keyword
+        # mismatch cannot hide.
         self.calls.append(
-            ("get_geographic_boundaries", year, geographic_level, state_fips, state_identifier)
+            ("get_geographic_boundaries", year, geographic_level, state_fips, county_fips)
         )
         return {"fake": "geodataframe"}
 
