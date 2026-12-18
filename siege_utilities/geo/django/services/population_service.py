@@ -388,6 +388,20 @@ class BoundaryPopulationService:
         skipped = 0
         errors = []
 
+        # Prefetch existing identities ONCE, keyed by geoid within this vintage,
+        # instead of a per-row `filter(geoid, vintage_year).first()` SELECT in
+        # the loop — that N+1 issued hundreds of thousands of round-trips at
+        # block scale under one open transaction (#1630). Mirrors the
+        # nces_service prefetch pattern.
+        existing_filter = {"vintage_year": year}
+        model_field_names = {f.name for f in model._meta.get_fields()}
+        if state_fips and "state_fips" in model_field_names:
+            existing_filter["state_fips"] = state_fips
+        existing_by_geoid = {
+            obj.geoid: obj
+            for obj in model.objects.filter(**existing_filter)
+        }
+
         # Process each record
         objects_to_create = []
 
@@ -406,8 +420,8 @@ class BoundaryPopulationService:
                         )
                     geoid = model.normalize_geoid(geoid, congress_number)
 
-                # Check if exists
-                existing = model.objects.filter(geoid=geoid, vintage_year=year).first()
+                # Check if exists (prefetched above — no per-row query)
+                existing = existing_by_geoid.get(geoid)
 
                 if existing and not update_existing:
                     skipped += 1
@@ -603,16 +617,31 @@ class BoundaryPopulationService:
         linked = 0
         for parent_field in parent_map.get(geography_type, ()):
             parent_model = model._meta.get_field(parent_field).remote_field.model
-            for child in qs.filter(**{f"{parent_field}__isnull": True}):
-                lookup = {"vintage_year": year}
-                for field in parent_keys[parent_field]:
-                    lookup[field] = getattr(child, field)
+            key_fields = parent_keys[parent_field]
 
-                parent = parent_model.objects.filter(**lookup).first()
+            # Prefetch candidate parents ONCE, keyed by their identity tuple,
+            # instead of a per-child SELECT; and apply the links with a single
+            # bulk_update instead of a save() per child (#1630).
+            parent_filter = {"vintage_year": year}
+            parent_field_names = {f.name for f in parent_model._meta.get_fields()}
+            if state_fips and "state_fips" in parent_field_names:
+                parent_filter["state_fips"] = state_fips
+            parents_by_key = {
+                tuple(getattr(p, f) for f in key_fields): p
+                for p in parent_model.objects.filter(**parent_filter)
+            }
+
+            to_update = []
+            for child in qs.filter(**{f"{parent_field}__isnull": True}):
+                key = tuple(getattr(child, f) for f in key_fields)
+                parent = parents_by_key.get(key)
                 if parent:
                     setattr(child, parent_field, parent)
-                    child.save(update_fields=[parent_field])
-                    linked += 1
+                    to_update.append(child)
+
+            if to_update:
+                model.objects.bulk_update(to_update, [parent_field], batch_size=1000)
+                linked += len(to_update)
 
         logger.info("Linked %s %s parent relationships", linked, geography_type)
         return linked

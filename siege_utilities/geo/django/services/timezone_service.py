@@ -121,6 +121,13 @@ class TimezonePopulationService:
         features = data.get("features", [])
         log.info(f"Processing {len(features)} timezone features")
 
+        # Prefetch existing timezone geometries ONCE (keyed by timezone_id)
+        # instead of a per-feature SELECT in the loop (#1630).
+        existing_by_tzid = {
+            tz.timezone_id: tz
+            for tz in TimezoneGeometry.objects.filter(vintage_year=vintage_year)
+        }
+
         with transaction.atomic():
             to_create = []
             for feature in features:
@@ -130,10 +137,7 @@ class TimezonePopulationService:
                     result.records_skipped += 1
                     continue
 
-                existing = TimezoneGeometry.objects.filter(
-                    timezone_id=tz_id,
-                    vintage_year=vintage_year,
-                ).first()
+                existing = existing_by_tzid.get(tz_id)
 
                 if existing and not update_existing:
                     result.records_skipped += 1

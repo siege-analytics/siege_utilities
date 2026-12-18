@@ -302,6 +302,18 @@ class CrosswalkPopulationService:
             .to_dict()
         )
 
+        # Prefetch existing crosswalk rows ONCE, keyed by (source, target),
+        # instead of a per-row SELECT in the loop (#1630). source_year/
+        # target_year/weight_type are loop-invariant.
+        existing_by_pair = {
+            (c.source_boundary_id, c.target_boundary_id): c
+            for c in TemporalCrosswalk.objects.filter(
+                source_vintage_year=source_year,
+                target_vintage_year=target_year,
+                weight_type=weight_type,
+            )
+        }
+
         for _, row in df.iterrows():
             try:
                 source_geoid = str(row.get("source_geoid", ""))
@@ -314,14 +326,8 @@ class CrosswalkPopulationService:
                 # Extract state FIPS from GEOID
                 row_state_fips = source_geoid[:2] if len(source_geoid) >= 2 else ""
 
-                # Check if exists
-                existing = TemporalCrosswalk.objects.filter(
-                    source_boundary_id=source_geoid,
-                    target_boundary_id=target_geoid,
-                    source_vintage_year=source_year,
-                    target_vintage_year=target_year,
-                    weight_type=weight_type,
-                ).first()
+                # Check if exists (prefetched above — no per-row query)
+                existing = existing_by_pair.get((source_geoid, target_geoid))
 
                 if existing and not update_existing:
                     skipped += 1

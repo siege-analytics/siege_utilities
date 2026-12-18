@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- GeoDjango loaders no longer issue a query per input row (#1630). The
+  per-row existence SELECT in `BoundaryPopulationService.populate` /
+  `link_parent_relationships`, `DemographicPopulationService.populate`,
+  `CrosswalkPopulationService.populate` and `TimezonePopulationService` is
+  replaced by a single prefetch of existing identities (the `nces_service`
+  pattern), and parent links apply via one `bulk_update` — so a load is
+  O(N / batch_size) queries, not O(N) round-trips held open under one
+  transaction. (timeseries_service + nlrb_service share the pattern and are a
+  tracked fast-follow; the urbanicity distance-scan this issue also cited was
+  already removed when classify() began raising.)
 - `reference.naics_soc_crosswalk` is now backed by the full, bundled U.S.
   Census NAICS concordances instead of a 5-entry hand-table (#1566).
   `crosswalk_naics` loads diffable CSVs (`reference/data/naics_2017_to_2022.csv`,
