@@ -247,8 +247,9 @@ def test_update_without_flag_does_not_overwrite_existing_variables():
         content_type=TRACT_CT, object_id="06001400100", year=2022, dataset="acs5",
         values={"B01001_001E": 3000}, moe_values={},
     )
-    table = _Table(key=lambda o: o.object_id)
-    table.filter = lambda *a, **kw: MagicMock(first=MagicMock(return_value=existing))
+    # The loader prefetches existing snapshots once (iterating .filter(...)),
+    # so supply the existing row via `rows` rather than a .first() stub (#1630).
+    table = _Table(key=lambda o: o.object_id, rows=[existing])
     svc = DemographicPopulationService(api_key="dummy")
     df = pd.DataFrame({"GEOID": ["06001400100"], "B01001_001E": ["9999"]})
     svc._client = MagicMock(fetch_data=MagicMock(return_value=df))
@@ -271,8 +272,7 @@ def test_update_integrity_error_is_reported_without_aborting_the_group():
         content_type=TRACT_CT, object_id="06001400100", year=2022, dataset="acs5",
         values={"B01001_001E": 3000}, moe_values={},
     )
-    table = _Table(key=lambda o: o.object_id)
-    table.filter = lambda *a, **kw: MagicMock(first=MagicMock(return_value=existing))
+    table = _Table(key=lambda o: o.object_id, rows=[existing])
     svc = DemographicPopulationService(api_key="dummy")
     df = pd.DataFrame({"GEOID": ["06001400100"], "B19013_001E": ["85000"]})
     svc._client = MagicMock(fetch_data=MagicMock(return_value=df))

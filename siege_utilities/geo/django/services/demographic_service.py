@@ -241,6 +241,16 @@ class DemographicPopulationService:
         estimate_cols = [c for c in variable_cols if c.endswith("E")]
         moe_cols = [c for c in variable_cols if c.endswith("M")]
 
+        # Prefetch existing snapshots ONCE (keyed by object_id/geoid), instead
+        # of a per-row SELECT inside the loop (#1630). content_type/year/dataset
+        # are loop-invariant.
+        existing_by_geoid = {
+            snap.object_id: snap
+            for snap in DemographicSnapshot.objects.filter(
+                content_type=content_type, year=year, dataset=dataset,
+            )
+        }
+
         for _, row in df.iterrows():
             try:
                 geoid = str(row.get("GEOID", row.get("geoid", "")))
@@ -248,13 +258,8 @@ class DemographicPopulationService:
                     skipped += 1
                     continue
 
-                # Check if exists
-                existing = DemographicSnapshot.objects.filter(
-                    content_type=content_type,
-                    object_id=geoid,
-                    year=year,
-                    dataset=dataset,
-                ).first()
+                # Check if exists (prefetched above — no per-row query)
+                existing = existing_by_geoid.get(geoid)
 
                 # Build values dict
                 values = {}
