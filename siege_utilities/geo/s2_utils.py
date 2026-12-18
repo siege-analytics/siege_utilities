@@ -110,43 +110,20 @@ def _require_s2():
 # Reference tables
 # ---------------------------------------------------------------------------
 
-# Average S2 cell area per level. Source: https://s2geometry.io/resources/s2cell_statistics
-# (ratio of min to max within a level is ~1.4×; the average is what we use
-# for "what level approximately matches a target area" decisions, mirroring
-# the H3 _H3_RESOLUTION_AREA_KM2 table in h3_utils).
-S2_LEVEL_AREA_KM2 = {
-    0: 85_011_012.19,
-    1: 21_252_753.05,
-    2: 6_073_647.27,
-    3: 1_517_403.93,
-    4: 379_172.62,
-    5: 94_899.62,
-    6: 23_775.37,
-    7: 5_944.13,
-    8: 1_485.37,
-    9: 371.39,
-    10: 92.85,
-    11: 23.21,
-    12: 5.80,
-    13: 1.45,
-    14: 0.36,
-    15: 0.0904,
-    16: 0.0226,
-    17: 0.00565,
-    18: 0.00141,
-    19: 0.000353,
-    20: 0.0000882,
-    21: 0.0000220,
-    22: 0.0000055,
-    23: 0.00000138,
-    24: 0.00000034,
-    25: 0.00000009,
-    26: 0.00000002,
-    27: 0.00000001,
-    28: 0.000000001,
-    29: 0.0000000003,
-    30: 0.00000000007,
-}
+# Average S2 cell area per level. The six S2 faces are each subdivided into
+# 4**level cells that partition the sphere, so the *average* cell area at
+# level L is exactly
+#     4 * pi * R**2 / (6 * 4**L)   ==   S2_LEVEL_0_AREA_KM2 / 4**L
+# with R = 6371.0088 km (the S2/H3 radius convention; 4*pi*R**2 ≈ 5.1006e8 km²).
+# We derive the table from that identity rather than transcribing per-level
+# literals: a hand-typed table previously overstated every level >= 2 by ~1.14x
+# (so sum(count * area) exceeded Earth's surface by ~14%) — see #1487. The ratio
+# of min to max cell area *within* a level is ~1.4×; the average is what we use
+# for "what level approximately matches a target area" decisions, mirroring the
+# H3 _H3_RESOLUTION_AREA_KM2 table in h3_utils.
+# Source: https://s2geometry.io/resources/s2cell_statistics
+S2_LEVEL_0_AREA_KM2 = 85_011_012.19  # one of the 6 face cells = (4*pi*R**2)/6
+S2_LEVEL_AREA_KM2 = {level: S2_LEVEL_0_AREA_KM2 / 4 ** level for level in range(31)}
 
 from ._admin_areas import ADMIN_LEVEL_AVG_AREA_KM2, ADMIN_LEVEL_ALIASES as _ADMIN_LEVEL_ALIASES
 
@@ -207,7 +184,7 @@ def s2_index_points(
         df: DataFrame with latitude / longitude columns.
         lat_col: Name of the latitude column.
         lon_col: Name of the longitude column.
-        level: S2 level (0–30). Default 12 (~5.8 km² per cell).
+        level: S2 level (0–30). Default 12 (~5.07 km² per cell).
         as_token: If True (default), return the cell as a compact hex
             *token* string (compact, human-readable, JSON-safe). If
             False, return the uint64 cell ID. Raw IDs can exceed signed
@@ -533,8 +510,8 @@ def s2_kring(cell_id, k: int = 1) -> list[int]:
     """Return cell IDs within k steps of *cell_id* on the same level.
 
     The k-ring is approximate for S2 (squares don't tile uniformly); we
-    walk neighbors recursively. For exact k-ring on a uniform grid use
-    :func:`h3_kring` instead.
+    walk neighbors recursively. For an exact k-ring on a uniform grid use
+    H3's ``grid_disk`` / ``k_ring`` directly.
     """
     _require_s2()
     if k < 0:
