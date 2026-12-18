@@ -473,12 +473,22 @@ class VariableRegistry:
             return [variables]
         return list(variables)
 
+    # An ACS estimate variable is a table id, optional segment(s), then a 3- or
+    # 4-digit cell number ending in E: detailed (B01001_001E, C27001A_001E),
+    # data-profile (DP05_0001E) and subject (S0101_C01_001E) tables all qualify
+    # and each has a margin-of-error ("...M") counterpart. Metadata columns such
+    # as NAME and GEO_ID do NOT — matching "ends with E" alone turned NAME into
+    # the bogus NAMM, which the API rejects with HTTP 400 for the whole request.
+    # (Broader than the issue's suggested `_\d{3}E`, which would have dropped
+    # MOE for the 4-digit DP and subject tables the registry actually uses.)
+    _ACS_ESTIMATE_RE = re.compile(r'^[A-Z0-9]+(?:_[A-Z0-9]+)*_\d{3,4}E$')
+
     def add_moe_variables(self, variables: List[str]) -> List[str]:
         """Add margin of error variables for ACS estimate variables."""
         result = []
         for var in variables:
             result.append(var)
-            if var.endswith('E'):
+            if self._ACS_ESTIMATE_RE.match(var):
                 moe_var = var[:-1] + 'M'
                 result.append(moe_var)
         return result

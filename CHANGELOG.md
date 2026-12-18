@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Census API convenience functions no longer request unpublished vintages,
+  mis-filter ZCTAs, or build invalid MOE variable names (#1587). `get_demographics`
+  / `get_population` / `get_income_data` / `get_education_data` / `get_housing_data`
+  default the year to the latest *published* vintage via a documented release-lag
+  rule (`latest_published_acs_year`: acs5 ≈ December of Y+1, acs1 ≈ September of
+  Y+1) instead of `now().year - 1`. A `zcta` request with a state now raises
+  `ValueError` (ACS ZCTAs are not state-nested since 2020) rather than silently
+  returning all national ZCTAs. MOE expansion only appends an `…M` variant to
+  real ACS estimate cells (`B`/`C`/`DP`/`S` tables), so `NAME` is no longer
+  turned into the API-rejected `NAMM`.
 - `UserProfile.duckdb_path` is no longer echoed in the dataclass repr
   (`repr=False`, matching its sensitive siblings and the pydantic model's
   `sensitive` marker, which already redacts it on export); it stays a plain
