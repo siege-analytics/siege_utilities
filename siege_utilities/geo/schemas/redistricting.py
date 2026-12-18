@@ -57,7 +57,7 @@ class RedistrictingPlanSchema(BaseModel):
     plan_type: str = Field(default="enacted", max_length=20)
     source: str = Field(default="rdh", max_length=20)
     source_url: str = ""
-    num_districts: int
+    num_districts: int = Field(ge=1)
     enacted_date: Optional[date] = None
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None
@@ -167,9 +167,19 @@ class PrecinctElectionResultSchema(BaseModel):
     office: str = Field(max_length=30)
     party: str = Field(max_length=50)
     candidate_name: str = Field(default="", max_length=255)
-    votes: int
-    total_votes: Optional[int] = None
+    votes: int = Field(ge=0)
+    total_votes: Optional[int] = Field(default=None, ge=0)
     vote_share: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     data_source: str = Field(default="rdh", max_length=100)
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def validate_votes_within_total(self):
+        """A candidate's votes cannot exceed the precinct's total votes."""
+        if self.total_votes is not None and self.votes > self.total_votes:
+            raise ValueError(
+                f"votes ({self.votes}) cannot exceed total_votes "
+                f"({self.total_votes})"
+            )
+        return self

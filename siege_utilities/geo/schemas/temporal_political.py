@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 __all__ = [
     'CongressionalTermSchema',
@@ -40,6 +40,16 @@ class CongressionalTermSchema(BaseModel):
     senate_classes_up: list[int] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def validate_date_order(self):
+        """A term cannot end before it starts."""
+        if self.end_date < self.start_date:
+            raise ValueError(
+                f"end_date ({self.end_date}) cannot be before start_date "
+                f"({self.start_date})"
+            )
+        return self
 
 
 class SeatSchema(BaseModel):

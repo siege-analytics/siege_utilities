@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .base import TemporalGeographicFeatureSchema
 
@@ -63,6 +63,16 @@ class SpatioTemporalEventSchema(TemporalGeographicFeatureSchema):
     description: str = ""
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def validate_event_window(self):
+        """An event cannot end before it starts (open-ended events are fine)."""
+        if self.event_end is not None and self.event_end < self.event_start:
+            raise ValueError(
+                f"event_end ({self.event_end}) cannot be before event_start "
+                f"({self.event_start})"
+            )
+        return self
 
 
 class RaceEventSchema(BaseModel):
