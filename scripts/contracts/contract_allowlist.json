@@ -1,76 +1,16 @@
 {
-  "_comment": "Regenerated for the v8.0.0 MAJOR release on Python 3.11.11 (the CI contract toolchain) via scripts/contracts/compare_public_api_contracts.py --emit-pinned, baseline siege-utilities==7.0.0 (latest PyPI). Pins the major-impact public-API signature changes between 7.0.0 and 8.0.0 so the contract gate passes at release. Do not hand-edit; re-emit on the pinned CI Python.",
+  "_comment": "Regenerated with Python 3.11.18 against PyPI siege-utilities==8.0.0 on 2026-12-18. The pinned UserProfile repr change is the approved repr=False privacy fix from #2232/#2230; it is exact-match and expires when the published baseline advances. Re-emit with scripts/contracts/compare_public_api_contracts.py --emit-pinned.",
   "signature_changes": [
     {
-      "name": "ChartGenerator",
-      "baseline": "7.0.0",
+      "name": "UserProfile",
+      "baseline": "8.0.0",
       "before": {
-        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None)",
-        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin]{}"
+        "runtime": "(username: str = '', email: str = '', full_name: str = '', github_login: str = '', organization: str = '', preferred_download_directory: str = '', default_output_format: str = 'pdf', preferred_map_style: str = 'open-street-map', default_color_scheme: str = 'YlOrRd', default_dpi: int = 300, default_figure_size: tuple = (10, 8), enable_logging: bool = True, log_level: str = 'INFO', google_analytics_key: str = '', facebook_business_key: str = '', census_api_key: str = '', default_database: str = 'postgresql', postgresql_connection: str = '', duckdb_path: str = '') -> None",
+        "static": "class[]{username: str = ''; email: str = ''; full_name: str = ''; github_login: str = ''; organization: str = ''; preferred_download_directory: str = ''; default_output_format: str = 'pdf'; preferred_map_style: str = 'open-street-map'; default_color_scheme: str = 'YlOrRd'; default_dpi: int = 300; default_figure_size: tuple = (10, 8); enable_logging: bool = True; log_level: str = 'INFO'; google_analytics_key: str = field(default='', repr=False); facebook_business_key: str = field(default='', repr=False); census_api_key: str = field(default='', repr=False); default_database: str = 'postgresql'; postgresql_connection: str = field(default='', repr=False); duckdb_path: str = ''}"
       },
       "after": {
-        "runtime": "(branding_config: Optional[Dict[str, Any]] = None, output_dir: Optional[pathlib.Path] = None, max_chart_width: Optional[float] = None, max_chart_height: Optional[float] = None, image_output: str = 'reportlab')",
-        "static": "class[BaseChartEngine, BarChartMixin, MapChartMixin, StatsChartMixin, CompositeChartMixin, DesignGeomsMixin, SchematicChartMixin]{}"
-      }
-    },
-    {
-      "name": "GoogleAnalyticsConnector",
-      "baseline": "7.0.0",
-      "before": {
-        "runtime": "(*args, **kwargs)",
-        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: str='urn:ietf:wg:oauth:2.0:oob', auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
-      },
-      "after": {
-        "runtime": "(*args, **kwargs)",
-        "static": "class(client_id: str=None, client_secret: str=None, redirect_uri: Optional[str]=None, auth_method: str='oauth2', service_account_data: Dict[str, Any]=None)"
-      }
-    },
-    {
-      "name": "batch_retrieve_ga_data",
-      "baseline": "7.0.0",
-      "before": {
-        "runtime": "(*args, **kwargs)",
-        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data') -> Dict[str, Any]"
-      },
-      "after": {
-        "runtime": "(*args, **kwargs)",
-        "static": "(client_id: str, start_date: str, end_date: str, metrics: List[str], dimensions: List[str]=None, output_format: str='pandas', output_directory: str='output/ga_data', config_directory: str | None=None) -> Dict[str, Any]"
-      }
-    },
-    {
-      "name": "build_isochrone_request",
-      "baseline": "7.0.0",
-      "before": {
-        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
-        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
-      },
-      "after": {
-        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, extra_params: 'Optional[Mapping[str, Any]]' = None) -> 'IsochroneRequest'",
-        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, extra_params: Optional[Mapping[str, Any]]=None) -> IsochroneRequest"
-      }
-    },
-    {
-      "name": "create_ga_account_profile",
-      "baseline": "7.0.0",
-      "before": {
-        "runtime": "(*args, **kwargs)",
-        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None) -> Dict[str, Any]"
-      },
-      "after": {
-        "runtime": "(*args, **kwargs)",
-        "static": "(client_id: str, ga_property_id: str, account_type: str='ga4', credentials_file: str=None, credential_kind: Optional[str]=None) -> Dict[str, Any]"
-      }
-    },
-    {
-      "name": "get_isochrone",
-      "baseline": "7.0.0",
-      "before": {
-        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'int', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
-        "static": "(latitude: float, longitude: float, travel_time_minutes: int, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
-      },
-      "after": {
-        "runtime": "(latitude: 'float', longitude: 'float', travel_time_minutes: 'float', *, provider: 'str' = 'openrouteservice', base_url: 'Optional[str]' = None, profile: 'str' = 'driving-car', api_key: 'Optional[str]' = None, timeout_seconds: 'int' = 30, extra_params: 'Optional[Mapping[str, Any]]' = None, max_retries: 'int' = 3) -> 'Dict[str, Any]'",
-        "static": "(latitude: float, longitude: float, travel_time_minutes: float, *, provider: str=_PROVIDER_ORS, base_url: Optional[str]=None, profile: str='driving-car', api_key: Optional[str]=None, timeout_seconds: int=30, extra_params: Optional[Mapping[str, Any]]=None, max_retries: int=ISOCHRONE_DEFAULT_RETRIES) -> Dict[str, Any]"
+        "runtime": "(username: str = '', email: str = '', full_name: str = '', github_login: str = '', organization: str = '', preferred_download_directory: str = '', default_output_format: str = 'pdf', preferred_map_style: str = 'open-street-map', default_color_scheme: str = 'YlOrRd', default_dpi: int = 300, default_figure_size: tuple = (10, 8), enable_logging: bool = True, log_level: str = 'INFO', google_analytics_key: str = '', facebook_business_key: str = '', census_api_key: str = '', default_database: str = 'postgresql', postgresql_connection: str = '', duckdb_path: str = '') -> None",
+        "static": "class[]{username: str = ''; email: str = ''; full_name: str = ''; github_login: str = ''; organization: str = ''; preferred_download_directory: str = ''; default_output_format: str = 'pdf'; preferred_map_style: str = 'open-street-map'; default_color_scheme: str = 'YlOrRd'; default_dpi: int = 300; default_figure_size: tuple = (10, 8); enable_logging: bool = True; log_level: str = 'INFO'; google_analytics_key: str = field(default='', repr=False); facebook_business_key: str = field(default='', repr=False); census_api_key: str = field(default='', repr=False); default_database: str = 'postgresql'; postgresql_connection: str = field(default='', repr=False); duckdb_path: str = field(default='', repr=False)}"
       }
     }
   ],
