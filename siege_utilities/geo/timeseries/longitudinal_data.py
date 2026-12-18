@@ -610,7 +610,13 @@ def validate_longitudinal_years(
 # =============================================================================
 # CPI-U ANNUAL AVERAGES (Bureau of Labor Statistics, All Urban Consumers)
 # Base period: 1982-84 = 100.  Used for inflation adjustment.
-# Source: https://www.bls.gov/cpi/tables/supplemental-files/historical-cpi-u-202401.pdf
+#
+# Source: BLS series CUUR0000SA0 (CPI-U, U.S. city average, all items), annual
+# average (period M13), retrieved 2026-12-18 from the BLS public API
+# (https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?annualaverage=true).
+# Unlike a dated historical-CPI-U PDF, the series always contains the latest
+# published year. Recent years (2024-2025) carry the BLS published precision;
+# earlier years retain their historical 1-decimal values.
 # =============================================================================
 
 CPI_U_ANNUAL: Dict[int, float] = {
@@ -638,8 +644,8 @@ CPI_U_ANNUAL: Dict[int, float] = {
     2021: 271.0,
     2022: 292.7,
     2023: 304.7,
-    2024: 313.2,
-    2025: 319.5,
+    2024: 313.689,
+    2025: 321.943,
 }
 
 
