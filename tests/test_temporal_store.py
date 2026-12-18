@@ -84,13 +84,12 @@ class TestBoundaries:
         )
         assert len(result) == 2  # Should pick 2020 vintage
 
-    def test_query_boundaries_before_earliest(self, tmp_store, sample_boundaries):
+    def test_query_boundaries_before_earliest_raises(self, tmp_store, sample_boundaries):
         tmp_store.save_boundaries(sample_boundaries, "state", 2020)
-        # Date before any vintage — falls back to earliest
-        result = tmp_store.query_boundaries_at_date(
-            "state", date(2005, 1, 1)
-        )
-        assert len(result) == 2
+        # A date before any stored vintage has no valid answer (#1471) — it must
+        # raise, not silently load the earliest (future) vintage.
+        with pytest.raises(ValueError, match="predates"):
+            tmp_store.query_boundaries_at_date("state", date(2005, 1, 1))
 
     def test_query_no_vintages_raises(self, tmp_store):
         with pytest.raises(FileNotFoundError):

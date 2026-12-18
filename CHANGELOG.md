@@ -23,6 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Temporal boundary queries now honour "valid at date D" semantics instead of
+  returning boundaries that were not valid (#1471). `temporal_filter` treats
+  `valid_from`/`valid_to` as authoritative — when no row covers the query date
+  it returns an **empty** frame rather than falling through to a vintage guess,
+  and the vintage fallback never selects a vintage later than the query year
+  (opt in with `allow_future_vintage=True`). `TemporalDataStore.query_boundaries_at_date`
+  raises `ValueError` for a date before the earliest stored vintage instead of
+  silently loading that (future) vintage. `load_boundaries` recognises the TIGER
+  `STATEFP`/`STATEFP20`/`STATEFP10` columns (and a GEOID prefix) for the
+  `state_fips` filter, and raises if a state is requested but no state column
+  exists — previously the filter was a silent no-op that returned national data.
 - `CensusCatalogPopulator` now recognises data-profile, subject and
   Puerto-Rico variable codes, and fails loudly on an empty result (#1544,
   item 1a). A new `catalog.parse_variable_code` accepts ACS detailed
