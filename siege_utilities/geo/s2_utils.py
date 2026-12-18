@@ -122,6 +122,7 @@ def _require_s2():
 # for "what level approximately matches a target area" decisions, mirroring the
 # H3 _H3_RESOLUTION_AREA_KM2 table in h3_utils.
 # Source: https://s2geometry.io/resources/s2cell_statistics
+_EARTH_RADIUS_KM = 6371.0088  # S2/H3 radius convention
 S2_LEVEL_0_AREA_KM2 = 85_011_012.19  # one of the 6 face cells = (4*pi*R**2)/6
 S2_LEVEL_AREA_KM2 = {level: S2_LEVEL_0_AREA_KM2 / 4 ** level for level in range(31)}
 
@@ -280,27 +281,38 @@ def s2_index_polygon(
     _validate_level(level)
     geometry = _geographic_polygon(geometry, "EPSG:4326", "s2_index_polygon")
     poly = _coerce_polygon(geometry)
-    minx, miny, maxx, maxy = poly.bounds
 
     coverer = _s2.RegionCoverer()
     coverer.min_level = level
     coverer.max_level = level
     coverer.max_cells = 1_000_000  # effectively unlimited at fixed level
-    rect = _s2.LatLngRect(
-        _s2.LatLng.from_degrees(miny, minx),
-        _s2.LatLng.from_degrees(maxy, maxx),
-    )
-    covering = coverer.get_covering(rect)
     cells = set()
-    for cell_id in covering:
-        if cell_id.level() != level:
-            # RegionCoverer occasionally returns coarser cells when a
-            # single coarse cell exactly covers the bbox at min_level;
-            # expand them to the requested level.
-            for child in _expand_to_level(cell_id, level):
-                cells.add(child)
-        else:
-            cells.add(cell_id.id())
+    # Cover each part's own bbox and union, so an antimeridian-split
+    # MultiPolygon (bounds -180..180) does not cover the whole latitude
+    # band (#1481).
+    for part in _iter_polygon_parts(poly):
+        estimate = _bbox_level_cell_estimate(part.bounds, level)
+        if estimate > _MAX_FIXED_LEVEL_CELLS:
+            raise ValueError(
+                f"s2_index_polygon would enumerate ~{estimate:,.0f} level-{level} "
+                f"cells for a bbox of {part.bounds}, exceeding the "
+                f"{_MAX_FIXED_LEVEL_CELLS:,} cap. Use a coarser level, a smaller "
+                f"region, or s2_region_cover(max_cells=...) for a budgeted cover."
+            )
+        minx, miny, maxx, maxy = part.bounds
+        rect = _s2.LatLngRect(
+            _s2.LatLng.from_degrees(miny, minx),
+            _s2.LatLng.from_degrees(maxy, maxx),
+        )
+        for cell_id in coverer.get_covering(rect):
+            if cell_id.level() != level:
+                # RegionCoverer occasionally returns coarser cells when a
+                # single coarse cell exactly covers the bbox at min_level;
+                # expand them to the requested level.
+                for child in _expand_to_level(cell_id, level):
+                    cells.add(child)
+            else:
+                cells.add(cell_id.id())
 
     if not refine:
         return {s2_cell_id_to_int64(cid) for cid in cells} if as_signed else cells
@@ -358,19 +370,29 @@ def s2_region_cover(
         raise ValueError(f"max_cells must be >= 1, got {max_cells}")
 
     poly = _coerce_polygon(geometry)
-    minx, miny, maxx, maxy = poly.bounds
     coverer = _s2.RegionCoverer()
     coverer.min_level = min_level
     coverer.max_level = max_level
     coverer.max_cells = max_cells
-    rect = _s2.LatLngRect(
-        _s2.LatLng.from_degrees(miny, minx),
-        _s2.LatLng.from_degrees(maxy, maxx),
-    )
-    return [
-        s2_cell_id_to_int64(c.id()) if as_signed else c.id()
-        for c in coverer.get_covering(rect)
-    ]
+    # Cover each part's own bbox and union the result, so an antimeridian-split
+    # MultiPolygon does not produce ranges spanning the whole latitude band
+    # (Russia/Canada/Scandinavia) — #1481. ``max_cells`` is applied per part;
+    # a multi-part geometry can therefore return more than ``max_cells`` cells
+    # in total.
+    seen: dict[int, None] = {}
+    ordered: list[int] = []
+    for part in _iter_polygon_parts(poly):
+        minx, miny, maxx, maxy = part.bounds
+        rect = _s2.LatLngRect(
+            _s2.LatLng.from_degrees(miny, minx),
+            _s2.LatLng.from_degrees(maxy, maxx),
+        )
+        for c in coverer.get_covering(rect):
+            cid = c.id()
+            if cid not in seen:
+                seen[cid] = None
+                ordered.append(cid)
+    return [s2_cell_id_to_int64(cid) if as_signed else cid for cid in ordered]
 
 
 def s2_cells_to_ranges(
@@ -764,6 +786,41 @@ def _coerce_polygon(geometry):
             "you want a non-zero-area region."
         )
     return candidate
+
+
+# A fixed-level cover is enumerated cell-by-cell; refuse a bbox that would
+# need more than this many cells rather than running for minutes / OOMing on
+# an antimeridian-spanning bbox (#1481).
+_MAX_FIXED_LEVEL_CELLS = 1_000_000
+
+
+def _iter_polygon_parts(poly):
+    """Yield each constituent Polygon of a Polygon / MultiPolygon.
+
+    Covering each part's own bounding box (rather than one bbox over the whole
+    geometry) is what keeps an antimeridian-split MultiPolygon — e.g. TIGER
+    Alaska, whose Aleutian parts sit on both sides of 180 deg — from covering
+    the entire -180..180 latitude band (#1481).
+    """
+    if getattr(poly, "geom_type", None) == "MultiPolygon":
+        yield from poly.geoms
+    else:
+        yield poly
+
+
+def _bbox_level_cell_estimate(bounds, level: int) -> float:
+    """Approximate the number of level-*level* S2 cells spanning *bounds*.
+
+    Uses the spherical-rectangle area (``R^2 * |sin(lat2)-sin(lat1)| *
+    |lng2-lng1|``) over the average level cell area. Only an estimate — used
+    to reject unbounded fixed-level enumeration, not to size the cover.
+    """
+    minx, miny, maxx, maxy = bounds
+    lat1, lat2 = math.radians(miny), math.radians(maxy)
+    dlng = math.radians(abs(maxx - minx))
+    area_km2 = (_EARTH_RADIUS_KM ** 2) * abs(math.sin(lat2) - math.sin(lat1)) * dlng
+    cell_area = S2_LEVEL_AREA_KM2.get(level) or S2_LEVEL_AREA_KM2[30]
+    return area_km2 / cell_area
 
 
 def _expand_to_level(cell_id, target_level: int) -> Iterable[int]:
