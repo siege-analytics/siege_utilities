@@ -13,9 +13,14 @@ to join NLRB bargaining-unit data with Census industry/occupation tables.
 
 from __future__ import annotations
 
+import csv
+import logging
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
+
+log = logging.getLogger(__name__)
 
 
 __all__ = [
@@ -138,20 +143,36 @@ def naics_to_sector(code: str) -> tuple[str, str]:
 # NAICS revision crosswalks
 # ---------------------------------------------------------------------------
 
-# Major 2017→2022 changes (selected high-impact mappings)
-_NAICS_2017_TO_2022: dict[str, list[str]] = {
-    "454110": ["455110"],  # Electronic Shopping → Electronic Shopping and Mail-Order
-    "519130": ["519290"],  # Internet Publishing → Web Search Portals etc.
-    "517311": ["517111"],  # Wired Telecommunications → Wired and Wireless Telecom
-    "517312": ["517111"],  # Wireless Telecommunications → merged
-    "423990": ["423990"],  # Durable goods (unchanged)
+# Full NAICS concordances, bundled as diffable CSVs generated from the public-
+# domain U.S. Census workbooks by scripts/regen_naics_concordance.py (see that
+# script for the source URLs + retrieval date). Loaded lazily with the stdlib
+# csv module — no openpyxl at runtime. Splits are preserved as multi-element
+# lists (e.g. 517312 -> ['517112', '517122']).
+_DATA_DIR = Path(__file__).resolve().parent / "data"
+_CONCORDANCE_FILES = {
+    (2017, 2022): "naics_2017_to_2022.csv",
+    (2012, 2017): "naics_2012_to_2017.csv",
 }
+_CONCORDANCE_CACHE: dict[tuple[int, int], dict[str, list[str]]] = {}
 
-# Major 2012→2017 changes
-_NAICS_2012_TO_2017: dict[str, list[str]] = {
-    "519130": ["519130"],  # Unchanged in this revision
-    "517110": ["517311"],  # Wired Telecom → split
-}
+
+def _load_concordance(from_year: int, to_year: int) -> dict[str, list[str]]:
+    """Load (and cache) a {from_code: [to_codes...]} concordance from its CSV."""
+    key = (from_year, to_year)
+    cached = _CONCORDANCE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    path = _DATA_DIR / _CONCORDANCE_FILES[key]
+    mapping: dict[str, list[str]] = {}
+    with open(path, newline="", encoding="utf-8") as fh:
+        reader = csv.reader(row for row in fh if not row.startswith("#"))
+        header = next(reader, None)
+        if header != ["from_code", "to_code"]:
+            raise ValueError(f"{path}: unexpected header {header!r}")
+        for from_code, to_code in reader:
+            mapping.setdefault(from_code, []).append(to_code)
+    _CONCORDANCE_CACHE[key] = mapping
+    return mapping
 
 
 def crosswalk_naics(
@@ -174,20 +195,29 @@ def crosswalk_naics(
     -------
     list of str
         Target code(s). May be >1 if the source was split.
-        Returns ``[code]`` if no mapping is found (assumed unchanged).
+        If the code is not present in the Census concordance it is returned
+        unchanged (``[code]``) and a warning is logged — rather than silently
+        asserting "unchanged" for a code the concordance does not know.
     """
     code = code.strip()
-    if from_year == 2017 and to_year == 2022:
-        return _NAICS_2017_TO_2022.get(code, [code])
-    if from_year == 2012 and to_year == 2017:
-        return _NAICS_2012_TO_2017.get(code, [code])
     if from_year == 2012 and to_year == 2022:
         intermediate = crosswalk_naics(code, 2012, 2017)
-        result = []
+        result: list[str] = []
         for c in intermediate:
             result.extend(crosswalk_naics(c, 2017, 2022))
         return result
-    raise ValueError(f"Unsupported crosswalk: {from_year} → {to_year}")
+    if (from_year, to_year) not in _CONCORDANCE_FILES:
+        raise ValueError(f"Unsupported crosswalk: {from_year} → {to_year}")
+
+    mapping = _load_concordance(from_year, to_year)
+    if code in mapping:
+        return list(mapping[code])
+    log.warning(
+        "NAICS code %r not found in the %d→%d concordance; returning it "
+        "unchanged. Verify it is a valid %d code.",
+        code, from_year, to_year, from_year,
+    )
+    return [code]
 
 
 # ---------------------------------------------------------------------------
@@ -255,12 +285,17 @@ def parse_soc(code: str) -> SOCCode:
 
     major = code[:2]
     minor_digits = code.split("-")[1]
-    if minor_digits.endswith("0"):
+    # SOC hierarchy over the 4 detail digits: major XX-0000, minor XX-X000,
+    # broad XX-XXX0, detailed XX-XXXX. The old "endswith('0') -> broad" rule
+    # mislabelled minor groups (e.g. 11-1000) as broad.
+    if minor_digits == "0000":
+        level = "major"
+    elif minor_digits.endswith("000"):
+        level = "minor"
+    elif minor_digits.endswith("0"):
         level = "broad"
     else:
         level = "detailed"
-    if minor_digits == "0000":
-        level = "major"
 
     return SOCCode(
         code=code,
@@ -646,7 +681,16 @@ def group_by_naics_sector(records) -> dict[str, list]:
 
 
 def _get_naics(record) -> str:
-    """Extract NAICS code from a record (dataclass, model, or dict)."""
+    """Extract the NAICS code from a record (dataclass, model, or dict).
+
+    A missing code — ``None`` or NaN — returns ``""`` (grouped under the
+    documented empty-sector key), not the string ``"None"`` (which previously
+    produced a phantom ``"No"`` sector).
+    """
     if isinstance(record, dict):
-        return str(record.get("naics_code", "")).strip()
-    return str(getattr(record, "naics_code", "")).strip()
+        value = record.get("naics_code", "")
+    else:
+        value = getattr(record, "naics_code", "")
+    if value is None or (isinstance(value, float) and value != value):
+        return ""
+    return str(value).strip()

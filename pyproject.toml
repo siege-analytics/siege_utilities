@@ -408,6 +408,8 @@ siege_utilities = [
     "reporting/theming/tokens/*.theme.json",
     # reporting.theming.assets.registry loads bundled asset catalogs
     "reporting/theming/assets/*.assets.yaml",
+    # reference.naics_soc_crosswalk loads the bundled NAICS concordance CSVs
+    "reference/data/*.csv",
 ]
 
 [tool.pytest.ini_options]

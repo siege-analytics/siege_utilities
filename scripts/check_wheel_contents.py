@@ -63,6 +63,10 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     "siege_utilities/reporting/theming/registry.py": (
         "siege_utilities/reporting/theming/tokens/*.theme.json",
     ),
+    # reference.naics_soc_crosswalk loads the bundled NAICS concordance CSVs.
+    "siege_utilities/reference/naics_soc_crosswalk.py": (
+        "siege_utilities/reference/data/*.csv",
+    ),
     # theming.assets.registry loads bundled <name>.assets.yaml catalogs.
     "siege_utilities/reporting/theming/assets/registry.py": (
         "siege_utilities/reporting/theming/assets/*.assets.yaml",
