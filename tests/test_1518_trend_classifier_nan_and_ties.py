@@ -13,7 +13,6 @@ In ``geo/timeseries/trend_classifier``:
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from siege_utilities.geo.timeseries.trend_classifier import (
     classify_by_quantiles,
@@ -68,9 +67,3 @@ def test_quantiles_do_not_crash_on_collapsed_ties():
     assert col.notna().all()
     assert col.nunique() <= 5
     assert col.nunique() >= 2
-
-
-def test_quantiles_reject_a_label_count_that_does_not_match_bins():
-    df = pd.DataFrame({"pct": [1.0, 2.0, 3.0, 4.0, 5.0]})
-    with pytest.raises(ValueError, match="Number of labels"):
-        classify_by_quantiles(df, "pct", n_quantiles=5, labels=["too", "few"])

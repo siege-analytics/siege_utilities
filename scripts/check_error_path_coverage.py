@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import ast
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -176,7 +177,32 @@ def _module_import_path(module_rel: Path) -> str:
     return ".".join(parts)
 
 
-def find_test_files(module_rel: Path, test_dir: Path) -> list[Path]:
+def build_import_test_index(test_dir: Path) -> dict[str, list[Path]]:
+    """Index exact module imports once for bundled-test discovery."""
+    index: dict[str, list[Path]] = defaultdict(list)
+    if not test_dir.is_dir():
+        return index
+    for test_path in test_dir.rglob("test_*.py"):
+        try:
+            tree = ast.parse(test_path.read_text(encoding="utf-8"), filename=str(test_path))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+            elif isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+        for module_name in imported:
+            index[module_name].append(test_path)
+    return index
+
+
+def find_test_files(
+    module_rel: Path,
+    test_dir: Path,
+    import_index: dict[str, list[Path]] | None = None,
+) -> list[Path]:
     """Find test files that plausibly cover *module_rel*."""
     if not test_dir.is_dir():
         return []
@@ -199,16 +225,12 @@ def find_test_files(module_rel: Path, test_dir: Path) -> list[Path]:
 
     # Pass 2: import-based matching (catches bundled test files like
     # test_config_model_validation.py that cover multiple source modules).
-    if not matched:
-        import_path = _module_import_path(module_rel)
-        if import_path:
-            for tf in all_tests:
-                try:
-                    text = tf.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                if f"from {import_path} import" in text or f"import {import_path}" in text:
-                    matched.append(tf)
+    # A named regression test may match without containing error assertions;
+    # in that case a separate bundled error test must remain visible.
+    if not matched or not any(count_error_path_tests(tf) for tf in matched):
+        if import_index is None:
+            import_index = build_import_test_index(test_dir)
+        matched.extend(import_index.get(_module_import_path(module_rel), []))
 
     return sorted(set(matched))
 
@@ -248,6 +270,7 @@ def main() -> int:
         for p in src_root.rglob("*.py")
         if "__pycache__" not in p.parts
     )
+    import_index = build_import_test_index(test_root)
 
     results: list[dict] = []
     for mod_path in modules:
@@ -255,7 +278,7 @@ def main() -> int:
         excepts, raises = count_error_sites(mod_path)
         error_sites = excepts + raises
 
-        test_files = find_test_files(rel, test_root)
+        test_files = find_test_files(rel, test_root, import_index)
         error_tests = sum(count_error_path_tests(tf) for tf in test_files)
 
         if error_sites == 0:
