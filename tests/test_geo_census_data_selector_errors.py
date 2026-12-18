@@ -1,15 +1,16 @@
 """Error-path coverage (SU-4b) for siege_utilities.geo.census_data_selector.
 
 Exercises the ``except ValueError`` guard in select_datasets_for_analysis,
-which converts an invalid geography-level string into an error result instead
-of letting the GeographyLevel(...) conversion raise.
+which now RAISES ValueError for an invalid geography-level string (SU-1)
+instead of returning an error-dict result (#1555).
 """
+
+import pytest
 
 from siege_utilities.geo.census_data_selector import CensusDataSelector
 
 
-def test_select_datasets_returns_error_on_invalid_geography_level():
+def test_select_datasets_raises_on_invalid_geography_level():
     sel = CensusDataSelector()
-    result = sel.select_datasets_for_analysis("demographics", "not_a_level")
-    assert "error" in result
-    assert "Invalid geography level" in result["error"]
+    with pytest.raises(ValueError, match="Invalid geography level"):
+        sel.select_datasets_for_analysis("demographics", "not_a_level")

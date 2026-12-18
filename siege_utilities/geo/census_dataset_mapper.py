@@ -7,6 +7,7 @@ making it easier to understand which datasets to use for different analysis need
 
 import json
 import logging
+import re
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 from dataclasses import dataclass
@@ -21,6 +22,17 @@ from siege_utilities.config.census_registry import (  # noqa: F401
     GeographyLevel,
     DataReliability,
 )
+
+# Ordinal reliability rank (higher = more reliable). `estimated` is modelled
+# output, so it is the LEAST reliable — not the "most" its alphabetical/enum
+# position would imply. Used for ordering and "at least this reliable" tests.
+_RELIABILITY_RANK = {"estimated": 0, "low": 1, "medium": 2, "high": 3}
+
+
+def _reliability_rank(value: str) -> int:
+    """Rank a reliability string; unknown values sort as least reliable."""
+    return _RELIABILITY_RANK.get(value, -1)
+
 
 __all__ = [
     'SurveyType',
@@ -130,7 +142,7 @@ class CensusDatasetMapper:
             data_quality_notes="100% count of population and housing units",
             last_updated="2021-08-12",
             next_update="2030-04-01",
-            api_endpoint="https://api.census.gov/data/2020/dec/pl94",
+            api_endpoint="https://api.census.gov/data/2020/dec/pl",
             download_url="https://www2.census.gov/census_2020/"
         )
         
@@ -162,7 +174,7 @@ class CensusDatasetMapper:
                 "Policy planning and research"
             ],
             alternatives=[
-                "acs_3yr_2020", "acs_1yr_2020", "decennial_2020"
+                "acs_1yr_2020", "decennial_2020"
             ],
             data_quality_notes="Sample-based estimates with margins of error",
             last_updated="2021-12-09",
@@ -199,7 +211,7 @@ class CensusDatasetMapper:
                 "Quick assessments"
             ],
             alternatives=[
-                "acs_5yr_2020", "population_estimates_2020"
+                "acs_5yr_2020", "population_estimates_2023"
             ],
             data_quality_notes="Sample-based estimates with higher margins of error",
             last_updated="2021-09-16",
@@ -273,7 +285,7 @@ class CensusDatasetMapper:
                 "Employment studies"
             ],
             alternatives=[
-                "acs_5yr_2020", "business_patterns_2022"
+                "acs_5yr_2020"
             ],
             data_quality_notes="Complete count of business establishments",
             last_updated="2019-12-19",
@@ -385,13 +397,24 @@ class CensusDatasetMapper:
         """Score a dataset for a specific use case."""
         
         score = 0.0
-        
+
         # Check if use case matches dataset's best_for categories
         use_case_lower = use_case.lower()
         for category in dataset.best_for:
             if category.lower() in use_case_lower:
                 score += 2.0
-        
+
+        # Topic match: score the dataset only when its VARIABLES actually cover
+        # the requested topic. Without this, best_for phrases rarely match a
+        # terse use case ("income") and reliability alone decides — so the
+        # Decennial Census (HIGH, but no income variables) beat ACS for income.
+        use_case_tokens = set(re.findall(r"[a-z]+", use_case_lower))
+        variable_tokens = set()
+        for variable in dataset.variables:
+            variable_tokens |= set(re.findall(r"[a-z]+", variable.lower()))
+        if use_case_tokens & variable_tokens:
+            score += 2.0
+
         # Reliability scoring
         if dataset.reliability == DataReliability.HIGH:
             score += 1.5
@@ -432,7 +455,10 @@ class CensusDatasetMapper:
         dataset2 = self.datasets.get(dataset2_name)
         
         if not dataset1 or not dataset2:
-            return {"error": "One or both datasets not found"}
+            raise ValueError(
+                f"One or both datasets not found: "
+                f"{dataset1_name!r}, {dataset2_name!r}"
+            )
         
         comparison = {
             "dataset1": {
@@ -515,15 +541,21 @@ class CensusDatasetMapper:
         )
         
         if not suitable_datasets:
-            return {"error": "No suitable datasets found for the specified criteria"}
+            raise ValueError(
+                f"No suitable datasets found for analysis_type={analysis_type!r} "
+                f"at {geography_level.value} level"
+            )
         
         # Rank by time sensitivity
         if time_sensitivity == "high":
             # Prefer more recent data
             suitable_datasets.sort(key=lambda x: x.time_period, reverse=True)
         elif time_sensitivity == "low":
-            # Prefer more reliable data
-            suitable_datasets.sort(key=lambda x: x.reliability.value)
+            # Prefer more reliable data (ordinal, most-reliable first — a string
+            # sort on reliability.value ordered estimated < high < low < medium).
+            suitable_datasets.sort(
+                key=lambda x: _reliability_rank(x.reliability.value), reverse=True
+            )
         
         primary_recommendation = suitable_datasets[0]
         alternatives = suitable_datasets[1:3] if len(suitable_datasets) > 1 else []
@@ -656,11 +688,16 @@ def get_dataset_relationships(dataset_name: str) -> List[DatasetRelationship]:
     mapper = get_census_dataset_mapper()
     return mapper.get_dataset_relationships(dataset_name)
 
-def get_best_dataset_for_use_case(use_case: str, geography_level: str = "county", time_sensitivity: str = "medium") -> Dict[str, Any]:
-    """Convenience function to get the best dataset for a specific use case."""
+def get_best_dataset_for_use_case(use_case: str, geography_level: str = "county", time_period: Optional[str] = None) -> List[CensusDataset]:
+    """Convenience function to get the best dataset(s) for a specific use case.
+
+    Returns the suitability-ranked list of datasets. ``time_period`` is an
+    optional date string; it is NOT a time-sensitivity label (passing one into
+    the ``time_period`` slot silently failed a ``strptime`` and was ignored).
+    """
     mapper = get_census_dataset_mapper()
     geo_level_enum = GeographyLevel(geography_level)
-    return mapper.get_best_dataset_for_use_case(use_case, geo_level_enum, time_sensitivity)
+    return mapper.get_best_dataset_for_use_case(use_case, geo_level_enum, time_period)
 
 def export_dataset_catalog(filepath: str):
     """Convenience function to export the dataset catalog."""
