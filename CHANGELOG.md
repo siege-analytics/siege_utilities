@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Areal interpolation now conserves extensive totals regardless of PROJ version
+  (#2188). Polygon boundaries are densified (`segmentize`) in EPSG:4326 before
+  the equal-area reprojection, via a shared `_to_area_crs` helper used by all
+  three backends (tobler/duckdb/shapely) and `compute_area_weights`. Without it,
+  long straight lon/lat edges became coarse chords of curved meridians/parallels
+  and a source split across target bands that tile it failed to nest after
+  reprojection, so the intersection dropped area — a latent bug that surfaced on
+  PROJ >= 9.8, where a 30-45 degN tiling split leaked ~40% of its mass
+  (606/1000). A tunable `densify_degrees` (default 0.05, `0` disables) is exposed
+  on `interpolate_areal` / `interpolate_extensive` / `interpolate_intensive` /
+  `compute_area_weights`.
+
 ### Added
 
 - `apply_crosswalk_chain(df, [crosswalk1, crosswalk2, ...])` applies an ordered

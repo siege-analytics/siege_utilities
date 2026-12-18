@@ -52,6 +52,43 @@ def _rtol(result):
     return 1e-6 if result.backend == "tobler" else 1e-8
 
 
+# #2188: the library densifies polygon boundaries at ``_DEFAULT_DENSIFY_DEGREES``
+# (0.05 deg) in EPSG:4326 before the equal-area reprojection, so overlap areas
+# conserve on any PROJ version (older stacks did not, leaking ~40% of a tiling
+# split's mass on PROJ >= 9.8). The oracles below therefore compare against a
+# densified reference. To stay an INDEPENDENT check (not a tautology that would
+# certify a future reprojection bug), the reference is densified at a DIFFERENT,
+# finer granularity than the implementation -- 0.001 deg vs the impl's 0.05 deg
+# -- a closer approximation of the true geodesic area the 0.05 result must
+# converge toward, computed here with plain segmentize, never by calling the
+# library's reprojection helper. Measured convergence gap (impl 0.05 vs this
+# 0.001 reference) is <= 5e-9 relative in Mollweide (shapely and duckdb) and
+# ~1e-15 in cylindrical CRSs where meridians are straight; so 1e-7 (~20x the
+# measured gap) is tight enough that perturbing the library result reds the
+# oracle, yet absorbs the deliberate granularity difference that keeps the
+# reference independent.
+_REFERENCE_DENSIFY_DEGREES = 0.001
+_EQUAL_AREA_RTOL = 1e-7
+
+
+def _densified_reference(gdf):
+    """Densify *gdf* in EPSG:4326 at the fine reference granularity (#2188).
+
+    Independent of the library's own densify helper: the oracle must converge
+    the 0.05-deg implementation toward this finer 0.001-deg geodesic reference,
+    so a reprojection regression still reds the test.
+    """
+    geographic = gdf.to_crs("EPSG:4326").copy()
+    geographic["geometry"] = geographic.geometry.segmentize(_REFERENCE_DENSIFY_DEGREES)
+    return geographic
+
+
+def _equal_area_rtol(result):
+    # Tobler's own intersection pipeline is coarser (~1e-6); otherwise use the
+    # measurement-justified equal-area tolerance above.
+    return 1e-6 if result.backend == "tobler" else _EQUAL_AREA_RTOL
+
+
 @pytest.fixture
 def latitude_split():
     cells = [box(-1, 30, 1, 37.5), box(-1, 37.5, 1, 45)]
@@ -72,8 +109,13 @@ def test_extensive_equal_area_shares(area_backend, latitude_split, target_crs):
     source, geographic_target = latitude_split
     target = geographic_target.to_crs(target_crs)
     original_source, original_target = source.copy(), target.copy()
-    source_ea = source.to_crs("ESRI:54009").geometry.iloc[0]
-    overlap_areas = geographic_target.to_crs("ESRI:54009").geometry.intersection(source_ea).area
+    # Reference from the finely-densified geodesic ground truth (#2188), not a
+    # coarse non-densified reprojection: the shift from the old reference is a
+    # distribution refinement in the 5th sig-fig toward the true area (the
+    # chord of a curved Mollweide meridian is replaced by many short chords);
+    # the extensive TOTAL is unchanged and still conserves to 1000.
+    source_ea = _densified_reference(source).to_crs("ESRI:54009").geometry.iloc[0]
+    overlap_areas = _densified_reference(geographic_target).to_crs("ESRI:54009").geometry.intersection(source_ea).area
     expected = 1000.0 * overlap_areas.to_numpy() / source_ea.area
     degree_shares = np.array([
         cell.intersection(source.geometry.iloc[0]).area / source.geometry.iloc[0].area
@@ -86,7 +128,7 @@ def test_extensive_equal_area_shares(area_backend, latitude_split, target_crs):
 
     result = area_backend.interpolate_areal(source, target, extensive_variables=["population"])
 
-    np.testing.assert_allclose(result.data["population"], expected, rtol=_rtol(result))
+    np.testing.assert_allclose(result.data["population"], expected, rtol=_equal_area_rtol(result))
     assert result.data["population"].sum() == pytest.approx(1000.0)
     assert result.data.crs == source.crs
     assert result.data.columns.tolist() == target.columns.tolist()
@@ -102,14 +144,15 @@ def test_intensive_equal_area_average(area_backend, latitude_split, target_crs):
     whole, cells = latitude_split
     source = cells.assign(rate=[100.0, 200.0])
     target = whole.drop(columns="population").to_crs(target_crs)
-    target_ea = whole.to_crs("ESRI:54009").geometry.iloc[0]
-    overlaps = source.to_crs("ESRI:54009").geometry.intersection(target_ea).area
+    # Finely-densified geodesic reference (#2188); see _densified_reference.
+    target_ea = _densified_reference(whole).to_crs("ESRI:54009").geometry.iloc[0]
+    overlaps = _densified_reference(source).to_crs("ESRI:54009").geometry.intersection(target_ea).area
     expected = np.average(source["rate"], weights=overlaps)
     assert abs(expected - 150.0) > 2.0
 
     result = area_backend.interpolate_areal(source, target, intensive_variables=["rate"])
 
-    assert result.data["rate"].iloc[0] == pytest.approx(expected, rel=_rtol(result))
+    assert result.data["rate"].iloc[0] == pytest.approx(expected, rel=_equal_area_rtol(result))
     assert result.data.crs == source.crs
 
 
@@ -144,7 +187,15 @@ def test_tobler_measures_in_area_crs_not_degrees(monkeypatch, latitude_split):
 
     assert not [w for w in caught if "geographic CRS" in str(w.message)]
     assert result.backend == "tobler"
-    np.testing.assert_allclose(result.data["population"], [525.2049, 474.7951], atol=1e-3)
+    # Derived from the finely-densified geodesic reference (#2188), not a
+    # hardcoded golden: the equal-area split (~525/475), materially off the
+    # degree-planar 500/500, with the total conserved. (Pre-#2188 this read
+    # [525.2049, 474.7951]; densification refines it toward the true area.)
+    source_ea = _densified_reference(source).to_crs("ESRI:54009").geometry.iloc[0]
+    overlaps = _densified_reference(target).to_crs("ESRI:54009").geometry.intersection(source_ea).area
+    expected = 1000.0 * overlaps.to_numpy() / source_ea.area
+    np.testing.assert_allclose(result.data["population"], expected, atol=1e-3)
+    assert result.data["population"].sum() == pytest.approx(1000.0)
     assert result.data.crs == source.crs
     assert_geodataframe_equal(result.data.drop(columns="population"),
                               target.drop(columns="population"))
@@ -309,9 +360,14 @@ def test_touch_only_pair_contributes_nothing_when_the_target_overlaps_another_so
 
 
 def _pair_oracle(source, target, allocate_total, backend):
-    """Per-pair expectation: working-CRS support, Mollweide areas of the projected pieces."""
-    src_ea = source.to_crs("ESRI:54009").geometry.to_numpy()
-    tgt_ea = target.to_crs("ESRI:54009").geometry.to_numpy()
+    """Per-pair expectation: working-CRS support, Mollweide areas of the projected pieces.
+
+    Areas use the finely-densified geodesic reference (#2188, see
+    _densified_reference) so the oracle matches the library's conserved result
+    while staying independent (finer granularity than the impl).
+    """
+    src_ea = _densified_reference(source).to_crs("ESRI:54009").geometry.to_numpy()
+    tgt_ea = _densified_reference(target).to_crs("ESRI:54009").geometry.to_numpy()
     overlap = np.array([
         [
             t_ea.intersection(s_ea).area if t.intersection(s).area > 0 else 0.0
@@ -358,9 +414,10 @@ def test_true_partial_overlaps_keep_their_per_pair_shares(
     assert expected_population[0] > 0 and expected_population[1] > 0
     assert expected_population[2] == 0.0 and np.isnan(expected_rate[2])
     np.testing.assert_allclose(
-        result.data["population"], expected_population, rtol=_rtol(result), atol=_BOUNDARY_ATOL,
+        result.data["population"], expected_population,
+        rtol=_equal_area_rtol(result), atol=_BOUNDARY_ATOL,
     )
-    np.testing.assert_allclose(result.data["rate"], expected_rate, rtol=_rtol(result))
+    np.testing.assert_allclose(result.data["rate"], expected_rate, rtol=_equal_area_rtol(result))
     if result.backend == "tobler" and allocate_total:
         # Every source is fully allocated over its supported targets only.
         assert result.data["population"].sum() == pytest.approx(1500.0, rel=_rtol(result))
