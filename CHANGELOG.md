@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The 2024/2025 `CPI_U_ANNUAL` inflation deflators are corrected to their
+  sourced BLS values (#1542). The table carried unsourced `2024: 313.2` /
+  `2025: 319.5` while citing a January-2024 PDF that cannot contain those
+  years; they are now `2024: 313.689` / `2025: 321.943` (BLS series
+  `CUUR0000SA0`, annual average, retrieved 2026-12-18), and the citation points
+  at the BLS series (which always contains the latest published year) rather
+  than a dated PDF. Every `inflation_factor` / `adjust_inflation` adjustment to
+  2024/2025 dollars is now accurate.
 - Temporal boundary queries now honour "valid at date D" semantics instead of
   returning boundaries that were not valid (#1471). `temporal_filter` treats
   `valid_from`/`valid_to` as authoritative — when no row covers the query date
