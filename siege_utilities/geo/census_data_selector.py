@@ -14,6 +14,16 @@ from .census_dataset_mapper import (
 
 from siege_utilities.core.logging import log_info
 
+# Ordinal reliability rank (higher = more reliable). `estimated` is modelled
+# output — the LEAST reliable. A reliability REQUIREMENT means "at least this
+# reliable", so the filter keeps datasets whose rank is >= the requirement's.
+_RELIABILITY_RANK = {"estimated": 0, "low": 1, "medium": 2, "high": 3}
+
+
+def _reliability_rank(value: str) -> int:
+    """Rank a reliability string; unknown values sort as least reliable."""
+    return _RELIABILITY_RANK.get(value, -1)
+
 __all__ = [
     'CensusDataSelector',
     'get_census_data_selector',
@@ -123,15 +133,20 @@ class CensusDataSelector:
         if isinstance(geography_level, str):
             try:
                 geography_level = GeographyLevel(geography_level)
-            except ValueError:
-                return {"error": f"Invalid geography level: {geography_level}"}
-        
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid geography level: {geography_level}"
+                ) from exc
+
         # Get analysis pattern
         pattern = self.analysis_patterns.get(analysis_type.lower())
         if not pattern:
-            return {"error": f"Unknown analysis type: {analysis_type}"}
-        
-        # Override pattern with user requirements
+            raise ValueError(f"Unknown analysis type: {analysis_type}")
+
+        # Override on a COPY — writing reliability_requirement back into
+        # self.analysis_patterns leaked a one-off override into every later
+        # default call on this selector.
+        pattern = dict(pattern)
         if reliability_requirement:
             pattern["reliability_requirement"] = reliability_requirement
         
@@ -141,7 +156,10 @@ class CensusDataSelector:
         )
         
         if not suitable_datasets:
-            return {"error": f"No suitable datasets found for {analysis_type} at {geography_level.value} level"}
+            raise ValueError(
+                f"No suitable datasets found for {analysis_type} at "
+                f"{geography_level.value} level"
+            )
         
         # Filter by reliability requirement
         filtered_datasets = self._filter_by_reliability(
@@ -170,13 +188,12 @@ class CensusDataSelector:
                               required_reliability: str) -> List:
         """Filter datasets by reliability requirement."""
         
-        reliability_order = ["low", "medium", "high", "estimated"]
-        required_idx = reliability_order.index(required_reliability)
+        required_idx = _reliability_rank(required_reliability)
         
         filtered = []
         for dataset in datasets:
-            dataset_idx = reliability_order.index(dataset.reliability.value)
-            if dataset_idx <= required_idx:
+            # Keep datasets AT LEAST as reliable as required (rank >=).
+            if _reliability_rank(dataset.reliability.value) >= required_idx:
                 filtered.append(dataset)
         
         return filtered
@@ -246,11 +263,8 @@ class CensusDataSelector:
                 score_breakdown["primary_dataset"] = 1.5
             
             # Reliability scoring
-            reliability_order = ["low", "medium", "high", "estimated"]
-            dataset_idx = reliability_order.index(dataset.reliability.value)
-            pattern_idx = reliability_order.index(pattern["reliability_requirement"])
-            
-            if dataset_idx <= pattern_idx:
+            if (_reliability_rank(dataset.reliability.value)
+                    >= _reliability_rank(pattern["reliability_requirement"])):
                 score_breakdown["reliability_match"] = 1.0
             
             # Time period scoring
@@ -286,7 +300,7 @@ class CensusDataSelector:
         """Generate comprehensive dataset recommendations."""
         
         if not ranked_datasets:
-            return {"error": "No suitable datasets found after filtering"}
+            raise ValueError("No suitable datasets found after filtering")
         
         primary_dataset, primary_score_breakdown = ranked_datasets[0]
         alternatives = ranked_datasets[1:3] if len(ranked_datasets) > 1 else []
@@ -418,12 +432,9 @@ class CensusDataSelector:
                for level in dataset.geography_levels):
             score += 1.0
         
-        # Reliability match
-        reliability_order = ["low", "medium", "high", "estimated"]
-        dataset_idx = reliability_order.index(dataset.reliability.value)
-        pattern_idx = reliability_order.index(pattern.get("reliability_requirement", "medium"))
-        
-        if dataset_idx <= pattern_idx:
+        # Reliability match: dataset must be AT LEAST as reliable as required.
+        if (_reliability_rank(dataset.reliability.value)
+                >= _reliability_rank(pattern.get("reliability_requirement", "medium"))):
             score += 1.0
         
         return min(score, 5.0)  # Cap at 5.0
@@ -444,14 +455,12 @@ class CensusDataSelector:
             Dictionary with analysis approach recommendations
         """
         
-        # Get dataset recommendations
+        # Get dataset recommendations (raises ValueError on invalid input or
+        # when nothing is suitable — the error is not swallowed into a dict).
         recommendations = self.select_datasets_for_analysis(
             analysis_type, geography_level
         )
-        
-        if "error" in recommendations:
-            return recommendations
-        
+
         # Generate analysis approach
         approach = {
             "analysis_type": analysis_type,

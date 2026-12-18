@@ -23,6 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Census dataset recommenders (`census_dataset_mapper`, `census_data_selector`)
+  now give correct answers (#1555). Use-case scoring consults each dataset's
+  `variables`, so `get_best_dataset_for_analysis('income', 'tract')` recommends
+  ACS 5-year instead of the income-free Decennial Census. The reliability
+  filter/ranking keeps datasets **at least** as reliable as required (the
+  comparison was inverted, and `estimated` — modelled output — is now ranked
+  least-reliable, not most). A one-off `reliability_requirement` override is
+  applied to a copy instead of leaking into the shared analysis pattern.
+  "Prefer more reliable data" sorts by an ordinal rather than the reliability
+  string. The Decennial endpoint is `/2020/dec/pl` (not `dec/pl94`) and every
+  `alternatives` id resolves. Failure cases raise `ValueError` instead of
+  returning an `{"error": ...}` dict, and `get_best_dataset_for_use_case` no
+  longer feeds a time-sensitivity label into the `time_period` slot.
 - Census API convenience functions no longer request unpublished vintages,
   mis-filter ZCTAs, or build invalid MOE variable names (#1587). `get_demographics`
   / `get_population` / `get_income_data` / `get_education_data` / `get_housing_data`

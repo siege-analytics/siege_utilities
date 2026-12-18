@@ -3,6 +3,8 @@
 Pure-logic module, no I/O needed.
 """
 
+import pytest
+
 from siege_utilities.geo.census_dataset_mapper import (
     CensusDataset,
     CensusDatasetMapper,
@@ -133,9 +135,9 @@ class TestCompareDatasets:
             assert "dataset2" in result
 
     def test_compare_unknown(self):
-        result = compare_datasets("nonexistent_1", "nonexistent_2")
-        assert isinstance(result, dict)
-        # Should handle gracefully
+        # Unknown datasets now raise (SU-1) instead of returning an error dict.
+        with pytest.raises(ValueError, match="not found"):
+            compare_datasets("nonexistent_1", "nonexistent_2")
 
 
 # ---------------------------------------------------------------------------
