@@ -1092,7 +1092,7 @@ def _driver_local_path(path: str) -> str:
 
 def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     staging_directory: str, file_format: str='csv', delimiter: str=',',
-    header: bool=True, mode: str='overwrite') -> None:
+    header: bool=True, mode: str='overwrite', keep_backup: bool=True) -> None:
     """Publish staged Spark output using its Hadoop filesystem.
 
     Resolve both paths with the Hadoop configuration of the DataFrame's
@@ -1210,6 +1210,17 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         destination meanwhile. The validated mode is passed to
         ``df.write.mode(...)`` for the staging write, where on a fresh path
         it has no further effect.
+    keep_backup : bool
+        Default ``True``: when a non-empty destination is renamed aside to
+        ``<name>_backup_<uuid>`` (overwrite/append), that backup is kept
+        indefinitely, as before. Pass ``False`` to remove the backup once the
+        new output has been promoted and verified (#2059). The removal happens
+        only on success, after the post-promotion verification above; a failed
+        or refused promotion still restores the backup regardless of this flag,
+        so ``keep_backup=False`` never leaves the destination missing. If the
+        backup cannot be removed, the published output is kept and the retained
+        backup path is logged rather than raising. Has no effect when the
+        destination was empty or absent (no backup is taken).
 
     Returns
     -------
@@ -1465,7 +1476,25 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                 ) from recovery_error
             raise
         if backup is not None:
-            log_info(f'Kept the previous destination as {backup.toString()}')
+            if keep_backup:
+                log_info(f'Kept the previous destination as {backup.toString()}')
+            else:
+                # Opt-in cleanup (#2059): remove the backup only now, after the
+                # new output has been promoted and verified above. A removal
+                # failure keeps the published output and reports the retained
+                # backup rather than failing the completed write.
+                try:
+                    _hadoop_delete_if_exists(fs, backup)
+                    log_info(
+                        f'Removed the previous destination backup {backup.toString()} '
+                        f'after verified promotion'
+                    )
+                except (OSError, _Py4JError) as backup_cleanup_error:
+                    log_warning(
+                        f'Promotion succeeded but the backup could not be removed '
+                        f'({backup_cleanup_error}); it is retained at '
+                        f'{backup.toString()}'
+                    )
         log_info(f'Successfully promoted {len(staged_files)} data files to {final.toString()}')
         log_info('Staged write operation completed successfully')
     except BaseException:
