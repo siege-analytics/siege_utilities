@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `batch_retrieve_ga_data` no longer aborts the whole batch when one account's
+  GA4 report is incomplete (#2136). `get_ga4_data` raised a bare `RuntimeError`
+  when pagination hit an empty page before the advertised row count; the batch's
+  per-account handler did not catch it, so it propagated out — earlier accounts
+  had written their output files but the caller got no summary for them, and
+  later accounts were never processed. The incomplete report is now a dedicated
+  `IncompleteReportError` (a subclass of `RuntimeError`, so callers that catch
+  `RuntimeError` are unaffected), caught per account, recorded in `errors`, and
+  the batch continues (option a). The handler is not widened to a broad
+  `except`; only this specific class is added.
+
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`

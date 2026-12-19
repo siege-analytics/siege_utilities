@@ -78,6 +78,17 @@ except ImportError:
     _GA_AUTH_ERRORS = (ValueError, OSError)
     _GA_API_ERRORS = (KeyError, ValueError)
 
+
+class IncompleteReportError(RuntimeError):
+    """A GA4 report could not return every advertised row (pagination stopped
+    at an empty page before the row count was reached).
+
+    A subclass of :class:`RuntimeError` so existing callers that catch
+    ``RuntimeError`` keep catching it, while :func:`batch_retrieve_ga_data` can
+    catch exactly this class per account — record it and continue to the next
+    account — without widening its handler to a broad ``except`` (#2136).
+    """
+
 try:
     from pyspark.sql import DataFrame as SparkDataFrame
     from pyspark.sql import SparkSession
@@ -374,8 +385,10 @@ class GoogleAnalyticsConnector:
                 ``YYYY-MM-DD`` date or recognized GA4 relative keyword.
                 Previously, malformed dates were forwarded raw to the GA
                 API and returned an opaque 400 hours later in a batch run.
-            RuntimeError: If an empty page arrives before the advertised
-                row count is reached, leaving an incomplete report.
+            IncompleteReportError: If an empty page arrives before the
+                advertised row count is reached, leaving an incomplete report.
+                A subclass of ``RuntimeError``; :func:`batch_retrieve_ga_data`
+                records it per account and continues (#2136).
         """
         self._validate_ga_date(start_date, "start_date")
         self._validate_ga_date(end_date, "end_date")
@@ -415,7 +428,7 @@ class GoogleAnalyticsConnector:
                 if len(data) >= row_count:
                     break
                 if not response.rows:
-                    raise RuntimeError(
+                    raise IncompleteReportError(
                         f"Incomplete GA4 report: received {len(data)} of "
                         f"{row_count} rows before an empty page."
                     )
@@ -689,10 +702,11 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
     ``RefreshError``) or API error, a ``ValueError`` or ``KeyError`` (for
     example a credential file that is malformed JSON, not a JSON object, or
     missing fields), an ``OSError``, a ``ua`` or unknown ``account_type``,
-    and a missing credentials file. Any other exception stops the batch. In
-    particular, the ``RuntimeError`` that :meth:`get_ga4_data` raises for an
-    incomplete report propagates out of the batch and the summary for the
-    accounts already processed is not returned.
+    a missing credentials file, and an :class:`IncompleteReportError` (the
+    report :meth:`get_ga4_data` could not fully paginate) — that account is
+    recorded in ``errors`` and the batch continues, so earlier accounts'
+    output files and the summary for the healthy accounts are still returned
+    (#2136). Any other exception stops the batch.
 
     Args:
         client_id: Client ID to retrieve data for
@@ -794,8 +808,12 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
 
             # _GA_AUTH_ERRORS includes GoogleAuthError (and RefreshError),
             # so one rejected credential no longer aborts the batch (#1472).
+            # IncompleteReportError (a RuntimeError subclass, caught explicitly
+            # rather than by widening to RuntimeError) records one account's
+            # incomplete report and moves on, instead of aborting the batch and
+            # losing earlier accounts' summaries (#2136).
             except (*_GA_API_ERRORS, *_GA_AUTH_ERRORS, OSError,
-                    json.JSONDecodeError) as e:
+                    json.JSONDecodeError, IncompleteReportError) as e:
                 error_msg = f"Error processing account {account['ga_account_id']}: {e}"
                 results['errors'].append(error_msg)
                 logger.error("Error processing account %s", account['ga_account_id'], exc_info=True)
