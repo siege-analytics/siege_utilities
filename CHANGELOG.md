@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
+  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
+  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
+  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
+  (#2269). `get_engine` resolves a registered custom name after the built-ins;
+  registration validates the class is a `DataFrameEngine` subclass and refuses
+  to shadow a built-in name. (Normalising the leaky `query()` return-type
+  contract across engines remains the tracked remainder of #2269.)
+
 ### Fixed
 
 - `CensusCatalog` tables now carry their geography availability, so
