@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pie-legend values that are whole-number floats too large for fixed point are
+  now printed as grouped digits instead of scientific notation (#2024 item 2):
+  a pie holding `2**63` beside small values showed `9.223...e+18` in the legend;
+  it now shows `9,223,372,036,854,775,808`. Fractional floats (`88.0`) and ints
+  are unchanged.
+- `float32` column values are now labelled with the same decimals as the
+  equivalent `float64` (#2038 item 3): a `float32` 12.4 (stored as
+  12.399999618530273) was labelled `12.40` where float64 12.4 gives `12.4`. The
+  label-decimal minimiser now rounds a `float32` through its shortest
+  round-tripping decimal; float64 precision is unaffected.
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
