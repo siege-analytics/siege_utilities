@@ -1,6 +1,7 @@
 """Instagram paging must never send the bearer token off the Graph origin (#1794, #1833)."""
 
 import json
+import logging
 import traceback
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
@@ -107,6 +108,11 @@ def test_untrusted_url_raises_before_send(transport, caplog, entry_point, target
     connector, bodies, sent = transport
     next_url = f"{target}?after=cursor&access_token={TOKEN}"
     bodies.extend([first_page(entry_point, next_url), {"data": []}])
+    # Pin capture on the siege logger tree so `TOKEN not in caplog.text` is not
+    # vacuous when the logger was never configured earlier in the run (#2068):
+    # without this, a token logged at INFO never reaches caplog and the no-echo
+    # assertion passes with zero records.
+    caplog.set_level(logging.DEBUG, logger="siege_utilities")
 
     with pytest.raises(SocialMediaError, match=r"HTTPS Graph origin") as caught:
         call(connector, entry_point, next_url)

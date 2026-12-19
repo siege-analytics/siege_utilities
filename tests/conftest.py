@@ -373,3 +373,82 @@ def volatile_insert(postgis_pair):
             "RETURN ST_SetSRID(ST_Point(3,4),4326); END $$"
         )
     return connector, observer, table, f"SELECT 8 AS id, {function}() AS geometry"
+
+
+# --- siege_utilities logger-state isolation (#2055) --------------------------
+# A test that leaves the shared ``siege_utilities`` logger mutated — its level,
+# its handler set, or the LoggerManager default name — silences later library
+# log records under the suite's CRITICAL root, so no-echo / no-secret
+# assertions in OTHER tests pass with zero records (#2055). This autouse fixture
+# snapshots that state before each test and RESTORES it afterwards, so every
+# test runs against a clean logger regardless of order — structurally
+# eliminating the cross-test contamination rather than only detecting it.
+# Restored mutations are recorded and printed in the terminal summary
+# (non-failing) so leaking tests stay visible for future cleanup.
+#
+# The LoggerManager is read lazily from ``sys.modules`` so this file never
+# imports siege_utilities at collection time (see the pytest_configure note).
+import contextlib as _guard_contextlib
+import logging as _guard_logging
+
+_LOGGER_ISOLATION_LEAKS = []
+
+
+def _siege_logger_snapshot():
+    manager = sys.modules.get("siege_utilities.core.logging")
+    default_name = getattr(
+        getattr(manager, "_logger_manager", None), "_default_name", "siege_utilities")
+    logger = _guard_logging.getLogger("siege_utilities")
+    return logger.level, tuple(logger.handlers), default_name
+
+
+def _restore_siege_logger(snapshot):
+    level, handlers, default_name = snapshot
+    logger = _guard_logging.getLogger("siege_utilities")
+    logger.setLevel(level)
+    logger.handlers[:] = list(handlers)
+    manager = sys.modules.get("siege_utilities.core.logging")
+    if getattr(manager, "_logger_manager", None) is not None:
+        manager._logger_manager._default_name = default_name
+
+
+@_guard_contextlib.contextmanager
+def _siege_logger_isolation():
+    """Restore the siege_utilities logger (level, handlers, default name) on exit."""
+    before = _siege_logger_snapshot()
+    try:
+        yield
+    finally:
+        if _siege_logger_snapshot() != before:
+            _restore_siege_logger(before)
+
+
+@pytest.fixture
+def siege_logger_isolation():
+    """Expose the isolation context manager the autouse guard uses (for its selftest)."""
+    return _siege_logger_isolation
+
+
+@pytest.fixture(autouse=True)
+def _guard_siege_logger_state(request):
+    before = _siege_logger_snapshot()
+    yield
+    after = _siege_logger_snapshot()
+    if after != before:
+        _LOGGER_ISOLATION_LEAKS.append((
+            request.node.nodeid,
+            (before[0], len(before[1]), before[2]),
+            (after[0], len(after[1]), after[2]),
+        ))
+        _restore_siege_logger(before)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    if _LOGGER_ISOLATION_LEAKS:
+        terminalreporter.write_line(
+            "[siege-logger-isolation] restored the siege_utilities logger after "
+            f"{len(_LOGGER_ISOLATION_LEAKS)} test(s) that left it mutated "
+            "(level, handlers, name) — visible for future cleanup (#2055):")
+        for nodeid, before_summary, after_summary in _LOGGER_ISOLATION_LEAKS:
+            terminalreporter.write_line(
+                f"  {nodeid}: {before_summary} -> {after_summary}")

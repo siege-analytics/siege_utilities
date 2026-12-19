@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Test suite: an autouse fixture now restores the shared `siege_utilities`
+  logger (level, handlers, LoggerManager default name) after every test, so a
+  test that mutates it can no longer silence later library records under the
+  suite's CRITICAL root — the cross-test contamination that made no-echo /
+  no-secret assertions pass vacuously (#2055). Restored mutations are printed
+  (non-failing) in the terminal summary so leaking tests stay visible. The
+  no-echo assertions in `test_1794_instagram_paging_origin.py` and
+  `test_1794_instagram_redirects.py` now pin their own `caplog` capture on the
+  `siege_utilities` logger so they are not vacuous when the logger was never
+  configured earlier in the run (#2068); verified against a seeded
+  token-logging mutant (caught with the pin, missed without it).
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
