@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed `update_census_inventory` refresh no longer overwrites the last
+  usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
+  restoring the #423 disk-backed fallback). The function now reads the previous
+  snapshot, carries forward years whose listing failed (flagging them under a
+  new `stale` key so retained entries are not presented as newly fetched), and
+  when every requested listing fails while a usable snapshot exists it leaves
+  the file untouched and returns the previous contents with `failed=True`.
+  A refresh records `complete` (and `stale` when partial); readers of
+  `tiger[year]` / `genz[year]` are unaffected (those stay lists).
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
