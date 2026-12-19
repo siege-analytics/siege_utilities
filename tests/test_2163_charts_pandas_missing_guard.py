@@ -75,3 +75,39 @@ def test_chain_without_pandas_never_generic_failure(pandas_absent, label, call):
 def test_chain_with_pandas_present_still_renders(label, call):
     gen = ChartGenerator()
     assert call(gen) is not None
+
+
+@pytest.fixture
+def pandas_guard_bypassed(monkeypatch):
+    """Negative control: make ``pd`` unavailable (``None``) but leave
+    ``PANDAS_AVAILABLE`` True, so the dependency guard does NOT fire. This
+    reproduces the pre-#2163 defect and proves the guard — not some unrelated
+    code path — is what turns the crash into the documented placeholder. Per
+    the issue, a test that only observes ``PANDAS_AVAILABLE=False`` is
+    insufficient; this control must fail if the guard is removed or bypassed.
+    """
+    for mod in (bar_engine, design_geoms_engine):
+        monkeypatch.setattr(mod, "pd", None)
+        # PANDAS_AVAILABLE deliberately left True -> guard is bypassed.
+    yield
+
+
+@pytest.mark.parametrize("label,call", CHAINS, ids=[c[0] for c in CHAINS])
+def test_negative_control_bypassed_guard_yields_generic_nonetype_failure(
+    pandas_guard_bypassed, label, call,
+):
+    gen = ChartGenerator()
+    with pytest.raises(RuntimeError) as excinfo:
+        call(gen)
+    # The exact pre-fix symptom: generic "generation failed" wrapping the
+    # NoneType.DataFrame AttributeError. If the guard ran, no RuntimeError
+    # would be raised at all (a placeholder would be returned) and this test
+    # would fail -- which is the point of the control.
+    chain = []
+    exc = excinfo.value
+    while exc is not None:
+        chain.append(f"{type(exc).__name__}: {exc}")
+        exc = exc.__cause__ or exc.__context__
+    joined = " | ".join(chain)
+    assert "generation failed" in str(excinfo.value).lower(), f"{label}: {joined}"
+    assert "DataFrame" in joined and "NoneType" in joined, f"{label}: {joined}"
