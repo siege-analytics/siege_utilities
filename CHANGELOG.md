@@ -77,6 +77,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING:** `SalesforceConnector.upsert_records` Bulk API path now writes
+  nested dict/list cell values as **JSON text** instead of Python repr (#2120).
+  Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
+  sent JSON while the Bulk path (>2000 rows or `force_bulk=True`) wrote Python
+  text (`{'Ref__c': 'a', 'Other': None}`, `[1, None, None]`), which is not JSON
+  and whose missing values read as the text `None`, not `null`. A nested value
+  now reaches Salesforce as JSON (`{"Ref__c": "a", "Other": null}`,
+  `[1, null, null]`) on both paths, so the field receives the same bytes
+  regardless of how many rows were in the call. Callers that relied on the
+  Python-text form in a Bulk CSV cell must now read JSON. Plain scalar cells are
+  unchanged.
 - **BREAKING:** `convert_spatial_format(gdf, "wkb", ...)` now writes
   **GeoParquet** (OGC Well-Known Binary geometry in a standard container, CRS
   preserved in the file's `geo` metadata) instead of a pandas **pickle** named
