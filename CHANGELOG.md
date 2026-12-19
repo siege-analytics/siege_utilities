@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-19
+
 ### Breaking changes for 9.0.0
 
 - `get_best_dataset_for_use_case` no longer accepts `time_sensitivity=`
