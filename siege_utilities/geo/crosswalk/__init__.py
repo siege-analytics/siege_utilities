@@ -44,6 +44,11 @@ Example usage:
     )
 """
 
+import importlib
+
+# Dependency-free names (enums, data classes, the CrosswalkUnavailable
+# exception, constants) load eagerly: relationship_types imports only the
+# stdlib, so catching CrosswalkUnavailable never requires pandas (#2074).
 from .relationship_types import (
     # Enums
     RelationshipType,
@@ -52,37 +57,48 @@ from .relationship_types import (
     CrosswalkRelationship,
     CrosswalkMetadata,
     GeographyChange,
+    # Exception (dependency-free so callers can catch it without pandas)
+    CrosswalkUnavailable,
     # Constants
     SUPPORTED_CROSSWALK_YEARS,
     CROSSWALK_BASE_URL,
     CROSSWALK_FILE_PATTERNS,
 )
 
-from .crosswalk_client import (
-    # Client class
-    CrosswalkClient,
-    CrosswalkUnavailable,
-    # Convenience functions
-    get_crosswalk,
-    get_crosswalk_client,
-    get_crosswalk_metadata,
-    list_available_crosswalks,
-    # Constants
-    CROSSWALK_CACHE_TIMEOUT_DAYS,
-)
+# Pandas-dependent names load lazily (PEP 562 __getattr__). Importing this
+# package must not pull in pandas just to make the exception importable; the
+# client and processor still require pandas and fail loudly when it is missing
+# (the ModuleNotFoundError propagates from importlib.import_module here).
+_LAZY_IMPORTS = {
+    'CrosswalkClient': '.crosswalk_client',
+    'get_crosswalk': '.crosswalk_client',
+    'get_crosswalk_client': '.crosswalk_client',
+    'get_crosswalk_metadata': '.crosswalk_client',
+    'list_available_crosswalks': '.crosswalk_client',
+    'CROSSWALK_CACHE_TIMEOUT_DAYS': '.crosswalk_client',
+    'CrosswalkProcessor': '.crosswalk_processor',
+    'apply_crosswalk': '.crosswalk_processor',
+    'apply_crosswalk_chain': '.crosswalk_processor',
+    'normalize_to_year': '.crosswalk_processor',
+    'identify_boundary_changes': '.crosswalk_processor',
+    'get_split_tracts': '.crosswalk_processor',
+    'get_merged_tracts': '.crosswalk_processor',
+}
 
-from .crosswalk_processor import (
-    # Processor class
-    CrosswalkProcessor,
-    # Main functions
-    apply_crosswalk,
-    apply_crosswalk_chain,
-    normalize_to_year,
-    # Analysis functions
-    identify_boundary_changes,
-    get_split_tracts,
-    get_merged_tracts,
-)
+
+def __getattr__(name):
+    module_path = _LAZY_IMPORTS.get(name)
+    if module_path is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod = importlib.import_module(module_path, __name__)
+    val = getattr(mod, name)
+    globals()[name] = val
+    return val
+
+
+def __dir__():
+    return sorted(set(list(globals().keys()) + list(_LAZY_IMPORTS.keys())))
+
 
 __all__ = [
     # Enums

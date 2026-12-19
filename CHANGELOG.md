@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CrosswalkUnavailable` is now importable and catchable without pandas
+  installed (#2074). The exception moved to the dependency-free
+  `geo.crosswalk.relationship_types`; `geo.crosswalk` exposes it eagerly while
+  the pandas-dependent client/processor names load lazily, so
+  `from siege_utilities.geo import CrosswalkUnavailable` and
+  `from siege_utilities.geo.crosswalk import CrosswalkUnavailable` succeed with
+  no optional data stack. It is the same `ValueError` subclass the client
+  raises (identity preserved); the crosswalk data functions still require
+  pandas and fail loudly when it is missing. `GeocodingError` is the precedent.
+- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
+  the availability guard is caught (#2080). The unpublished cases
+  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
+  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
+  read on an "unpublished" key — which writes no file and downloads nothing —
+  can no longer pass silently.
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`

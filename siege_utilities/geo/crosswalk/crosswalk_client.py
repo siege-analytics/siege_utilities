@@ -38,6 +38,7 @@ import requests
 
 from .relationship_types import (
     CrosswalkMetadata,
+    CrosswalkUnavailable,
     CROSSWALK_BASE_URL,
     CROSSWALK_FILE_PATTERNS,
     SUPPORTED_CROSSWALK_YEARS,
@@ -66,13 +67,9 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 
-class CrosswalkUnavailable(ValueError):
-    """No crosswalk is configured for the requested years or geography.
-
-    Remains a ValueError for existing callers, while allowing alignment to
-    distinguish missing crosswalk coverage from corrupt data or processing bugs.
-    Download and parsing errors are not availability signals.
-    """
+# ``CrosswalkUnavailable`` is defined in ``relationship_types`` (dependency-free)
+# and imported above, so callers can catch it without pandas installed while the
+# client still raises the same class. See #2074.
 
 
 def _cache_read_errors() -> tuple:
