@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The plain-matplotlib heatmap fallback now picks annotation text colour from
+  the W3C relative luminance (sRGB channels linearised before the weighted
+  sum), matching seaborn (#2050 item 2). Previously it summed the raw sRGB
+  channels, so mid-range cells (e.g. the middle of `YlOrRd`) scored above the
+  0.408 threshold and got black text where seaborn uses white.
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
