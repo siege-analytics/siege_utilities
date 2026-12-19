@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
+  theme on an existing generator so the SAME authored content can be
+  re-rendered under another client's brand without reconstructing the
+  generator — the first step of "one report spec → many branded outputs"
+  (#2268). Branding resolution (theme → branding → logo → validation →
+  chart generator) is factored into one `_apply_branding` path shared by
+  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
+  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
+  a single ReportSpec, and making theme a render-time param on PPTX too, remain
+  the larger tracked remainder of #2268.)
+
 ### Fixed
 
 - `CensusCatalog` tables now carry their geography availability, so
