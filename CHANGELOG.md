@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SalesforceConnector.upsert_records` (Composite path) no longer discards the
+  batches already written when a later 25-record batch fails mid-run (#2095 b).
+  A session expiry, a 429, or a transport error on batch *k* previously left
+  `upsert_records` while batches 1..*k*-1 were already written in Salesforce but
+  their ids and per-record errors existed only in discarded local lists.
+  **BREAKING (Composite path):** such a mid-run failure now **returns** an
+  `UpsertResult` instead of raising — the completed batches are kept
+  (`success_count`, `created_ids`, `updated_ids`) and every row not sent (the
+  failing batch and any after it) is recorded in `errors` with `failure_count`,
+  so the result shows exactly what landed and is resumable. (Returning rather
+  than attaching the partial to the raised exception is required by the
+  connector's public-edge secret-redaction boundary, which rebuilds a raised
+  exception from a sanitized message and copies no attributes back. The Bulk
+  path is unchanged and still raises.)
+- `SalesforceConnector.soql` now flattens parent-relationship objects to dotted
+  columns and unions columns across all records (#2095 c). **BREAKING:** a
+  selected relationship field such as `Account.Name` now comes back as a flat
+  `"Account.Name"` column with the value, not a nested dict under `"Account"`;
+  and a field absent from the first record (null/omitted there) is no longer
+  dropped. `attributes` metadata is still excluded.
+- HubSpot CRM mapping edges (#2095 d): a blank numeric property (`""`, the value
+  HubSpot returns for an unset number) no longer raises `InvalidOperation` /
+  `ValueError` in `to_crm_accounts` / `to_crm_opportunities` — it becomes
+  `None`; a missing record id maps to `""` instead of the text `"None"` /
+  `"nan"`; and a contact's `associatedcompanyid` now maps to `CRMContact.account_id`
+  instead of always `None`.
+
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
