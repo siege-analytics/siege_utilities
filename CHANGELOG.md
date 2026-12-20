@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locks the funnel shared and verifies override output is still value-redacted.
   (Extending this enforced redaction boundary to the data-side connectors —
   Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
+## [9.0.0] - 2026-12-19
+
+### Breaking changes for 9.0.0
+
+- `get_best_dataset_for_use_case` no longer accepts `time_sensitivity=`
+  (#2242, #2274). For `time_sensitivity="high"` (or another sensitivity
+  label), omit the argument; it never enforced freshness. When you actually
+  have a target date, use `time_period="2020-04-01"`. Do not pass the old
+  label positionally: the third argument now denotes a date.
+- The return annotation now matches the 8.0.0 runtime: a ranked list of
+  `CensusDataset`, not a dictionary. For a nonempty result, read
+  `ranked[0].dataset_id`. Rankings can change: `"income"` at `"tract"`
+  now recommends ACS 5-year first, rather than the Decennial Census.
 
 ### Fixed
 
