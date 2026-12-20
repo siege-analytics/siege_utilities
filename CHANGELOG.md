@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-20
+
+### BREAKING
+
+- **BREAKING:** `get_best_dataset_for_use_case` changed from
+  `(use_case, geography_level="county", time_sensitivity="medium") -> Dict[str, Any]`
+  to `(use_case, geography_level="county", time_period=None) -> List[CensusDataset]`
+  (#2242, #1555). The `time_sensitivity` keyword is removed and the return type
+  changed from a dict to a list of `CensusDataset`; callers that passed
+  `time_sensitivity=` or indexed the dict result must update. This breaking
+  public-API change is the reason 9.0.0 is a major release.
+
 ### Fixed
 
 - `CensusCatalog` tables now carry their geography availability, so
