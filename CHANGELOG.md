@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `DataFrameEngine`/`DuckDBEngine` spatial reads no longer break on DuckDB 2.0
+  (#2196). `_materialize_geometry_wkb` read a geometry column's CRS with
+  `con.sql(...).fetchone()`, but DuckDB 2.0 removed `Relation.fetchone()`, so
+  every CRS-qualified read raised `AttributeError` once the duckdb cap was
+  lifted to allow `>=2.0`. The lookup now uses `con.sql(...).fetchall()[0][0]`,
+  which exists on both 1.x and `>=2.0` and leaves no unfinished result on the
+  shared connection. A source guard keeps any `con.sql(...).fetchone()` from
+  returning even under the pinned (`<2.0`) stack. The duckdb pin itself is
+  unchanged.
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
