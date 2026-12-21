@@ -175,6 +175,31 @@ class PowerPointGenerator:
             'blank': 6
         }
 
+    def rebrand(self, *, theme: Optional[Any] = None,
+                asset_registry: Optional[Any] = None) -> "PowerPointGenerator":
+        """Re-apply the theme so this generator can emit ANOTHER branded
+        presentation from the same authored content, without reconstruction
+        (#2298).
+
+        Mirrors :meth:`ReportGenerator.rebrand`: it makes ``theme`` a
+        render-time choice for PowerPoint too. Build the content once, then
+        ``gen.rebrand(theme=client_b)`` and re-run the same
+        ``create_*_presentation`` call to get the client-B-branded version.
+        The resolution is identical to construction (theme -> logo /
+        brand-mark asset keys), so a rebranded generator matches a freshly
+        constructed one. Passing ``theme=None`` clears any themed assets
+        (an unbranded presentation). Returns ``self`` for chaining.
+        """
+        self.theme = _coerce_ppt_theme(theme)
+        self.theme_logo_path = None
+        self.theme_brand_mark_path = None
+        if self.theme is not None:
+            from .theming.assets import resolve_theme_assets
+            resolved = resolve_theme_assets(self.theme, registry=asset_registry)
+            self.theme_logo_path = resolved.get("logo")
+            self.theme_brand_mark_path = resolved.get("brand_mark")
+        return self
+
     def _presentation_path(self, kind: str) -> Path:
         """Build a collision-free output path for a ``.pptx`` presentation.
 

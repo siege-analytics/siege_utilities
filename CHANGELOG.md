@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   render-time choice on every format (a default on the spec, overridable per
   render call) — matching HTML's per-call theme and `ReportGenerator`/
   `PowerPointGenerator.rebrand`.
+- `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
+  render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
+  (#2298): re-apply a theme on an existing generator and re-run the same
+  `create_*_presentation` call to emit the same authored content under another
+  client's brand, without reconstruction. It re-resolves the theme's logo /
+  brand-mark assets through the same `resolve_theme_assets` path as `__init__`,
+  so a rebranded generator is indistinguishable from a freshly constructed one;
+  `theme=None` clears the themed assets (an unbranded deck).
 - `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
   theme on an existing generator so the SAME authored content can be
   re-rendered under another client's brand without reconstructing the
