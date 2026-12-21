@@ -58,6 +58,10 @@ class MigrationStatus(enum.Enum):
 
     APPLIED = "applied"
     PENDING = "pending"
+    #: Recorded in the tracking table but no longer present on disk. Signals
+    #: drift between the database and the code (e.g. a migration file was
+    #: deleted or the DB was pointed at the wrong migrations directory).
+    ORPHANED = "orphaned"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -220,7 +224,13 @@ class MigrationRunner:
         result: list[tuple[str, MigrationStatus]] = []
         for version in all_versions:
             if version in applied:
-                result.append((version, MigrationStatus.APPLIED))
+                # Applied AND still on disk -> healthy. Applied but gone from
+                # disk -> ORPHANED, so the drift the docstring promises is
+                # visible instead of masquerading as a plain APPLIED (#1617).
+                if version in on_disk:
+                    result.append((version, MigrationStatus.APPLIED))
+                else:
+                    result.append((version, MigrationStatus.ORPHANED))
             else:
                 result.append((version, MigrationStatus.PENDING))
         return result

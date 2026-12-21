@@ -19,8 +19,19 @@ __all__ = [
 # rather than escaped, because the conninfo / pgpass / shell contexts each
 # have different metacharacter rules and "validate at the boundary" is
 # cleaner than "escape at every callsite."
-_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9._-]+(?::[0-9]+)?$")
+# Host is a BARE hostname (or IP). It must NOT carry an embedded ``:port``:
+# the builders append ``:{port}`` themselves, so accepting ``host:port`` here
+# produced a doubled port in the JDBC URL and the psql conninfo (#1606). Pass
+# the port via the ``port`` argument instead.
+_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+# LakeBase/Databricks identity role names are not plain SQL identifiers: they
+# are commonly an email (``alice@example.com``) or a service-principal UUID
+# (``8d3f...``, starts with a digit), so the user allow-list permits ``.``,
+# ``@`` and a leading digit while still rejecting whitespace, ``=``, quotes,
+# ``:`` and shell metacharacters that could break the conninfo/shell context
+# (#1606). ``:`` in the pgpass user field is separately backslash-escaped.
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]+$")
 _SSLMODE_RE = re.compile(r"^(disable|allow|prefer|require|verify-ca|verify-full)$")
 
 
@@ -74,7 +85,7 @@ def build_lakebase_psql_command(
     port = port if port is not None else settings.LAKEBASE_PORT
     sslmode = sslmode if sslmode is not None else settings.LAKEBASE_SSLMODE
     _validate_conninfo_value(host, _HOSTNAME_RE, "host")
-    _validate_conninfo_value(user, _IDENTIFIER_RE, "user")
+    _validate_conninfo_value(user, _USERNAME_RE, "user")
     _validate_conninfo_value(dbname, _IDENTIFIER_RE, "dbname")
     _validate_conninfo_value(str(sslmode), _SSLMODE_RE, "sslmode")
     conninfo = (

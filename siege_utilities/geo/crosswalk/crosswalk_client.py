@@ -25,6 +25,7 @@ Example usage:
     print(crosswalk_df.head())
 """
 
+import hashlib
 import logging
 import sys
 import threading
@@ -43,6 +44,10 @@ from .relationship_types import (
     SUPPORTED_CROSSWALK_YEARS,
     MATERIAL_WEIGHT_THRESHOLD,
 )
+# CrosswalkUnavailable lives in a dependency-free leaf module so callers can
+# catch it without pandas/geopandas (#2074/#2266). Re-exported here for the
+# existing ``from .crosswalk_client import CrosswalkUnavailable`` import path.
+from ._exceptions import CrosswalkUnavailable
 
 from siege_utilities.files.operations import atomic_write_path
 
@@ -66,15 +71,6 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 
-class CrosswalkUnavailable(ValueError):
-    """No crosswalk is configured for the requested years or geography.
-
-    Remains a ValueError for existing callers, while allowing alignment to
-    distinguish missing crosswalk coverage from corrupt data or processing bugs.
-    Download and parsing errors are not availability signals.
-    """
-
-
 def _cache_read_errors() -> tuple:
     """Errors that make a cached crosswalk unreadable rather than wrong.
 
@@ -89,6 +85,20 @@ def _cache_read_errors() -> tuple:
     if arrow_exception is not None:
         errors += (arrow_exception,)
     return errors
+
+
+def _cache_checksum_path(cache_file: Path) -> Path:
+    """Path of the integrity sidecar written next to a cache file (#2021)."""
+    return cache_file.with_name(cache_file.name + ".sha256")
+
+
+def _file_sha256(path: Path) -> str:
+    """Return the hex SHA-256 of a file's bytes, read in chunks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # =============================================================================
@@ -378,6 +388,8 @@ class CrosswalkClient:
             try:
                 cache_file.unlink()
                 deleted += 1
+                # Remove the integrity sidecar (#2021) so it does not orphan.
+                _cache_checksum_path(cache_file).unlink(missing_ok=True)
             except OSError as e:
                 log.warning(f"Failed to delete {cache_file}: {e}")
 
@@ -509,10 +521,39 @@ class CrosswalkClient:
         fastparquet), and with ``OSError``, ``ValueError`` (pyarrow's
         ``ArrowInvalid`` is a ``ValueError``) or pyarrow's base
         ``ArrowException`` when the file is unreadable or corrupt.
+
+        The file's bytes are also verified against a SHA-256 sidecar written at
+        cache time (#2021). A silently damaged parquet that still parses would
+        otherwise be returned as valid data and corrupt every downstream
+        reallocation. A checksum mismatch, or a cache file with no sidecar (a
+        legacy entry written before this check), is treated as a miss: the
+        caller re-downloads and the file is rewritten with a checksum.
         """
         log.info(f"Loading crosswalk from cache: {cache_file.name}")
         try:
-            return pd.read_parquet(cache_file)
+            df = pd.read_parquet(cache_file)
+            # Integrity check (#2021): a file that parses can still be silently
+            # damaged, so verify its bytes against the SHA-256 sidecar written
+            # at cache time. A mismatch, or a legacy file with no sidecar, is a
+            # miss so the caller re-downloads and the file is rewritten with a
+            # checksum. Reading first preserves the cache's read-error contract
+            # (missing engine / corrupt file -> miss; other errors propagate).
+            checksum_path = _cache_checksum_path(cache_file)
+            if not checksum_path.exists():
+                log.warning(
+                    "Crosswalk cache %s has no integrity sidecar; treating as a "
+                    "miss and re-downloading (it will be rewritten with one).",
+                    cache_file.name,
+                )
+                return None
+            if _file_sha256(cache_file) != checksum_path.read_text(encoding="utf-8").strip():
+                log.warning(
+                    "Crosswalk cache %s failed its integrity check (checksum "
+                    "mismatch); treating as a miss and re-downloading.",
+                    cache_file.name,
+                )
+                return None
+            return df
         except _cache_read_errors() as e:
             log.warning(
                 "Cannot read crosswalk cache %s (%s: %s); downloading instead. "
@@ -527,10 +568,18 @@ class CrosswalkClient:
         A failed cache write is logged and skipped, so the computed crosswalk
         is still returned. That includes a missing parquet engine: the
         ``[geo]`` extra does not install pyarrow or fastparquet.
+
+        A SHA-256 sidecar is written next to the file so a later silently
+        damaged read is caught as a miss rather than returned as valid data
+        (#2021). The sidecar is written after the parquet file is in place; if
+        it cannot be written the parquet has no checksum and the next read
+        treats it as a miss (re-download + rewrite), which is safe.
         """
         try:
             with atomic_write_path(cache_file) as tmp:
                 df.to_parquet(tmp, index=False)
+            with atomic_write_path(_cache_checksum_path(cache_file)) as ck_tmp:
+                Path(ck_tmp).write_text(_file_sha256(cache_file), encoding="utf-8")
             log.debug(f"Cached crosswalk to: {cache_file}")
         except ImportError as e:
             log.warning(

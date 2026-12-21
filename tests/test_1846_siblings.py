@@ -35,7 +35,7 @@ def test_salesforce_public_bulk_timeout_upstream_id_is_redacted(secret,monkeypat
     c=configured('salesforce',secret)
     c._session.request=Mock(return_value=response(body={'id':secret}))
     c._session.put=Mock(return_value=response(201))
-    monkeypatch.setattr('siege_utilities.connectors.salesforce.BULK_TIMEOUT',-1)
+    monkeypatch.setattr(c,'_bulk_timeout',-1)
     with pytest.raises(ConnectorError) as e:c.bulk_insert('Contact',pd.DataFrame({'LastName':['Synthetic']}))
     assert c._session.put.call_args.args[0].endswith('/'+secret+'/batches')
     assert secret not in str(e.value)
