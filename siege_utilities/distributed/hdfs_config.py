@@ -87,14 +87,25 @@ class HDFSConfig:
                     'SPARK_EXECUTOR_CORES', '2'))
             except (ValueError, TypeError):
                 self.executor_cores = 2
-        if 'SPARK_EXECUTOR_MEMORY' in os.environ:
-            self.executor_memory = os.environ['SPARK_EXECUTOR_MEMORY']
-        if 'SPARK_DRIVER_MEMORY' in os.environ:
-            self.driver_memory = os.environ['SPARK_DRIVER_MEMORY']
-        if 'SPARK_MASTER' in os.environ:
-            self.master = os.environ['SPARK_MASTER']
-        if 'YARN_QUEUE' in os.environ:
-            self.yarn_queue = os.environ['YARN_QUEUE']
+        # Precedence: explicit argument > environment variable > default.
+        # A caller who passes master/executor_memory/driver_memory/yarn_queue
+        # (e.g. create_yarn_config sets master='yarn') must NOT have it silently
+        # clobbered by the environment (#1596) — e.g. a dev/CI box with
+        # SPARK_MASTER=local[*] previously flipped a yarn config back to local.
+        # The env is applied only when the field still holds its dataclass
+        # default, i.e. the caller did not set it. (This mirrors the None-guard
+        # already used for num_executors / executor_cores above.)
+        import dataclasses
+        _env_for_field = {
+            'executor_memory': 'SPARK_EXECUTOR_MEMORY',
+            'driver_memory': 'SPARK_DRIVER_MEMORY',
+            'master': 'SPARK_MASTER',
+            'yarn_queue': 'YARN_QUEUE',
+        }
+        _defaults = {f.name: f.default for f in dataclasses.fields(self)}
+        for attr, env_var in _env_for_field.items():
+            if env_var in os.environ and getattr(self, attr) == _defaults[attr]:
+                setattr(self, attr, os.environ[env_var])
         if self.log_info_func is None:
             self.log_info_func = lambda msg: log_info(msg)
         if self.log_error_func is None:
