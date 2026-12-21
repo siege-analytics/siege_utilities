@@ -182,10 +182,6 @@ jobs:
   notebook-governance:
     runs-on: ubuntu-24.04
     name: "notebook governance + pure execution"
-    # Heavy leg (per-matrix notebook execution): run on the integration
-    # branches / merge queue / schedule, and on a PR only when labelled
-    # `ci-heavy`. The push-to-develop run is the backstop (#2311 follow-up).
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-heavy') }}
     # E2E notebooks verified green on 3.13 and 3.14 in #1365. A 3.11 or 3.13
     # failure fails the workflow run; 3.14 is continue-on-error while its
     # recently released native stack stabilizes, mirroring the `test` job.
@@ -409,10 +405,6 @@ jobs:
   test-postgis:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Heavy leg (spins a PostGIS service): run off-PR / merge-queue / schedule,
-    # and on a PR only when labelled `ci-heavy`; push-to-develop is the
-    # backstop (#2311 follow-up).
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-heavy') }}
     services:
       postgis:
         image: postgis/postgis:16-3.4
