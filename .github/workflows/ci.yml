@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - develop
-      - 'dheerajchand/**'
-      - 'feature/**'
       - 'release/**'
       - 'hotfix/**'
+      # feature/** and dheerajchand/** intentionally NOT listed: those branches
+      # run via the pull_request trigger only, so an open PR gets a single run
+      # instead of a duplicate push-event run (#2311). The concurrency block
+      # below keeps its #1729-safe push/release semantics unchanged.
   pull_request:
     branches: [ main, develop ]
   merge_group:
