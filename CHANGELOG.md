@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Git input validation no longer rejects ordinary input (#1580). Because every
+  git command runs as an argv list with `cwd=` and no shell,
+  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
+  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
+  are rejected — and `validate_repo_path` accepts parent-relative paths and
+  expands a leading `~` instead of routing through the sandbox traversal guard,
+  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
 - `run_git_command` no longer kills slow network operations and no longer
   lets timeouts or a missing `git` binary escape its error contract (#1561).
   The timeout is now configurable and defaults by subcommand (30 s for local
