@@ -63,6 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
+  the availability guard is caught (#2080). The unpublished cases
+  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
+  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
+  read on an "unpublished" key — which writes no file and downloads nothing —
+  can no longer pass silently.
 - The crosswalk parquet cache now verifies an integrity checksum on read, so a
   silently damaged cache file that still parses is no longer returned as valid
   data (#2021). Each cache write stores a SHA-256 sidecar
