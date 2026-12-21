@@ -27,24 +27,21 @@ class ColumnExpr:
         return (self.text, name)
 
 
-class GroupedFrame:
+class NullFrame:
     def __init__(self):
         self.agg_args = None
         self.result = Mock()
 
+    def groupBy(self, *args, **kwargs):
+        # tabulate_null_vs_not_null must aggregate over the WHOLE frame, not
+        # group by the column it is counting (#1591). Grouping here is the bug.
+        raise AssertionError(
+            "tabulate_null_vs_not_null must not groupBy the counted column"
+        )
+
     def agg(self, *args):
         self.agg_args = args
         return self.result
-
-
-class NullFrame:
-    def __init__(self):
-        self.grouped = GroupedFrame()
-        self.group_by_column = None
-
-    def groupBy(self, column_name):
-        self.group_by_column = column_name
-        return self.grouped
 
 
 def test_tabulate_null_vs_not_null_builds_counts_and_shows(monkeypatch):
@@ -73,16 +70,16 @@ def test_tabulate_null_vs_not_null_builds_counts_and_shows(monkeypatch):
 
     result = tabulate_null_vs_not_null(frame, "email")
 
-    assert result is frame.grouped.result
-    assert frame.group_by_column == "email"
-    assert frame.grouped.agg_args == (
+    # Aggregated over the whole frame (no groupBy) into one overall tally.
+    assert result is frame.result
+    assert frame.agg_args == (
         ("sum(otherwise(when(isNull(email),1),0))", "email_null_count"),
         (
             "sum(otherwise(when(isNotNull(email),1),0))",
             "email_not_null_count",
         ),
     )
-    frame.grouped.result.show.assert_called_once_with(truncate=False)
+    frame.result.show.assert_called_once_with(truncate=False)
 
 
 def install_fake_pyspark(monkeypatch, active_session):
