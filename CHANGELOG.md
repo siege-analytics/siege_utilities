@@ -73,6 +73,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   retry no longer re-ingests every record. (Items 3 and 4 of the issue —
   Bulk success-swallow and composite partial-commit — were already fixed in
   #2095.)
+- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
+  the availability guard is caught (#2080). The unpublished cases
+  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
+  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
+  read on an "unpublished" key — which writes no file and downloads nothing —
+  can no longer pass silently.
 - The crosswalk parquet cache now verifies an integrity checksum on read, so a
   silently damaged cache file that still parses is no longer returned as valid
   data (#2021). Each cache write stores a SHA-256 sidecar
@@ -175,6 +181,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`tests/test_2266_core_import_hygiene.py`) asserts a bare
   `import siege_utilities` pulls no optional-extra dependency and that public
   exception types import with the heavy extras blocked.
+- Default-provider resolution in `place_history` and the geo overlays
+  (`events`, `demographics`, `seats`, `urbanicity`) now degrades gracefully
+  instead of crashing (#1457). The default imports the optional Django-backed
+  provider from `siege_utilities.geo.django.providers`; when Django is installed
+  but not configured, importing that chain raises `ImproperlyConfigured` —
+  neither `ImportError` nor a narrow type the handlers caught — so it escaped
+  and crashed any call made without an explicit `provider=`. All five resolvers
+  now catch any provider-init failure (BaseException still propagates), log at
+  WARNING, and return `None`, which callers already handle. (Building the actual
+  Django providers is tracked separately as forward-plan feature #2312.)
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
