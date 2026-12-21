@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `HDFSConfig` no longer lets environment variables clobber explicit arguments
+  (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
+  `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
+  `create_yarn_config(master='yarn')` silently ran in local mode on any box
+  with `SPARK_MASTER=local[*]`. Precedence is now explicit argument >
+  environment variable > default: the env is consulted only when the field
+  still holds its dataclass default (mirroring the existing `num_executors` /
+  `executor_cores` guard). Env fallback for unset fields is unchanged.
 - `InterventionMapper` no longer blends unrelated outcomes or silently resolves
   conflicting rules (#1511). `effectiveness()` now groups by
   `(signal, action, overridden)` instead of by action alone — so a rule's
