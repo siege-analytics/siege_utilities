@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `run_git_command` no longer kills slow network operations and no longer
+  lets timeouts or a missing `git` binary escape its error contract (#1561).
+  The timeout is now configurable and defaults by subcommand (30 s for local
+  operations, 600 s for network/long-running ones: push, pull, fetch, clone,
+  rebase, merge, submodule). `subprocess.TimeoutExpired`, `FileNotFoundError`
+  (git not on PATH) and other `OSError`s are wrapped as `GitError` when
+  `check=True` and swallowed to `""` when `check=False`, matching the existing
+  `CalledProcessError` behaviour instead of propagating raw.
 - A failed `update_census_inventory` refresh no longer overwrites the last
   usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
   restoring the #423 disk-backed fallback). The function now reads the previous
