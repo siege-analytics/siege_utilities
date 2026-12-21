@@ -112,6 +112,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the only surviving `InsecureRequestWarning` is the post-call one — which
   still proves "suppresses only opt-in request warnings" while ignoring
   unrelated warning categories.
+- `spark_utils` summary helpers now give correct results (#1591).
+  `pivot_summary_with_metrics` joins the per-group pivot to the per-group total
+  NULL-safe, so groups with a NULL grouping value are no longer dropped;
+  `pivot_summary_table_for_bools` no longer crashes on an empty DataFrame
+  (SUM over zero rows is NULL → treated as 0); `tabulate_null_vs_not_null`
+  returns one overall null/not-null tally instead of grouping by the very
+  column it counts; and `sanitise_dataframe_column_names` de-duplicates names
+  that normalise to the same string (`_2`, `_3`, …) instead of emitting a
+  DataFrame with ambiguous duplicate columns.
 - CRM upsert results now point to the right rows, and the Salesforce Bulk
   timeout is configurable and aborts its job (#1438). HubSpot per-record errors
   map to the real input row via the response `context` (they all reported the
