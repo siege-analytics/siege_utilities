@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
   a single ReportSpec, and making theme a render-time param on PPTX too, remain
   the larger tracked remainder of #2268.)
+- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
+  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
+  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
+  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
+  (#2269). `get_engine` resolves a registered custom name after the built-ins;
+  registration validates the class is a `DataFrameEngine` subclass and refuses
+  to shadow a built-in name. (Normalising the leaky `query()` return-type
+  contract across engines remains the tracked remainder of #2269.)
 - `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
   default is unchanged — a non-empty destination's backup
   (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
