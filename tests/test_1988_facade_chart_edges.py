@@ -223,7 +223,14 @@ def test_pie_legend_keeps_whole_numbers_while_the_total_fits(generator, monkeypa
     [Decimal(2**63 - 1), 2**63],
     [Decimal("5"), np.uint64(2**63 + 5)],
     [5, 2**63],
-], ids=["D5-int", "Dmax-int", "D5-uint64", "int-int"])
+    # A value out of the signed-64-bit range whose series TOTAL is in range,
+    # so only the per-value clause of _fits_int64 catches it (#2024 item 1).
+    # Without it the sum check alone would keep these as ints: 2**63 + (-1) =
+    # 2**63 - 1 = INT64_MAX (upper bound), and 5 + (-(2**63) - 1) = -(2**63) + 4
+    # >= INT64_MIN (lower bound).
+    [2**63, -1],
+    [5, -(2**63) - 1],
+], ids=["D5-int", "Dmax-int", "D5-uint64", "int-int", "overmax-total-fits", "undermin-total-fits"])
 def test_bar_with_an_int_beyond_64_bits_is_drawn_from_floats(generator, values):
     spy = _spy(generator, "create_bar_chart")
 
@@ -237,8 +244,11 @@ def test_bar_with_an_int_beyond_64_bits_is_drawn_from_floats(generator, values):
 
 def test_int_too_large_for_a_float_raises_the_named_error(generator):
     config = _chart_config("bar", ["a", "b"], [10**400, 3], title="Huge int")
-    with pytest.raises(ValueError, match="Facade bar chart 'Huge int - Series' has a value too large to draw"):
+    with pytest.raises(ValueError, match="Facade bar chart 'Huge int - Series' has a value too large to draw") as exc_info:
         _chart_images(config, generator)
+    # The too-large error chains the underlying OverflowError from float() rather
+    # than masking it (#2024 item 3).
+    assert isinstance(exc_info.value.__cause__, OverflowError)
 
 
 def test_zero_decimal_with_a_large_exponent_is_an_int_zero(generator):

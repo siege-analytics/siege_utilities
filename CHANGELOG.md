@@ -63,6 +63,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pie-legend values that are whole-number floats too large for fixed point are
+  now printed as grouped digits instead of scientific notation (#2024 item 2):
+  a pie holding `2**63` beside small values showed `9.223...e+18` in the legend;
+  it now shows `9,223,372,036,854,775,808`. Fractional floats (`88.0`) and ints
+  are unchanged.
+- `float32` column values are now labelled with the same decimals as the
+  equivalent `float64` (#2038 item 3): a `float32` 12.4 (stored as
+  12.399999618530273) was labelled `12.40` where float64 12.4 gives `12.4`. The
+  label-decimal minimiser now rounds a `float32` through its shortest
+  round-tripping decimal; float64 precision is unaffected.
+- Test suite: an autouse fixture now restores the shared `siege_utilities`
+  logger (level, handlers, LoggerManager default name) after every test, so a
+  test that mutates it can no longer silence later library records under the
+  suite's CRITICAL root — the cross-test contamination that made no-echo /
+  no-secret assertions pass vacuously (#2055). Restored mutations are printed
+  (non-failing) in the terminal summary so leaking tests stay visible. The
+  no-echo assertions in `test_1794_instagram_paging_origin.py` and
+  `test_1794_instagram_redirects.py` now pin their own `caplog` capture on the
+  `siege_utilities` logger so they are not vacuous when the logger was never
+  configured earlier in the run (#2068); verified against a seeded
+  token-logging mutant (caught with the pin, missed without it).
+- The plain-matplotlib heatmap fallback now picks annotation text colour from
+  the W3C relative luminance (sRGB channels linearised before the weighted
+  sum), matching seaborn (#2050 item 2). Previously it summed the raw sRGB
+  channels, so mid-range cells (e.g. the middle of `YlOrRd`) scored above the
+  0.408 threshold and got black text where seaborn uses white.
+- Pinned the chart-facade 64-bit range guard against a surviving mutant (#2024
+  item 1): `_fits_int64`'s per-value clause was untested because every existing
+  witness also had an out-of-range total, so dropping the per-value check (or
+  either bound) still passed. Added witnesses whose total fits but a single
+  value does not (`[2**63, -1]`, `[5, -(2**63) - 1]`), which a sum-only check
+  would wrongly keep as ints. Also assert the "too large to draw" error chains
+  its underlying `OverflowError` (#2024 item 3). Test-only; no library change.
+- `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
+  which dashboard panel (#2081). The two-chart check previously asserted only
+  that each half held some series-coloured pixels, so a legend swatch alone, the
+  bars copied into both panels, or a panel swap all passed. It now requires the
+  bars to fill the left panel, the right panel not to be a filled chart, and the
+  line to span the right panel's width (both quarters) — distinguishing a drawn
+  line from a legend swatch. Test-only; no library behaviour change.
+- `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
+  no longer flakes on an unrelated `ResourceWarning` captured during its block
+  (#2032). It asserted the full captured-warning list by exact equality, so an
+  unclosed-SQLite `ResourceWarning` finalized by GC during the call could fail
+  it (seen once on Python 3.14). The assertion is now scoped to the warnings
+  the test is responsible for — the non-request `UserWarning` passes through,
+  and the only surviving `InsecureRequestWarning` is the post-call one — which
+  still proves "suppresses only opt-in request warnings" while ignoring
+  unrelated warning categories.
+- CRM upsert results now point to the right rows, and the Salesforce Bulk
+  timeout is configurable and aborts its job (#1438). HubSpot per-record errors
+  map to the real input row via the response `context` (they all reported the
+  batch's first row before); the Salesforce Bulk failure `code` now carries the
+  status-code prefix instead of duplicating the full `sf__Error` message; and
+  `SalesforceConnector` gains a `bulk_timeout` parameter (default unchanged) —
+  on a Bulk timeout it now issues `PATCH state=Aborted` before raising, so a
+  retry no longer re-ingests every record. (Items 3 and 4 of the issue —
+  Bulk success-swallow and composite partial-commit — were already fixed in
+  #2095.)
 - Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
   the availability guard is caught (#2080). The unpublished cases
   (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an

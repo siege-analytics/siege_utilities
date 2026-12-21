@@ -545,11 +545,17 @@ class HubSpotConnector(_SecretRedactionMixin):
                 object_type, batch_idx + 1, len(batches), len(batch),
             )
             inputs = []
-            for rec in batch:
+            # Map each record's match value to its global input index so a
+            # per-record error in the response can be attributed to the real
+            # row via its ``context`` (#1438 item 1), instead of the batch's
+            # first row.
+            index_by_id: dict[str, int] = {}
+            for i, rec in enumerate(batch):
                 match_val = rec.get(match_field)
                 entry: dict[str, Any] = {"properties": rec, "idProperty": match_field}
                 if match_val is not None:
                     entry["id"] = str(match_val)
+                    index_by_id.setdefault(str(match_val), batch_idx * BATCH_SIZE + i)
                 inputs.append(entry)
 
             path = f"/crm/v3/objects/{object_type}/batch/upsert"
@@ -579,8 +585,18 @@ class HubSpotConnector(_SecretRedactionMixin):
             for err in errors_resp:
                 total_failure += 1
                 category = err.get("category")
+                # Resolve the failing record from the error's context (the
+                # idProperty values HubSpot echoes), falling back to the
+                # batch's first row only when the context identifies nothing
+                # mappable (#1438 item 1).
+                context = err.get("context") or {}
+                record_index = batch_idx * BATCH_SIZE
+                for ctx_id in context.get("ids", []) or []:
+                    if str(ctx_id) in index_by_id:
+                        record_index = index_by_id[str(ctx_id)]
+                        break
                 all_errors.append(UpsertError(
-                    record_index=batch_idx * BATCH_SIZE,
+                    record_index=record_index,
                     message=self._redact_field(err.get("message", "Unknown error")),
                     code=self._redact_field(category) if category is not None else None,
                 ))

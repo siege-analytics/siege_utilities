@@ -47,6 +47,40 @@ except ImportError:
 
 log = logging.getLogger(__name__)
 
+
+def _label_float(value):
+    """Coerce a value to float for label-decimal minimisation (#2038).
+
+    A ``numpy.float32`` carries ~7 significant digits; widening it with plain
+    ``float()`` surfaces its rounding error (``float(np.float32(12.4))`` is
+    ``12.399999618530273``), which the decimal-minimisation would then "show"
+    with a spurious extra digit (``12.40`` where float64 gives ``12.4``).
+    Round through its shortest round-tripping decimal so the label reflects the
+    intended value. float64 and plain floats are used as-is.
+    """
+    if np is not None and isinstance(value, np.float32):
+        return float(str(value))
+    return float(value)
+
+
+def _legend_value_text(value):
+    """Pie-legend text for a value, keeping large whole numbers out of
+    scientific notation (#2024 item 2).
+
+    ``f"{v:,}"`` renders a whole-number float too large for fixed point in
+    exponent form (``f"{float(2**63):,}"`` is ``'9.223...e+18'``). Show grouped
+    digits instead, so a large integer value is not printed in scientific
+    notation. Floats with a fractional part (e.g. ``88.0`` -> ``"88.0"``) and
+    ints are left unchanged.
+    """
+    text = f"{value:,}"
+    if isinstance(value, numbers.Real):
+        as_float = float(value)
+        if isfinite(as_float) and as_float.is_integer() and "e" in text.lower():
+            return f"{as_float:,.0f}"
+    return text
+
+
 __all__ = [
     "BarChartMixin",
 ]
@@ -339,7 +373,7 @@ class BarChartMixin:
         dropped and values below 1e-9 show as 0. Never switches to exponent
         notation, whatever the magnitude.
         """
-        finite = [float(value) for value in values if isfinite(value)]
+        finite = [_label_float(value) for value in values if isfinite(value)]
         nonzero = [abs(value) for value in finite if value != 0]
         cap = cls._LABEL_MAX_DECIMALS
         if nonzero:
@@ -694,7 +728,7 @@ class BarChartMixin:
                     legend_data.append([
                         "■",  # Color indicator
                         "" if label is None else str(label),
-                        f"{value:,}",
+                        _legend_value_text(value),
                         pct
                     ])
 
