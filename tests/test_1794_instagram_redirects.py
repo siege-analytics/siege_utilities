@@ -6,6 +6,7 @@ own redirect handling runs. No network is used and no credentials are real.
 
 import io
 import json
+import logging
 import traceback
 from datetime import date
 from urllib.parse import urlsplit
@@ -84,6 +85,7 @@ def _call(connector, entry_point):
 @pytest.mark.parametrize("entry_point", ["direct", "posts", "authenticate"])
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_graph_redirect_to_foreign_host_is_not_followed(caplog, entry_point, status):
+    caplog.set_level(logging.DEBUG, logger="siege_utilities")  # #2068: capture so the no-echo check is not vacuous
     connector, transport = _connector(_redirect_first(status, FOREIGN))
 
     with pytest.raises(SocialMediaError, match="redirect") as caught:
@@ -109,6 +111,7 @@ def _assert_token_absent(caught, caplog):
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_first_page_redirect_to_example_invalid_sends_one_request(caplog, status):
+    caplog.set_level(logging.DEBUG, logger="siege_utilities")  # #2068: capture so the no-echo check is not vacuous
     connector, transport = _connector(_redirect_first(status, STEAL))
 
     with pytest.raises(SocialMediaError, match="redirect") as caught:
@@ -122,6 +125,7 @@ def test_first_page_redirect_to_example_invalid_sends_one_request(caplog, status
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_paging_next_redirect_to_example_invalid_is_not_followed(caplog, status):
+    caplog.set_level(logging.DEBUG, logger="siege_utilities")  # #2068: capture so the no-echo check is not vacuous
     next_url = f"https://graph.facebook.com/v23.0/123/media?after=cursor&access_token={TOKEN}"
 
     def route(request):

@@ -104,5 +104,36 @@ def test_dashboard_with_matplotlib_contains_both_charts():
         return sum(count for count, colour in colours
                    if all(abs(a - b) <= 2 for a, b in zip(colour, series)))
 
-    assert series_pixels((0, 0, width // 2, height)) > 0, "no bars in the left half"
-    assert series_pixels((width // 2, 0, width, height)) > 0, "no line in the right half"
+    # Pin WHICH chart lands in WHICH panel, not merely that each half holds some
+    # series-coloured pixels (#2081): a legend swatch alone, the bars copied into
+    # both panels, or a panel swap all satisfy "some pixels each half". Thresholds
+    # are fractions of the panel area so they do not depend on the figure size.
+    half = width // 2
+    panel_area = half * height
+    left = series_pixels((0, 0, half, height))
+    right = series_pixels((half, 0, width, height))
+
+    # The bars fill a large block of the LEFT panel. A thin line, a legend swatch
+    # or an empty panel cannot reach this fraction, so "bars drawn without bars"
+    # and a panel swap (bars land on the right) both fail here.
+    assert left > 0.05 * panel_area, (
+        f"left panel is not a filled bar chart ({left} of {panel_area} series px)")
+
+    # The RIGHT panel is the line, not the bars: well below a filled chart, so
+    # first-chart-in-both, a panel swap and a transposed grid (all of which put
+    # the bars on the right) fail here.
+    assert right < 0.05 * panel_area, (
+        f"right panel looks like a filled chart, not a line "
+        f"({right} of {panel_area} series px)")
+
+    # ...and the line is actually drawn: a line from A to B spans the panel
+    # width, so series pixels appear in both the left and right quarters of the
+    # right panel. A legend swatch sits in one corner, so a line drawn without
+    # its data (legend only) fails this span check.
+    quarter = (width - half) // 4
+    left_span = series_pixels((half, 0, half + quarter, height))
+    right_span = series_pixels((width - quarter, 0, width, height))
+    span_floor = 0.0001 * panel_area
+    assert left_span > span_floor and right_span > span_floor, (
+        f"right panel has no line spanning its width (left quarter {left_span}, "
+        f"right quarter {right_span}, floor {span_floor:.0f})")

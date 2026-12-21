@@ -73,6 +73,173 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   12.399999618530273) was labelled `12.40` where float64 12.4 gives `12.4`. The
   label-decimal minimiser now rounds a `float32` through its shortest
   round-tripping decimal; float64 precision is unaffected.
+- Test suite: an autouse fixture now restores the shared `siege_utilities`
+  logger (level, handlers, LoggerManager default name) after every test, so a
+  test that mutates it can no longer silence later library records under the
+  suite's CRITICAL root — the cross-test contamination that made no-echo /
+  no-secret assertions pass vacuously (#2055). Restored mutations are printed
+  (non-failing) in the terminal summary so leaking tests stay visible. The
+  no-echo assertions in `test_1794_instagram_paging_origin.py` and
+  `test_1794_instagram_redirects.py` now pin their own `caplog` capture on the
+  `siege_utilities` logger so they are not vacuous when the logger was never
+  configured earlier in the run (#2068); verified against a seeded
+  token-logging mutant (caught with the pin, missed without it).
+- The plain-matplotlib heatmap fallback now picks annotation text colour from
+  the W3C relative luminance (sRGB channels linearised before the weighted
+  sum), matching seaborn (#2050 item 2). Previously it summed the raw sRGB
+  channels, so mid-range cells (e.g. the middle of `YlOrRd`) scored above the
+  0.408 threshold and got black text where seaborn uses white.
+- Pinned the chart-facade 64-bit range guard against a surviving mutant (#2024
+  item 1): `_fits_int64`'s per-value clause was untested because every existing
+  witness also had an out-of-range total, so dropping the per-value check (or
+  either bound) still passed. Added witnesses whose total fits but a single
+  value does not (`[2**63, -1]`, `[5, -(2**63) - 1]`), which a sum-only check
+  would wrongly keep as ints. Also assert the "too large to draw" error chains
+  its underlying `OverflowError` (#2024 item 3). Test-only; no library change.
+- `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
+  which dashboard panel (#2081). The two-chart check previously asserted only
+  that each half held some series-coloured pixels, so a legend swatch alone, the
+  bars copied into both panels, or a panel swap all passed. It now requires the
+  bars to fill the left panel, the right panel not to be a filled chart, and the
+  line to span the right panel's width (both quarters) — distinguishing a drawn
+  line from a legend swatch. Test-only; no library behaviour change.
+- `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
+  no longer flakes on an unrelated `ResourceWarning` captured during its block
+  (#2032). It asserted the full captured-warning list by exact equality, so an
+  unclosed-SQLite `ResourceWarning` finalized by GC during the call could fail
+  it (seen once on Python 3.14). The assertion is now scoped to the warnings
+  the test is responsible for — the non-request `UserWarning` passes through,
+  and the only surviving `InsecureRequestWarning` is the post-call one — which
+  still proves "suppresses only opt-in request warnings" while ignoring
+  unrelated warning categories.
+- CRM upsert results now point to the right rows, and the Salesforce Bulk
+  timeout is configurable and aborts its job (#1438). HubSpot per-record errors
+  map to the real input row via the response `context` (they all reported the
+  batch's first row before); the Salesforce Bulk failure `code` now carries the
+  status-code prefix instead of duplicating the full `sf__Error` message; and
+  `SalesforceConnector` gains a `bulk_timeout` parameter (default unchanged) —
+  on a Bulk timeout it now issues `PATCH state=Aborted` before raising, so a
+  retry no longer re-ingests every record. (Items 3 and 4 of the issue —
+  Bulk success-swallow and composite partial-commit — were already fixed in
+  #2095.)
+- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
+  the availability guard is caught (#2080). The unpublished cases
+  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
+  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
+  read on an "unpublished" key — which writes no file and downloads nothing —
+  can no longer pass silently.
+- The crosswalk parquet cache now verifies an integrity checksum on read, so a
+  silently damaged cache file that still parses is no longer returned as valid
+  data (#2021). Each cache write stores a SHA-256 sidecar
+  (`<name>.parquet.sha256`); a read whose bytes do not match the sidecar, or a
+  legacy cache file with no sidecar, is treated as a miss — the caller
+  re-downloads and the file is rewritten with a checksum. `clear_cache` removes
+  the sidecar alongside each parquet. Without the check, a crosswalk with
+  altered GEOIDs or weights corrupted every downstream reallocation.
+- `HDFSConfig` no longer lets environment variables clobber explicit arguments
+  (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
+  `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
+  `create_yarn_config(master='yarn')` silently ran in local mode on any box
+  with `SPARK_MASTER=local[*]`. Precedence is now explicit argument >
+  environment variable > default: the env is consulted only when the field
+  still holds its dataclass default (mirroring the existing `num_executors` /
+  `executor_cores` guard). Env fallback for unset fields is unchanged.
+- `InterventionMapper` no longer blends unrelated outcomes or silently resolves
+  conflicting rules (#1511). `effectiveness()` now groups by
+  `(signal, action, overridden)` instead of by action alone — so a rule's
+  effectiveness is not pooled with human overrides or with a different signal
+  that shares the same action (`EffectivenessReport` gains `signal` and
+  `overridden` fields). And the constructor now emits a `UserWarning` when two
+  rules share a signal at equal priority with different actions (previously the
+  input order won silently); distinct priorities and identical actions stay
+  silent.
+- `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
+  Migrations recorded in the tracking table but no longer present on disk were
+  reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
+  docstring promised to expose. A new `MigrationStatus.ORPHANED` is reported for
+  applied-but-missing-from-disk versions; `APPLIED` now means applied **and**
+  still on disk. `APPLIED`/`PENDING` reporting for a healthy tree is unchanged.
+- `ConfigurationMigrator.migrate_all_configurations` / `backup_and_migrate` now
+  actually persist the profiles they migrate (#1531). They previously built the
+  `UserProfile`/`ClientProfile` objects, discarded them, and still reported
+  `migrated: True` — writing nothing to `new_config_dir`. Each migrated profile
+  is now dumped to YAML (`user_profile.yaml`, `clients/<code>.yaml`) with an
+  atomic temp-file + replace, and `migrated` is set only after the write
+  succeeds (a write failure is recorded as an error). Dry-run still writes
+  nothing; a profile that fails to parse is still an error, not migrated.
+- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
+  accept real identity role names and reject a doubled port (#1606). The `user`
+  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
+  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
+  shell metacharacters; and the `host` allow-list no longer accepts an embedded
+  `:port` (the builders append the port themselves, so `host:port` previously
+  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
+  via the `port` argument instead.
+- `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
+  state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
+  independent insertion/deletion regexes (it always returned 0/0 before);
+  `get_file_changes` reports renames/copies in a new `renamed` bucket (they were
+  silently dropped); a shared `resolve_base_branch` detects the real base
+  (explicit → remote `origin/HEAD` → first of main/master/develop) instead of
+  the hard-coded `main`, returning `None` (and a "BASE BRANCH UNKNOWN" report
+  status, `ahead`/`behind` of `None`) when none exists rather than a misleading
+  "READY FOR MERGE"; `categorize_commits` honours the conventional-commit type
+  prefix (with a word-boundary keyword fallback) so `docs: add …` is docs, not a
+  feature; and the imperative-mood check inspects the commit *description*'s
+  first word (with an `-ss` exception) instead of the type token, so a valid
+  `docs:`/`perf:` commit is no longer flagged and a real `feat: adds …` is.
+- `get_repository_status` / `get_file_status` now report detached HEAD,
+  merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
+  from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
+  check never matched); unmerged (conflict) and typechange entries are no
+  longer silently counted as nothing — a new `conflicted_files` count is folded
+  into `total_changes` / `working_directory_clean`; and `get_file_status`
+  classifies the index and worktree columns independently so an `MM` file
+  appears in both `staged` and `unstaged`, deletions populate the (previously
+  always-empty) `deleted` bucket, and conflicts populate a new `conflicted`
+  bucket.
+- Git input validation no longer rejects ordinary input (#1580). Because every
+  git command runs as an argv list with `cwd=` and no shell,
+  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
+  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
+  are rejected — and `validate_repo_path` accepts parent-relative paths and
+  expands a leading `~` instead of routing through the sandbox traversal guard,
+  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
+- `run_git_command` no longer kills slow network operations and no longer
+  lets timeouts or a missing `git` binary escape its error contract (#1561).
+  The timeout is now configurable and defaults by subcommand (30 s for local
+  operations, 600 s for network/long-running ones: push, pull, fetch, clone,
+  rebase, merge, submodule). `subprocess.TimeoutExpired`, `FileNotFoundError`
+  (git not on PATH) and other `OSError`s are wrapped as `GitError` when
+  `check=True` and swallowed to `""` when `check=False`, matching the existing
+  `CalledProcessError` behaviour instead of propagating raw.
+- A failed `update_census_inventory` refresh no longer overwrites the last
+  usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
+  restoring the #423 disk-backed fallback). The function now reads the previous
+  snapshot, carries forward years whose listing failed (flagging them under a
+  new `stale` key so retained entries are not presented as newly fetched), and
+  when every requested listing fails while a usable snapshot exists it leaves
+  the file untouched and returns the previous contents with `failed=True`.
+  A refresh records `complete` (and `stale` when partial); readers of
+  `tiger[year]` / `genz[year]` are unaffected (those stay lists).
+- `CrosswalkUnavailable` is now importable without pandas (#2074/#2266). The
+  exception moved to a dependency-free leaf module
+  (`geo/crosswalk/_exceptions.py`) and `geo/crosswalk/__init__.py` loads the
+  heavy client/processor lazily (PEP 562), so a caller can
+  `except CrosswalkUnavailable` on a minimal install. A new core-marked guard
+  (`tests/test_2266_core_import_hygiene.py`) asserts a bare
+  `import siege_utilities` pulls no optional-extra dependency and that public
+  exception types import with the heavy extras blocked.
+- Default-provider resolution in `place_history` and the geo overlays
+  (`events`, `demographics`, `seats`, `urbanicity`) now degrades gracefully
+  instead of crashing (#1457). The default imports the optional Django-backed
+  provider from `siege_utilities.geo.django.providers`; when Django is installed
+  but not configured, importing that chain raises `ImproperlyConfigured` —
+  neither `ImportError` nor a narrow type the handlers caught — so it escaped
+  and crashed any call made without an explicit `provider=`. All five resolvers
+  now catch any provider-init failure (BaseException still propagates), log at
+  WARNING, and return `None`, which callers already handle. (Building the actual
+  Django providers is tracked separately as forward-plan feature #2312.)
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left

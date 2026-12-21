@@ -16,6 +16,19 @@ from typing import Any, Dict, Optional
 __all__ = ["matplotlib_heatmap"]
 
 
+def _relative_luminance(r: float, g: float, b: float) -> float:
+    """W3C relative luminance of an sRGB colour, matching seaborn (#2050).
+
+    Each channel is linearised from sRGB before the weighted sum. The previous
+    fallback summed the raw sRGB channels, so mid-range cells (e.g. the middle
+    of ``YlOrRd``) scored above the 0.408 threshold and got black annotation
+    text where seaborn — which linearises — uses white.
+    """
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+              for c in (r, g, b)]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
 def matplotlib_heatmap(
     ax: Any,
     data: Any,
@@ -75,7 +88,7 @@ def matplotlib_heatmap(
             if masked:
                 continue
             r, g, b, _ = mesh.cmap(mesh.norm(values[row, col]))
-            luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            luminance = _relative_luminance(r, g, b)
             ax.text(
                 col + 0.5, row + 0.5, format(raw[row, col], fmt),
                 ha="center", va="center",
