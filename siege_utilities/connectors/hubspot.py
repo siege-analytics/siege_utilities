@@ -943,20 +943,6 @@ class HubSpotConnector(_SecretRedactionMixin):
             f"attempts: {last_failure}"
         )
 
-    def _extract_error(self, resp: requests.Response) -> str | None:
-        """Value-redacted upstream detail for a failed response.
-
-        Value redaction runs on the full untruncated body before the 200-char
-        bound, so a long configured secret is removed in full rather than
-        having its tail cut (#1846 B2 D4). Fails closed when secret collection
-        is untrustworthy (#1846 B2 D5).
-        """
-        try:
-            body = resp.json()
-            if isinstance(body, dict):
-                raw = body.get("message", body.get("error", resp.text))
-            else:
-                raw = resp.text
-        except ValueError:
-            raw = resp.text
-        return self._safe_upstream_detail(raw)
+    # HubSpot error bodies use the default dict ``message``/``error`` shape, so
+    # the shared _SecretRedactionMixin._extract_error / _raw_error_detail apply
+    # unchanged (#2267). No per-connector override needed.
