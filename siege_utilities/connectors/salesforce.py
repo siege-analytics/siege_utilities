@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -766,17 +767,17 @@ class SalesforceConnector(_SecretRedactionMixin):
         before any upsert request (for a Bulk API upload, before the job is
         created).
 
-        Nested values differ by path. The Composite path sends JSON: inside a
-        nested dict an explicit ``None`` is sent as JSON null, and missing
-        list items are sent as null in place. A Bulk API upload is CSV
-        instead: a nested dict or list is written into its cell as Python
-        text, not JSON, so ``{"Ref__c": "a", "Other": None}`` becomes the cell
-        ``{'Ref__c': 'a', 'Other': None}`` and ``[1, None, float("nan")]``
-        becomes ``[1, None, None]``. Dates and timestamps are sent as ISO 8601
-        strings and numpy scalars as native Python values. A scalar that
-        strict JSON cannot encode, such as infinity or a ``Decimal``, is sent
-        as its string form (``"inf"``, ``"1.50"``) rather than raising, on
-        either path.
+        Nested values are sent as JSON on both paths. The Composite path sends
+        JSON directly; inside a nested dict an explicit ``None`` is sent as
+        JSON null, and missing list items are sent as null in place. A Bulk API
+        upload is CSV, and a nested dict or list is serialized into its cell as
+        JSON text matching the Composite path, so ``{"Ref__c": "a", "Other":
+        None}`` becomes the cell ``{"Ref__c": "a", "Other": null}`` and
+        ``[1, None, float("nan")]`` becomes ``[1, null, null]`` (#2120). Dates
+        and timestamps are sent as ISO 8601 strings and numpy scalars as native
+        Python values. A scalar that strict JSON cannot encode, such as
+        infinity or a ``Decimal``, is sent as its string form (``"inf"``,
+        ``"1.50"``) rather than raising, on either path.
 
         Args:
             object_type: Salesforce object API name.
@@ -1173,13 +1174,29 @@ class SalesforceConnector(_SecretRedactionMixin):
 
     @staticmethod
     def _dataframe_to_csv(df: pd.DataFrame) -> str:
-        """Convert a DataFrame to CSV string for Bulk API upload."""
+        """Convert a DataFrame to CSV string for Bulk API upload.
+
+        Nested dict/list values are serialized into their cell as JSON text
+        (``json.dumps(..., allow_nan=False)``), matching the values the
+        Composite path sends, so a nested value reaches Salesforce as JSON
+        (``null``, not the Python text ``None``) regardless of row count or
+        path (#2120). ``sanitize_record`` has already made every surviving
+        container strictly JSON-encodable (NaN/NaT normalized, non-JSON scalar
+        leaves stringified), so this serialization never raises. Plain scalars
+        keep their ``csv`` text form.
+        """
         buf = io.StringIO()
         writer = csv.DictWriter(buf, fieldnames=df.columns, lineterminator="\n")
         writer.writeheader()
         # Missing fields become empty CSV cells; avoid DataFrame reconstruction,
         # which could coerce the sanitized ISO strings back into Timestamps.
-        writer.writerows(sanitize_record(row) for row in df.to_dict(orient="records"))
+        for row in df.to_dict(orient="records"):
+            sanitized = sanitize_record(row)
+            writer.writerow({
+                key: json.dumps(value, allow_nan=False)
+                if isinstance(value, (dict, list)) else value
+                for key, value in sanitized.items()
+            })
         return buf.getvalue()
 
     def _composite_upsert(
