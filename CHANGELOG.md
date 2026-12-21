@@ -63,6 +63,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
+  state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
+  independent insertion/deletion regexes (it always returned 0/0 before);
+  `get_file_changes` reports renames/copies in a new `renamed` bucket (they were
+  silently dropped); a shared `resolve_base_branch` detects the real base
+  (explicit → remote `origin/HEAD` → first of main/master/develop) instead of
+  the hard-coded `main`, returning `None` (and a "BASE BRANCH UNKNOWN" report
+  status, `ahead`/`behind` of `None`) when none exists rather than a misleading
+  "READY FOR MERGE"; `categorize_commits` honours the conventional-commit type
+  prefix (with a word-boundary keyword fallback) so `docs: add …` is docs, not a
+  feature; and the imperative-mood check inspects the commit *description*'s
+  first word (with an `-ss` exception) instead of the type token, so a valid
+  `docs:`/`perf:` commit is no longer flagged and a real `feat: adds …` is.
 - `get_repository_status` / `get_file_status` now report detached HEAD,
   merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
   from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
