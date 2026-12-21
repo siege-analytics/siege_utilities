@@ -63,6 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
+  Migrations recorded in the tracking table but no longer present on disk were
+  reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
+  docstring promised to expose. A new `MigrationStatus.ORPHANED` is reported for
+  applied-but-missing-from-disk versions; `APPLIED` now means applied **and**
+  still on disk. `APPLIED`/`PENDING` reporting for a healthy tree is unchanged.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
