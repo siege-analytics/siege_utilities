@@ -30,6 +30,9 @@ _register([
     "SparkEngine",
     "PostGISEngine",
     "get_engine",
+    "register_engine",
+    "unregister_engine",
+    "available_engines",
 ], ".dataframe_engine")
 
 __all__ = list(_LAZY_IMPORTS.keys())
