@@ -39,45 +39,72 @@ These scripts are part of the expected contributor workflow and are maintained.
 ### Source guards
 
 `.github/workflows/ci.yml` runs every `scripts/check_*.py` guard except the
-local-only tools listed below. Most run in the `static guards` job; the others
-run in `test file hygiene`, `lint ratchet`, `notebook governance + pure
-execution`, the `test` job (`check_test_litter.py`) and `api, security and
-build` (`check_wheel_contents.py`).
+four local-only tools listed below. Blocking security/correctness guards run in
+the `static guards` job (a failure there fails `ci` and blocks a `publish-tag`
+release); advisory robustness guards run in the `static guards (advisory)` job,
+where each step is `continue-on-error` so a carried red is recorded but never
+blocks a release (#2214). The remaining guards run in `test file hygiene`,
+`lint ratchet`, `notebook governance + pure execution`, the `test` job
+(`check_test_litter.py`) and `api, security and build` / `publish-tag` build
+(`check_wheel_contents.py`).
+
+#### Coverage: every `check_*` script and where CI runs it
+
+| Script | CI job | Blocking? |
+|---|---|---|
+| `check_secret_literals.py` | `static guards` | yes |
+| `check_exception_contracts.py` | `static guards` | yes |
+| `check_unsafe_deserialization.py` | `static guards` | yes |
+| `check_no_stub_docstrings.py` | `static guards` | yes |
+| `check_subprocess_safety.py` | `static guards` | yes |
+| `check_atomic_writes.py` | `static guards` | yes |
+| `check_secure_writes.py` | `static guards` | yes |
+| `check_secret_repr.py` | `static guards` | yes |
+| `check_credential_urls.py` | `static guards` | yes |
+| `check_lazy_imports.py` | `static guards` | yes |
+| `check_unbounded_io.py` | `static guards (advisory)` | no (advisory) |
+| `check_error_path_coverage.py` | `static guards (advisory)` | no (advisory) |
+| `check_hollow_work.py --strict` | `static guards (advisory)` | no (advisory) |
+| `check_test_file_hygiene.py` | `test file hygiene` | yes |
+| `check_lint_ratchet_phase1.py` | `lint ratchet` | yes |
+| `check_lint_ratchet.py` | `lint ratchet` | yes |
+| `check_notebook_inventory.py` | `notebook governance + pure execution` | yes |
+| `check_notebook_capability_coverage.py` | `notebook governance + pure execution` | yes |
+| `check_test_litter.py` | `test` | yes |
+| `check_wheel_contents.py` | `api, security and build`, `publish-tag` build | yes |
+| `check_broad_except.py` | local-only (see below) | — |
+| `check_imports.py` | local-only (see below) | — |
+| `check_symbol_test_coverage.py` | local-only (see below) | — |
+| `check_social_review_fidelity.py` | local-only (see below) | — |
 
 ### Local-only tools
 
-CI does not run these. Each one is a report with no failing mode, duplicates
-a check that CI already runs, or does not yet pass on the tree.
+CI does not run these four. Each one duplicates a check CI already runs, is a
+report with no failing mode, or has its guarded behaviour exercised by the test
+suite — so wiring it into CI would add nothing enforceable (and a can't-fail
+advisory step is itself an anti-pattern, #1986).
 
 - `python scripts/check_broad_except.py`
   - Reports broad exception handlers without a reviewed entry. It delegates to
-    `check_exception_contracts.py`, which CI runs, using the same rules and
-    allow-list, so running it in CI as well would duplicate that step.
+    `check_exception_contracts.py`, which CI runs **hard-blocking** in `static
+    guards` using the same rules and allow-list; a broad-handler regression is
+    therefore already caught (and blocks) in CI. Running this too would
+    duplicate that step. (Exits 1 on findings, 0 clean.)
+- `python scripts/check_imports.py`
+  - Import diagnostic for `siege_utilities`: prints which modules fail to import
+    and why. `main()` has no `sys.exit`, so it **always exits 0** — it cannot
+    gate. Import integrity is enforced in CI by `check_lazy_imports` (`static
+    guards`), the `core-only` job's import, and the test suite.
 - `python scripts/check_symbol_test_coverage.py`
   - Per-symbol test and docstring coverage report (`--markdown`, `--json`,
-    `--csv`). It always exits 0.
+    `--csv`). **Always exits 0** by design (a report, not a ratchet); wiring it
+    would be a can't-fail advisory step.
 - `python scripts/check_social_review_fidelity.py`
-  - Fidelity oracle for the offline social report against PR #1812's reviewed
-    baseline. Run it with the repository on `PYTHONPATH`.
-    `tests/test_1812_fidelity_oracle.py` loads it, so CI covers it through the
-    test suite.
-- `python scripts/check_imports.py`
-  - Import diagnostic for `siege_utilities`. It prints what fails to import and
-    why.
-- `python scripts/check_hollow_work.py --strict`
-  - Reports TODO/FIXME/HACK/XXX markers and `raise NotImplementedError`
-    without a ticket reference, pass-only function bodies and tautology
-    asserts (writing-code:19). Without `--strict` it always exits 0. It is not
-    in CI yet because it reports 3 findings on develop (`c303621d`), all
-    intentional `NotImplementedError` refusals whose ticket is not on the
-    raise line or the 5 lines above it:
-    - `siege_utilities/engines/dataframe_engine.py:2246`: Spark DataFrame
-      pairwise distance (#1353);
-    - `siege_utilities/engines/dataframe_engine.py:2448`: `SparkEngine.nearest`
-      with `crs` (added in PR #1852);
-    - `siege_utilities/reference/sample_data.py:297`: declared but
-      unimplemented sample datasets (#1360, cited in the message two lines
-      below the raise).
+  - Fidelity oracle comparing the current social modules against PR #1812's
+    reviewed baseline. Run with the repository on `PYTHONPATH`. Its guarded
+    behaviour runs in CI via `tests/test_1812_fidelity_oracle.py`
+    (`test_unmutated_audit_is_green` executes the real `audit()` against the
+    current modules), so the regression it protects against already fails CI.
 
 ## Experimental / One-off Scripts
 

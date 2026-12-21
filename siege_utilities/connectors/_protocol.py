@@ -22,10 +22,13 @@ from dataclasses import InitVar, dataclass, field
 from dataclasses import fields as _dataclass_fields
 from datetime import date, datetime
 from collections.abc import Callable
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:  # annotation-only; avoids a runtime import of requests here
+    import requests
 
 from siege_utilities.core._http import _MIN_SECRET_VALUE_LEN, _SECRET_HEADERS, redact_secrets
 
@@ -397,6 +400,35 @@ class _SecretRedactionMixin:
             return None
         detail = self._safe_upstream_detail(str(value))
         return "[REDACTED]" if detail is None else detail
+
+    def _extract_error(self, resp: requests.Response) -> str | None:
+        """Value-redacted upstream detail for a failed HTTP response, or None.
+
+        Shared across connectors (#2267) so the redaction step cannot be
+        forgotten: the per-API JSON body → raw-text navigation is the only
+        variable part (overridable via :meth:`_raw_error_detail`); the result
+        is ALWAYS funnelled through :meth:`_safe_upstream_detail`, which value-
+        redacts the full text before the length bound and fails closed to
+        ``None`` when secret collection is untrustworthy (#1846 B2 D3/D4/D5).
+        """
+        try:
+            body = resp.json()
+        except ValueError:
+            return self._safe_upstream_detail(resp.text)
+        return self._safe_upstream_detail(self._raw_error_detail(body, resp))
+
+    def _raw_error_detail(self, body: object, resp: requests.Response) -> object:
+        """Navigate a parsed JSON error body to the upstream message text.
+
+        Default shape: a dict's ``message`` (then ``error``) field, else the
+        raw response text. Connectors whose API nests the message differently
+        override this hook only; the redaction funnel in :meth:`_extract_error`
+        stays shared. The return value is redacted by the caller and MUST NOT
+        be raised or logged directly.
+        """
+        if isinstance(body, dict):
+            return body.get("message", body.get("error", resp.text))
+        return resp.text
 
     # -- Public-edge redaction boundary (#1846 R-1846-5/6) -------------------
     # One runtime boundary enforced here, not site by site: every public
