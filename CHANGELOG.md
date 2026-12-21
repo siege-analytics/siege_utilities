@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locks the funnel shared and verifies override output is still value-redacted.
   (Extending this enforced redaction boundary to the data-side connectors —
   Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
+### Added
+
+- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
+  default is unchanged — a non-empty destination's backup
+  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
+  backup only after the new output has been promoted and verified; a failed or
+  refused promotion still restores it (the flag never leaves the destination
+  missing), and a removal failure keeps the published output and logs the
+  retained backup path instead of raising.
 ## [9.0.0] - 2026-12-19
 
 ### Breaking changes for 9.0.0
@@ -36,6 +45,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `batch_retrieve_ga_data` no longer aborts the whole batch when one account's
+  GA4 report is incomplete (#2136). `get_ga4_data` raised a bare `RuntimeError`
+  when pagination hit an empty page before the advertised row count; the batch's
+  per-account handler did not catch it, so it propagated out — earlier accounts
+  had written their output files but the caller got no summary for them, and
+  later accounts were never processed. The incomplete report is now a dedicated
+  `IncompleteReportError` (a subclass of `RuntimeError`, so callers that catch
+  `RuntimeError` are unaffected), caught per account, recorded in `errors`, and
+  the batch continues (option a). The handler is not widened to a broad
+  `except`; only this specific class is added.
+
+- `DataFrameEngine`/`DuckDBEngine` spatial reads no longer break on DuckDB 2.0
+  (#2196). `_materialize_geometry_wkb` read a geometry column's CRS with
+  `con.sql(...).fetchone()`, but DuckDB 2.0 removed `Relation.fetchone()`, so
+  every CRS-qualified read raised `AttributeError` once the duckdb cap was
+  lifted to allow `>=2.0`. The lookup now uses `con.sql(...).fetchall()[0][0]`,
+  which exists on both 1.x and `>=2.0` and leaves no unfinished result on the
+  shared connection. A source guard keeps any `con.sql(...).fetchone()` from
+  returning even under the pinned (`<2.0`) stack. The duckdb pin itself is
+  unchanged.
 - `CensusCatalog` tables now carry their geography availability, so
   `tables_for_geography()` / `geography_for_table()` return results instead of
   always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
@@ -104,6 +133,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING:** `SalesforceConnector.upsert_records` Bulk API path now writes
+  nested dict/list cell values as **JSON text** instead of Python repr (#2120).
+  Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
+  sent JSON while the Bulk path (>2000 rows or `force_bulk=True`) wrote Python
+  text (`{'Ref__c': 'a', 'Other': None}`, `[1, None, None]`), which is not JSON
+  and whose missing values read as the text `None`, not `null`. A nested value
+  now reaches Salesforce as JSON (`{"Ref__c": "a", "Other": null}`,
+  `[1, null, null]`) on both paths, so the field receives the same bytes
+  regardless of how many rows were in the call. Callers that relied on the
+  Python-text form in a Bulk CSV cell must now read JSON. Plain scalar cells are
+  unchanged.
 - **BREAKING:** `convert_spatial_format(gdf, "wkb", ...)` now writes
   **GeoParquet** (OGC Well-Known Binary geometry in a standard container, CRS
   preserved in the file's `geo` metadata) instead of a pandas **pickle** named
