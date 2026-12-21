@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ConfigurationMigrator.migrate_all_configurations` / `backup_and_migrate` now
+  actually persist the profiles they migrate (#1531). They previously built the
+  `UserProfile`/`ClientProfile` objects, discarded them, and still reported
+  `migrated: True` — writing nothing to `new_config_dir`. Each migrated profile
+  is now dumped to YAML (`user_profile.yaml`, `clients/<code>.yaml`) with an
+  atomic temp-file + replace, and `migrated` is set only after the write
+  succeeds (a write failure is recorded as an error). Dry-run still writes
+  nothing; a profile that fails to parse is still an error, not migrated.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
