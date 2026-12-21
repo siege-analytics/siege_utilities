@@ -1584,23 +1584,16 @@ class SalesforceConnector(_SecretRedactionMixin):
             f"attempts: {last_failure}"
         )
 
-    def _extract_error(self, resp: requests.Response) -> str | None:
-        """Suppression-aware upstream detail for a failed response, or None.
+    def _raw_error_detail(self, body: object, resp: requests.Response) -> object:
+        """Salesforce returns a LIST of error objects; take the first message.
 
-        D3 applies to all credential-bearing diagnostics (#1846 R-1846): when a
-        configured credential is too short to redact by value, or collection
-        failed, this returns None and the caller emits trusted constants only.
-        Otherwise the full body is value-redacted before the 200-char bound so a
-        long configured secret is removed in full (#1846 B2 D4).
+        Overrides only the body→text navigation; the shared
+        _SecretRedactionMixin._extract_error funnels the result through
+        _safe_upstream_detail, so value redaction and D3/D4 fail-closed
+        behaviour are identical to the other connectors (#1846, #2267).
         """
-        try:
-            body = resp.json()
-            if isinstance(body, list) and body:
-                raw = body[0].get("message", str(body))
-            elif isinstance(body, dict):
-                raw = body.get("message", body.get("error", resp.text))
-            else:
-                raw = resp.text
-        except ValueError:
-            raw = resp.text
-        return self._safe_upstream_detail(raw)
+        if isinstance(body, list) and body:
+            return body[0].get("message", str(body))
+        if isinstance(body, dict):
+            return body.get("message", body.get("error", resp.text))
+        return resp.text
