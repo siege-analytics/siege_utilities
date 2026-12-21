@@ -63,6 +63,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `InterventionMapper` no longer blends unrelated outcomes or silently resolves
+  conflicting rules (#1511). `effectiveness()` now groups by
+  `(signal, action, overridden)` instead of by action alone — so a rule's
+  effectiveness is not pooled with human overrides or with a different signal
+  that shares the same action (`EffectivenessReport` gains `signal` and
+  `overridden` fields). And the constructor now emits a `UserWarning` when two
+  rules share a signal at equal priority with different actions (previously the
+  input order won silently); distinct priorities and identical actions stay
+  silent.
 - `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
   Migrations recorded in the tracking table but no longer present on disk were
   reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
