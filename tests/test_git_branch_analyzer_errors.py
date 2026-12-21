@@ -53,18 +53,21 @@ def test_analyze_branch_status_rejects_non_git_dir(tmp_path):
 
 
 @requires_git
-def test_analyze_branch_status_degrades_when_main_missing(repo_without_main):
-    # main...HEAD fails -> the except (GitError, RuntimeError) handler runs
-    # and ahead/behind fall back to "0".
+def test_analyze_branch_status_reports_unknown_when_no_base(repo_without_main):
+    # No main/master/develop and no remote -> no base branch can be resolved,
+    # so ahead/behind are None (NOT "0", which would read as "fully merged" and
+    # drive a bogus "READY FOR MERGE", #1575). The error path is still covered
+    # by test_analyze_branch_status_rejects_non_git_dir.
     status = analyze_branch_status(str(repo_without_main))
-    assert status["ahead"] == "0"
-    assert status["behind"] == "0"
+    assert status["ahead"] is None
+    assert status["behind"] is None
+    assert status["base_branch"] is None
     assert status["branch"] == "work"
 
 
 @requires_git
-def test_get_file_changes_degrades_when_main_missing(repo_without_main):
-    # diff main...HEAD fails -> the except handler returns empty buckets
-    # rather than propagating the GitError.
+def test_get_file_changes_empty_when_no_base(repo_without_main):
+    # No base branch resolvable -> empty buckets (including the renamed bucket)
+    # rather than propagating a GitError.
     changes = get_file_changes(str(repo_without_main))
-    assert changes == {"added": [], "modified": [], "deleted": []}
+    assert changes == {"added": [], "modified": [], "deleted": [], "renamed": []}
