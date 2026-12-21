@@ -15,8 +15,6 @@ repo is never touched.
 """
 import subprocess
 
-import pytest
-
 from siege_utilities.git.git_status import (
     get_repository_status,
     get_file_status,
