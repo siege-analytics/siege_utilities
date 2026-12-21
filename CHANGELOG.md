@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pinned the chart-facade 64-bit range guard against a surviving mutant (#2024
+  item 1): `_fits_int64`'s per-value clause was untested because every existing
+  witness also had an out-of-range total, so dropping the per-value check (or
+  either bound) still passed. Added witnesses whose total fits but a single
+  value does not (`[2**63, -1]`, `[5, -(2**63) - 1]`), which a sum-only check
+  would wrongly keep as ints. Also assert the "too large to draw" error chains
+  its underlying `OverflowError` (#2024 item 3). Test-only; no library change.
 - `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
   which dashboard panel (#2081). The two-chart check previously asserted only
   that each half held some series-coloured pixels, so a legend swatch alone, the
