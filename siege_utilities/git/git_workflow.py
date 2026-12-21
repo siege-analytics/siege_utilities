@@ -140,9 +140,23 @@ def enforce_commit_conventions(commit_message: str) -> Dict[str, Union[bool, str
     if commit_message.lower().startswith('update') or commit_message.lower().startswith('change'):
         issues.append("Use specific conventional prefixes instead of generic words")
 
-    # Check for imperative mood
-    first_word = commit_message.split(':')[0].split('(')[-1] if ':' in commit_message else ""
-    if first_word and first_word.endswith('s'):  # Simple check for imperative vs present tense
+    # Check for imperative mood on the DESCRIPTION's first word, not the type.
+    # The old code inspected the type token, so a valid "docs:"/"perf:" commit
+    # (type ends in 's') was flagged while a real "feat: adds ..." slipped
+    # through (#1575).
+    if is_conventional:
+        description = commit_message.split(':', 1)[1].strip()
+    else:
+        description = commit_message
+    desc_words = description.split()
+    first_word = desc_words[0] if desc_words else ""
+    # "ss" endings (e.g. "process", "address") are imperative verbs, not a
+    # present-tense "-s"; only a single trailing 's' signals "adds"/"fixes".
+    if (
+        first_word
+        and first_word.lower().endswith('s')
+        and not first_word.lower().endswith('ss')
+    ):
         issues.append("Use imperative mood (e.g., 'add' not 'adds')")
 
     is_valid = len(issues) == 0

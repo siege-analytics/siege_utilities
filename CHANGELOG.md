@@ -71,6 +71,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   atomic temp-file + replace, and `migrated` is set only after the write
   succeeds (a write failure is recorded as an error). Dry-run still writes
   nothing; a profile that fails to parse is still an error, not migrated.
+- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
+  accept real identity role names and reject a doubled port (#1606). The `user`
+  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
+  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
+  shell metacharacters; and the `host` allow-list no longer accepts an embedded
+  `:port` (the builders append the port themselves, so `host:port` previously
+  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
+  via the `port` argument instead.
+- `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
+  state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
+  independent insertion/deletion regexes (it always returned 0/0 before);
+  `get_file_changes` reports renames/copies in a new `renamed` bucket (they were
+  silently dropped); a shared `resolve_base_branch` detects the real base
+  (explicit → remote `origin/HEAD` → first of main/master/develop) instead of
+  the hard-coded `main`, returning `None` (and a "BASE BRANCH UNKNOWN" report
+  status, `ahead`/`behind` of `None`) when none exists rather than a misleading
+  "READY FOR MERGE"; `categorize_commits` honours the conventional-commit type
+  prefix (with a word-boundary keyword fallback) so `docs: add …` is docs, not a
+  feature; and the imperative-mood check inspects the commit *description*'s
+  first word (with an `-ss` exception) instead of the type token, so a valid
+  `docs:`/`perf:` commit is no longer flagged and a real `feat: adds …` is.
+- `get_repository_status` / `get_file_status` now report detached HEAD,
+  merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
+  from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
+  check never matched); unmerged (conflict) and typechange entries are no
+  longer silently counted as nothing — a new `conflicted_files` count is folded
+  into `total_changes` / `working_directory_clean`; and `get_file_status`
+  classifies the index and worktree columns independently so an `MM` file
+  appears in both `staged` and `unstaged`, deletions populate the (previously
+  always-empty) `deleted` bucket, and conflicts populate a new `conflicted`
+  bucket.
+- Git input validation no longer rejects ordinary input (#1580). Because every
+  git command runs as an argv list with `cwd=` and no shell,
+  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
+  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
+  are rejected — and `validate_repo_path` accepts parent-relative paths and
+  expands a leading `~` instead of routing through the sandbox traversal guard,
+  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
+- `run_git_command` no longer kills slow network operations and no longer
+  lets timeouts or a missing `git` binary escape its error contract (#1561).
+  The timeout is now configurable and defaults by subcommand (30 s for local
+  operations, 600 s for network/long-running ones: push, pull, fetch, clone,
+  rebase, merge, submodule). `subprocess.TimeoutExpired`, `FileNotFoundError`
+  (git not on PATH) and other `OSError`s are wrapped as `GitError` when
+  `check=True` and swallowed to `""` when `check=False`, matching the existing
+  `CalledProcessError` behaviour instead of propagating raw.
+- A failed `update_census_inventory` refresh no longer overwrites the last
+  usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
+  restoring the #423 disk-backed fallback). The function now reads the previous
+  snapshot, carries forward years whose listing failed (flagging them under a
+  new `stale` key so retained entries are not presented as newly fetched), and
+  when every requested listing fails while a usable snapshot exists it leaves
+  the file untouched and returns the previous contents with `failed=True`.
+  A refresh records `complete` (and `stale` when partial); readers of
+  `tiger[year]` / `genz[year]` are unaffected (those stay lists).
+- `CrosswalkUnavailable` is now importable without pandas (#2074/#2266). The
+  exception moved to a dependency-free leaf module
+  (`geo/crosswalk/_exceptions.py`) and `geo/crosswalk/__init__.py` loads the
+  heavy client/processor lazily (PEP 562), so a caller can
+  `except CrosswalkUnavailable` on a minimal install. A new core-marked guard
+  (`tests/test_2266_core_import_hygiene.py`) asserts a bare
+  `import siege_utilities` pulls no optional-extra dependency and that public
+  exception types import with the heavy extras blocked.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
