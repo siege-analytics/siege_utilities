@@ -558,9 +558,35 @@ class SalesforceConnector(_SecretRedactionMixin):
         if not records:
             self._log.warning("soql(): query returned 0 records")
             return pd.DataFrame()
-        keys = [k for k in records[0].keys() if k != "attributes"]
-        cleaned = [{k: rec.get(k) for k in keys} for rec in records]
+        # Flatten parent-relationship objects to dotted columns so a selected
+        # relationship field (e.g. Account.Name) comes back as the value under
+        # an "Account.Name" column, not a nested dict under "Account"; and let
+        # the DataFrame union every record's columns, so a field absent from the
+        # first record (null/omitted there) is not dropped (#2095 c).
+        cleaned = [self._flatten_query_record(rec) for rec in records]
         return pd.DataFrame(cleaned)
+
+    @staticmethod
+    def _flatten_query_record(record: dict[str, Any]) -> dict[str, Any]:
+        """Flatten a SOQL record's parent-relationship objects to dotted keys.
+
+        ``attributes`` metadata is dropped at every level. A nested value is
+        treated as a parent relationship (and recursed with a dotted prefix)
+        only when it is a dict carrying ``attributes`` -- the Salesforce shape
+        for ``Account.Name``. Child sub-query results (dicts with ``records`` /
+        ``totalSize``) and scalar values, including ``None``, are kept as-is,
+        so a child relationship is not mangled into dotted columns.
+        """
+        flat: dict[str, Any] = {}
+        for key, value in record.items():
+            if key == "attributes":
+                continue
+            if isinstance(value, dict) and "attributes" in value:
+                for nested_key, nested_value in SalesforceConnector._flatten_query_record(value).items():
+                    flat[f"{key}.{nested_key}"] = nested_value
+            else:
+                flat[key] = value
+        return flat
 
     # ------------------------------------------------------------------
     # CRM model mapping helpers
@@ -761,20 +787,30 @@ class SalesforceConnector(_SecretRedactionMixin):
             progress_callback: Optional ``(status, processed, total)`` callback.
 
         Returns:
-            :class:`UpsertResult` with per-record outcome.
+            :class:`UpsertResult` with per-record outcome. On the Composite
+            path, if a batch fails mid-run, the batches already written are
+            kept (their ids in ``created_ids`` / ``updated_ids`` and counted in
+            ``success_count``) and every row not sent -- the failing batch and
+            any batch after it -- is recorded in ``errors`` and counted in
+            ``failure_count``, so the result shows exactly what landed and is
+            resumable instead of discarding the completed batches (#2095).
 
         Raises:
-            ConnectorAuthError: the session expired; raised for the whole
-                call.
-            ConnectorRateLimitError: an API rate limit was hit; raised for the
-                whole call.
+            ConnectorAuthError: the session expired; on the Bulk path, raised
+                for the whole call. (On the Composite path a mid-run auth
+                failure instead marks the unsent rows failed in the returned
+                UpsertResult; see Returns, #2095.)
+            ConnectorRateLimitError: an API rate limit was hit; on the Bulk
+                path, raised for the whole call. (Composite: unsent rows are
+                returned as failures, as above.)
             ConnectorError: before any upsert request, a nested dict value is
                 a missing pandas/numpy value, or a record holds an unsupported
                 container, an invalid JSON key, a circular reference or
-                nesting too deep to encode. Also any other failed request: an
-                HTTP error on a Composite batch (for example 400 or 500) or a
-                failed step of a Bulk job raises for the whole call, and the
-                results of earlier batches are not returned.
+                nesting too deep to encode. Also an HTTP error on a Bulk job:
+                a failed step of a Bulk job raises for the whole call. On the
+                Composite path a mid-run HTTP or transport failure does not
+                raise -- the batches already written are kept and the unsent
+                rows are returned as failures (see Returns, #2095).
         """
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame, nothing to upsert", object_type)
@@ -824,10 +860,46 @@ class SalesforceConnector(_SecretRedactionMixin):
                 "upsert_records(%s): batch %d/%d (%d records)",
                 object_type, batch_idx + 1, len(batches), len(batch),
             )
-            result = self._composite_upsert(
-                object_type, batch, match_field,
-                base_index=batch_idx * self.COMPOSITE_BATCH_SIZE,
-            )
+            try:
+                result = self._composite_upsert(
+                    object_type, batch, match_field,
+                    base_index=batch_idx * self.COMPOSITE_BATCH_SIZE,
+                )
+            except ConnectorError as exc:
+                # A mid-run failure (session expiry -> ConnectorAuthError, a 429
+                # -> ConnectorRateLimitError, or a transport error exhausting
+                # retries -> ConnectorError) must NOT discard the batches already
+                # written in Salesforce (#2095 b). Keep the completed batches'
+                # created/updated ids and per-record errors, and report every
+                # row not sent -- the failing batch and all batches after it --
+                # as failures in the RETURNED UpsertResult, so the caller sees
+                # exactly what landed (success_count + ids) and what did not
+                # (failure_count + errors) and can retry the unsent rows.
+                #
+                # Returning rather than attaching the partial to the raised
+                # exception is deliberate: the connector's public-edge secret
+                # boundary rebuilds a raised exception from a sanitized message
+                # and never copies attributes back, so a partial could not ride
+                # out on the exception (issue option b, "reported as failed in a
+                # returned UpsertResult"). The synthetic error names only the
+                # failure's class (a trusted constant), never an interpolated
+                # value (R-1846).
+                reason = (
+                    f"batch not sent: upsert aborted by {type(exc).__name__} "
+                    f"on batch {batch_idx + 1} of {len(batches)}"
+                )
+                index = batch_idx * self.COMPOSITE_BATCH_SIZE
+                for unsent_batch in batches[batch_idx:]:
+                    for _ in unsent_batch:
+                        all_errors.append(UpsertError(record_index=index, message=reason))
+                        total_failure += 1
+                        index += 1
+                self._log.warning(
+                    "upsert_records(%s): batch %d/%d failed; %d earlier rows kept, "
+                    "remaining rows reported as failed",
+                    object_type, batch_idx + 1, len(batches), total_success,
+                )
+                break
             total_success += result.success_count
             total_failure += result.failure_count
             all_created.extend(result.created_ids)
@@ -1512,23 +1584,16 @@ class SalesforceConnector(_SecretRedactionMixin):
             f"attempts: {last_failure}"
         )
 
-    def _extract_error(self, resp: requests.Response) -> str | None:
-        """Suppression-aware upstream detail for a failed response, or None.
+    def _raw_error_detail(self, body: object, resp: requests.Response) -> object:
+        """Salesforce returns a LIST of error objects; take the first message.
 
-        D3 applies to all credential-bearing diagnostics (#1846 R-1846): when a
-        configured credential is too short to redact by value, or collection
-        failed, this returns None and the caller emits trusted constants only.
-        Otherwise the full body is value-redacted before the 200-char bound so a
-        long configured secret is removed in full (#1846 B2 D4).
+        Overrides only the body→text navigation; the shared
+        _SecretRedactionMixin._extract_error funnels the result through
+        _safe_upstream_detail, so value redaction and D3/D4 fail-closed
+        behaviour are identical to the other connectors (#1846, #2267).
         """
-        try:
-            body = resp.json()
-            if isinstance(body, list) and body:
-                raw = body[0].get("message", str(body))
-            elif isinstance(body, dict):
-                raw = body.get("message", body.get("error", resp.text))
-            else:
-                raw = resp.text
-        except ValueError:
-            raw = resp.text
-        return self._safe_upstream_detail(raw)
+        if isinstance(body, list) and body:
+            return body[0].get("message", str(body))
+        if isinstance(body, dict):
+            return body.get("message", body.get("error", resp.text))
+        return resp.text
