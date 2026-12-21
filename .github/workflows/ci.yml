@@ -15,6 +15,11 @@ on:
     branches: [ main, develop ]
   merge_group:
     types: [ checks_requested ]
+  # Nightly canary for the next in-development CPython (#2311 follow-up): the
+  # schedule trigger only fires the schedule-gated test-canary job below; it
+  # never runs the per-PR gate, so it adds no PR/merge load.
+  schedule:
+    - cron: '0 7 * * *'
   # publish-tag.yml calls this workflow on a v* tag and publishes only if it
   # passes. Publishing a GitHub release no longer triggers CI or an upload
   # (#1419).
@@ -30,6 +35,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Compute the Python matrix for the `test` job. Pull requests run only the
+  # required interpreters (3.11/3.12/3.13) to keep per-PR load low; pushes to
+  # the integration branches, the merge queue, and PRs labelled `ci-heavy` also
+  # run the allowed-fail 3.14/3.15 legs (#2311 follow-up). This is the
+  # per-PR-load reduction that keeps the hosted-runner allocation from
+  # starving during a busy drain.
+  setup:
+    runs-on: ubuntu-24.04
+    name: "setup (matrix)"
+    outputs:
+      pythons: ${{ steps.pick.outputs.pythons }}
+    steps:
+      - id: pick
+        run: |
+          echo 'pythons=${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-heavy')) && '["3.11","3.12","3.13"]' || '["3.11","3.12","3.13","3.14","3.15"]' }}' >> "$GITHUB_OUTPUT"
+
   static-guards:
     runs-on: ubuntu-24.04
     name: "static guards"
@@ -161,6 +182,10 @@ jobs:
   notebook-governance:
     runs-on: ubuntu-24.04
     name: "notebook governance + pure execution"
+    # Heavy leg (per-matrix notebook execution): run on the integration
+    # branches / merge queue / schedule, and on a PR only when labelled
+    # `ci-heavy`. The push-to-develop run is the backstop (#2311 follow-up).
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-heavy') }}
     # E2E notebooks verified green on 3.13 and 3.14 in #1365. A 3.11 or 3.13
     # failure fails the workflow run; 3.14 is continue-on-error while its
     # recently released native stack stabilizes, mirroring the `test` job.
@@ -281,14 +306,18 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
+    needs: setup
     # The develop ruleset requires test (3.11) and test (3.12); only those two
     # block the merge queue (#1986). A 3.13 failure fails the workflow run but
-    # is not a required check. 3.14 is continue-on-error while its recently
-    # released native stack (numba / apache-sedona / pyspark wheels) stabilizes.
-    continue-on-error: ${{ matrix.python-version == '3.14' }}
+    # is not a required check. 3.14/3.15 are continue-on-error while their
+    # recently released native stacks (numba / apache-sedona / pyspark wheels)
+    # stabilize, and only run off-PR or on a `ci-heavy`-labelled PR (the matrix
+    # comes from the setup job).
+    continue-on-error: ${{ matrix.python-version == '3.14' || matrix.python-version == '3.15' }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ${{ fromJSON(needs.setup.outputs.pythons) }}
 
     steps:
     - uses: actions/checkout@v4
@@ -380,6 +409,10 @@ jobs:
   test-postgis:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Heavy leg (spins a PostGIS service): run off-PR / merge-queue / schedule,
+    # and on a PR only when labelled `ci-heavy`; push-to-develop is the
+    # backstop (#2311 follow-up).
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-heavy') }}
     services:
       postgis:
         image: postgis/postgis:16-3.4
@@ -883,3 +916,24 @@ jobs:
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./docs/build/html
+
+  test-canary:
+    runs-on: ubuntu-24.04
+    name: "nightly canary (3.16-dev, allowed-fail)"
+    # Early-warning only for the next in-development CPython. Schedule-gated so
+    # it never runs on a PR / push / merge-queue; continue-on-error so a
+    # 3.16-dev break — or an unavailable prerelease toolchain — is a visible
+    # red on the nightly run but never pages or blocks a release (#2311).
+    if: ${{ github.event_name == 'schedule' }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.16-dev"
+          allow-prereleases: true
+      - name: Core install + import smoke on 3.16-dev
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          python -c "import siege_utilities; print('import OK', siege_utilities.__version__)"
