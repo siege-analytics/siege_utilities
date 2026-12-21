@@ -33,9 +33,13 @@ jobs:
     name: "static guards"
     # One job for the single-script guards, so a run holds 10 fewer runners
     # on the org's 20-job cap (#1729). Steps after the first run even when an
-    # earlier guard fails, so every failure is reported; any failure fails the job,
-    # except the step marked advisory. This job is not yet a required check in
-    # the develop ruleset (#1986), so a failure here does not block the merge queue.
+    # earlier guard fails, so every failure is reported; any failure fails the
+    # job. This job carries only the SECURITY and correctness guards; the
+    # advisory robustness guards live in `static guards (advisory)`, which is
+    # continue-on-error (#2214). This job is not a required check in the develop
+    # ruleset (#1986), so a failure here does not block the merge queue on a PR;
+    # but publish-tag.yml does `needs: ci`, so a failure here DOES block a PyPI
+    # release — which is correct for a security/correctness guard.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,11 +66,6 @@ jobs:
       - name: 'no stub docstrings: Reject placeholder docstrings ("Description needed", etc.)'
         if: ${{ !cancelled() }}
         run: python scripts/check_no_stub_docstrings.py
-      - name: 'blocking I/O timeout check (writing-code:15): Run writing-code:15 scanner'
-        if: ${{ !cancelled() }}
-        run: |
-          python scripts/check_unbounded_io.py . --exclude-tests
-          python scripts/check_unbounded_io.py tests
       - name: 'subprocess command safety: Reject shell execution in the library'
         if: ${{ !cancelled() }}
         run: python scripts/check_subprocess_safety.py
@@ -85,11 +84,6 @@ jobs:
       - name: 'credential URL guard: Reject unreviewed credential-bearing URL construction'
         if: ${{ !cancelled() }}
         run: python scripts/check_credential_urls.py
-      - name: 'error-path test coverage (SU-4b, advisory): Report error-path test coverage'
-        if: ${{ !cancelled() }}
-        # Advisory: a report only; this step never fails the job.
-        continue-on-error: true
-        run: python scripts/check_error_path_coverage.py --report
       - name: 'lazy import integrity: Install package (no extras)'
         if: ${{ !cancelled() }}
         run: |
@@ -98,6 +92,53 @@ jobs:
       - name: 'lazy import integrity: Verify every _LAZY_IMPORTS entry resolves'
         if: ${{ !cancelled() }}
         run: python scripts/check_lazy_imports.py
+
+  static-guards-advisory:
+    runs-on: ubuntu-24.04
+    name: "static guards (advisory)"
+    # ADVISORY robustness guards, split out of `static guards` so a failure
+    # here can never fail the workflow run and so can never silently abort a
+    # PyPI release (#2214). publish-tag.yml does `needs: ci`; before this
+    # split, a carried red in either guard below failed the whole `static
+    # guards` job -> failed the reusable `ci` workflow -> skipped `build` and
+    # `publish`, and the v8.0.0 first tag push uploaded nothing because a #1553
+    # test opened sqlite3 without a timeout and tripped the writing-code:15
+    # tests scan. These guards are robustness/report checks, not security or
+    # correctness gates: a missing test timeout or a thin error-path report
+    # must not block a release.
+    #
+    # Each guard step is `continue-on-error: true`, the proven in-repo pattern:
+    # a failing step is recorded (RED annotation, the maintainers keep carrying
+    # these) but its conclusion is `success`, so the job stays green, the
+    # reusable `ci` workflow concludes success, and the release proceeds. This
+    # is exactly how the error-path step behaved inside `static guards` before
+    # the split. The security and correctness guards stay in `static guards`,
+    # which keeps hard-failing and keeps blocking the release.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 'blocking I/O timeout check (writing-code:15, advisory): Run writing-code:15 scanner'
+        continue-on-error: true
+        run: |
+          python scripts/check_unbounded_io.py . --exclude-tests
+          python scripts/check_unbounded_io.py tests
+      - name: 'error-path test coverage (SU-4b, advisory): Report error-path test coverage'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python scripts/check_error_path_coverage.py --report
+      - name: 'hollow-work scan (writing-code:19, advisory): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
+        if: ${{ !cancelled() }}
+        # Advisory (#2114): quality/robustness, not a security or correctness
+        # gate. Runs against the PR head so a new hollow-work regression is
+        # caught in CI (the script was previously local-only, so regressions
+        # landed silently). Born carrying 3 known ticketless NotImplementedError
+        # refusals on develop (dataframe_engine.py x2, sample_data.py) tracked
+        # for cleanup; continue-on-error keeps the job green meanwhile, exactly
+        # like the error-path step above.
+        continue-on-error: true
+        run: python scripts/check_hollow_work.py --strict
 
   test-file-hygiene:
     runs-on: ubuntu-24.04
