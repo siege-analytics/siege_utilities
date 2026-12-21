@@ -18,8 +18,6 @@ Every test builds a throw-away repo under tmp_path.
 """
 import subprocess
 
-import pytest
-
 from siege_utilities.git.branch_analyzer import (
     analyze_branch_status,
     get_file_changes,
