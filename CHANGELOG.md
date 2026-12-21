@@ -63,6 +63,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
+  no longer flakes on an unrelated `ResourceWarning` captured during its block
+  (#2032). It asserted the full captured-warning list by exact equality, so an
+  unclosed-SQLite `ResourceWarning` finalized by GC during the call could fail
+  it (seen once on Python 3.14). The assertion is now scoped to the warnings
+  the test is responsible for — the non-request `UserWarning` passes through,
+  and the only surviving `InsecureRequestWarning` is the post-call one — which
+  still proves "suppresses only opt-in request warnings" while ignoring
+  unrelated warning categories.
 - CRM upsert results now point to the right rows, and the Salesforce Bulk
   timeout is configurable and aborts its job (#1438). HubSpot per-record errors
   map to the real input row via the response `context` (they all reported the
