@@ -171,7 +171,18 @@ def test_discovery_suppresses_only_opt_in_request_warnings(
         warnings.warn("Unverified HTTPS request elsewhere", InsecureRequestWarning)
 
     assert calls == [True, False]
-    assert [(str(w.message), w.category) for w in captured] == [
-        ("Unrelated warning", UserWarning),
-        ("Unverified HTTPS request elsewhere", InsecureRequestWarning),
+    captured_pairs = [(str(w.message), w.category) for w in captured]
+    # Assert only the warnings this test is responsible for, so an unrelated
+    # warning finalized by GC during the block — e.g. a ResourceWarning for an
+    # earlier test's unclosed SQLite connection (#2032) — cannot fail it.
+    # A non-request warning raised inside discovery is NOT suppressed:
+    assert ("Unrelated warning", UserWarning) in captured_pairs
+    # The opt-in request warning raised INSIDE discovery is suppressed, while
+    # the one raised AFTER the call (suppression lifted) passes through, so the
+    # only InsecureRequestWarning that survives is the post-call one. Scoping
+    # the check to this category ignores unrelated categories while still
+    # proving "suppresses only opt-in request warnings".
+    request_warnings = [
+        msg for (msg, cat) in captured_pairs if cat is InsecureRequestWarning
     ]
+    assert request_warnings == ["Unverified HTTPS request elsewhere"]

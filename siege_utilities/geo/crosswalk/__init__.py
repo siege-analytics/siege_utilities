@@ -44,6 +44,15 @@ Example usage:
     )
 """
 
+# Eager imports are restricted to dependency-free leaf modules so that
+# importing this package (or catching CrosswalkUnavailable) does not pull
+# pandas/numpy. relationship_types is stdlib-only (dataclasses/enum/typing) and
+# _exceptions is stdlib-only. The heavy client/processor modules (which import
+# pandas, numpy) load lazily on first attribute access via PEP 562 __getattr__.
+# See #2074 / #2266 (core-vs-extras import hygiene).
+import importlib
+import sys
+
 from .relationship_types import (
     # Enums
     RelationshipType,
@@ -58,31 +67,41 @@ from .relationship_types import (
     CROSSWALK_FILE_PATTERNS,
 )
 
-from .crosswalk_client import (
-    # Client class
-    CrosswalkClient,
-    CrosswalkUnavailable,
-    # Convenience functions
-    get_crosswalk,
-    get_crosswalk_client,
-    get_crosswalk_metadata,
-    list_available_crosswalks,
-    # Constants
-    CROSSWALK_CACHE_TIMEOUT_DAYS,
-)
+from ._exceptions import CrosswalkUnavailable
 
-from .crosswalk_processor import (
-    # Processor class
-    CrosswalkProcessor,
-    # Main functions
-    apply_crosswalk,
-    apply_crosswalk_chain,
-    normalize_to_year,
-    # Analysis functions
-    identify_boundary_changes,
-    get_split_tracts,
-    get_merged_tracts,
-)
+# name -> submodule providing it, resolved lazily (these modules import pandas).
+_LAZY_IMPORTS = {
+    # crosswalk_client
+    'CrosswalkClient': '.crosswalk_client',
+    'get_crosswalk': '.crosswalk_client',
+    'get_crosswalk_client': '.crosswalk_client',
+    'get_crosswalk_metadata': '.crosswalk_client',
+    'list_available_crosswalks': '.crosswalk_client',
+    'CROSSWALK_CACHE_TIMEOUT_DAYS': '.crosswalk_client',
+    # crosswalk_processor
+    'CrosswalkProcessor': '.crosswalk_processor',
+    'apply_crosswalk': '.crosswalk_processor',
+    'apply_crosswalk_chain': '.crosswalk_processor',
+    'normalize_to_year': '.crosswalk_processor',
+    'identify_boundary_changes': '.crosswalk_processor',
+    'get_split_tracts': '.crosswalk_processor',
+    'get_merged_tracts': '.crosswalk_processor',
+}
+
+
+def __getattr__(name):
+    module_path = _LAZY_IMPORTS.get(name)
+    if module_path is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod = importlib.import_module(module_path, __package__)
+    val = getattr(mod, name)
+    setattr(sys.modules[__name__], name, val)
+    return val
+
+
+def __dir__():
+    return sorted(set(list(globals().keys()) + list(_LAZY_IMPORTS.keys())))
+
 
 __all__ = [
     # Enums

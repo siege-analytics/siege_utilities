@@ -138,12 +138,18 @@ class ConfigurationMigrator:
         }
         
         logger.info(f"Starting migration {'(dry run)' if dry_run else ''}")
-        
+
         try:
+            new_dir = Path(self.new_config_dir)
             # Migrate user profile
             if not dry_run:
                 try:
-                    self.migrate_user_profile()
+                    profile = self.migrate_user_profile()
+                    # A profile is only "migrated" once it is actually written
+                    # to the new config tree. The previous version built the
+                    # object, discarded it, and reported migrated=True (#1531),
+                    # so a write failure is now an error, not a success.
+                    self._write_profile(profile, new_dir / "user_profile.yaml")
                     results["user_profile"]["migrated"] = True
                     logger.info("User profile migrated successfully")
                 except (OSError, yaml.YAMLError, ValueError) as e:
@@ -151,16 +157,19 @@ class ConfigurationMigrator:
                     logger.error(f"Failed to migrate user profile: {e}")
             else:
                 logger.info("Would migrate user profile")
-            
+
             # Find and migrate client profiles
             legacy_client_dir = self.legacy_config_dir / "clients"
             if legacy_client_dir.exists():
                 for client_file in legacy_client_dir.glob("*.yaml"):
                     client_code = client_file.stem
-                    
+
                     if not dry_run:
                         try:
-                            self.migrate_client_profile(client_file, client_code)
+                            profile = self.migrate_client_profile(client_file, client_code)
+                            self._write_profile(
+                                profile, new_dir / "clients" / f"{client_code}.yaml"
+                            )
                             results["client_profiles"]["migrated"].append(client_code)
                             logger.info(f"Client profile migrated: {client_code}")
                         except (OSError, yaml.YAMLError, json.JSONDecodeError, ValueError) as e:
@@ -183,6 +192,24 @@ class ConfigurationMigrator:
             results["error"] = str(e)
             return results
     
+    def _write_profile(self, profile: Any, dest: Path) -> Path:
+        """Persist a migrated pydantic profile to *dest* as YAML.
+
+        Uses the project's ``atomic_write_path`` so a crash mid-write cannot
+        leave a half-written config behind (the target is replaced only on a
+        clean exit). ``model_dump(mode="json")`` yields yaml-safe primitives
+        (enums/paths become strings).
+        """
+        from siege_utilities.files.operations import atomic_write_path
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = profile.model_dump(mode="json")
+        with atomic_write_path(dest) as tmp:
+            with open(tmp, "w", encoding="utf-8") as f:
+                yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
+        logger.info(f"Wrote migrated profile to: {dest}")
+        return dest
+
     def _map_user_profile_fields(self, legacy_data: Dict[str, Any]) -> Dict[str, Any]:
         """Map legacy user profile fields to new UserProfile fields."""
         field_mapping = {
