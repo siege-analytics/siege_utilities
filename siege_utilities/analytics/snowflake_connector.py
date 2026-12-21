@@ -13,6 +13,8 @@ import os
 import re
 import uuid
 
+from siege_utilities.core._redaction import _RedactionFunnel
+
 try:
     import snowflake.connector
     # Only write_pandas is part of pandas_tools. The connector has no
@@ -169,8 +171,13 @@ except ImportError:
 log = logging.getLogger(__name__)
 
 
-class SnowflakeConnector:
+class SnowflakeConnector(_RedactionFunnel):
     """Snowflake data warehouse connector with advanced features."""
+
+    # Credential this connector stores; the redaction funnel value-redacts it
+    # out of any driver-exception detail interpolated through ``self._redact``
+    # (#2296). ``account``/``user`` are not credentials and stay visible.
+    _SECRET_ATTRS = ("password",)
 
     def __init__(self,
                  account: Optional[str] = None,
@@ -273,7 +280,7 @@ class SnowflakeConnector:
             self.cursor = self.connection.cursor()
             log.info("Successfully connected to Snowflake")
         except (*_SF_CONN_ERRORS, TypeError) as e:
-            raise ConnectionError(f"Failed to connect to Snowflake: {e}") from e
+            raise ConnectionError(f"Failed to connect to Snowflake: {self._redact(e)}") from e
 
     def disconnect(self) -> None:
         """Close Snowflake connection."""
@@ -315,7 +322,7 @@ class SnowflakeConnector:
             return results
 
         except (*_SF_QUERY_ERRORS, ValueError) as e:
-            raise RuntimeError(f"Query execution failed: {e}") from e
+            raise RuntimeError(f"Query execution failed: {self._redact(e)}") from e
 
     def execute_ddl(self, ddl_statement: str) -> None:
         """
@@ -336,7 +343,7 @@ class SnowflakeConnector:
             self.connection.commit()
             log.info("DDL statement executed successfully")
         except (*_SF_QUERY_ERRORS,) as e:
-            raise RuntimeError(f"DDL execution failed: {e}") from e
+            raise RuntimeError(f"DDL execution failed: {self._redact(e)}") from e
 
     def upload_dataframe(self,
                         df: 'pd.DataFrame',
@@ -536,7 +543,7 @@ class SnowflakeConnector:
                 log.info(f"Successfully uploaded {nrows} rows to table {table_name}")
 
         except (*_SF_QUERY_ERRORS, ValueError) as e:
-            raise RuntimeError(f"DataFrame upload failed: {e}") from e
+            raise RuntimeError(f"DataFrame upload failed: {self._redact(e)}") from e
 
     def download_dataframe(self,
                           query: str,
@@ -576,7 +583,7 @@ class SnowflakeConnector:
             return df
 
         except (*_SF_QUERY_ERRORS, ValueError) as e:
-            raise RuntimeError(f"DataFrame download failed: {e}") from e
+            raise RuntimeError(f"DataFrame download failed: {self._redact(e)}") from e
 
     def _create_table_from_dataframe(self, df: 'pd.DataFrame', table_name: str,
                                      overwrite: bool = False, *, if_not_exists: bool = True) -> None:
@@ -1115,7 +1122,7 @@ class SnowflakeConnector:
                 return table_info
 
         except (*_SF_QUERY_ERRORS, ValueError, IndexError) as e:
-            raise RuntimeError(f"Failed to get table info for {table_name}: {e}") from e
+            raise RuntimeError(f"Failed to get table info for {table_name}: {self._redact(e)}") from e
 
     def list_tables(self, database: Optional[str] = None, schema: Optional[str] = None) -> List[str]:
         """
@@ -1146,7 +1153,7 @@ class SnowflakeConnector:
                 return tables
 
         except (*_SF_QUERY_ERRORS, ValueError, IndexError) as e:
-            raise RuntimeError(f"Failed to list tables: {e}") from e
+            raise RuntimeError(f"Failed to list tables: {self._redact(e)}") from e
 
     def __enter__(self):
         """Context manager entry."""

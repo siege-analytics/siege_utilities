@@ -24,6 +24,8 @@ from typing import Iterator, Optional, Union
 # Import existing library functions
 from ..config.user_config import get_user_config
 from ..conf import settings
+from ..core._http import redact_secrets
+from ..core._redaction import _RedactionFunnel
 
 # Get logger for this module
 log = logging.getLogger(__name__)
@@ -286,7 +288,7 @@ def _validate_output_crs(crs: object) -> None:
         from pyproj import CRS as _PyprojCRS
         _PyprojCRS.from_user_input(crs)
     except Exception as e:
-        raise SpatialQueryError(f"Invalid output CRS {crs!r}: {e}") from e
+        raise SpatialQueryError(f"Invalid output CRS {crs!r}: {redact_secrets(str(e))}") from e
 
 # Try to import DuckDB (optional)
 try:
@@ -582,9 +584,16 @@ class SpatialDataTransformer:
         log.info(f"Successfully uploaded to DuckDB table: {table_name}")
 
 
-class PostGISConnector:
+class PostGISConnector(_RedactionFunnel):
     """Handles PostGIS database connections and operations."""
-    
+
+    # The PostgreSQL connection string carries the password (URI or keyword
+    # form); the redaction funnel value-redacts it out of any driver-exception
+    # detail routed through ``self._redact`` (#2296). Key-based redaction in
+    # ``redact_secrets`` additionally strips any ``password=``/``...:pw@`` form
+    # the driver may echo.
+    _SECRET_ATTRS = ("connection_string",)
+
     def __init__(self, connection_string: Optional[str] = None):
         """
         Initialize PostGIS connector.
@@ -704,7 +713,7 @@ class PostGISConnector:
             # errors depending on the cause; wrap them all in the documented
             # SpatialQueryError (preserving the cause). The engine is already
             # disposed in the finally above.
-            raise SpatialQueryError(f"Failed to upload to PostGIS: {e}") from e
+            raise SpatialQueryError(f"Failed to upload to PostGIS: {self._redact(e)}") from e
     
     def download_spatial_data(self, table_name: str, *, crs: str | None = None, **kwargs) -> GeoDataFrame:
         """
@@ -760,7 +769,7 @@ class PostGISConnector:
             return reproject_if_needed(gdf, crs) if crs is not None else gdf
 
         except (_Psycopg2Error, _CRSError, OSError, ValueError, TypeError, AttributeError, KeyError) as e:
-            raise SpatialQueryError(f"PostGIS download failed for {table_name}: {e}") from e
+            raise SpatialQueryError(f"PostGIS download failed for {table_name}: {self._redact(e)}") from e
         finally:
             if opened_here:
                 try:
@@ -885,7 +894,7 @@ class PostGISConnector:
                 log.info("Executed PostGIS transaction-control statement")
                 return -1
             except Exception as e:
-                raise SpatialQueryError(f"PostGIS query failed: {e}") from e
+                raise SpatialQueryError(f"PostGIS query failed: {self._redact(e)}") from e
             finally:
                 if control_cursor is not None:
                     control_cursor.close()
@@ -1006,7 +1015,7 @@ class PostGISConnector:
                         self.connection.rollback()
                 except (_Psycopg2Error, OSError) as rb_exc:
                     log.warning("Failed to rollback PostGIS transaction: %s", rb_exc)
-            raise SpatialQueryError(f"PostGIS query failed: {e}") from e
+            raise SpatialQueryError(f"PostGIS query failed: {self._redact(e)}") from e
         finally:
             if cursor is not None:
                 cursor.close()
@@ -1140,9 +1149,16 @@ def _duckdb_query_frame(df, crs=None):
     return reproject_if_needed(gdf, crs)
 
 
-class DuckDBConnector:
+class DuckDBConnector(_RedactionFunnel):
     """Handles DuckDB database connections and operations (optional)."""
-    
+
+    # ``db_path`` is usually a local file path, but a DuckDB attach string can
+    # carry a token (e.g. a MotherDuck ``md:...?motherduck_token=`` URL), so it
+    # is treated as a credential: the redaction funnel value-redacts it, and
+    # key-based redaction strips any ``token=``/``password=`` the driver echoes
+    # into an exception routed through ``self._redact`` (#2296).
+    _SECRET_ATTRS = ("db_path",)
+
     def __init__(self, db_path: Optional[str] = None):
         """
         Initialize DuckDB connector.
@@ -1176,7 +1192,7 @@ class DuckDBConnector:
         except Exception as e:
             # Any failure opening the connection is a connection failure; wrap
             # it (preserving the cause) so callers see one typed error.
-            raise RuntimeError(f"Failed to connect to DuckDB: {e}") from e
+            raise RuntimeError(f"Failed to connect to DuckDB: {self._redact(e)}") from e
 
     def close(self):
         """Close the database connection."""
@@ -1319,7 +1335,7 @@ class DuckDBConnector:
             log.info(f"Successfully uploaded to DuckDB: {table_name}")
 
         except (_DuckDBError, _CRSError, OSError, ValueError, TypeError, AttributeError) as e:
-            raise RuntimeError(f"Failed to upload to DuckDB: {e}") from e
+            raise RuntimeError(f"Failed to upload to DuckDB: {self._redact(e)}") from e
 
     def download_spatial_data(self, table_name: str, *, crs: str | None = None, **kwargs) -> GeoDataFrame:
         """
@@ -1368,7 +1384,7 @@ class DuckDBConnector:
             return gdf
 
         except (_DuckDBError, _ShapelyError, _CRSError, OSError, ValueError, TypeError, AttributeError, ImportError) as e:
-            raise SpatialQueryError(f"DuckDB download failed for {table_name}: {e}") from e
+            raise SpatialQueryError(f"DuckDB download failed for {table_name}: {self._redact(e)}") from e
     
     def execute_spatial_query(self, query: str, *, crs: str | None = None, **kwargs) -> Union[GeoDataFrame, int]:
         """
@@ -1481,7 +1497,7 @@ class DuckDBConnector:
                 except _DuckDBError as rollback_error:
                     e.add_note(f"DuckDB rollback also failed: {rollback_error}")
             log.error(f"Failed to execute DuckDB query: {e}")
-            raise SpatialQueryError(f"DuckDB query failed: {e}") from e
+            raise SpatialQueryError(f"DuckDB query failed: {self._redact(e)}") from e
 
 
 def _postgis_sql_type(dtype) -> str:
