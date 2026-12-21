@@ -15,6 +15,37 @@ from siege_utilities.geo.crosswalk import crosswalk_client
 from siege_utilities.geo.timeseries.longitudinal_data import LongitudinalAligner
 
 
+def _trip_on_cache_access(monkeypatch):
+    """Make any cache-validity check or cache read fail loudly (#2080).
+
+    An unpublished crosswalk must raise ``CrosswalkUnavailable`` from the
+    availability guard *before* the client ever consults the cache. The empty
+    ``tmp_path`` / no-download assertions do not catch a cache lookup moved
+    ahead of that guard: a read of an empty cache writes no file and downloads
+    nothing, so the test would still pass while ``get_crosswalk`` happily
+    returned cached data for an "unpublished" key. These tripwires turn that
+    reorder red instead. Patched on the class so every client instance trips,
+    including the aligner's default client.
+    """
+
+    def _no_cache_check(self, *args, **kwargs):
+        raise AssertionError(
+            "cache validity was checked before the availability guard (#2080)"
+        )
+
+    def _no_cache_read(self, *args, **kwargs):
+        raise AssertionError(
+            "cache was read before the availability guard (#2080)"
+        )
+
+    monkeypatch.setattr(
+        crosswalk_client.CrosswalkClient, "_is_cache_valid", _no_cache_check
+    )
+    monkeypatch.setattr(
+        crosswalk_client.CrosswalkClient, "_load_from_cache", _no_cache_read
+    )
+
+
 @pytest.mark.parametrize("source, target, geography, areal_steps", [
     (2000, 2010, "tract", [(2000, 2010)]),
     (2010, 2020, "block", [(2010, 2020)]),
@@ -33,6 +64,7 @@ def test_forward_unpublished_step_reaches_areal_through_the_real_client(
     monkeypatch.setattr(
         crosswalk_client, "_default_client", crosswalk_client.CrosswalkClient(cache_dir=tmp_path),
     )
+    _trip_on_cache_access(monkeypatch)
     data = pd.DataFrame({
         "GEOID": ["06001000100", "06001000201", "06001000202", "06001000300"],
         "pop": [100.0, 120.0, 80.0, 700.0],
@@ -68,6 +100,7 @@ def _blocked_client(tmp_path, monkeypatch):
     monkeypatch.setattr(crosswalk_client.requests, "get", no_download)
     client = crosswalk_client.CrosswalkClient(cache_dir=tmp_path)
     monkeypatch.setattr(crosswalk_client, "_default_client", client)
+    _trip_on_cache_access(monkeypatch)
     return client, downloads
 
 

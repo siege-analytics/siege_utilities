@@ -583,6 +583,11 @@ def _get_default_provider() -> Optional[CrosswalkProvider]:
     except ImportError:
         log.debug("Django crosswalk provider not available (Django not installed or not configured)")
         return None
-    except (RuntimeError, ValueError, TypeError, AttributeError, OSError) as exc:
+    except Exception as exc:
+        # Best-effort default: resolving a provider must NEVER crash the
+        # caller. Besides ImportError, importing the Django provider chain can
+        # raise django.core.exceptions.ImproperlyConfigured (installed but apps
+        # not loaded) or a provider-init error; any of these must degrade to
+        # "no default provider", which callers already handle (#1457).
         log.warning("Failed to initialise Django crosswalk provider: %s", exc)
         return None
