@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Git input validation no longer rejects ordinary input (#1580). Because every
+  git command runs as an argv list with `cwd=` and no shell,
+  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
+  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
+  are rejected — and `validate_repo_path` accepts parent-relative paths and
+  expands a leading `~` instead of routing through the sandbox traversal guard,
+  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
