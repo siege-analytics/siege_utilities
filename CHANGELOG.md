@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `HDFSConfig` no longer lets environment variables clobber explicit arguments
+  (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
+  `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
+  `create_yarn_config(master='yarn')` silently ran in local mode on any box
+  with `SPARK_MASTER=local[*]`. Precedence is now explicit argument >
+  environment variable > default: the env is consulted only when the field
+  still holds its dataclass default (mirroring the existing `num_executors` /
+  `executor_cores` guard). Env fallback for unset fields is unchanged.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
