@@ -241,6 +241,25 @@ _TIGER_BASE = "https://www2.census.gov/geo/tiger/"
 _GENZ_BASE = "https://www2.census.gov/geo/tiger/"   # GENZ lives under the same tree
 
 
+def _carry_forward(current: dict, previous: dict, failed_years: List[str]) -> List[str]:
+    """Copy failed years' entries from a previous inventory snapshot forward.
+
+    For each year in ``failed_years`` that this refresh did not fetch but the
+    ``previous`` snapshot still has, copy the previous value into ``current``
+    and return the sorted list of years carried over, so a failed Census
+    refresh preserves the last usable listing instead of dropping it (#2164).
+    """
+    carried: List[str] = []
+    for year in failed_years:
+        if year in current:
+            continue
+        prev_value = previous.get(year)
+        if prev_value is not None:
+            current[year] = prev_value
+            carried.append(year)
+    return sorted(carried, key=int)
+
+
 def update_census_inventory(
     years: Optional[List[int]] = None,
     include_genz: bool = True,
@@ -271,9 +290,15 @@ def update_census_inventory(
 
     Returns
     -------
-    dict with keys ``updated_at``, ``tiger``, and (optionally) ``genz``.
-    ``tiger[year]`` is a sorted list of layer directory names.
+    dict with keys ``updated_at``, ``tiger``, (optionally) ``genz``, and
+    ``complete``. ``tiger[year]`` is a sorted list of layer directory names;
     ``genz[year]`` is a sorted list of available CB file name stems.
+    ``complete`` is True only when every requested year was fetched fresh.
+    When some years failed, their last usable listing is carried over from the
+    previous snapshot and the carried years are listed under ``stale`` (#2164),
+    so retained entries are not presented as newly fetched. When every
+    requested listing fails and a usable snapshot exists, the on-disk file is
+    left unchanged and the previous contents are returned with ``failed`` True.
     """
     import json
 
@@ -298,12 +323,31 @@ def update_census_inventory(
             log.debug("census inventory crawl: %s → %s", url, exc)
         return None
 
+    save_path = Path(save_path or _default_inventory_path())
+
+    # A failed refresh must not destroy a usable inventory (#2164). Read the
+    # previous snapshot so failed years can be carried forward; a previous file
+    # that cannot be parsed is treated as absent (we are about to rewrite it,
+    # and corrupt-cache reads are out of scope here — see #2164).
+    previous: dict = {}
+    if save_path.exists():
+        try:
+            with open(save_path, encoding="utf-8") as fh:
+                loaded = json.load(fh)
+            if isinstance(loaded, dict):
+                previous = loaded
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            log.warning("census inventory: previous %s unreadable (%s); ignoring", save_path, exc)
+
     inventory: dict = {
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tiger": {},
     }
     if include_genz:
         inventory["genz"] = {}
+
+    tiger_failed: List[str] = []
+    genz_failed: List[str] = []
 
     for year in years:
         time.sleep(request_delay)
@@ -314,6 +358,7 @@ def update_census_inventory(
             inventory["tiger"][str(year)] = dirs
             log.info("census inventory: TIGER%s → %d dirs", year, len(dirs))
         else:
+            tiger_failed.append(str(year))
             log.warning("census inventory: TIGER%s listing unavailable", year)
 
         if include_genz:
@@ -333,8 +378,47 @@ def update_census_inventory(
                 ))
                 inventory["genz"][str(year)] = stems
                 log.info("census inventory: GENZ%s → %d files", year, len(stems))
+            else:
+                genz_failed.append(str(year))
 
-    save_path = Path(save_path or _default_inventory_path())
+    # Fresh fetch counts BEFORE any carry-forward, so "nothing fetched" is an
+    # honest measure of this refresh.
+    fetched_any = bool(inventory["tiger"]) or bool(inventory.get("genz"))
+
+    # Carry failed years forward from the previous usable snapshot and record
+    # them as stale, so retained entries are never presented as newly fetched.
+    stale: dict = {}
+    carried_tiger = _carry_forward(
+        inventory["tiger"], previous.get("tiger", {}), tiger_failed
+    )
+    if carried_tiger:
+        stale["tiger"] = carried_tiger
+    if include_genz:
+        carried_genz = _carry_forward(
+            inventory["genz"], previous.get("genz", {}), genz_failed
+        )
+        if carried_genz:
+            stale["genz"] = carried_genz
+
+    complete = not tiger_failed and (not include_genz or not genz_failed)
+    inventory["complete"] = complete
+    if stale:
+        inventory["stale"] = stale
+
+    previous_usable = bool(previous.get("tiger")) or bool(previous.get("genz"))
+    if not fetched_any and previous_usable:
+        # Every requested listing failed and a usable snapshot exists: leave the
+        # file untouched rather than overwrite it with an empty, fresh-looking
+        # one. Return the previous contents with a caller-visible failure signal.
+        log.warning(
+            "census inventory: refresh fetched nothing; keeping existing %s unchanged",
+            save_path,
+        )
+        result = dict(previous)
+        result["complete"] = False
+        result["failed"] = True
+        return result
+
     save_path.parent.mkdir(parents=True, exist_ok=True)
     with atomic_write_path(save_path) as tmp:
         with open(tmp, "w", encoding="utf-8") as fh:

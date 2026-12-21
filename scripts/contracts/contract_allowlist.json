@@ -1,5 +1,5 @@
 {
-  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands.",
+  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands. Also pins the branch_analyzer base-branch signature changes (#1575): analyze_branch_status, get_file_changes, get_file_stats each gain an optional base_branch param — transcribed from the Python 3.11.18 compare output.",
   "signature_changes": [
     {
       "name": "UserProfile",
@@ -35,6 +35,42 @@
       "after": {
         "runtime": "(use_case: str, geography_level: str = 'county', time_period: Optional[str] = None) -> List[siege_utilities.geo.census_dataset_mapper.CensusDataset]",
         "static": "(use_case: str, geography_level: str='county', time_period: Optional[str]=None) -> List[CensusDataset]"
+      }
+    },
+    {
+      "name": "analyze_branch_status",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(repo_path: str = '.') -> Dict[str, str]",
+        "static": "(repo_path: str='.') -> Dict[str, str]"
+      },
+      "after": {
+        "runtime": "(repo_path: str = '.', base_branch: Optional[str] = None) -> Dict[str, Optional[str]]",
+        "static": "(repo_path: str='.', base_branch: Optional[str]=None) -> Dict[str, Optional[str]]"
+      }
+    },
+    {
+      "name": "get_file_changes",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(repo_path: str = '.') -> Dict[str, List[str]]",
+        "static": "(repo_path: str='.') -> Dict[str, List[str]]"
+      },
+      "after": {
+        "runtime": "(repo_path: str = '.', base_branch: Optional[str] = None) -> Dict[str, List[str]]",
+        "static": "(repo_path: str='.', base_branch: Optional[str]=None) -> Dict[str, List[str]]"
+      }
+    },
+    {
+      "name": "get_file_stats",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(repo_path: str = '.') -> Dict[str, int]",
+        "static": "(repo_path: str='.') -> Dict[str, int]"
+      },
+      "after": {
+        "runtime": "(repo_path: str = '.', base_branch: Optional[str] = None) -> Dict[str, int]",
+        "static": "(repo_path: str='.', base_branch: Optional[str]=None) -> Dict[str, int]"
       }
     }
   ],

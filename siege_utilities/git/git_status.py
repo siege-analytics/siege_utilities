@@ -40,9 +40,12 @@ def get_repository_status(repo_path: str = ".") -> Dict[str, Union[str, int, boo
     if not (repo_path / ".git").exists():
         raise ValueError(f"Not a git repository: {repo_path}")
 
-    # Basic repository info
+    # Basic repository info. `git branch --show-current` prints the branch
+    # name on a branch and *nothing* in a detached-HEAD state, so an empty
+    # result means detached (the old `"HEAD" in current_branch` check never
+    # matched and always reported attached, #1568).
     current_branch = run_git_command("branch", "--show-current", repo_path=repo_path)
-    is_detached = "HEAD" in current_branch
+    is_detached = current_branch == ""
 
     # Working directory status. strip=False preserves the leading status
     # column: `git status --porcelain` lines are "XY filename" where a
@@ -53,10 +56,28 @@ def get_repository_status(repo_path: str = ".") -> Dict[str, Union[str, int, boo
     )
     status_lines = [line for line in status_output.split('\n') if line.strip()]
 
-    # Count different types of changes
-    staged_files = len([line for line in status_lines if line[0] in 'AMDR'])
-    unstaged_files = len([line for line in status_lines if line[1] in 'AMDR'])
-    untracked_files = len([line for line in status_lines if line.startswith('??')])
+    # Unmerged (conflict) codes per `git status` porcelain v1. Counted on
+    # their own so a conflicted tree is never reported clean (#1568) and so
+    # codes like AA/DD are not also double-counted as staged/unstaged.
+    _CONFLICT_CODES = {'DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'}
+
+    staged_files = 0
+    unstaged_files = 0
+    untracked_files = 0
+    conflicted_files = 0
+    for line in status_lines:
+        code = line[:2]
+        if code == '??':
+            untracked_files += 1
+        elif code in _CONFLICT_CODES:
+            conflicted_files += 1
+        else:
+            # 'T' = typechange, 'C' = copied, both real changes the old code
+            # dropped silently.
+            if code[0] in 'AMDRTC':
+                staged_files += 1
+            if code[1] in 'AMDT':
+                unstaged_files += 1
 
     # Get commit info
     try:
@@ -106,7 +127,8 @@ def get_repository_status(repo_path: str = ".") -> Dict[str, Union[str, int, boo
         "staged_files": staged_files,
         "unstaged_files": unstaged_files,
         "untracked_files": untracked_files,
-        "total_changes": staged_files + unstaged_files + untracked_files,
+        "conflicted_files": conflicted_files,
+        "total_changes": staged_files + unstaged_files + untracked_files + conflicted_files,
         "last_commit": {
             "hash": last_commit_hash,
             "date": last_commit_date,
@@ -119,7 +141,9 @@ def get_repository_status(repo_path: str = ".") -> Dict[str, Union[str, int, boo
             "ahead": int(ahead),
             "behind": int(behind)
         },
-        "working_directory_clean": staged_files + unstaged_files + untracked_files == 0,
+        "working_directory_clean": (
+            staged_files + unstaged_files + untracked_files + conflicted_files == 0
+        ),
         "last_updated": datetime.now().isoformat()
     }
 
@@ -350,28 +374,47 @@ def get_file_status(repo_path: str = ".") -> Dict[str, List[str]]:
         "unstaged": [],
         "untracked": [],
         "renamed": [],
-        "deleted": []
+        "deleted": [],
+        "conflicted": [],
     }
 
-    for line in status_output.split('\n'):
-        if line.strip():
-            status = line[:2]
-            filepath = line[3:]
+    # `git status --porcelain` encodes the index (staged) state in column X
+    # and the worktree (unstaged) state in column Y. The old code keyed off
+    # column X with an elif-chain, so a file changed in both (e.g. "MM") only
+    # ever reached one bucket, and the `deleted` bucket was never populated —
+    # deletions landed in staged/unstaged instead (#1568). Classify each
+    # column independently so an MM file appears in both staged and unstaged
+    # and every deletion (staged "D " or worktree " D") lands in `deleted`.
+    _CONFLICT_CODES = {'DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'}
 
-            if status[0] == 'A':  # Added
-                files["staged"].append(filepath)
-            elif status[0] == 'M':  # Modified
-                files["staged"].append(filepath)
-            elif status[0] == 'D':  # Deleted
-                files["staged"].append(filepath)
-            elif status[0] == 'R':  # Renamed
-                files["renamed"].append(filepath)
-            elif status[1] == 'M':  # Modified (unstaged)
-                files["unstaged"].append(filepath)
-            elif status[1] == 'D':  # Deleted (unstaged)
-                files["unstaged"].append(filepath)
-            elif status == '??':  # Untracked
-                files["untracked"].append(filepath)
+    for line in status_output.split('\n'):
+        if not line.strip():
+            continue
+        status = line[:2]
+        filepath = line[3:]
+        x, y = status[0], status[1]
+
+        if status == '??':
+            files["untracked"].append(filepath)
+            continue
+        if status in _CONFLICT_CODES:
+            files["conflicted"].append(filepath)
+            continue
+
+        # Index (staged) side.
+        if x in ('R', 'C'):
+            files["renamed"].append(filepath)
+        elif x == 'D':
+            files["deleted"].append(filepath)
+        elif x in ('A', 'M', 'T'):
+            files["staged"].append(filepath)
+
+        # Worktree (unstaged) side.
+        if y == 'D':
+            if filepath not in files["deleted"]:
+                files["deleted"].append(filepath)
+        elif y in ('M', 'T'):
+            files["unstaged"].append(filepath)
 
     return files
 
