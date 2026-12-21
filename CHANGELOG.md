@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
+  accept real identity role names and reject a doubled port (#1606). The `user`
+  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
+  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
+  shell metacharacters; and the `host` allow-list no longer accepts an embedded
+  `:port` (the builders append the port themselves, so `host:port` previously
+  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
+  via the `port` argument instead.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
