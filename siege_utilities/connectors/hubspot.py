@@ -54,6 +54,41 @@ DEFAULT_RETRY_BACKOFF = 2.0
 TOKEN_REFRESH_MARGIN = timedelta(seconds=60)
 BATCH_SIZE = 100
 
+
+def _blank_to_none(value: Any) -> Any:
+    """Return ``None`` for a missing or blank HubSpot cell, else the value.
+
+    HubSpot returns ``""`` (empty string) for an unset numeric property, and a
+    DataFrame can surface a missing cell as ``NaN``/``NA``. Both mean "no value"
+    and must become ``None`` so a downstream ``Decimal()``/``int()`` conversion
+    is skipped instead of raising ``InvalidOperation``/``ValueError`` (#2095 d).
+    A genuinely non-numeric string (e.g. ``"abc"``) is returned unchanged, so
+    the conversion still raises for real bad data.
+    """
+    if pd.api.types.is_scalar(value) and pd.isna(value):
+        return None
+    if isinstance(value, str) and value.strip() == "":
+        return None
+    return value
+
+
+def _hubspot_record_id(record: dict, props: dict) -> str:
+    """Resolve a HubSpot record id to a string, or ``""`` when absent.
+
+    Prefers the top-level ``id`` then ``properties.hs_object_id``. A missing or
+    ``NaN`` value yields ``""`` rather than the text ``"None"`` or ``"nan"`` a
+    bare ``str()`` would produce for a present-but-null cell (#2095 d).
+    """
+    for candidate in (record.get("id"), props.get("hs_object_id")):
+        if candidate is None:
+            continue
+        if pd.api.types.is_scalar(candidate) and pd.isna(candidate):
+            continue
+        text = str(candidate)
+        if text:
+            return text
+    return ""
+
 STANDARD_OBJECTS = [
     "contacts",
     "companies",
@@ -319,20 +354,25 @@ class HubSpotConnector(_SecretRedactionMixin):
             )
             extra_keys = set(props.keys()) - {
                 "hs_object_id", "firstname", "lastname", "email", "phone",
-                "jobtitle", "company", "address", "city", "state", "zip",
-                "country",
+                "jobtitle", "company", "associatedcompanyid", "address", "city",
+                "state", "zip", "country",
             }
+            record_id = _hubspot_record_id(r, props)
+            # A contact's company association is returned as the
+            # associatedcompanyid property; map it to account_id instead of
+            # always None (#2095 d). Blank/missing stays None.
+            associated_company = _blank_to_none(props.get("associatedcompanyid"))
             results.append(CRMContact(
-                id=str(r.get("id", props.get("hs_object_id", ""))),
+                id=record_id,
                 first_name=props.get("firstname"),
                 last_name=props.get("lastname"),
                 email=props.get("email"),
                 phone=props.get("phone"),
                 title=props.get("jobtitle"),
-                account_id=None,
+                account_id=str(associated_company) if associated_company is not None else None,
                 address=address,
                 source_system="hubspot",
-                source_id=str(r.get("id", props.get("hs_object_id", ""))),
+                source_id=record_id,
                 metadata={k: props[k] for k in extra_keys if props.get(k) is not None},
             ))
         return results
@@ -353,14 +393,15 @@ class HubSpotConnector(_SecretRedactionMixin):
                 postal_code=props.get("zip"),
                 country=props.get("country"),
             )
-            revenue = props.get("annualrevenue")
-            employees = props.get("numberofemployees")
+            revenue = _blank_to_none(props.get("annualrevenue"))
+            employees = _blank_to_none(props.get("numberofemployees"))
             extra_keys = set(props.keys()) - {
                 "hs_object_id", "name", "industry", "website", "annualrevenue",
                 "numberofemployees", "address", "city", "state", "zip", "country",
             }
+            record_id = _hubspot_record_id(r, props)
             results.append(CRMAccount(
-                id=str(r.get("id", props.get("hs_object_id", ""))),
+                id=record_id,
                 name=props.get("name") or "",
                 industry=props.get("industry"),
                 website=props.get("website"),
@@ -368,7 +409,7 @@ class HubSpotConnector(_SecretRedactionMixin):
                 employee_count=int(employees) if employees is not None else None,
                 address=address,
                 source_system="hubspot",
-                source_id=str(r.get("id", props.get("hs_object_id", ""))),
+                source_id=record_id,
                 metadata={k: props[k] for k in extra_keys if props.get(k) is not None},
             ))
         return results
@@ -386,7 +427,7 @@ class HubSpotConnector(_SecretRedactionMixin):
         for _, row in df.iterrows():
             r = _normalize_crm_record(row.to_dict())
             props = r.get("properties", r)
-            amount = props.get("amount")
+            amount = _blank_to_none(props.get("amount"))
             close_date_raw = props.get("closedate")
             close_date = None
             if close_date_raw:
@@ -395,13 +436,14 @@ class HubSpotConnector(_SecretRedactionMixin):
                 elif isinstance(close_date_raw, date_type):
                     close_date = close_date_raw
 
-            probability = props.get("hs_deal_stage_probability")
+            probability = _blank_to_none(props.get("hs_deal_stage_probability"))
             extra_keys = set(props.keys()) - {
                 "hs_object_id", "dealname", "dealstage", "amount",
                 "closedate", "hs_deal_stage_probability", "hubspot_owner_id",
             }
+            record_id = _hubspot_record_id(r, props)
             results.append(CRMOpportunity(
-                id=str(r.get("id", props.get("hs_object_id", ""))),
+                id=record_id,
                 name=props.get("dealname") or "",
                 account_id=None,
                 stage=props.get("dealstage"),
@@ -416,7 +458,7 @@ class HubSpotConnector(_SecretRedactionMixin):
                 ),
                 owner_id=props.get("hubspot_owner_id"),
                 source_system="hubspot",
-                source_id=str(r.get("id", props.get("hs_object_id", ""))),
+                source_id=record_id,
                 metadata={k: props[k] for k in extra_keys if props.get(k) is not None},
             ))
         return results
@@ -901,20 +943,6 @@ class HubSpotConnector(_SecretRedactionMixin):
             f"attempts: {last_failure}"
         )
 
-    def _extract_error(self, resp: requests.Response) -> str | None:
-        """Value-redacted upstream detail for a failed response.
-
-        Value redaction runs on the full untruncated body before the 200-char
-        bound, so a long configured secret is removed in full rather than
-        having its tail cut (#1846 B2 D4). Fails closed when secret collection
-        is untrustworthy (#1846 B2 D5).
-        """
-        try:
-            body = resp.json()
-            if isinstance(body, dict):
-                raw = body.get("message", body.get("error", resp.text))
-            else:
-                raw = resp.text
-        except ValueError:
-            raw = resp.text
-        return self._safe_upstream_detail(raw)
+    # HubSpot error bodies use the default dict ``message``/``error`` shape, so
+    # the shared _SecretRedactionMixin._extract_error / _raw_error_detail apply
+    # unchanged (#2267). No per-connector override needed.

@@ -1118,24 +1118,17 @@ class DynamicsConnector(_SecretRedactionMixin):
             f"attempts: {last_failure}"
         )
 
-    def _extract_error(self, resp: requests.Response) -> str | None:
-        """Value-redacted upstream detail for a failed response.
+    def _raw_error_detail(self, body: object, resp: requests.Response) -> object:
+        """Dynamics 365 nests the message under ``error.message``.
 
-        Value redaction runs on the full untruncated body before the 200-char
-        bound, so a long configured secret is removed in full rather than
-        having its tail cut (#1846 B2 D4). Fails closed when secret collection
-        is untrustworthy (#1846 B2 D5).
+        Overrides only the body→text navigation; the shared
+        _SecretRedactionMixin._extract_error funnels the result through
+        _safe_upstream_detail, so value redaction and D3/D4 fail-closed
+        behaviour are identical to the other connectors (#1846, #2267).
         """
-        try:
-            body = resp.json()
-            if isinstance(body, dict):
-                error = body.get("error", {})
-                if isinstance(error, dict):
-                    raw = error.get("message", resp.text)
-                else:
-                    raw = str(error) or resp.text
-            else:
-                raw = resp.text
-        except ValueError:
-            raw = resp.text
-        return self._safe_upstream_detail(raw)
+        if isinstance(body, dict):
+            error = body.get("error", {})
+            if isinstance(error, dict):
+                return error.get("message", resp.text)
+            return str(error) or resp.text
+        return resp.text
