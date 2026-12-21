@@ -165,6 +165,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`tests/test_2266_core_import_hygiene.py`) asserts a bare
   `import siege_utilities` pulls no optional-extra dependency and that public
   exception types import with the heavy extras blocked.
+- Default-provider resolution in `place_history` and the geo overlays
+  (`events`, `demographics`, `seats`, `urbanicity`) now degrades gracefully
+  instead of crashing (#1457). The default imports the optional Django-backed
+  provider from `siege_utilities.geo.django.providers`; when Django is installed
+  but not configured, importing that chain raises `ImproperlyConfigured` —
+  neither `ImportError` nor a narrow type the handlers caught — so it escaped
+  and crashed any call made without an explicit `provider=`. All five resolvers
+  now catch any provider-init failure (BaseException still propagates), log at
+  WARNING, and return `None`, which callers already handle. (Building the actual
+  Django providers is tracked separately as forward-plan feature #2312.)
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left

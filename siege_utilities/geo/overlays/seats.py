@@ -262,3 +262,10 @@ class SeatsOverlay(PlaceHistoryOverlay):
         except ImportError:
             log.debug("Django seats provider not available (Django not installed or not configured)")
             return None
+        except Exception as exc:
+            # Best-effort default: resolving a provider must NEVER crash the
+            # caller. Besides ImportError, importing the Django provider chain
+            # can raise ImproperlyConfigured (apps not loaded) or a provider-init
+            # error; degrade to "no default provider", which callers handle (#1457).
+            log.warning("Failed to initialise Django seats provider: %s", exc)
+            return None
