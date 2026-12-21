@@ -129,12 +129,14 @@ class TestValidateCommitMessage:
         with pytest.raises(ValueError):
             validate_commit_message("x" * 100, max_length=50)
 
-    def test_semicolon_raises(self):
-        with pytest.raises(GitSecurityError, match="dangerous"):
-            validate_commit_message("msg; rm -rf /")
+    def test_shell_metachars_accepted(self):
+        # No shell is involved (git <cmd> -m <message> via argv), so shell
+        # metacharacters are inert and ordinary commit prose keeps them (#1580).
+        msg = "msg (closes #1); see $VAR & <doc> | note `x`"
+        assert validate_commit_message(msg) == msg
 
     def test_null_byte_raises(self):
-        with pytest.raises(GitSecurityError, match="dangerous"):
+        with pytest.raises(GitSecurityError, match="null byte"):
             validate_commit_message("msg\x00evil")
 
 
