@@ -51,6 +51,9 @@ _register(['ChartTypeRegistry'], '.chart_types')
 _register(['PollingAnalyzer'], '.analytics.polling_analyzer')
 _register(['Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS'], '.pages.page_models')
 
+# Shared report content model: one authored ReportSpec -> many formats (#2298)
+_register(['ReportSpec'], '.report_spec')
+
 # HTML rendering + tabular export + font registration (additive, SU#2160)
 _register(['render_html_report', 'figure_to_data_uri'], '.html_report')
 _register([
@@ -121,6 +124,8 @@ __all__ = [
     'PollingAnalyzer',
     # Page models
     'Argument', 'TableType', 'ReportLink', 'HONESTY_TAGS',
+    # Shared report content model (#2298)
+    'ReportSpec',
     # HTML rendering + tabular export + fonts (SU#2160)
     'render_html_report', 'figure_to_data_uri',
     'export_arguments', 'export_table', 'table_to_dataframe',

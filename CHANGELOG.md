@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
 ### Added
 
+- `ReportSpec` — a shared report content model promoting `Argument` to the
+  common currency so one authored spec renders to **HTML, CSV, XLSX, PDF and
+  PPTX** (`spec.to_html/to_tabular/to_pdf/to_pptx`), closing the fragmentation
+  where HTML/CSV/XLSX consumed `Argument`, PDF a bespoke `{'sections': …}` dict,
+  and PPTX its own `report_data`/`presentation_config` (#2298). The adapters sit
+  on top of the existing `render_html_report` / `export_arguments` /
+  `ReportGenerator` / `PowerPointGenerator` contracts (all untouched), so the
+  banner-book render path and every current caller are unaffected. `theme` is a
+  render-time choice on every format (a default on the spec, overridable per
+  render call) — matching HTML's per-call theme and `ReportGenerator`/
+  `PowerPointGenerator.rebrand`.
 - `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
   render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
   (#2298): re-apply a theme on an existing generator and re-run the same
