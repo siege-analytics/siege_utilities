@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Connector HTTP error-detail extraction now funnels through a single shared
+  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
+  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
+  (the structural drift risk the connector review named — one copy could forget
+  to redact); only the per-API body→text navigation is overridable, via a new
+  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
+  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
+  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
+  locks the funnel shared and verifies override output is still value-redacted.
+  (Extending this enforced redaction boundary to the data-side connectors —
+  Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
+### Added
+
+- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
+  theme on an existing generator so the SAME authored content can be
+  re-rendered under another client's brand without reconstructing the
+  generator — the first step of "one report spec → many branded outputs"
+  (#2268). Branding resolution (theme → branding → logo → validation →
+  chart generator) is factored into one `_apply_branding` path shared by
+  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
+  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
+  a single ReportSpec, and making theme a render-time param on PPTX too, remain
+  the larger tracked remainder of #2268.)
+- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
+  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
+  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
+  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
+  (#2269). `get_engine` resolves a registered custom name after the built-ins;
+  registration validates the class is a `DataFrameEngine` subclass and refuses
+  to shadow a built-in name. (Normalising the leaky `query()` return-type
+  contract across engines remains the tracked remainder of #2269.)
+- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
+  default is unchanged — a non-empty destination's backup
+  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
+  backup only after the new output has been promoted and verified; a failed or
+  refused promotion still restores it (the flag never leaves the destination
+  missing), and a removal failure keeps the published output and logs the
+  retained backup path instead of raising.
 ## [9.0.0] - 2026-12-19
 
 ### Breaking changes for 9.0.0
@@ -30,6 +70,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bars to fill the left panel, the right panel not to be a filled chart, and the
   line to span the right panel's width (both quarters) — distinguishing a drawn
   line from a legend swatch. Test-only; no library behaviour change.
+- `SalesforceConnector.upsert_records` (Composite path) no longer discards the
+  batches already written when a later 25-record batch fails mid-run (#2095 b).
+  A session expiry, a 429, or a transport error on batch *k* previously left
+  `upsert_records` while batches 1..*k*-1 were already written in Salesforce but
+  their ids and per-record errors existed only in discarded local lists.
+  **BREAKING (Composite path):** such a mid-run failure now **returns** an
+  `UpsertResult` instead of raising — the completed batches are kept
+  (`success_count`, `created_ids`, `updated_ids`) and every row not sent (the
+  failing batch and any after it) is recorded in `errors` with `failure_count`,
+  so the result shows exactly what landed and is resumable. (Returning rather
+  than attaching the partial to the raised exception is required by the
+  connector's public-edge secret-redaction boundary, which rebuilds a raised
+  exception from a sanitized message and copies no attributes back. The Bulk
+  path is unchanged and still raises.)
+- `SalesforceConnector.soql` now flattens parent-relationship objects to dotted
+  columns and unions columns across all records (#2095 c). **BREAKING:** a
+  selected relationship field such as `Account.Name` now comes back as a flat
+  `"Account.Name"` column with the value, not a nested dict under `"Account"`;
+  and a field absent from the first record (null/omitted there) is no longer
+  dropped. `attributes` metadata is still excluded.
+- HubSpot CRM mapping edges (#2095 d): a blank numeric property (`""`, the value
+  HubSpot returns for an unset number) no longer raises `InvalidOperation` /
+  `ValueError` in `to_crm_accounts` / `to_crm_opportunities` — it becomes
+  `None`; a missing record id maps to `""` instead of the text `"None"` /
+  `"nan"`; and a contact's `associatedcompanyid` now maps to `CRMContact.account_id`
+  instead of always `None`.
+- `batch_retrieve_ga_data` no longer aborts the whole batch when one account's
+  GA4 report is incomplete (#2136). `get_ga4_data` raised a bare `RuntimeError`
+  when pagination hit an empty page before the advertised row count; the batch's
+  per-account handler did not catch it, so it propagated out — earlier accounts
+  had written their output files but the caller got no summary for them, and
+  later accounts were never processed. The incomplete report is now a dedicated
+  `IncompleteReportError` (a subclass of `RuntimeError`, so callers that catch
+  `RuntimeError` are unaffected), caught per account, recorded in `errors`, and
+  the batch continues (option a). The handler is not widened to a broad
+  `except`; only this specific class is added.
+
 - `DataFrameEngine`/`DuckDBEngine` spatial reads no longer break on DuckDB 2.0
   (#2196). `_materialize_geometry_wkb` read a geometry column's CRS with
   `con.sql(...).fetchone()`, but DuckDB 2.0 removed `Relation.fetchone()`, so
