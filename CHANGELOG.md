@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The crosswalk parquet cache now verifies an integrity checksum on read, so a
+  silently damaged cache file that still parses is no longer returned as valid
+  data (#2021). Each cache write stores a SHA-256 sidecar
+  (`<name>.parquet.sha256`); a read whose bytes do not match the sidecar, or a
+  legacy cache file with no sidecar, is treated as a miss — the caller
+  re-downloads and the file is rewritten with a checksum. `clear_cache` removes
+  the sidecar alongside each parquet. Without the check, a crosswalk with
+  altered GEOIDs or weights corrupted every downstream reallocation.
 - `HDFSConfig` no longer lets environment variables clobber explicit arguments
   (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
   `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
