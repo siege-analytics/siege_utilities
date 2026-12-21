@@ -195,16 +195,18 @@ class ConfigurationMigrator:
     def _write_profile(self, profile: Any, dest: Path) -> Path:
         """Persist a migrated pydantic profile to *dest* as YAML.
 
-        Writes atomically (temp file + replace) so a crash mid-write cannot
-        leave a half-written config behind. ``model_dump(mode="json")`` yields
-        yaml-safe primitives (enums/paths become strings).
+        Uses the project's ``atomic_write_path`` so a crash mid-write cannot
+        leave a half-written config behind (the target is replaced only on a
+        clean exit). ``model_dump(mode="json")`` yields yaml-safe primitives
+        (enums/paths become strings).
         """
+        from siege_utilities.files.operations import atomic_write_path
+
         dest.parent.mkdir(parents=True, exist_ok=True)
         data = profile.model_dump(mode="json")
-        tmp = dest.with_name(dest.name + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
-        tmp.replace(dest)
+        with atomic_write_path(dest) as tmp:
+            with open(tmp, "w", encoding="utf-8") as f:
+                yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
         logger.info(f"Wrote migrated profile to: {dest}")
         return dest
 
