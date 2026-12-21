@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CrosswalkUnavailable` is now importable without pandas (#2074/#2266). The
+  exception moved to a dependency-free leaf module
+  (`geo/crosswalk/_exceptions.py`) and `geo/crosswalk/__init__.py` loads the
+  heavy client/processor lazily (PEP 562), so a caller can
+  `except CrosswalkUnavailable` on a minimal install. A new core-marked guard
+  (`tests/test_2266_core_import_hygiene.py`) asserts a bare
+  `import siege_utilities` pulls no optional-extra dependency and that public
+  exception types import with the heavy extras blocked.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
