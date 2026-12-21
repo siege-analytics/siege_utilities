@@ -353,6 +353,7 @@ class SalesforceConnector(_SecretRedactionMixin):
         retry_attempts: int = DEFAULT_RETRY_ATTEMPTS,
         retry_backoff: float = DEFAULT_RETRY_BACKOFF,
         max_retry_wait: float = 900.0,
+        bulk_timeout: float = BULK_TIMEOUT,
     ) -> None:
         if not REQUESTS_AVAILABLE:  # pragma: no cover
             raise ImportError(
@@ -373,6 +374,7 @@ class SalesforceConnector(_SecretRedactionMixin):
         validate_wait_settings(retry_backoff, max_retry_wait)
         self._retry_backoff = retry_backoff
         self._max_retry_wait = max_retry_wait
+        self._bulk_timeout = bulk_timeout
 
         self._access_token: str | None = None
         self._refresh_token: str | None = None
@@ -1055,6 +1057,23 @@ class SalesforceConnector(_SecretRedactionMixin):
         path = f"/services/data/{API_VERSION}/jobs/ingest/{job_id}"
         self.request("PATCH", path, json_body={"state": "UploadComplete"})
 
+    def _bulk_abort_job(self, job_id: str) -> None:
+        """Abort a Bulk API v2 job (PATCH state=Aborted).
+
+        Used on timeout so the server stops processing; without it a caller
+        that retries would ingest every record a second time (#1438 item 5).
+        Best-effort: an abort failure must not mask the original timeout.
+        """
+        path = f"/services/data/{API_VERSION}/jobs/ingest/{job_id}"
+        try:
+            self.request("PATCH", path, json_body={"state": "Aborted"})
+            self._log.info("Bulk API job %s aborted after timeout", self._redact_field(job_id))
+        except Exception as exc:  # pragma: no cover - diagnostic only
+            self._log.warning(
+                "Failed to abort Bulk API job %s after timeout: %s",
+                self._redact_field(job_id), exc,
+            )
+
     def _bulk_poll_job(
         self,
         job_id: str,
@@ -1068,9 +1087,13 @@ class SalesforceConnector(_SecretRedactionMixin):
 
         while True:
             elapsed = time.monotonic() - start
-            if elapsed > BULK_TIMEOUT:
+            if elapsed > self._bulk_timeout:
+                # Abort the server-side job before raising so a retry does not
+                # duplicate every record (#1438 item 5).
+                self._bulk_abort_job(job_id)
                 raise ConnectorError(
-                    f"Bulk API job {self._redact_field(job_id)} timed out after {BULK_TIMEOUT}s"
+                    f"Bulk API job {self._redact_field(job_id)} timed out after "
+                    f"{self._bulk_timeout}s"
                 )
 
             job_info = self.request("GET", path)
@@ -1131,10 +1154,22 @@ class SalesforceConnector(_SecretRedactionMixin):
             fail_data = self._bulk_get_csv_results(fail_path)
             for i, row in enumerate(fail_data):
                 sf_error = row.get("sf__Error", "Unknown error")
+                # sf__Error is "<STATUSCODE>:<human message>". Carry the status
+                # code in `code` and the full text in `message`, instead of
+                # duplicating the whole string into both (#1438 item 2). Note:
+                # record_index is the position within the failedResults CSV, not
+                # the input DataFrame row — Bulk API v2 does not echo the input
+                # row number (see issue assumption), so callers needing exact
+                # input rows should carry a unique external-id column.
+                # The prefix before the first ':' is the Salesforce status code
+                # ("DUPLICATE_VALUE:..."); a malformed/colonless value yields the
+                # whole string (still redacted). Either way `code` no longer just
+                # duplicates the full `message`.
+                status_code = sf_error.split(":", 1)[0].strip()
                 errors.append(UpsertError(
                     record_index=i,
                     message=self._redact_field(sf_error),
-                    code=self._redact_field(row["sf__Error"]) if "sf__Error" in row else None,
+                    code=self._redact_field(status_code) if status_code else None,
                 ))
             if len(fail_data) != failed:
                 raise ConnectorError("Bulk API failure results are missing records")

@@ -34,8 +34,11 @@ SAFE_BARE_NAMES = {
     "method", "attempt", "attempts", "total", "processed", "failed",
     "elapsed", "succeeded", "count", "status", "data_center",
 }
-# Attribute leaves that are trusted: exception/type names and HTTP status ints.
-SAFE_ATTRS = {"__name__", "status_code"}
+# Attribute leaves that are trusted: exception/type names, HTTP status ints,
+# and the Salesforce Bulk timeout (a reviewed-safe numeric duration, never a
+# credential; interpolated into the timeout message so the duration stays
+# visible, #1438).
+SAFE_ATTRS = {"__name__", "status_code", "_bulk_timeout"}
 LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical"}
 
 
