@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
+  default is unchanged — a non-empty destination's backup
+  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
+  backup only after the new output has been promoted and verified; a failed or
+  refused promotion still restores it (the flag never leaves the destination
+  missing), and a removal failure keeps the published output and logs the
+  retained backup path instead of raising.
 ## [9.0.0] - 2026-12-19
 
 ### Breaking changes for 9.0.0
