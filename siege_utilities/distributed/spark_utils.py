@@ -1514,7 +1514,7 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
             except BaseException as recovery_error:
                 backup_location = backup.toString() if backup is not None else 'none'
                 raise RuntimeError(
-                    f'Promotion failed ({promotion_error}); recovery failed for '
+                    f'Promotion failed ({redact_secrets(str(promotion_error))}); recovery failed for '
                     f'{final.toString()}; backup retained at {backup_location}'
                 ) from recovery_error
             raise
