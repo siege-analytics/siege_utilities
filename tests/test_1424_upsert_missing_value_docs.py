@@ -105,22 +105,22 @@ def test_salesforce_docstring_states_bulk_csv_blank_cells():
     assert "before the job is created" in doc
 
 
-def test_salesforce_docstring_limits_json_null_to_the_composite_path():
+def test_salesforce_docstring_states_nested_values_are_json_on_both_paths():
     doc = _doc(SalesforceConnector)
-    assert "The Composite path sends JSON" in doc
-    assert "a nested dict or list is written into its cell as Python text, not JSON" in doc
-    assert "``{'Ref__c': 'a', 'Other': None}``" in doc
-    assert "becomes ``[1, None, None]``" in doc
+    assert "Nested values are sent as JSON on both paths" in doc
+    assert "serialized into its cell as JSON text matching the Composite path" in doc
+    assert '``{"Ref__c": "a", "Other": null}``' in doc
+    assert "becomes ``[1, null, null]``" in doc
 
 
-def test_salesforce_bulk_csv_cell_text_for_nested_values_matches_the_docstring():
-    """Pins what the Bulk path writes today, as the docstring states it; it is
-    Python text, not JSON."""
+def test_salesforce_bulk_csv_cell_is_json_for_nested_values_matching_the_docstring():
+    """Pins what the Bulk path writes: JSON text for nested values (#2120),
+    matching the Composite path, as the docstring states."""
     nested = pd.DataFrame({"Ext__c": ["k1"], "Account": [{"Ref__c": "a", "Other": None}]})
     listed = pd.DataFrame({"Ext__c": ["k1"], "Tags": [[1, None, float("nan")]]})
 
     nested_rows = list(csv.reader(io.StringIO(SalesforceConnector._dataframe_to_csv(nested))))
     listed_rows = list(csv.reader(io.StringIO(SalesforceConnector._dataframe_to_csv(listed))))
 
-    assert nested_rows == [["Ext__c", "Account"], ["k1", "{'Ref__c': 'a', 'Other': None}"]]
-    assert listed_rows == [["Ext__c", "Tags"], ["k1", "[1, None, None]"]]
+    assert nested_rows == [["Ext__c", "Account"], ["k1", '{"Ref__c": "a", "Other": null}']]
+    assert listed_rows == [["Ext__c", "Tags"], ["k1", "[1, null, null]"]]
