@@ -1722,8 +1722,14 @@ class DuckDBEngine(DataFrameEngine):
             dtype = str(df.types[i])
             # Qualified GEOMETRY and ST_CRS arrived together in DuckDB 1.5.
             # Inspect a typed NULL, never scan/re-execute the input relation.
+            # Read the scalar with Relation.fetchall(), not .fetchone():
+            # DuckDB 2.0 removed Relation.fetchone() (a relation keeps no result
+            # between calls), while .fetchall() exists on both 1.x and >=2.0 and
+            # fully consumes the one-row result so no unfinished result lingers
+            # on the shared connection (a cursor .execute(...).fetchone() would
+            # leave one, breaking the later df.project(...) on this connection).
             column_crs[i] = (
-                self._connection.sql(f"SELECT ST_CRS(NULL::{dtype})").fetchone()[0]
+                self._connection.sql(f"SELECT ST_CRS(NULL::{dtype})").fetchall()[0][0]
                 if dtype.upper() != "GEOMETRY" else None
             )
         projection = ", ".join(
