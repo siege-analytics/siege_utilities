@@ -2898,14 +2898,75 @@ if _missing_engines:
 del _missing_engines
 
 
+# Registry for THIRD-PARTY / out-of-tree executors (e.g. a lakehouse/Delta or
+# Sedona-native engine) keyed by a plain string name. The built-in engines live
+# in the closed ``Engine`` enum + ``_ENGINE_MAP``; this registry is the seam
+# that lets a downstream project add an executor WITHOUT editing this module or
+# the enum. ``get_engine`` consults it after the built-ins. (#2269)
+_CUSTOM_ENGINES: Dict[str, type] = {}
+
+# Built-in names are reserved so a custom registration cannot silently shadow a
+# first-party engine.
+_BUILTIN_ENGINE_NAMES = frozenset(e.value for e in Engine)
+
+
+def register_engine(name: str, cls: type) -> None:
+    """Register a custom :class:`DataFrameEngine` subclass under ``name``.
+
+    The seam for out-of-tree executors (lakehouse/Delta, Sedona-native, …):
+    after ``register_engine("delta", DeltaEngine)``, ``get_engine("delta")``
+    returns a ``DeltaEngine``. ``name`` is matched case-insensitively.
+
+    Raises
+    ------
+    TypeError
+        If ``cls`` is not a ``DataFrameEngine`` subclass (a non-engine must not
+        be registerable — a later ``get_engine`` would otherwise fail opaquely).
+    ValueError
+        If ``name`` is empty, collides with a built-in engine name
+        (``pandas``/``duckdb``/``spark``/``postgis``), or is already registered
+        to a DIFFERENT class (re-registering the same class is idempotent).
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("engine name must be a non-empty string")
+    key = name.strip().lower()
+    if not (isinstance(cls, type) and issubclass(cls, DataFrameEngine)):
+        raise TypeError(
+            f"register_engine({name!r}, …) requires a DataFrameEngine subclass, "
+            f"got {cls!r}"
+        )
+    if key in _BUILTIN_ENGINE_NAMES:
+        raise ValueError(
+            f"{name!r} is a built-in engine name and cannot be overridden"
+        )
+    existing = _CUSTOM_ENGINES.get(key)
+    if existing is not None and existing is not cls:
+        raise ValueError(
+            f"engine {name!r} is already registered to {existing!r}; "
+            "unregister it first to change the binding"
+        )
+    _CUSTOM_ENGINES[key] = cls
+
+
+def unregister_engine(name: str) -> None:
+    """Remove a previously registered custom engine. No-op if absent. (#2269)"""
+    _CUSTOM_ENGINES.pop(name.strip().lower(), None)
+
+
+def available_engines() -> list[str]:
+    """Sorted names of every selectable engine: built-ins + registered. (#2269)"""
+    return sorted(_BUILTIN_ENGINE_NAMES | set(_CUSTOM_ENGINES))
+
+
 def get_engine(name: Union[str, Engine], **kwargs: Any) -> DataFrameEngine:
     """Return an engine instance for the requested back-end.
 
     Parameters
     ----------
     name : str or Engine
-        One of ``"pandas"``, ``"duckdb"``, ``"spark"``, ``"postgis"``
-        (or the corresponding ``Engine`` enum member).
+        A built-in engine — one of ``"pandas"``, ``"duckdb"``, ``"spark"``,
+        ``"postgis"`` (or the corresponding ``Engine`` enum member) — or the
+        string name of a custom engine added via :func:`register_engine`.
     **kwargs
         Passed to the engine constructor (e.g. ``connection_string`` for
         PostGIS, ``spark`` for Spark).
@@ -2914,17 +2975,22 @@ def get_engine(name: Union[str, Engine], **kwargs: Any) -> DataFrameEngine:
     -------
     DataFrameEngine
     """
-    if isinstance(name, str):
-        try:
-            name = Engine(name.lower())
-        except ValueError:
-            valid = ", ".join(e.value for e in Engine)
-            raise ValueError(
-                f"Unknown engine {name!r}. Choose from: {valid}"
-            ) from None
+    if isinstance(name, Engine):
+        return _ENGINE_MAP[name](**kwargs)
 
-    cls = _ENGINE_MAP[name]
-    return cls(**kwargs)
+    if isinstance(name, str):
+        key = name.lower()
+        # Membership test rather than try/Engine(key)/except: no swallowed
+        # ValueError, so the exception-contract guard stays clean and the
+        # resolution order (built-in first, then custom) is explicit.
+        if key in _BUILTIN_ENGINE_NAMES:
+            return _ENGINE_MAP[Engine(key)](**kwargs)
+        custom = _CUSTOM_ENGINES.get(key)
+        if custom is not None:
+            return custom(**kwargs)
+
+    valid = ", ".join(available_engines())
+    raise ValueError(f"Unknown engine {name!r}. Choose from: {valid}")
 
 
 __all__ = [
@@ -2939,4 +3005,7 @@ __all__ = [
     "SparkEngine",
     "PostGISEngine",
     "get_engine",
+    "register_engine",
+    "unregister_engine",
+    "available_engines",
 ]
