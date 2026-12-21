@@ -63,6 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- CRM upsert results now point to the right rows, and the Salesforce Bulk
+  timeout is configurable and aborts its job (#1438). HubSpot per-record errors
+  map to the real input row via the response `context` (they all reported the
+  batch's first row before); the Salesforce Bulk failure `code` now carries the
+  status-code prefix instead of duplicating the full `sf__Error` message; and
+  `SalesforceConnector` gains a `bulk_timeout` parameter (default unchanged) —
+  on a Bulk timeout it now issues `PATCH state=Aborted` before raising, so a
+  retry no longer re-ingests every record. (Items 3 and 4 of the issue —
+  Bulk success-swallow and composite partial-commit — were already fixed in
+  #2095.)
 - The crosswalk parquet cache now verifies an integrity checksum on read, so a
   silently damaged cache file that still parses is no longer returned as valid
   data (#2021). Each cache write stores a SHA-256 sidecar
