@@ -15,6 +15,7 @@ from ._utils import run_git_command
 
 __all__ = [
     'analyze_branch_status',
+    'resolve_base_branch',
     'get_commit_history',
     'categorize_commits',
     'get_file_changes',
@@ -24,13 +25,63 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
-def analyze_branch_status(repo_path: str = ".") -> Dict[str, str]:
+# Candidate base branches, in priority order, used when the caller does not
+# name one and the remote HEAD cannot be resolved.
+_BASE_BRANCH_CANDIDATES = ("main", "master", "develop")
+
+
+def resolve_base_branch(repo_path, explicit: Optional[str] = None) -> Optional[str]:
+    """Resolve the branch to compare a feature branch against.
+
+    The old code hard-coded ``main``; on a repository whose base is ``master``
+    (or ``develop``) ``main...HEAD`` failed, was swallowed to 0/0, and the
+    report declared "READY FOR MERGE" (#1575). This resolves the real base:
+
+    1. an explicit *explicit* branch, if given and it exists;
+    2. the remote default (``refs/remotes/origin/HEAD`` → ``origin/<name>``);
+    3. the first of main/master/develop that exists locally or on origin.
+
+    Returns ``None`` when no base branch can be found, so callers can report
+    "unknown" instead of a misleading clean/ready result.
+    """
+    def _exists(ref: str) -> bool:
+        return run_git_command(
+            "rev-parse", "--verify", "--quiet", ref,
+            repo_path=repo_path, check=False,
+        ) != ""
+
+    if explicit:
+        if _exists(explicit) or _exists(f"refs/remotes/origin/{explicit}"):
+            return explicit
+        return None
+
+    remote_head = run_git_command(
+        "symbolic-ref", "--short", "refs/remotes/origin/HEAD",
+        repo_path=repo_path, check=False,
+    )
+    if remote_head:
+        # e.g. "origin/main" -> "main"
+        return remote_head.split("/", 1)[1] if "/" in remote_head else remote_head
+
+    for candidate in _BASE_BRANCH_CANDIDATES:
+        if _exists(candidate) or _exists(f"refs/remotes/origin/{candidate}"):
+            return candidate
+    return None
+
+
+def analyze_branch_status(repo_path: str = ".",
+                          base_branch: Optional[str] = None) -> Dict[str, Optional[str]]:
     """Analyze the current branch status.
+
+    *base_branch* defaults to the auto-detected base (see
+    :func:`resolve_base_branch`). When no base branch can be determined,
+    ``ahead``/``behind`` are ``None`` (not ``"0"``) so the result is not
+    mistaken for "fully merged".
 
     Raises
     ------
     GitError
-        If the ahead/behind comparison against main fails.
+        If the ahead/behind comparison against the base branch fails.
     """
     repo_path = Path(repo_path).resolve()
 
@@ -38,17 +89,27 @@ def analyze_branch_status(repo_path: str = ".") -> Dict[str, str]:
         raise ValueError(f"Not a git repository: {repo_path}")
 
     current_branch = run_git_command("branch", "--show-current", repo_path=repo_path)
+    base = resolve_base_branch(repo_path, base_branch)
 
-    # Get commits ahead/behind main
-    try:
-        status_output = run_git_command("rev-list", "--count", "--left-right", "main...HEAD", repo_path=repo_path)
-        if status_output:
-            behind, ahead = status_output.split()
-        else:
-            behind, ahead = "0", "0"
-    except (GitError, RuntimeError) as exc:
-        log.warning("Could not determine ahead/behind vs main for %s: %s", repo_path, exc)
-        behind, ahead = "0", "0"
+    # Get commits ahead/behind the base branch.
+    ahead: Optional[str]
+    behind: Optional[str]
+    if base is None:
+        ahead, behind = None, None
+    else:
+        try:
+            status_output = run_git_command(
+                "rev-list", "--count", "--left-right",
+                f"{base}...HEAD", repo_path=repo_path,
+            )
+            if status_output:
+                behind, ahead = status_output.split()
+            else:
+                behind, ahead = "0", "0"
+        except (GitError, RuntimeError) as exc:
+            log.warning("Could not determine ahead/behind vs %s for %s: %s",
+                        base, repo_path, exc)
+            behind, ahead = None, None
 
     # Get last commit info
     last_commit_hash = run_git_command("rev-parse", "HEAD", repo_path=repo_path)[:7]
@@ -57,6 +118,7 @@ def analyze_branch_status(repo_path: str = ".") -> Dict[str, str]:
 
     return {
         "branch": current_branch,
+        "base_branch": base,
         "ahead": ahead,
         "behind": behind,
         "last_commit_hash": last_commit_hash,
@@ -103,75 +165,147 @@ def categorize_commits(commits: List[Dict[str, str]]) -> Dict[str, List[Dict[str
         "other": []
     }
 
-    for commit in commits:
-        message = commit["message"].lower()
+    # Conventional-commit type -> category. A declared type is authoritative:
+    # keying off loose substrings mis-bucketed e.g. "docs: add notes" (contains
+    # "add") as a feature (#1575).
+    _TYPE_TO_CATEGORY = {
+        "feat": "features",
+        "fix": "fixes",
+        "docs": "docs",
+        "refactor": "refactor",
+        "perf": "refactor",
+        "style": "refactor",
+        "chore": "infrastructure",
+        "build": "infrastructure",
+        "ci": "infrastructure",
+        "test": "infrastructure",
+        "revert": "other",
+    }
+    _conventional = re.compile(
+        r"^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)"
+        r"(?:\([^)]*\))?!?:",
+        re.IGNORECASE,
+    )
 
-        if any(word in message for word in ["feat", "feature", "add", "implement"]):
+    for commit in commits:
+        raw_message = commit["message"]
+        conv = _conventional.match(raw_message.strip())
+        if conv:
+            categories[_TYPE_TO_CATEGORY[conv.group(1).lower()]].append(commit)
+            continue
+
+        # Fall back to word-boundary keyword heuristics (no substring hits
+        # like "add" inside "address").
+        message = raw_message.lower()
+
+        def _has(words):
+            return any(re.search(rf"\b{w}\b", message) for w in words)
+
+        if _has(["feat", "feature", "add", "implement"]):
             categories["features"].append(commit)
-        elif any(word in message for word in ["fix", "bug", "resolve", "correct"]):
+        elif _has(["fix", "bug", "resolve", "correct"]):
             categories["fixes"].append(commit)
-        elif any(word in message for word in ["doc", "readme", "comment"]):
+        elif _has(["doc", "docs", "readme", "comment"]):
             categories["docs"].append(commit)
-        elif any(word in message for word in ["refactor", "clean", "improve", "optimize"]):
+        elif _has(["refactor", "clean", "improve", "optimize"]):
             categories["refactor"].append(commit)
-        elif any(word in message for word in ["docker", "makefile", "script", "config", "build"]):
+        elif _has(["docker", "makefile", "script", "config", "build"]):
             categories["infrastructure"].append(commit)
         else:
             categories["other"].append(commit)
 
     return categories
 
-def get_file_changes(repo_path: str = ".") -> Dict[str, List[str]]:
-    """Get files that differ from main branch.
+def get_file_changes(repo_path: str = ".",
+                     base_branch: Optional[str] = None) -> Dict[str, List[str]]:
+    """Get files that differ from the base branch.
+
+    *base_branch* defaults to the auto-detected base (see
+    :func:`resolve_base_branch`). Renames and copies are reported in their own
+    ``renamed`` bucket (name-status lines like ``R100\\told\\tnew`` matched
+    none of the A/M/D branches before and were silently dropped, #1575).
 
     Raises
     ------
     GitError
-        If the diff comparison against main fails.
+        If the diff comparison against the base branch fails.
     """
+    added: List[str] = []
+    modified: List[str] = []
+    deleted: List[str] = []
+    renamed: List[str] = []
+
+    base = resolve_base_branch(repo_path, base_branch)
+    if base is None:
+        log.warning("Could not resolve a base branch for %s", repo_path)
+        return {"added": added, "modified": modified,
+                "deleted": deleted, "renamed": renamed}
+
     # Get list of changed files
     try:
-        changed_files = run_git_command("diff", "--name-status", "main...HEAD", repo_path=repo_path)
-
-        added = []
-        modified = []
-        deleted = []
+        changed_files = run_git_command(
+            "diff", "--name-status", f"{base}...HEAD", repo_path=repo_path
+        )
 
         for line in changed_files.split('\n'):
-            if line.strip():
-                status, filepath = line.split('\t', 1)
-                if status == 'A':
-                    added.append(filepath)
-                elif status == 'M':
-                    modified.append(filepath)
-                elif status == 'D':
-                    deleted.append(filepath)
+            if not line.strip():
+                continue
+            parts = line.split('\t')
+            status = parts[0]
+            code = status[0]
+            if code == 'A':
+                added.append(parts[1])
+            elif code == 'M':
+                modified.append(parts[1])
+            elif code == 'D':
+                deleted.append(parts[1])
+            elif code in ('R', 'C'):
+                # "Rnnn\told\tnew" / "Cnnn\told\tnew"
+                if len(parts) >= 3:
+                    renamed.append(f"{parts[1]} -> {parts[2]}")
+                else:
+                    renamed.append(parts[-1])
 
         return {
             "added": added,
             "modified": modified,
-            "deleted": deleted
+            "deleted": deleted,
+            "renamed": renamed,
         }
     except (GitError, RuntimeError, ValueError) as exc:
-        log.warning("Could not determine file changes vs main: %s", exc)
-        return {"added": [], "modified": [], "deleted": []}
+        log.warning("Could not determine file changes vs %s: %s", base, exc)
+        return {"added": [], "modified": [], "deleted": [], "renamed": []}
 
-def get_file_stats(repo_path: str = ".") -> Dict[str, int]:
-    """Get statistics about file changes."""
-    diff_stats = run_git_command("diff", "--stat", "main...HEAD", repo_path=repo_path)
-
-    # Parse the stat output to get line counts
+def get_file_stats(repo_path: str = ".",
+                   base_branch: Optional[str] = None) -> Dict[str, int]:
+    """Get statistics about file changes against the base branch."""
     lines_added = 0
     lines_deleted = 0
 
+    base = resolve_base_branch(repo_path, base_branch)
+    if base is None:
+        return {"lines_added": lines_added, "lines_deleted": lines_deleted}
+
+    diff_stats = run_git_command(
+        "diff", "--stat", f"{base}...HEAD", repo_path=repo_path
+    )
+
+    # The summary line looks like
+    #   " 3 files changed, 45 insertions(+), 12 deletions(-)"
+    # and contains NO '|' (per-file lines carry the '|', not the counts), so
+    # the old `'|' in line and 'insertions' in line` test never matched and
+    # the function always returned 0/0 (#1575). Insertions and deletions are
+    # also independent — a commit may add only, or delete only.
     for line in diff_stats.split('\n'):
-        if '|' in line and 'insertions' in line:
-            # Extract numbers from lines like " 3 files changed, 45 insertions(+), 12 deletions(-)"
-            match = re.search(r'(\d+) insertions?\(\+\), (\d+) deletions?\(-\)', line)
-            if match:
-                lines_added = int(match.group(1))
-                lines_deleted = int(match.group(2))
-            break
+        if 'changed' not in line:
+            continue
+        ins = re.search(r'(\d+) insertion', line)
+        dele = re.search(r'(\d+) deletion', line)
+        if ins:
+            lines_added = int(ins.group(1))
+        if dele:
+            lines_deleted = int(dele.group(1))
+        break
 
     return {
         "lines_added": lines_added,
@@ -195,11 +329,19 @@ def generate_branch_report(
     # Generate the report
     current_date = datetime.now().strftime("%B %d, %Y")
 
-    # Determine status text (emojis removed)
-    if int(status["ahead"]) > 0:
-        status_text = "IN DEVELOPMENT"
+    # Determine status text (emojis removed). When the base branch cannot be
+    # resolved, ahead is None and we must NOT claim READY FOR MERGE (#1575).
+    base_name = status.get("base_branch") or "base branch"
+    if status["ahead"] is None:
+        ahead_int = 0
+        status_text = "BASE BRANCH UNKNOWN"
+        ahead_display = "unknown"
+        behind_display = "unknown"
     else:
-        status_text = "READY FOR MERGE"
+        ahead_int = int(status["ahead"])
+        status_text = "IN DEVELOPMENT" if ahead_int > 0 else "READY FOR MERGE"
+        ahead_display = status["ahead"]
+        behind_display = status["behind"]
 
     # Header
     report = f"""# Feature Branch Status: `{status['branch']}`
@@ -207,8 +349,8 @@ def generate_branch_report(
 **Branch**: `{status['branch']}`
 **Last Updated**: {current_date}
 **Status**: **{status_text}**
-**Ahead of main**: {status['ahead']} commits
-**Behind main**: {status['behind']} commits
+**Ahead of {base_name}**: {ahead_display} commits
+**Behind {base_name}**: {behind_display} commits
 
 **Last Commit**: `{status['last_commit_hash']}` on {status['last_commit_date']}
 **Message**: {status['last_commit_msg']}"""
@@ -218,7 +360,7 @@ def generate_branch_report(
 
 ## **Branch Overview**
 
-This branch represents ongoing development work with **{status['ahead']} commits ahead** of the main branch.
+This branch represents ongoing development work with **{ahead_display} commits ahead** of the {base_name}.
 
 **Change Statistics:**
 - **Lines Added**: {file_stats['lines_added']:,}
@@ -278,6 +420,13 @@ This branch represents ongoing development work with **{status['ahead']} commits
     else:
         report += "\n- No files deleted"
 
+    report += "\n\n### **Files Renamed**"
+    if diff_info.get("renamed"):
+        for file_path in sorted(diff_info["renamed"]):
+            report += f"\n- `{file_path}`"
+    else:
+        report += "\n- No files renamed"
+
     # Next Steps
     report += """
 
@@ -307,7 +456,7 @@ This branch represents ongoing development work with **{status['ahead']} commits
 
 **Branch Maintainer**: Development Team
 **Last Generated**: {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
-**Status**: {'IN DEVELOPMENT' if int(status['ahead']) > 0 else 'READY FOR MERGE'}"""
+**Status**: {status_text}"""
 
     # Save to file if specified
     if output_file:

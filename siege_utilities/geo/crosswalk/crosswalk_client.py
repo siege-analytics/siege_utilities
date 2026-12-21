@@ -43,6 +43,10 @@ from .relationship_types import (
     SUPPORTED_CROSSWALK_YEARS,
     MATERIAL_WEIGHT_THRESHOLD,
 )
+# CrosswalkUnavailable lives in a dependency-free leaf module so callers can
+# catch it without pandas/geopandas (#2074/#2266). Re-exported here for the
+# existing ``from .crosswalk_client import CrosswalkUnavailable`` import path.
+from ._exceptions import CrosswalkUnavailable
 
 from siege_utilities.files.operations import atomic_write_path
 
@@ -64,15 +68,6 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-
-
-class CrosswalkUnavailable(ValueError):
-    """No crosswalk is configured for the requested years or geography.
-
-    Remains a ValueError for existing callers, while allowing alignment to
-    distinguish missing crosswalk coverage from corrupt data or processing bugs.
-    Download and parsing errors are not availability signals.
-    """
 
 
 def _cache_read_errors() -> tuple:
