@@ -242,11 +242,59 @@ class DataFrameEngine(ABC):
 
     @abstractmethod
     def query(self, sql: str, **kwargs: Any) -> Any:
-        """Execute *sql* and return a DataFrame-like object.
+        """Execute *sql* and return this engine's **native** DataFrame.
 
-        Back-end specific keyword arguments (e.g. ``table`` for DuckDB,
-        ``connection`` for PostGIS) are passed through via *kwargs*.
+        Return-type contract (#2297). ``query`` returns the back-end's own
+        frame, which is **eager** for the pandas-family engines and **lazy**
+        for Spark:
+
+        * :class:`PandasEngine`, :class:`DuckDBEngine`, :class:`PostGISEngine`
+          -- an eager ``pandas.DataFrame`` (a ``geopandas.GeoDataFrame`` when the
+          result carries geometry), already materialized and independent of the
+          connection lifetime.
+        * :class:`SparkEngine` -- a **lazy** ``pyspark.sql.DataFrame``; no job
+          runs until the caller forces one.
+
+        Because the concrete type and eager/lazy-ness differ, callers that want
+        a single predictable type across every engine must NOT branch on the
+        engine (that is the anti-pattern this module exists to remove). Use
+        :meth:`query_to_pandas`, which runs the query and returns an eager
+        ``pandas.DataFrame`` from every engine (forcing a Spark collect), or
+        call :meth:`to_pandas` on the result. ``query`` itself never collects a
+        Spark frame, so large distributed results stay lazy by default.
+
+        Keyword-argument contract (#2297). The ``sql`` text is the only shared
+        positional argument; ``**kwargs`` are **engine-specific** and each
+        engine enumerates and validates its own:
+
+        * :class:`PandasEngine` -- ``connection`` (required): a SQLAlchemy
+          engine or DBAPI2 connection.
+        * :class:`DuckDBEngine` -- optional ``table`` + ``df`` (register a
+          pandas frame as a virtual table) and ``parameters``/``params`` (bind a
+          single statement); any other keyword raises ``TypeError``.
+        * :class:`PostGISEngine` -- optional ``geom_col`` to parse a geometry
+          column (returns a ``GeoDataFrame``); omit it for a plain frame.
+        * :class:`SparkEngine` -- none; Spark SQL takes no per-call options, so
+          any keyword is rejected.
+
+        Passing another engine's keyword is a caller error and is rejected
+        rather than silently ignored; do not rely on cross-engine kwargs.
         """
+
+    def query_to_pandas(self, sql: str, **kwargs: Any) -> Any:
+        """Run :meth:`query` and return an eager ``pandas.DataFrame`` (#2297).
+
+        The engine-agnostic SQL path: identical return type (an eager pandas
+        frame, or a ``GeoDataFrame`` when the result carries geometry) from
+        every back-end, so consumer code never branches eager-vs-lazy or on the
+        concrete type. For Spark this forces a collect of the whole result into
+        driver memory -- use plain :meth:`query` and the lazy Spark API when the
+        result is large. ``**kwargs`` are the same engine-specific arguments
+        :meth:`query` accepts. Defined once here so every engine -- including a
+        custom one registered via :func:`register_engine` -- inherits the
+        uniform contract through its own :meth:`query`/:meth:`to_pandas`.
+        """
+        return self.to_pandas(self.query(sql, **kwargs))
 
     # -- Transforms ---------------------------------------------------------
 
@@ -2038,7 +2086,13 @@ class SparkEngine(DataFrameEngine):
     # -- SQL ----------------------------------------------------------------
 
     def query(self, sql: str, **kwargs: Any) -> Any:
-        """Execute *sql* via Spark SQL.
+        """Execute *sql* via Spark SQL and return a **lazy** ``pyspark.sql.DataFrame``.
+
+        Per the :meth:`DataFrameEngine.query` return-type contract (#2297) this
+        is the one engine whose ``query`` is lazy: no Spark job runs until the
+        caller forces one. For an eager ``pandas.DataFrame`` uniform with the
+        other engines, call :meth:`query_to_pandas` (it collects the whole
+        result into driver memory) or :meth:`to_pandas` on the result.
 
         SparkEngine.query accepts no engine-specific kwargs;
         ``self._session.sql()`` takes no options beyond the SQL text. The
