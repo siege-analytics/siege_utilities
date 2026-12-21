@@ -1,5 +1,7 @@
 """Canonical root-import contracts for distributed transform helpers."""
 
+import pytest
+
 from siege_utilities.distributed import clean_and_reorder_bbox
 from siege_utilities.distributed import pivot_summary_with_metrics
 
@@ -25,75 +27,6 @@ class ChainFrame:
     def withColumn(self, name, expression):
         self.with_columns.append((name, repr(expression)))
         return self
-
-
-class Row(dict):
-    pass
-
-
-class Grouped:
-    def __init__(self, frame, group_cols):
-        self.frame = frame
-        self.group_cols = group_cols
-        self.pivot_col = None
-
-    def pivot(self, pivot_col):
-        self.pivot_col = pivot_col
-        return self
-
-    def count(self):
-        if self.pivot_col:
-            return PivotFrame()
-        return TotalFrame()
-
-
-class PivotFrame:
-    def join(self, total_df, on):
-        assert isinstance(total_df, TotalFrame)
-        assert on == ["region"]
-        return AggregatedFrame()
-
-
-class TotalFrame:
-    def withColumnRenamed(self, old, new):
-        assert (old, new) == ("count", "Total")
-        return self
-
-
-class AggregatedFrame:
-    columns = ["region", "A", "B", "Total"]
-
-    def collect(self):
-        return [Row(region="North", A=2, B=None, Total=4)]
-
-
-class PivotSourceFrame:
-    def __init__(self):
-        self.grouped_frames = []
-
-    def groupBy(self, *group_cols):
-        grouped = Grouped(self, group_cols)
-        self.grouped_frames.append(grouped)
-        return grouped
-
-
-class CreatedFrame:
-    def __init__(self):
-        self.selected = None
-
-    def select(self, *columns):
-        self.selected = columns
-        return self
-
-
-class Spark:
-    def __init__(self):
-        self.created_rows = None
-        self.created_frame = CreatedFrame()
-
-    def createDataFrame(self, rows):
-        self.created_rows = rows
-        return self.created_frame
 
 
 def test_clean_and_reorder_bbox_builds_expected_derived_columns(monkeypatch):
@@ -142,27 +75,27 @@ def test_clean_and_reorder_bbox_builds_expected_derived_columns(monkeypatch):
     ]
 
 
-def test_pivot_summary_with_metrics_builds_count_percent_total_rows():
-    spark = Spark()
-    source = PivotSourceFrame()
-
-    result = pivot_summary_with_metrics(
-        source,
-        "region",
-        "category",
-        spark,
+@pytest.mark.requires_spark
+def test_pivot_summary_with_metrics_builds_count_percent_total_rows(real_spark_session):
+    # Behavioural contract on real Spark (the previous offline stub pinned the
+    # internal groupBy/equi-join call sequence, which also masked the NULL-group
+    # drop fixed in #1591). region=North: 2x A, 1x B, 1x C -> total 4.
+    df = real_spark_session.createDataFrame(
+        [("North", "A"), ("North", "A"), ("North", "B"), ("North", "C")],
+        ["region", "category"],
     )
+    result = pivot_summary_with_metrics(df, "region", "category", real_spark_session)
 
-    assert [grouped.group_cols for grouped in source.grouped_frames] == [
-        ("region",),
-        ("region",),
-    ]
-    assert source.grouped_frames[0].pivot_col == "category"
-    assert source.grouped_frames[1].pivot_col is None
-    assert result is spark.created_frame
-    assert spark.created_rows == [
-        {"Metric": "Count", "A": 2.0, "B": 0.0, "region": "North"},
-        {"Metric": "Percentage (%)", "A": 50.0, "B": 0.0, "region": "North"},
-        {"Metric": "Total", "A": 4.0, "B": 4.0, "region": "North"},
-    ]
-    assert spark.created_frame.selected == ("region", "Metric", "A", "B")
+    # Column order: group cols, then Metric, then the sorted pivot categories.
+    assert result.columns == ["region", "Metric", "A", "B", "C"]
+
+    by_metric = {r["Metric"]: r for r in result.collect()}
+    assert set(by_metric) == {"Count", "Percentage (%)", "Total"}
+    # Counts.
+    assert (by_metric["Count"]["A"], by_metric["Count"]["B"], by_metric["Count"]["C"]) == (2.0, 1.0, 1.0)
+    # Percentages against the per-group total of 4.
+    assert (by_metric["Percentage (%)"]["A"], by_metric["Percentage (%)"]["B"], by_metric["Percentage (%)"]["C"]) == (50.0, 25.0, 25.0)
+    # Total row repeats the group total for every category.
+    assert (by_metric["Total"]["A"], by_metric["Total"]["B"], by_metric["Total"]["C"]) == (4.0, 4.0, 4.0)
+    # Every row carries the group value.
+    assert all(r["region"] == "North" for r in by_metric.values())

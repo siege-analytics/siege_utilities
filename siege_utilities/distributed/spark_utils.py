@@ -95,8 +95,28 @@ def sanitise_dataframe_column_names(df: "DataFrame") -> "DataFrame":
         DataFrame: Sanitised DataFrame.
     """
     log_info(f'Sanitising column names for dataframe {df}')
-    df = df.toDF(*[c.lower().strip().replace('/', '_').replace(' ', '_')
-        for c in df.columns])
+    # Two source columns can normalize to the same string (e.g. "Store Name"
+    # and "store/name" -> "store_name"). Emitting both unchanged created a
+    # DataFrame with duplicate column names, which makes every later reference
+    # to that name ambiguous (#1591). De-duplicate deterministically by
+    # suffixing the 2nd+ occurrence with _2, _3, ... (order preserved).
+    seen: dict[str, int] = {}
+    new_names = []
+    for c in df.columns:
+        base = c.lower().strip().replace('/', '_').replace(' ', '_')
+        if base not in seen:
+            seen[base] = 1
+            new_names.append(base)
+        else:
+            seen[base] += 1
+            candidate = f'{base}_{seen[base]}'
+            while candidate in seen:
+                seen[base] += 1
+                candidate = f'{base}_{seen[base]}'
+            seen[candidate] = 1
+            new_names.append(candidate)
+            log_info(f"Column name collision on '{base}'; renamed to '{candidate}'")
+    df = df.toDF(*new_names)
     log_info(f'Successfully sanitised columns for dataframe {df}: {list(df.columns)}')
     return df
 
@@ -114,10 +134,14 @@ def tabulate_null_vs_not_null(df: "DataFrame", column_name: str) -> "DataFrame":
     """
     NULL_COLUMNS_NAME = f'{column_name}_null_count'
     NOT_NULL_COLUMNS_NAME = f'{column_name}_not_null_count'
-    result_df = df.groupBy(column_name).agg(sum(when(col(column_name).
-        isNull(), 1).otherwise(0)).alias(NULL_COLUMNS_NAME), sum(when(
-        col(column_name).isNotNull(), 1).otherwise(0)).alias(
-        NOT_NULL_COLUMNS_NAME))
+    # Aggregate over the WHOLE frame — one row with the overall null and
+    # not-null tally. Grouping by `column_name` (the column being counted)
+    # produced one row per distinct value, each trivially all-null or
+    # all-not-null, which is not the documented overall tabulation (#1591).
+    result_df = df.agg(
+        sum(when(col(column_name).isNull(), 1).otherwise(0)).alias(NULL_COLUMNS_NAME),
+        sum(when(col(column_name).isNotNull(), 1).otherwise(0)).alias(NOT_NULL_COLUMNS_NAME),
+    )
     result_df.show(truncate=False)
     return result_df
 
@@ -771,8 +795,13 @@ def pivot_summary_table_for_bools(df, columns, spark):
     agg_exprs = [F.sum(F.when(F.col(col_name), 1).otherwise(0)).alias(
         col_name) for col_name in columns]
     agg_results = df.agg(*agg_exprs).collect()[0]
-    counts = {col: float(agg_results[col]) for col in columns}
-    percentages = {col: (py_round(float(agg_results[col]) /
+    # SUM over zero rows is NULL, so an empty frame yields None here;
+    # float(None) used to raise TypeError (#1591). Treat a missing count as 0.
+    counts = {
+        col: (float(agg_results[col]) if agg_results[col] is not None else 0.0)
+        for col in columns
+    }
+    percentages = {col: (py_round(counts[col] /
         total_records_float * 100, 2) if total_records > 0 else 0.0) for
         col in columns}
     pivot_data = [{'Metric': 'Count', **counts}, {'Metric':
@@ -803,10 +832,23 @@ def pivot_summary_with_metrics(df, group_col, pivot_col, spark):
         group_cols = [group_col]
     else:
         group_cols = group_col
+    from functools import reduce
+
     pivot_df = df.groupBy(*group_cols).pivot(pivot_col).count()
     total_df = df.groupBy(*group_cols).count().withColumnRenamed('count',
         'Total')
-    agg_df = pivot_df.join(total_df, on=group_cols)
+    # Join NULL-SAFE on the grouping columns: a plain equi-join uses `=`, and
+    # NULL = NULL is false, so any group whose grouping value is NULL was
+    # silently dropped from the summary (#1591). `eqNullSafe` (<=>) matches
+    # NULL to NULL. Select pivot_df's columns plus the Total so the shared
+    # group columns are not duplicated by the condition-based join.
+    join_cond = reduce(
+        lambda a, b: a & b,
+        [pivot_df[c].eqNullSafe(total_df[c]) for c in group_cols],
+    )
+    agg_df = pivot_df.join(total_df, join_cond, 'inner').select(
+        pivot_df['*'], total_df['Total']
+    )
     pivot_categories = [c for c in agg_df.columns if c not in group_cols +
         ['Total']]
     rows = []
