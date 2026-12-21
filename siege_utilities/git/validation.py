@@ -230,16 +230,12 @@ def validate_commit_message(message: str, max_length: int = 10000) -> str:
     if len(message) > max_length:
         raise ValueError(f"Commit message too long: {len(message)} > {max_length}")
 
-    # Check for dangerous command injection characters
-    # Note: Newlines are OK in commit messages, but other dangerous chars are not
-    dangerous_chars = DANGEROUS_GIT_CHARS - {'\n', '\r'}
-    for char in dangerous_chars:
-        if char in message:
-            raise GitSecurityError(
-                f"Commit message contains dangerous character '{char}'"
-            )
-
-    # Check for null bytes
+    # Commit / annotated-tag / stash messages are passed as a single argv
+    # element to ``git <cmd> -m <message>`` with no shell involved (see
+    # run_git_command), so shell metacharacters -- ( ) & ; $ ` | < > -- are
+    # inert and ordinary commit prose uses them freely (#1580). The only
+    # byte that cannot legitimately appear in a commit message is NUL: git
+    # refuses it and it cannot sit inside an argv element.
     if '\x00' in message:
         raise GitSecurityError("Commit message contains null byte")
 
@@ -347,21 +343,18 @@ def validate_repo_path(repo_path: str) -> Path:
 
     Example:
         >>> validate_repo_path(".")  # doctest: +SKIP
-        >>> validate_repo_path("../../../etc")  # doctest: +SKIP
+        >>> validate_repo_path("~/code/myrepo")  # doctest: +SKIP
     """
-    # Import path validation
-    try:
-        from siege_utilities.files.validation import validate_directory_path, PathSecurityError
-    except ImportError:
-        # Fallback: basic validation
-        log.warning("Path validation module not available - using basic validation")
-        return Path(repo_path)
-
-    try:
-        validated_path = validate_directory_path(repo_path, must_exist=False)
-        return validated_path
-    except PathSecurityError as e:
-        raise GitSecurityError(f"Repository path validation failed: {e}") from e
+    # A repository path is used ONLY as the ``cwd=`` of a subprocess call (no
+    # shell, never an argv element), and a git repo legitimately lives at a
+    # parent-relative location (``../sibling``) or under the user's home
+    # (``~/code/repo``). The sandbox-oriented traversal guard in
+    # ``files.validation`` rejects both, so it must not gate repo paths
+    # (#1580). The only genuinely unusable byte is NUL, which cannot sit in a
+    # ``cwd`` string.
+    if '\x00' in str(repo_path):
+        raise GitSecurityError(f"Repository path contains null byte: {repo_path!r}")
+    return Path(repo_path).expanduser()
 
 
 __all__ = [

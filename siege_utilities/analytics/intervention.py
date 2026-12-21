@@ -52,12 +52,19 @@ class Outcome:
 
 @dataclass(frozen=True)
 class EffectivenessReport:
-    """Effectiveness statistics for one action."""
+    """Effectiveness statistics for one (signal, action, override-status).
+
+    Outcomes are grouped by signal AND by whether the action was an override,
+    so a rule's effectiveness is never blended with human overrides or with a
+    different signal that happens to share the same action (#1511).
+    """
 
     action: str
     total: int
     successes: int
     success_rate: float
+    signal: str
+    overridden: bool
 
 
 class InterventionMapper:
@@ -98,9 +105,26 @@ class InterventionMapper:
 
         sorted_rules = sorted(rules, key=lambda r: r.priority)
         self._rule_map: dict[str, str] = {}
+        # Track the winning priority per signal so a second rule with the SAME
+        # priority but a DIFFERENT action is reported as an ambiguity instead
+        # of being resolved silently by input order (#1511).
+        kept_priority: dict[str, int] = {}
         for rule in sorted_rules:
             if rule.signal not in self._rule_map:
                 self._rule_map[rule.signal] = rule.action
+                kept_priority[rule.signal] = rule.priority
+            elif (
+                rule.priority == kept_priority[rule.signal]
+                and rule.action != self._rule_map[rule.signal]
+            ):
+                warnings.warn(
+                    f"Conflicting rules for signal {rule.signal!r} at equal "
+                    f"priority {rule.priority}: keeping "
+                    f"{self._rule_map[rule.signal]!r}, ignoring {rule.action!r}. "
+                    f"Disambiguate with distinct priorities.",
+                    UserWarning,
+                    stacklevel=2,
+                )
 
         self._default_action = default_action
         self._strict = strict
@@ -238,7 +262,11 @@ class InterventionMapper:
         Returns
         -------
         list[EffectivenessReport]
-            One entry per distinct action, sorted by success rate ascending.
+            One entry per distinct (signal, action, override-status), sorted by
+            success rate ascending. Grouping by signal and override status
+            keeps a rule's effectiveness from being blended with human
+            overrides or with a different signal that shares the action
+            (#1511).
 
         Raises
         ------
@@ -248,22 +276,27 @@ class InterventionMapper:
         if not self._outcomes:
             raise ValueError("No outcomes recorded yet")
 
-        action_stats: dict[str, tuple[int, int]] = {}
+        # Key on (signal, action, overridden) so distinct sources of the same
+        # action are not pooled.
+        stats: dict[tuple[str, str, bool], tuple[int, int]] = {}
         for outcome in self._outcomes:
-            total, successes = action_stats.get(outcome.action, (0, 0))
+            key = (outcome.signal, outcome.action, outcome.overridden)
+            total, successes = stats.get(key, (0, 0))
             total += 1
             if outcome.success:
                 successes += 1
-            action_stats[outcome.action] = (total, successes)
+            stats[key] = (total, successes)
 
         reports = []
-        for action, (total, successes) in action_stats.items():
+        for (signal, action, overridden), (total, successes) in stats.items():
             rate = successes / total if total > 0 else 0.0
             reports.append(EffectivenessReport(
                 action=action,
                 total=total,
                 successes=successes,
                 success_rate=round(rate, 4),
+                signal=signal,
+                overridden=overridden,
             ))
 
         reports.sort(key=lambda r: r.success_rate)
