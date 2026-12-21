@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
+  which dashboard panel (#2081). The two-chart check previously asserted only
+  that each half held some series-coloured pixels, so a legend swatch alone, the
+  bars copied into both panels, or a panel swap all passed. It now requires the
+  bars to fill the left panel, the right panel not to be a filled chart, and the
+  line to span the right panel's width (both quarters) — distinguishing a drawn
+  line from a legend swatch. Test-only; no library behaviour change.
 - `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
   no longer flakes on an unrelated `ResourceWarning` captured during its block
   (#2032). It asserted the full captured-warning list by exact equality, so an
