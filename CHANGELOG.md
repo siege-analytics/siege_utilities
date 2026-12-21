@@ -72,6 +72,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rules share a signal at equal priority with different actions (previously the
   input order won silently); distinct priorities and identical actions stay
   silent.
+- `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
+  Migrations recorded in the tracking table but no longer present on disk were
+  reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
+  docstring promised to expose. A new `MigrationStatus.ORPHANED` is reported for
+  applied-but-missing-from-disk versions; `APPLIED` now means applied **and**
+  still on disk. `APPLIED`/`PENDING` reporting for a healthy tree is unchanged.
+- `ConfigurationMigrator.migrate_all_configurations` / `backup_and_migrate` now
+  actually persist the profiles they migrate (#1531). They previously built the
+  `UserProfile`/`ClientProfile` objects, discarded them, and still reported
+  `migrated: True` — writing nothing to `new_config_dir`. Each migrated profile
+  is now dumped to YAML (`user_profile.yaml`, `clients/<code>.yaml`) with an
+  atomic temp-file + replace, and `migrated` is set only after the write
+  succeeds (a write failure is recorded as an error). Dry-run still writes
+  nothing; a profile that fails to parse is still an error, not migrated.
+- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
+  accept real identity role names and reject a doubled port (#1606). The `user`
+  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
+  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
+  shell metacharacters; and the `host` allow-list no longer accepts an embedded
+  `:port` (the builders append the port themselves, so `host:port` previously
+  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
+  via the `port` argument instead.
 - `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
   state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
   independent insertion/deletion regexes (it always returned 0/0 before);
