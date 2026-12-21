@@ -63,6 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `get_repository_status` / `get_file_status` now report detached HEAD,
+  merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
+  from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
+  check never matched); unmerged (conflict) and typechange entries are no
+  longer silently counted as nothing — a new `conflicted_files` count is folded
+  into `total_changes` / `working_directory_clean`; and `get_file_status`
+  classifies the index and worktree columns independently so an `MM` file
+  appears in both `staged` and `unstaged`, deletions populate the (previously
+  always-empty) `deleted` bucket, and conflicts populate a new `conflicted`
+  bucket.
 - `SalesforceConnector.upsert_records` (Composite path) no longer discards the
   batches already written when a later 25-record batch fails mid-run (#2095 b).
   A session expiry, a 429, or a transport error on batch *k* previously left
