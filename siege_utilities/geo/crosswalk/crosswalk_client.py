@@ -38,12 +38,15 @@ import requests
 
 from .relationship_types import (
     CrosswalkMetadata,
-    CrosswalkUnavailable,
     CROSSWALK_BASE_URL,
     CROSSWALK_FILE_PATTERNS,
     SUPPORTED_CROSSWALK_YEARS,
     MATERIAL_WEIGHT_THRESHOLD,
 )
+# CrosswalkUnavailable lives in a dependency-free leaf module so callers can
+# catch it without pandas/geopandas (#2074/#2266). Re-exported here for the
+# existing ``from .crosswalk_client import CrosswalkUnavailable`` import path.
+from ._exceptions import CrosswalkUnavailable
 
 from siege_utilities.files.operations import atomic_write_path
 
@@ -65,11 +68,6 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-
-
-# ``CrosswalkUnavailable`` is defined in ``relationship_types`` (dependency-free)
-# and imported above, so callers can catch it without pandas installed while the
-# client still raises the same class. See #2074.
 
 
 def _cache_read_errors() -> tuple:

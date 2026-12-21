@@ -35,29 +35,12 @@ __all__ = [
     'CrosswalkRelationship',
     'CrosswalkMetadata',
     'GeographyChange',
-    'CrosswalkUnavailable',
     'MATERIAL_WEIGHT_THRESHOLD',
     'is_material_weight',
     'SUPPORTED_CROSSWALK_YEARS',
     'CROSSWALK_BASE_URL',
     'CROSSWALK_FILE_PATTERNS',
 ]
-
-
-class CrosswalkUnavailable(ValueError):
-    """No crosswalk is configured for the requested years or geography.
-
-    Defined here, in the dependency-free relationship module, so callers can
-    import and catch the exception without the optional data stack (pandas,
-    pyarrow). ``siege_utilities.geo.crosswalk.crosswalk_client`` re-exports this
-    same class, so the identity is unchanged for callers that catch it from the
-    client. ``GeocodingError`` is the precedent for an exception defined without
-    its optional dependency.
-
-    Remains a ``ValueError`` for existing callers, while allowing alignment to
-    distinguish missing crosswalk coverage from corrupt data or processing bugs.
-    Download and parsing errors are not availability signals.
-    """
 
 # Census relationship files include a row for every pair of units that touch,
 # including pairs whose land overlap is zero (water-only or boundary-sliver

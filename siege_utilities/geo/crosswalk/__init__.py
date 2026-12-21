@@ -44,11 +44,15 @@ Example usage:
     )
 """
 
+# Eager imports are restricted to dependency-free leaf modules so that
+# importing this package (or catching CrosswalkUnavailable) does not pull
+# pandas/numpy. relationship_types is stdlib-only (dataclasses/enum/typing) and
+# _exceptions is stdlib-only. The heavy client/processor modules (which import
+# pandas, numpy) load lazily on first attribute access via PEP 562 __getattr__.
+# See #2074 / #2266 (core-vs-extras import hygiene).
 import importlib
+import sys
 
-# Dependency-free names (enums, data classes, the CrosswalkUnavailable
-# exception, constants) load eagerly: relationship_types imports only the
-# stdlib, so catching CrosswalkUnavailable never requires pandas (#2074).
 from .relationship_types import (
     # Enums
     RelationshipType,
@@ -57,25 +61,24 @@ from .relationship_types import (
     CrosswalkRelationship,
     CrosswalkMetadata,
     GeographyChange,
-    # Exception (dependency-free so callers can catch it without pandas)
-    CrosswalkUnavailable,
     # Constants
     SUPPORTED_CROSSWALK_YEARS,
     CROSSWALK_BASE_URL,
     CROSSWALK_FILE_PATTERNS,
 )
 
-# Pandas-dependent names load lazily (PEP 562 __getattr__). Importing this
-# package must not pull in pandas just to make the exception importable; the
-# client and processor still require pandas and fail loudly when it is missing
-# (the ModuleNotFoundError propagates from importlib.import_module here).
+from ._exceptions import CrosswalkUnavailable
+
+# name -> submodule providing it, resolved lazily (these modules import pandas).
 _LAZY_IMPORTS = {
+    # crosswalk_client
     'CrosswalkClient': '.crosswalk_client',
     'get_crosswalk': '.crosswalk_client',
     'get_crosswalk_client': '.crosswalk_client',
     'get_crosswalk_metadata': '.crosswalk_client',
     'list_available_crosswalks': '.crosswalk_client',
     'CROSSWALK_CACHE_TIMEOUT_DAYS': '.crosswalk_client',
+    # crosswalk_processor
     'CrosswalkProcessor': '.crosswalk_processor',
     'apply_crosswalk': '.crosswalk_processor',
     'apply_crosswalk_chain': '.crosswalk_processor',
@@ -90,9 +93,9 @@ def __getattr__(name):
     module_path = _LAZY_IMPORTS.get(name)
     if module_path is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    mod = importlib.import_module(module_path, __name__)
+    mod = importlib.import_module(module_path, __package__)
     val = getattr(mod, name)
-    globals()[name] = val
+    setattr(sys.modules[__name__], name, val)
     return val
 
 
