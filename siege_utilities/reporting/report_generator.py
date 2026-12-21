@@ -406,13 +406,29 @@ class ReportGenerator:
         self.fetch_remote_assets = fetch_remote_assets
         self.output_dir = Path(output_dir) if output_dir else Path.cwd() / "reports"
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.branding_manager = ClientBrandingManager()
 
+        self._apply_branding(
+            branding_config=branding_config, theme=theme,
+            asset_registry=asset_registry,
+        )
+
+    def _apply_branding(self, *, branding_config: Optional[Dict[str, Any]] = None,
+                        theme: Optional[Any] = None,
+                        asset_registry: Optional[Any] = None) -> None:
+        """Resolve branding/theme and (re)build the derived render state.
+
+        Sets ``self.theme``, ``self.branding_config`` and rebuilds
+        ``self.chart_generator`` from them. Called once by ``__init__`` and
+        again by :meth:`rebrand`; the two paths must stay identical so a
+        rebranded generator is indistinguishable from a freshly constructed one
+        (#2268).
+        """
         # A theme can both supply the branding config and name its logo asset.
         self.theme = _coerce_theme(theme)
         if self.theme is not None and branding_config is None:
             branding_config = self.theme.to_branding_config()
 
-        self.branding_manager = ClientBrandingManager()
         if branding_config is not None:
             if not isinstance(branding_config, dict):
                 raise TypeError(
@@ -421,9 +437,9 @@ class ReportGenerator:
             self.branding_config = copy.deepcopy(branding_config)
         else:
             try:
-                self.branding_config = self.branding_manager.get_client_branding(client_name)
+                self.branding_config = self.branding_manager.get_client_branding(self.client_name)
             except ClientBrandingNotFoundError:
-                log.warning(f"No branding configuration found for {client_name}, using defaults")
+                log.warning(f"No branding configuration found for {self.client_name}, using defaults")
                 self.branding_config = {}
 
         # Resolve the theme's logo asset key to a local file and place it in
@@ -442,6 +458,25 @@ class ReportGenerator:
             self.branding_config, output_dir=self.output_dir,
             max_chart_width=6.0, max_chart_height=8.5,
         )
+
+    def rebrand(self, *, branding_config: Optional[Dict[str, Any]] = None,
+                theme: Optional[Any] = None,
+                asset_registry: Optional[Any] = None) -> "ReportGenerator":
+        """Re-apply branding/theme so this generator can emit ANOTHER branded
+        output from the same authored content, without reconstruction (#2268).
+
+        Enables the "one report spec, many branded outputs" flow: build the
+        content once, then ``gen.rebrand(theme=client_b)`` and re-run the same
+        ``create_*_report`` call to get the client-B-branded version. The
+        resolution is identical to construction (theme -> branding -> logo ->
+        validation -> chart generator), so a rebranded generator matches a
+        freshly constructed one. Returns ``self`` for chaining.
+        """
+        self._apply_branding(
+            branding_config=branding_config, theme=theme,
+            asset_registry=asset_registry,
+        )
+        return self
 
     def _apply_theme_logo(self, asset_registry: Optional[Any]) -> None:
         """Resolve the theme's logo asset key into the branding ``logo`` slot.
