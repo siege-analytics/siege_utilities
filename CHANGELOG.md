@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Connector HTTP error-detail extraction now funnels through a single shared
+  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
+  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
+  (the structural drift risk the connector review named — one copy could forget
+  to redact); only the per-API body→text navigation is overridable, via a new
+  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
+  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
+  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
+  locks the funnel shared and verifies override output is still value-redacted.
+  (Extending this enforced redaction boundary to the data-side connectors —
+  Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
 ### Added
 
 - `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
