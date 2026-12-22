@@ -173,6 +173,18 @@ PUBLIC_EXCEPTION_IMPORTS = [
     ("siege_utilities.connectors", "ConnectorRateLimitError"),
     ("siege_utilities.connectors", "ConnectorNotFoundError"),
     ("siege_utilities", "ConnectorError"),
+    # geo Census API exception hierarchy — dep-free leaf _census_api_errors (#2295)
+    ("siege_utilities.geo._census_api_errors", "CensusAPIError"),
+    ("siege_utilities.geo._census_api_errors", "CensusServerError"),
+    ("siege_utilities.geo._census_api_errors", "CensusAPIKeyError"),
+    ("siege_utilities.geo._census_api_errors", "CensusRateLimitError"),
+    ("siege_utilities.geo._census_api_errors", "CensusVariableError"),
+    ("siege_utilities.geo._census_api_errors", "CensusGeographyError"),
+    ("siege_utilities.geo", "CensusAPIError"),
+    ("siege_utilities.geo", "CensusServerError"),
+    ("siege_utilities.geo", "CensusGeographyError"),
+    # geo spatial-data exception — dep-free leaf spatial_data_errors (#2295)
+    ("siege_utilities.geo.spatial_data_errors", "SpatialDataError"),
 ]
 
 # (public export path, attribute) pairs for lightweight CONTRACT objects —
