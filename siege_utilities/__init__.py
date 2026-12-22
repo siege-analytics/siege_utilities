@@ -323,15 +323,34 @@ _register_lazy(
 
 # ── Databricks helpers (requires databricks-sdk, pyspark) ────────────
 
+# Registered per LEAF submodule (not the ``.databricks`` package) so the public
+# API contract's STATIC resolver can read each symbol's signature straight from
+# its defining module — the subpackage ``__init__`` is now lazy (#1616) and
+# exposes no static ``from .x import y`` re-exports for the resolver to follow.
+_register_lazy(['build_databricks_run_url'], '.databricks.artifacts', deps=['pyspark'])
 _register_lazy([
-    'build_databricks_run_url', 'build_foreign_table_sql', 'build_jdbc_url',
-    'build_lakebase_psql_command', 'build_pgpass_entry',
-    'build_schema_and_table_sync_sql', 'ensure_secret_scope',
-    'geopandas_to_spark', 'get_active_spark_session', 'get_dbutils',
-    'get_runtime_secret', 'get_workspace_client', 'pandas_to_spark',
-    'parse_conninfo', 'put_secret', 'runtime_secret_exists',
-    'spark_to_geopandas', 'spark_to_pandas',
-], '.databricks', deps=['pyspark'])
+    'build_foreign_table_sql', 'build_schema_and_table_sync_sql',
+], '.databricks.lakehouse_federation', deps=['pyspark'])
+_register_lazy(['get_workspace_client'], '.databricks.auth', deps=['pyspark'])
+_register_lazy([
+    'ensure_secret_scope', 'get_runtime_secret', 'put_secret', 'runtime_secret_exists',
+], '.databricks.secrets', deps=['pyspark'])
+_register_lazy([
+    'get_active_spark_session', 'get_dbutils',
+], '.databricks.session', deps=['pyspark'])
+_register_lazy([
+    'geopandas_to_spark', 'pandas_to_spark', 'spark_to_geopandas', 'spark_to_pandas',
+], '.databricks.dataframe_bridge', deps=['pyspark'])
+
+# The LakeBase helpers are pure string utilities (``lakebase.py`` imports only
+# re/shlex/typing + conf). Register them from the pure submodule with NO deps so
+# they resolve on a core / ``[databricks]``-without-pandas install instead of a
+# stub — the databricks subpackage __init__ is now lazy (#1616), so importing
+# ``.databricks.lakebase`` no longer drags in dataframe_bridge/pandas.
+_register_lazy([
+    'build_jdbc_url', 'build_lakebase_psql_command',
+    'build_pgpass_entry', 'parse_conninfo',
+], '.databricks.lakebase')
 
 # ── Sample data (requires pandas, faker) ─────────────────────────────
 
