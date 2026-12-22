@@ -34,6 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `WikidataGazetteer` and `RDHClient` (redistricting data hub) no longer raise
+  `AttributeError: '...' object has no attribute '_closed'` from `__del__` /
+  `close()` when their `__init__` dependency guard (missing `requests`/`shapely`)
+  raised before the instance was fully built. The `_closed` sentinel is now set
+  as the first line of `__init__`, and `close()` reads it defensively
+  (`getattr(self, "_closed", True)`), so teardown of a partially-constructed
+  instance is a clean no-op. This fixes the collection/teardown error the geo
+  lazy-load sweep (#2295) exposed.
+
 - The declared `django` floor in the `geodjango`/`dev`/`all` extras is raised
   from `>=4.2.0` to `>=5.1` to match the GeoDjango models, which use
   `CheckConstraint(condition=...)` — a keyword added in Django 5.1. The old
