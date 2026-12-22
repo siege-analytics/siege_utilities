@@ -123,6 +123,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `atomic_write_path`, so an interrupted export cannot leave a truncated
   `.xlsx` at the final path; its `scripts/atomic_write_allowlist.json` pin is
   removed (#1707 item 1).
+- Engine parity for `join` column collisions and `filter` NaN handling, per
+  `docs/engines/INVARIANTS.md` (#1546):
+  - `SparkEngine.join` renamed nothing on a non-key column collision, returning
+    two identically named columns that could not be selected. It now renames
+    them with the same `_x`/`_y` suffixes `pandas.merge` uses, so the tabular
+    `join()` result is identical across Pandas/DuckDB/PostGIS/Spark. (The doc's
+    `join` note is corrected from `_left`/`_right` to the actual `_x`/`_y`; the
+    separate `spatial_join` keeps `_left`/`_right`.)
+  - `PandasEngine.filter`, `DuckDBEngine.filter` and `PostGISEngine.filter` ran
+    `df.loc[condition]`, which raises `ValueError` for a float/object mask with
+    NaN (the output of `str.contains` on a column with nulls). NaN/NA in the
+    condition is now treated as False on every engine (Spark already excludes a
+    null condition), via a version-robust coercion that avoids the pandas 3.x
+    object-downcast break.
 
 ## [9.0.0] - 2026-12-22
 

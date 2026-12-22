@@ -56,7 +56,7 @@ The granularity is operation-level, not backend-level. If an engine can't meet a
 ### `join(other, on, how)`
 
 - **Input:** another DataFrame; `on` is column or list; `how ∈ {inner, left, right, outer}`.
-- **Output:** Join semantics per `how`. Column collision is resolved by appending `_left` / `_right` suffixes (pandas default behavior -- other engines must match).
+- **Output:** Join semantics per `how`. A non-key column present on both sides is renamed with pandas' default `_x` / `_y` suffixes on every engine. The Pandas, DuckDB and PostGIS engines get this from `merge`; the Spark engine renames the colliding non-key columns to `_x` / `_y` before the join (its raw join would otherwise leave two identically named columns), so every engine produces the same names -- #1546. (The separate `spatial_join` operation uses `_left` / `_right`; see its section.)
 - **Tolerance:**
   - Row order on `outer` is not guaranteed.
   - PostGIS may not support arbitrary join keys (must be indexable); the engine raises `NotImplementedError` on the unsupported key types rather than silently coercing.
