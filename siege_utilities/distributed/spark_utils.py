@@ -782,8 +782,14 @@ def export_pyspark_df_to_excel(df, file_name='output.xlsx', sheet_name='Sheet1'
         file_name (str): The name of the output Excel file.
         sheet_name (str): The sheet name in the Excel file.
     """
+    from siege_utilities.files.operations import atomic_write_path
     pandas_df = df.toPandas()
-    pandas_df.to_excel(file_name, sheet_name=sheet_name, index=False)
+    # Write to a temp sibling and atomically replace, so an interrupted export
+    # (crash, kill, serialization error) cannot leave a truncated .xlsx at the
+    # final path (#1707). atomic_write_path preserves the target's suffix on the
+    # temp, so pandas still selects the Excel engine from the extension.
+    with atomic_write_path(file_name) as tmp:
+        pandas_df.to_excel(tmp, sheet_name=sheet_name, index=False)
     log_info(f'DataFrame successfully exported to {file_name}')
 
 

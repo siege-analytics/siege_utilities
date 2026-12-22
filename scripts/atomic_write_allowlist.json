@@ -54,15 +54,6 @@
     "reason": "Explicit developer-generated architecture/build dependency artifacts, outside the enumerated #1509 writers; exact existing calls retained."
   },
   {
-    "scope": "export_pyspark_df_to_excel",
-    "rule": "to_excel",
-    "sha256": "b6c667e1c23baf4001ca2338ed6168e3b30992aee77aa71ed91b15b426952944",
-    "call": "pandas_df.to_excel(file_name, sheet_name=sheet_name, index=False)",
-    "file": "distributed/spark_utils.py",
-    "count": 1,
-    "reason": "Existing explicit Excel export is outside the enumerated #1509 cache writers; this exact legacy output remains non-atomic and is pinned for follow-up."
-  },
-  {
     "scope": "demo_spatial_data_sources",
     "rule": "to_file",
     "sha256": "1287c6dd73d77c24f1217868c61e298f6b313c2de36502f1796c061a16764832",

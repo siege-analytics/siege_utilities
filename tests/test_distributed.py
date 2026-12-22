@@ -636,17 +636,25 @@ class TestMarkValidGeocodeData:
 class TestExportPysparkDfToExcel:
     """Test export_pyspark_df_to_excel."""
 
-    def test_exports_to_excel(self):
-        """Calls toPandas then to_excel."""
+    def test_exports_to_excel(self, tmp_path):
+        """Calls toPandas then writes to_excel through an atomic temp (#1707)."""
+        from pathlib import Path
         from siege_utilities.distributed.spark_utils import export_pyspark_df_to_excel
+        target = tmp_path / 'output.xlsx'
         mock_df = Mock()
         mock_pandas = Mock()
         mock_df.toPandas.return_value = mock_pandas
-        result = export_pyspark_df_to_excel(mock_df, 'output.xlsx', 'Sheet1')
+        result = export_pyspark_df_to_excel(mock_df, str(target), 'Sheet1')
         mock_df.toPandas.assert_called_once()
-        mock_pandas.to_excel.assert_called_once_with(
-            'output.xlsx', sheet_name='Sheet1', index=False
-        )
+        # to_excel is now called once with the atomic temp sibling, not the
+        # final path, plus the same sheet_name/index kwargs.
+        mock_pandas.to_excel.assert_called_once()
+        args, kwargs = mock_pandas.to_excel.call_args
+        written = Path(args[0])
+        assert written.parent == target.parent
+        assert written.name.startswith('atomic_') and written.suffix == '.xlsx'
+        assert written != target
+        assert kwargs == {'sheet_name': 'Sheet1', 'index': False}
         # Function returns None on success (no return value)
         assert result is None
 

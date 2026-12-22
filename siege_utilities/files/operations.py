@@ -12,6 +12,7 @@ import shutil
 import logging
 import stat
 import tempfile
+import time
 import uuid
 from typing import Generator, Union, Optional, List, Any
 from pathlib import Path
@@ -214,6 +215,65 @@ def atomic_write_shapefile(gdf, target: FilePath, **kwargs) -> None:
         import shutil
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
+
+
+def sweep_orphaned_atomic_temps(
+    directory: FilePath,
+    *,
+    prefixes: tuple[str, ...] = ("atomic_",),
+    older_than_seconds: float = 86400.0,
+    dry_run: bool = False,
+    _now: Optional[float] = None,
+) -> list[Path]:
+    """Remove temp files orphaned by a SIGKILL during an atomic write (#1707).
+
+    ``atomic_write_path`` publishes through a temp sibling named
+    ``atomic_<hex><suffix>`` and unlinks it on any ordinary failure, but a
+    SIGKILL mid-write cannot run that cleanup, so the temp is left behind. These
+    files are mode 0600 and no lister serves them, so nothing leaks — but they
+    accumulate. This **opt-in** sweeper removes them; nothing calls it
+    automatically. It is deliberately conservative: only non-directory entries
+    in *directory* whose name starts with one of *prefixes* and whose mtime is
+    at least *older_than_seconds* old are removed, so a temp from a write still
+    in flight is never touched.
+
+    Args:
+        directory: Directory to sweep (non-recursive).
+        prefixes: Name prefixes to consider. Defaults to ``("atomic_",)`` —
+            the ``atomic_write_path`` temp prefix. Pass e.g. ``("atomic_",
+            "tmp")`` to also sweep ``mkstemp`` leftovers in a dedicated dir.
+        older_than_seconds: Minimum age; younger files are skipped so an
+            in-progress write is never disturbed. Defaults to 24h.
+        dry_run: If True, return what WOULD be removed without unlinking.
+
+    Returns:
+        The list of removed (or, under ``dry_run``, candidate) paths.
+    """
+    directory = Path(directory)
+    now = time.time() if _now is None else _now
+    swept: list[Path] = []
+    if not directory.is_dir():
+        return swept
+    for entry in sorted(directory.iterdir()):
+        if entry.is_dir():
+            continue
+        if not any(entry.name.startswith(p) for p in prefixes):
+            continue
+        try:
+            age = now - entry.stat().st_mtime
+        except OSError:
+            continue
+        if age < older_than_seconds:
+            continue
+        if dry_run:
+            swept.append(entry)
+            continue
+        try:
+            entry.unlink()
+            swept.append(entry)
+        except OSError as exc:
+            log.warning("Could not sweep orphaned temp %s: %s", entry, exc)
+    return swept
 
 
 def remove_tree(path: FilePath) -> None:
@@ -1015,6 +1075,7 @@ __all__ = [
     'sanitize_filename',
     'atomic_write_path',
     'atomic_write_shapefile',
+    'sweep_orphaned_atomic_temps',
     'remove_tree',
     'file_exists',
     'touch_file',
