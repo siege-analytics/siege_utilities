@@ -187,6 +187,19 @@ class CensusCatalogDataset:
 
 
 def parse_table_id(table_id: str) -> Optional[dict]:
+    """Split a Census table ID into its ``prefix``, ``number`` and ``suffix``.
+
+    Accepts IDs of the form ``<1-3 letters><5 digits>[<1 letter>]`` (e.g.
+    ``B19001``, ``B19001A``, ``C17001``).
+
+    Args:
+        table_id: The table ID to parse.
+
+    Returns:
+        A dict with keys ``prefix``, ``number`` and ``suffix`` (``suffix`` is
+        ``None`` for an un-iterated base table), or ``None`` when *table_id*
+        does not match the Census table-ID grammar.
+    """
     m = _TABLE_ID_RE.match(table_id)
     if not m:
         return None
@@ -200,6 +213,20 @@ def parse_table_id(table_id: str) -> Optional[dict]:
 def detect_race_iteration_families(
     tables: list[CensusTable],
 ) -> list[CensusFamily]:
+    """Group race/ethnicity iteration tables into :class:`CensusFamily` objects.
+
+    A race iteration family shares a root table (e.g. ``B19001`` with its
+    ``B19001A``–``B19001I`` iterations); the trailing letter suffix signals the
+    race/ethnicity iteration. Only suffixed tables seed a family; the
+    un-suffixed base table, when present, is included as the first member.
+
+    Args:
+        tables: Candidate tables to group.
+
+    Returns:
+        One :class:`CensusFamily` of type ``RACE_ITERATION`` per detected root
+        table, sorted by root table ID.
+    """
     roots: dict[str, list[CensusTable]] = {}
     for table in tables:
         parsed = parse_table_id(table.table_id)
@@ -233,6 +260,23 @@ def detect_topical_families(
     tables: list[CensusTable],
     max_number_gap: int = 100,
 ) -> list[CensusFamily]:
+    """Group topically related base tables into :class:`CensusFamily` objects.
+
+    A topical kinship family gathers un-suffixed base tables that share a
+    subject-area prefix and sit within *max_number_gap* of each other in table
+    number (e.g. income tables ``B19001``, ``B19013``, ``B19025``), further
+    subdivided by concept. Groups with fewer than two members are dropped.
+
+    Args:
+        tables: Candidate base tables to cluster (suffixed iterations are
+            ignored).
+        max_number_gap: Maximum gap in table number for two tables to be
+            treated as numerically adjacent within one family.
+
+    Returns:
+        One :class:`CensusFamily` of type ``TOPICAL_KINSHIP`` per detected
+        group.
+    """
     base_tables: dict[str, list[CensusTable]] = {}
     for table in tables:
         parsed = parse_table_id(table.table_id)
@@ -423,6 +467,16 @@ def _score_dataset(ds: CensusCatalogDataset, tokens: list[str]) -> float:
 
 
 class CensusCatalog:
+    """In-memory catalog of Census datasets, subjects, families, tables and variables.
+
+    Holds the hierarchical Census metadata model (Dataset → Subject → Family →
+    Table → Variable) in simple dict indexes. Build one with the ``add_*``
+    registration methods (or :class:`CensusCatalogPopulator`), then retrieve
+    members by ID with the ``get_*`` lookups or enumerate them via the
+    ``tables`` / ``families`` / ``subjects`` / ``datasets`` properties (each
+    returns a copy). Pure data model — no network or disk I/O.
+    """
+
     def __init__(self) -> None:
         self._datasets: dict[str, CensusCatalogDataset] = {}
         self._tables: dict[str, CensusTable] = {}

@@ -52,6 +52,21 @@ _TIMESERIES_PATHS = {
 
 
 class CensusCatalogPopulator:
+    """Populate a :class:`CensusCatalog` from the Census API discovery endpoints.
+
+    Fetches ``variables.json`` and ``groups.json`` for a dataset (year-based
+    ``/data/{year}/{dataset}/…`` or yearless
+    ``/data/timeseries/{program}/{dataset}/…`` when ``year`` is ``None``) and
+    builds the catalog's tables, subjects, variables and families. The
+    *base_url* is normalized to an API root with a single terminal ``/data``
+    component; a full dataset path is rejected rather than silently doubled.
+
+    Args:
+        base_url: Census API base URL (defaults to the configured
+            ``CENSUS_API_BASE_URL``).
+        timeout: Per-request timeout in seconds.
+    """
+
     def __init__(
         self,
         base_url: str = CENSUS_API_BASE_URL,
