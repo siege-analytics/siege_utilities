@@ -9,7 +9,7 @@ failures raise. ``BulkFileSource`` reads ACS table-based Summary Files.
 from concurrent.futures import Future
 from concurrent.futures import wait as wait_for_futures
 import csv
-from dataclasses import dataclass, replace
+from dataclasses import replace
 import hashlib
 import logging
 import math
@@ -18,18 +18,14 @@ import re
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 import threading
 import time
-from typing import IO, Any, Mapping, Protocol
+from typing import IO, Any, Mapping
 
 import numpy as np
 import pandas as pd
 import requests
 from requests.exceptions import Timeout
 
-from siege_utilities.geo.census_api_client import (
-    CensusAPIError,
-    CensusRateLimitError,
-    CensusServerError,
-)
+from siege_utilities.geo.census_api_client import CensusAPIError
 from siege_utilities.files.operations import atomic_write_path
 from .api import CensusAPI
 from .dataset_selector import DatasetSelector
@@ -96,43 +92,17 @@ def summary_to_api_variable(variable: str) -> str:
     return f"{table}_{line}{measure}"
 
 
-@dataclass(frozen=True)
-class Provenance:
-    """Origin and retrieval history for one returned frame.
-
-    ``source`` is ``"api"`` or ``"bulk"``. ``location`` lists every origin URL,
-    even when a cache supplies the data; API URLs are built without the key
-    and carry ``&key=[REDACTED]`` when one was sent. ``cache_hit`` is True if
-    any input was cached; ``cache_paths`` identifies those inputs (filesystem
-    paths or Django cache keys). ``url_or_path`` retains the first served
-    URL/path for callers using the 6.0.0 field.
-    ``attempts`` counts source-level
-    fetch calls for this request, including failed calls across both sources;
-    transport retries and cache access inside a source are not counted.
-    ``degraded`` indicates that the secondary source served the request.
-    """
-
-    source: str
-    url_or_path: str | None
-    attempts: int
-    degraded: bool
-    location: tuple[str, ...] = ()
-    cache_hit: bool = False
-    cache_paths: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if not self.location and self.url_or_path is not None:
-            object.__setattr__(self, "location", (self.url_or_path,))
+# Provenance, the CensusDataSource Protocol and AlternationPolicy are the
+# dependency-free contract objects of the dual-source client; they live in
+# the leaf ``_dual_source_types`` (#2295) so they import without pandas/numpy.
+# Re-exported here unchanged.
+from ._dual_source_types import (  # noqa: F401  (re-export)
+    AlternationPolicy,
+    CensusDataSource,
+    Provenance,
+)
 
 
-class CensusDataSource(Protocol):
-    """A tabular source accepting CensusAPI.fetch_data keyword arguments."""
-
-    name: str
-
-    def fetch(self, **request: Any) -> tuple[pd.DataFrame, Provenance]:
-        """Return a frame and its provenance, or raise a retrieval error."""
-        ...
 
 
 class ApiSource:
@@ -543,32 +513,6 @@ class BulkFileSource:
         return frame.rename(columns={column: summary_to_api_variable(column) for column in columns})
 
 
-@dataclass(frozen=True)
-class AlternationPolicy:
-    """Pure configuration for a bounded primary-then-secondary attempt order.
-
-    ``max_api_attempts`` is a positive source-call budget for primaries other
-    than ``ApiSource``. ``ApiSource`` is called once because ``CensusAPI``
-    owns its transport retries and delays. Only ``fallback_on`` errors
-    consume the source-call budget; other errors propagate immediately.
-    An empty tuple disables source retries and fallback, but does not
-    change retries inside ``CensusAPI``.
-    ``alternate_under_sustained_pressure`` defaults to False and is reserved
-    for a future cross-request scheduling policy. This framework does not
-    track pressure across requests; each fetch starts with the primary.
-    """
-
-    max_api_attempts: int = 3
-    fallback_on: tuple[type[Exception], ...] = (CensusRateLimitError, Timeout, CensusServerError)
-    alternate_under_sustained_pressure: bool = False
-
-    def __post_init__(self) -> None:
-        if (
-            isinstance(self.max_api_attempts, bool)
-            or not isinstance(self.max_api_attempts, int)
-            or self.max_api_attempts < 1
-        ):
-            raise ValueError("max_api_attempts must be a positive integer")
 
 
 class DualSourceCensusClient:
