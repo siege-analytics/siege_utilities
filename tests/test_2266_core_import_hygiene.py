@@ -284,6 +284,11 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities.analytics._pricing_types", "PricingCorridor"),
     ("siege_utilities.analytics", "PricePoint"),
     ("siege_utilities.analytics", "PricingCorridor"),
+    # geo dual-source Census contract types — dep-free leaf _dual_source_types,
+    # reachable now that geo/census/__init__ is lazy (#2295).
+    ("siege_utilities.geo.census._dual_source_types", "Provenance"),
+    ("siege_utilities.geo.census._dual_source_types", "CensusDataSource"),
+    ("siege_utilities.geo.census._dual_source_types", "AlternationPolicy"),
 ]
 
 
