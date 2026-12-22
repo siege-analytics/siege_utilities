@@ -2,14 +2,14 @@
 
 RDH is an external spatial data source; moved to ``geo/providers/`` under
 ELE-2438 (D3) so all spatial sources live in one place. Will be removed
-in v4.0.0.
+in v10.0.0.
 """
 import warnings as _warnings
 
 _warnings.warn(
     "siege_utilities.data.redistricting_data_hub has moved to "
     "siege_utilities.geo.providers.redistricting_data_hub. Update your imports; "
-    "this shim will be removed in v4.0.0.",
+    "this shim will be removed in v10.0.0.",
     DeprecationWarning,
     stacklevel=2,
 )
