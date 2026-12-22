@@ -195,60 +195,14 @@ HOUSING_LOCALE_PRESETS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Dataset definitions
-SAMPLE_DATASETS = {
-    "census_tract_sample": {
-        "description": "Sample Census tract with real boundaries and synthetic population",
-        "size": "~1-5 MB",
-        "type": "geospatial",
-        "variables": ["demographics", "housing", "income", "geometry"],
-        "source": "census_synthetic",
-        "available": False,  # C9/C10 #1360: advertised but not implemented
-    },
-    "census_county_sample": {
-        "description": "Sample county with multiple tracts and synthetic businesses",
-        "size": "~5-15 MB",
-        "type": "geospatial",
-        "variables": ["demographics", "businesses", "geometry"],
-        "source": "census_synthetic",
-        "available": False,  # C9/C10 #1360: advertised but not implemented
-    },
-    "metropolitan_sample": {
-        "description": "Metropolitan area with multiple counties and comprehensive data",
-        "size": "~20-50 MB",
-        "type": "geospatial",
-        "variables": ["demographics", "businesses", "housing", "transportation"],
-        "source": "census_synthetic",
-        "available": False,  # C9/C10 #1360: advertised but not implemented
-    },
-    "synthetic_population": {
-        "description": "Synthetic population matching Census standards and demographic patterns",
-        "size": "~1-10 MB",
-        "type": "tabular",
-        "variables": ["names", "age_groups", "race", "hispanic_origin", "sex", "income_brackets", "education_attainment"],
-        "source": "synthetic",
-        "available": True,
-    },
-    "synthetic_businesses": {
-        "description": "Synthetic business data with realistic industry patterns",
-        "size": "~1-5 MB",
-        "type": "tabular",
-        "variables": ["names", "industries", "sizes", "locations", "revenue"],
-        "source": "synthetic",
-        "available": True,
-    },
-    "synthetic_housing": {
-        "description": "Synthetic housing data with realistic property patterns",
-        "size": "~1-5 MB",
-        "type": "tabular",
-        "variables": ["addresses", "values", "types", "features", "coordinates"],
-        "source": "synthetic",
-        "available": True,
-    }
-}
-
-CENSUS_SAMPLES = ["census_tract_sample", "census_county_sample", "metropolitan_sample"]
-SYNTHETIC_SAMPLES = ["synthetic_population", "synthetic_businesses", "synthetic_housing"]
+# Dataset definitions. The registry constants are pure data and live in the
+# dependency-free leaf ``_sample_catalog`` (#1616) so they can be named on a
+# core install; re-exported here unchanged for the historical import path.
+from ._sample_catalog import (  # noqa: E402
+    CENSUS_SAMPLES,
+    SAMPLE_DATASETS,
+    SYNTHETIC_SAMPLES,
+)
 
 def list_available_datasets() -> Dict[str, Dict[str, Any]]:
     """

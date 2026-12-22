@@ -340,9 +340,16 @@ _register_lazy([
     'join_boundaries_and_data', 'create_sample_dataset',
     'generate_synthetic_population', 'generate_synthetic_businesses',
     'generate_synthetic_housing',
-    'SAMPLE_DATASETS', 'CENSUS_SAMPLES', 'SYNTHETIC_SAMPLES',
 ], '.reference.sample_data', deps=['pandas'],
 )
+
+# The registry CONSTANTS are pure data and live in a dependency-free leaf
+# (#1616), so register them with NO deps — on a core install they resolve to
+# the real dict/lists instead of a dependency stub (su.SAMPLE_DATASETS.keys()
+# used to raise AttributeError against a stub function).
+_register_lazy([
+    'SAMPLE_DATASETS', 'CENSUS_SAMPLES', 'SYNTHETIC_SAMPLES',
+], '.reference._sample_catalog')
 
 # ── Analytics ────────────────────────────────────────────────────────
 
