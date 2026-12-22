@@ -107,6 +107,9 @@ jobs:
       - name: 'credential URL guard: Reject unreviewed credential-bearing URL construction'
         if: ${{ !cancelled() }}
         run: python scripts/check_credential_urls.py
+      - name: 'SQL interpolation class guard: Reject unvetted SQL built by f-string/%/concat'
+        if: ${{ !cancelled() }}
+        run: python scripts/check_sql_fstring.py
       - name: 'lazy import integrity: Install package (no extras)'
         if: ${{ !cancelled() }}
         run: |

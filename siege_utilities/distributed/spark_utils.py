@@ -614,13 +614,26 @@ def reproject_geom_columns(df, geom_columns, source_srid, target_srid):
 
     Returns:
       DataFrame: The DataFrame with each specified geometry column conditionally reprojected.
+
+    Raises:
+      ValueError: If a geometry column name is not a safe identifier present on
+        *df*, or if *source_srid*/*target_srid* is not a valid EPSG identifier.
     """
     import re
+    from siege_utilities.core.sql_safety import validate_sql_identifier_in
     _EPSG_RE = re.compile(r"^(?:EPSG:)?\d+$")
     if not _EPSG_RE.match(source_srid):
         raise ValueError(f"Invalid source_srid: {source_srid!r}")
     if not _EPSG_RE.match(target_srid):
         raise ValueError(f"Invalid target_srid: {target_srid!r}")
+
+    # Each geom_col is interpolated into a Spark SQL expr(); validate it as a
+    # safe identifier that actually exists on the DataFrame so a crafted column
+    # name cannot inject SQL (#1563). SRIDs are already structurally checked
+    # above and interpolated as EPSG-only ints/strings.
+    df_columns = list(df.columns)
+    for geom_col in geom_columns:
+        validate_sql_identifier_in(geom_col, df_columns, "geometry column")
 
     log_debug('Starting reproject_geom_columns')
     target_srid_int = int(target_srid.split(':')[-1])
