@@ -60,6 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sample_data` unchanged) and register with no deps, resolving to the real
   dict/lists; the generator functions stay gated behind `[data]`.
 
+### Added
+
+- TMC Parsons integration substrate under `siege_utilities.integrations.parsons`
+  (#1148): Table↔DataFrame adapter, credential-profile→constructor-kwarg bridge,
+  and Parsons/transport exception mapping onto the siege `ConnectorError`
+  hierarchy. Install via the `parsons-*` extras. Lazy-imported, so it adds no
+  import cost until used.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0
