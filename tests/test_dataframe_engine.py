@@ -438,3 +438,75 @@ class TestPandasRoundTrip:
         df = engine.read_parquet(str(pq_path))
         result = engine.groupby_agg(df, ["group"], {"value": "max"})
         assert result.loc[result["group"] == "b", "value"].iloc[0] == 30
+
+
+# ---------------------------------------------------------------------------
+# query() return-type + kwargs contract (#2297)
+# ---------------------------------------------------------------------------
+class TestQueryReturnTypeContract:
+    """The leaky query() return-type contract is specified and enforced.
+
+    query() returns the engine-native frame (eager pandas for the
+    pandas-family engines, a lazy Spark DataFrame for Spark); query_to_pandas()
+    is the engine-agnostic path that always yields an eager pandas frame, so a
+    consumer never branches eager-vs-lazy or on the concrete type.
+    """
+
+    def _duckdb_or_skip(self):
+        try:
+            import duckdb  # noqa: F401
+        except ImportError:
+            pytest.skip("duckdb not installed")
+        return get_engine("duckdb")
+
+    def test_duckdb_query_native_is_eager_pandas(self):
+        engine = self._duckdb_or_skip()
+        result = engine.query("SELECT * FROM tbl WHERE value > 10", table="tbl", df=_sample_df())
+        assert isinstance(result, pd.DataFrame)
+        assert not hasattr(result, "toPandas")  # eager, not a lazy Spark frame
+
+    def test_duckdb_query_to_pandas_returns_eager_pandas(self):
+        # query_to_pandas is defined once on the ABC and inherited by every
+        # concrete engine; here it runs end-to-end on a real DuckDB engine.
+        engine = self._duckdb_or_skip()
+        result = engine.query_to_pandas(
+            "SELECT * FROM tbl WHERE value > 10", table="tbl", df=_sample_df()
+        )
+        assert isinstance(result, pd.DataFrame)
+        assert len(result) == 2
+
+    def test_query_to_pandas_materializes_via_to_pandas_and_forwards_kwargs(self):
+        """query_to_pandas funnels query()'s native result through to_pandas().
+
+        Enforcement/tamper proof: a fake engine whose query() returns a NON-pandas
+        native object (standing in for a lazy Spark frame) must come back from
+        query_to_pandas() as the pandas frame to_pandas() produced -- never the
+        raw native object. Engine-specific kwargs must reach query() unchanged.
+        If query_to_pandas stopped calling to_pandas, this returns the tuple and
+        the isinstance assertion fails.
+        """
+        calls = []
+
+        class _FakeEngine:
+            def query(self, sql, **kwargs):
+                calls.append((sql, kwargs))
+                return ("LAZY_NATIVE", sql)  # not a pandas object
+
+            def to_pandas(self, df):
+                return pd.DataFrame({"native": [df]})
+
+        fake = _FakeEngine()
+        out = DataFrameEngine.query_to_pandas(fake, "SELECT 1", table="t", df=_sample_df())
+        assert isinstance(out, pd.DataFrame)
+        assert out["native"].iloc[0] == ("LAZY_NATIVE", "SELECT 1")
+        # kwargs forwarded verbatim to the underlying query()
+        assert len(calls) == 1
+        assert calls[0][0] == "SELECT 1"
+        assert set(calls[0][1]) == {"table", "df"}
+        assert calls[0][1]["table"] == "t"
+
+    def test_query_to_pandas_is_inherited_not_overridden(self):
+        # The uniform contract lives on the ABC, so engines don't each reimplement
+        # (and risk diverging from) it.
+        for cls in (PandasEngine, DuckDBEngine, PostGISEngine, SparkEngine):
+            assert cls.query_to_pandas is DataFrameEngine.query_to_pandas
