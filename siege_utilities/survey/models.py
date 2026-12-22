@@ -13,9 +13,12 @@ from dataclasses import dataclass, field
 from datetime import date as _date
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-import pandas as pd
-
 if TYPE_CHECKING:
+    # pandas is used only in annotations here and (at runtime) inside
+    # Chain.to_dataframe, which imports it locally — so these pure-Python survey
+    # models import on a minimal install (#2295).
+    import pandas as pd
+
     from ..reporting.pages.page_models import TableType
 
 __all__ = ["Chain", "Cluster", "Stack", "View", "Wave", "WaveSet", "WeightScheme"]
@@ -83,6 +86,8 @@ class Chain:
         Columns = break variable values; rows = row variable categories.
         For MULTIPLE_RESPONSE, cells are percents (may exceed 100% column-sum).
         """
+        import pandas as pd  # local: keeps the module importable without pandas (#2295)
+
         if not self.views:
             return pd.DataFrame()
 
