@@ -173,6 +173,9 @@ PUBLIC_EXCEPTION_IMPORTS = [
     ("siege_utilities.connectors", "ConnectorRateLimitError"),
     ("siege_utilities.connectors", "ConnectorNotFoundError"),
     ("siege_utilities", "ConnectorError"),
+    # reporting exceptions — dep-free leaves split out of heavy report modules (#2295)
+    ("siege_utilities.reporting.report_errors", "TableRowTooTallError"),
+    ("siege_utilities.reporting.analytics.polling_errors", "PollingAnalysisError"),
     # analytics social-media errors — annotation-only pandas now TYPE_CHECKING-guarded (#2295)
     ("siege_utilities.analytics._social_protocol", "SocialMediaError"),
     ("siege_utilities.analytics._social_protocol", "SocialMediaAuthError"),
