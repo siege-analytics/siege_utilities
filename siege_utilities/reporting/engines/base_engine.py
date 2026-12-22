@@ -5,7 +5,9 @@ Base engine mixin — ``__init__``, scaling, placeholder, and conversion helpers
 import logging
 import io
 import base64
+import functools
 import warnings
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 from typing import TYPE_CHECKING, Dict, List, Any, Optional, Union
@@ -87,6 +89,29 @@ def _rl_image_from_data_uri(data_uri: str, width_pts: float, height_pts: float) 
     return image
 
 
+def _styled(method):
+    """Run a figure-producing engine method inside ``self._chart_style()``.
+
+    Scopes this generator's matplotlib styling to the single method call —
+    figure creation, plotting and render — and restores the host's global
+    rcParams afterwards, instead of the old construct-time global mutation
+    (#2270, #1615). Nesting is harmless (idempotent re-application), so a
+    decorated method may call another.
+    """
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        # The chart mixins are also used standalone (test harnesses subclass a
+        # mixin and stub the converter, without BaseChartEngine). Those have no
+        # _chart_style and never had construction-time styling either, so run
+        # unstyled rather than requiring the base class.
+        style = getattr(self, "_chart_style", None)
+        if style is None:
+            return method(self, *args, **kwargs)
+        with style():
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 def _missing_modules(**available: bool) -> str:
     """Name the unavailable modules, e.g. ``_missing_modules(matplotlib=True,
     geopandas=False)`` -> ``"geopandas"``. Used for placeholder warnings so
@@ -158,11 +183,6 @@ class BaseChartEngine:
         self.default_figsize = (8, 5)
         self.default_dpi = 150
 
-        # Set matplotlib global DPI for consistency
-        if MATPLOTLIB_AVAILABLE:
-            plt.rcParams['figure.dpi'] = 150
-            plt.rcParams['savefig.dpi'] = 150
-
     def _setup_default_colors(self):
         """Setup default color scheme for charts."""
         self.default_colors = {
@@ -186,14 +206,60 @@ class BaseChartEngine:
             self.default_colors['info']
         ]
 
-    def _setup_plotting_style(self):
-        """Setup matplotlib and seaborn styling."""
-        if MATPLOTLIB_AVAILABLE:
-            # Set style
-            plt.style.use('default')
+    #: Non-palette rcParams applied for the duration of each figure. Palette and
+    #: white-grid come from seaborn (or a matplotlib fallback) inside
+    #: ``_chart_style``, matching the previous construction-time styling exactly.
+    _EXPLICIT_RC = {
+        'figure.dpi': 150,
+        'savefig.dpi': 150,
+        'font.size': 10,
+        'axes.titlesize': 12,
+        'axes.labelsize': 10,
+        'xtick.labelsize': 9,
+        'ytick.labelsize': 9,
+        'legend.fontsize': 9,
+        'figure.titlesize': 14,
+        # Enhanced legend settings to prevent label collisions
+        'legend.frameon': True,
+        'legend.fancybox': True,
+        'legend.shadow': True,
+        'legend.framealpha': 0.9,
+        'legend.edgecolor': 'black',
+        'legend.facecolor': 'white',
+    }
 
-            # Configure seaborn when installed; otherwise apply the same
-            # palette and a white-grid look through plain matplotlib.
+    def _setup_plotting_style(self):
+        """Prepare per-figure styling WITHOUT mutating global matplotlib state.
+
+        Styling used to be written into the process-global ``plt.rcParams`` here
+        (and in ``__init__``), so constructing a ``ChartGenerator`` silently
+        replaced whatever style the host notebook had set, and two differently
+        branded generators shared one global palette — last constructed won
+        (#2270, #1615). It is now applied per figure inside ``_chart_style`` /
+        ``plt.style.context`` and reverted afterwards. This method only records
+        the fallback flag; the actual values live in ``_EXPLICIT_RC`` and are
+        applied, with the branded palette, at render time.
+        """
+        # Kept as an instance attribute so subclasses/tests can introspect it;
+        # no global state is touched.
+        self._chart_style_enabled = MATPLOTLIB_AVAILABLE
+
+    @contextmanager
+    def _chart_style(self):
+        """Apply this generator's styling for the duration of a figure, then
+        restore the host's matplotlib state.
+
+        Reproduces the exact sequence the old ``_setup_plotting_style`` applied
+        globally — ``style.use('default')`` → seaborn palette/whitegrid (or the
+        matplotlib fallback) → the ``_EXPLICIT_RC`` overrides — but scoped:
+        ``plt.style.context('default')`` snapshots and restores *all* rcParams on
+        exit, so neither seaborn's mutations nor the explicit overrides leak into
+        the process (#2270, #1615). A no-op when matplotlib is unavailable.
+        """
+        if not MATPLOTLIB_AVAILABLE:
+            yield
+            return
+        with plt.style.context('default'):
             if SEABORN_AVAILABLE:
                 sns.set_palette(self.color_palette)
                 sns.set_style("whitegrid")
@@ -203,24 +269,9 @@ class BaseChartEngine:
                 plt.rcParams['axes.grid'] = True
                 plt.rcParams['axes.axisbelow'] = True
                 plt.rcParams['grid.color'] = '0.8'
-
-            # Set default font sizes and DPI
-            plt.rcParams['figure.dpi'] = 150
-            plt.rcParams['font.size'] = 10
-            plt.rcParams['axes.titlesize'] = 12
-            plt.rcParams['axes.labelsize'] = 10
-            plt.rcParams['xtick.labelsize'] = 9
-            plt.rcParams['ytick.labelsize'] = 9
-            plt.rcParams['legend.fontsize'] = 9
-            plt.rcParams['figure.titlesize'] = 14
-
-            # Enhanced legend settings to prevent label collisions
-            plt.rcParams['legend.frameon'] = True
-            plt.rcParams['legend.fancybox'] = True
-            plt.rcParams['legend.shadow'] = True
-            plt.rcParams['legend.framealpha'] = 0.9
-            plt.rcParams['legend.edgecolor'] = 'black'
-            plt.rcParams['legend.facecolor'] = 'white'
+            for key, value in self._EXPLICIT_RC.items():
+                plt.rcParams[key] = value
+            yield
 
     def _scale_dimensions(self, width: float, height: float,
                           max_width: Optional[float] = None,

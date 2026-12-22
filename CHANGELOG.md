@@ -59,6 +59,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `siege_utilities/reference/_sample_catalog.py` (re-exported from
   `sample_data` unchanged) and register with no deps, resolving to the real
   dict/lists; the generator functions stay gated behind `[data]`.
+### Changed
+
+- Reporting chart engine: matplotlib/seaborn styling is now scoped per figure
+  via `plt.style.context` rather than mutated into the process-global
+  `plt.rcParams` in `BaseChartEngine.__init__`. Constructing a `ChartGenerator`
+  no longer clobbers a host notebook's style, and two differently-branded
+  generators no longer share one global style; rendered output is unchanged
+  (#2270, #1615).
 
 ## [9.0.0] - 2026-12-22
 
