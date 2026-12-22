@@ -101,6 +101,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Parsons/transport exception mapping onto the siege `ConnectorError`
   hierarchy. Install via the `parsons-*` extras. Lazy-imported, so it adds no
   import cost until used.
+### Added
+
+- `files.operations.sweep_orphaned_atomic_temps(directory, ...)` — an opt-in,
+  conservative sweeper for `atomic_<hex>` temp files orphaned by a SIGKILL
+  during an atomic write (nothing calls it automatically; only files older than
+  a configurable threshold and matching a prefix are removed) (#1707 item 3).
+
+### Fixed
+
+- `distributed.spark_utils.export_pyspark_df_to_excel` now writes through
+  `atomic_write_path`, so an interrupted export cannot leave a truncated
+  `.xlsx` at the final path; its `scripts/atomic_write_allowlist.json` pin is
+  removed (#1707 item 1).
 
 ## [9.0.0] - 2026-12-22
 
@@ -5092,7 +5105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raise instead of assigning an inferred rural code. (#1441)
 - Non-secret data files written by `atomic_write_path` now use `0666 & ~umask`
   (0644 with umask 022), including replacement of previously owner-only data
-  exports. Consumers that relied on the old accidental 0600 mode should use
+  exports. This also covers the public re-exported helpers that write through
+  `atomic_write_path` — `safe_file_write` and `safe_json_write` — whose output
+  is likewise now `0666 & ~umask` rather than the old accidental 0600.
+  Consumers that relied on the old accidental 0600 mode should use
   umask 077. Credential/token/config exports using `secure_write_text` remain
   0600 and are not routed through this helper. `atomic_write_path` and
   `secure_write_text` replace final-component symlinks rather than following
