@@ -50,6 +50,7 @@ except ImportError:
     _TOBLER_AVAILABLE = False
 
 from siege_utilities.geo.crs import reproject_if_needed
+from siege_utilities.core._http import redact_secrets
 
 __all__ = [
     'ArealInterpolationResult',
@@ -117,7 +118,7 @@ def _validate_area_crs(area_crs: Any) -> str:
     try:
         parsed = CRS.from_user_input(area_crs)
     except CRSError as exc:
-        raise ValueError(f"area_crs {area_crs!r} is not a valid CRS: {exc}") from exc
+        raise ValueError(f"area_crs {area_crs!r} is not a valid CRS: {redact_secrets(str(exc))}") from exc
     if parsed.is_geographic:
         raise ValueError(
             f"area_crs must be a projected equal-area CRS; {area_crs!r} is geographic "

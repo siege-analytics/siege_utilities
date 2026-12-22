@@ -8,6 +8,7 @@ import urllib.parse
 import uuid
 
 from siege_utilities.core.logging import get_logger, log_info, log_warning, log_error, log_debug
+from siege_utilities.core._http import redact_secrets
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession, Column
@@ -369,7 +370,7 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
             values.rdd.map(lambda row: row[0])).schema
     except (_SparkAnalysisException, _Py4JError) as e:
         raise ValueError(
-            f"Could not infer a JSON schema for column {json_column!r}: {e}"
+            f"Could not infer a JSON schema for column {json_column!r}: {redact_secrets(str(e))}"
         ) from e
     data_fields = [field for field in inferred_schema.fields
         if field.name != corrupt_column]
@@ -392,7 +393,7 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
     except (_SparkAnalysisException, _Py4JError) as e:
         raise ValueError(
             f"Could not parse column {json_column!r} with its inferred "
-            f"schema: {e}"
+            f"schema: {redact_secrets(str(e))}"
         ) from e
     if unparsed_rows:
         _log_warning(
@@ -440,7 +441,7 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
                     df = df.drop(struct_col)
                 return df
             except (_SparkAnalysisException, _Py4JError, AttributeError, KeyError) as e:
-                raise RuntimeError(f'Error in flatten_struct: {e}') from e
+                raise RuntimeError(f'Error in flatten_struct: {redact_secrets(str(e))}') from e
         result_df = flatten_struct(df_with_json, 'parsed_json', prefix,
             flatten_level)
     if explode_arrays:
@@ -457,7 +458,7 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
                 result_df = result_df.withColumn(array_column,
                     explode_outer(col(array_column)))
         except (_SparkAnalysisException, _Py4JError, AttributeError, TypeError) as e:
-            raise RuntimeError(f'Error exploding arrays: {e}') from e
+            raise RuntimeError(f'Error exploding arrays: {redact_secrets(str(e))}') from e
     columns_to_drop = ['parsed_json']
     if drop_original:
         columns_to_drop.append(json_column)
@@ -1513,7 +1514,7 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
             except BaseException as recovery_error:
                 backup_location = backup.toString() if backup is not None else 'none'
                 raise RuntimeError(
-                    f'Promotion failed ({promotion_error}); recovery failed for '
+                    f'Promotion failed ({redact_secrets(str(promotion_error))}); recovery failed for '
                     f'{final.toString()}; backup retained at {backup_location}'
                 ) from recovery_error
             raise
