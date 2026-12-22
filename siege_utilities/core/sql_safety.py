@@ -163,6 +163,38 @@ _DANGEROUS_SQL_RE = re.compile(
 # keyword that breaks OUT of a literal) intact for scanning.
 _SQL_STRING_LITERAL_RE = re.compile(r"'(?:[^']|'')*'")
 
+# A function call is an identifier immediately followed by ``(``. The
+# dangerous-keyword denylist above cannot anticipate every file/environment
+# reader a backend exposes: on DuckDB a WHERE fragment can call scalar/table
+# functions that read local files and the environment -- ``read_text``,
+# ``read_csv``, ``read_parquet``, ``glob``, ``getenv`` -- and on PostgreSQL
+# ``pg_read_file``/``lo_import``. Even when the fragment cannot return the data
+# directly it acts as a boolean oracle (row returned or not), allowing blind
+# exfiltration of any file or environment variable the process can read
+# (#1563). Rather than chase a denylist of reader names, take an allowlist
+# posture: a free-form fragment is a boolean predicate over columns, literals
+# and operators, so NO function call is permitted. The only identifiers
+# legitimately followed by ``(`` here are SQL keyword operators that introduce
+# a parenthesised group or list; any subquery they would introduce is already
+# rejected by the ``SELECT``/``UNION`` keywords in the denylist above.
+_FUNCTION_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_SQL_CALL_KEYWORD_ALLOW = frozenset(
+    {
+        "in",
+        "not",
+        "and",
+        "or",
+        "exists",
+        "like",
+        "ilike",
+        "all",
+        "any",
+        "some",
+        "between",
+        "is",
+    }
+)
+
 
 def validate_sql_fragment(fragment: str, label: str = "SQL fragment") -> str:
     """Reject SQL fragments containing dangerous structural keywords.
@@ -173,8 +205,13 @@ def validate_sql_fragment(fragment: str, label: str = "SQL fragment") -> str:
     is not possible.
 
     The blocklist catches statement-level injection (semicolons, DDL/DML
-    keywords, comments). It does NOT make arbitrary input safe — callers
-    should still avoid passing untrusted user input.
+    keywords, comments) and, taking an allowlist posture, rejects **any**
+    function call -- a free-form predicate needs only columns, literals and
+    operators, whereas backend functions such as DuckDB ``read_text``/
+    ``getenv``/``glob`` or PostgreSQL ``pg_read_file`` can read local files and
+    the environment and turn a WHERE fragment into a blind-exfiltration oracle
+    (#1563). It does NOT make arbitrary input safe — callers should still
+    prefer parameter-bound structured filters over free-form fragments.
 
     Args:
         fragment: The SQL fragment to validate.
@@ -210,6 +247,20 @@ def validate_sql_fragment(fragment: str, label: str = "SQL fragment") -> str:
             f"raw SQL fragments must not contain DDL/DML keywords, "
             f"semicolons, or comments"
         )
+    # Allowlist posture: reject any function call that is not a SQL keyword
+    # operator. This blocks file/environment readers (read_text, getenv, glob,
+    # read_csv, read_parquet, pg_read_file, lo_import, ...) and any future
+    # reader a denylist would miss (#1563).
+    for call in _FUNCTION_CALL_RE.finditer(scanned):
+        name = call.group(1)
+        if name.lower() not in _SQL_CALL_KEYWORD_ALLOW:
+            raise ValueError(
+                f"Disallowed function call in {label}: {name!r} — raw SQL "
+                f"fragments must be a predicate over columns, literals and "
+                f"operators only; function calls (including file/environment "
+                f"readers such as read_text/getenv/glob) are not permitted. "
+                f"Use parameter-bound structured filters instead."
+            )
     return fragment
 
 
