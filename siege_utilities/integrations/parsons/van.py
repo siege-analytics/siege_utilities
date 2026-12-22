@@ -123,7 +123,16 @@ class SiegeVAN:
         except Exception as exc:  # noqa: BLE001
             # Constructor doesn't hit the network (per P0-4 matrix) but
             # can still raise on bad arg shapes. Wrap for a clean contract.
-            raise ConnectorError(f"Failed to construct parsons.VAN: {exc}") from exc
+            # Name only the exception CLASS, never its string form: the
+            # factory received api_key= and a backend message may echo it,
+            # which would leak the credential into logs / PR bodies / the
+            # reraise chain. The original is preserved via `raise ... from`
+            # for callers who need the detail (same redaction discipline as
+            # _errors.map_parsons_exception / _auth.bridge_credentials).
+            raise ConnectorError(
+                f"Failed to construct parsons.VAN ({type(exc).__name__}); "
+                f"check the api_key / db arguments."
+            ) from exc
 
         self._db = db
 

@@ -45,6 +45,10 @@ def test_public_symbols_declared_in_all():
         "CONNECTOR_KWARG_MAPS",
         "ConnectorKwargSpec",
         "ConnectorSpec",
+        # VAN / EveryAction connector (added in #1148 P2).
+        "SiegeVAN",
+        "SiegeEveryAction",
+        "VAN_SUPPORTED_OBJECT_TYPES",
     }
     assert expected == set(parsons_pkg.__all__)
 

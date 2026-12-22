@@ -15,6 +15,7 @@ error path without a live VAN account.
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -132,19 +133,22 @@ class TestConstruction:
         assert van.is_connected()
 
     def test_missing_parsons_package_raises_connector_error(self) -> None:
-        """If parsons.VAN cannot be imported, construction raises a
+        """If ``parsons`` cannot be imported, construction raises a
         ConnectorError naming the missing extra — not a silent
-        ImportError leak from an unrelated module."""
-        with mock.patch(
-            "siege_utilities.integrations.parsons.van.__import__",
-            side_effect=ImportError("no parsons.VAN"),
-            create=True,
-        ):
-            # The deferred import inside __init__ can't be intercepted by
-            # patching __import__ that way (import machinery is complex).
-            # Simpler: patch the from-import point by unloading the module
-            # and forcing a fresh import chain.
-            pass  # NOTE: covered functionally by test_dispatch_wraps_import_error below
+        ImportError leak from an unrelated module.
+
+        The deferred ``from parsons import VAN`` inside ``__init__`` only
+        runs when ``_van_factory`` is None. Forcing that import to fail is
+        done by shadowing ``parsons`` in ``sys.modules`` with ``None``,
+        which makes the import machinery raise ``ImportError`` — exactly
+        the not-installed condition — without a real uninstall.
+        """
+        with mock.patch.dict(sys.modules, {"parsons": None}):
+            with pytest.raises(ConnectorError) as exc_info:
+                SiegeVAN(api_key="abc")  # no _van_factory -> real import path
+        msg = str(exc_info.value)
+        assert "siege_utilities[parsons-van]" in msg
+        assert isinstance(exc_info.value.__cause__, ImportError)
 
     def test_bad_construction_args_wrapped_as_connector_error(self) -> None:
         """If the fake parsons.VAN factory itself raises, translate to
@@ -156,6 +160,27 @@ class TestConstruction:
             SiegeVAN(api_key="abc", _van_factory=broken_factory)
 
         assert isinstance(exc_info.value.__cause__, TypeError)
+
+    def test_construction_failure_message_does_not_leak_api_key(self) -> None:
+        """The wrapped ConnectorError must NOT echo the backend exception's
+        text, which could contain the api_key passed to the constructor.
+
+        Only the exception CLASS name may appear; the secret-bearing string
+        form stays on ``__cause__`` for callers who opt in to inspect it.
+        """
+        secret = "super-secret-van-key-DO-NOT-LEAK"
+
+        def leaky_factory(api_key: Any = None, db: Any = None) -> Any:
+            # A backend that foolishly echoes the credential in its error.
+            raise ValueError(f"invalid credential: {api_key}")
+
+        with pytest.raises(ConnectorError) as exc_info:
+            SiegeVAN(api_key=secret, _van_factory=leaky_factory)
+
+        assert secret not in str(exc_info.value)
+        assert "ValueError" in str(exc_info.value)
+        # The original (with the secret) is still reachable via chaining.
+        assert isinstance(exc_info.value.__cause__, ValueError)
 
 
 # ---------------------------------------------------------------------------
