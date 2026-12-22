@@ -223,6 +223,21 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities", "ConnectorProtocol"),
     ("siege_utilities", "UpsertResult"),
     ("siege_utilities", "UpsertError"),
+    # geo Census catalog metadata types — pure-Python, unblocked by the lazy
+    # geo/census/__init__ (PEP 562) conversion (#2295).
+    ("siege_utilities.geo.census.catalog", "CensusCatalogDataset"),
+    ("siege_utilities.geo.census.catalog", "CensusFamily"),
+    ("siege_utilities.geo.census.catalog", "CensusSubject"),
+    ("siege_utilities.geo.census.catalog", "CensusTable"),
+    ("siege_utilities.geo.census.catalog", "CensusVariable"),
+    ("siege_utilities.geo.census.catalog", "CensusCatalog"),
+    ("siege_utilities.geo.census.catalog", "FamilyType"),
+    ("siege_utilities.geo.census.catalog", "SearchLevel"),
+    ("siege_utilities.geo.census.catalog", "SearchResult"),
+    ("siege_utilities.geo.census", "CensusCatalogDataset"),
+    ("siege_utilities.geo.census", "FamilyType"),
+    ("siege_utilities.geo.census", "SearchLevel"),
+    ("siege_utilities.geo.census", "SearchResult"),
     # survey model/registry/render contract types — models' pandas is
     # TYPE_CHECKING-guarded + locally imported; render's is annotation-only (#2295).
     ("siege_utilities.survey.models", "Chain"),
