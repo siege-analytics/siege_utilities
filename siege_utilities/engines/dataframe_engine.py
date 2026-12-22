@@ -154,6 +154,61 @@ def _mask_na_as_false(condition: Any) -> Any:
     return condition
 
 
+# Canonical dtypes accepted by ``read_csv(path, schema={col: dtype})``, mapped
+# to each backend (docs/engines/INVARIANTS.md #read_csv, #1546). The point is
+# cross-engine parity for ID columns: forcing a column to ``"str"`` keeps
+# ZIP/FIPS/GEOID leading zeros at parse time identically on every engine, so a
+# later join to string keys matches everywhere instead of only on DuckDB.
+_CANONICAL_CSV_DTYPES = frozenset(
+    {"str", "string", "int", "int64", "float", "float64", "bool", "boolean"}
+)
+
+
+def _canon_csv_dtype(dtype: Any) -> str:
+    name = str(dtype).lower()
+    if name not in _CANONICAL_CSV_DTYPES:
+        raise ValueError(
+            f"read_csv schema: unsupported dtype {dtype!r}; use one of "
+            f"{sorted(_CANONICAL_CSV_DTYPES)}"
+        )
+    return name
+
+
+def _schema_to_pandas_dtype(schema: "Dict[str, str]") -> "Dict[str, Any]":
+    # str/string -> Python str (object), so DuckDB's .df() (object) and Spark's
+    # toPandas() (object) line up for equality after to_pandas().
+    m = {
+        "str": str, "string": str,
+        "int": "Int64", "int64": "Int64",
+        "float": "float64", "float64": "float64",
+        "bool": "boolean", "boolean": "boolean",
+    }
+    return {col: m[_canon_csv_dtype(t)] for col, t in schema.items()}
+
+
+def _schema_to_duckdb_types(schema: "Dict[str, str]") -> "Dict[str, str]":
+    m = {
+        "str": "VARCHAR", "string": "VARCHAR",
+        "int": "BIGINT", "int64": "BIGINT",
+        "float": "DOUBLE", "float64": "DOUBLE",
+        "bool": "BOOLEAN", "boolean": "BOOLEAN",
+    }
+    return {col: m[_canon_csv_dtype(t)] for col, t in schema.items()}
+
+
+def _schema_to_spark_types(schema: "Dict[str, str]") -> "Dict[str, Any]":
+    from pyspark.sql.types import (
+        StringType, LongType, DoubleType, BooleanType,
+    )
+    m = {
+        "str": StringType, "string": StringType,
+        "int": LongType, "int64": LongType,
+        "float": DoubleType, "float64": DoubleType,
+        "bool": BooleanType, "boolean": BooleanType,
+    }
+    return {col: m[_canon_csv_dtype(t)]() for col, t in schema.items()}
+
+
 # The shared agg-name set uses the Spark/SQL spellings (avg, stddev, variance).
 # pandas-family engines (Pandas, DuckDB, PostGIS driver-side) call
 # DataFrame.agg, whose method names are mean, std, var. Map every shared name
@@ -267,8 +322,15 @@ class DataFrameEngine(ABC):
     # -- I/O ----------------------------------------------------------------
 
     @abstractmethod
-    def read_csv(self, path: str, **kwargs: Any) -> Any:
-        """Read a CSV file and return a DataFrame-like object."""
+    def read_csv(self, path: str, *, schema: "Optional[Dict[str, str]]" = None, **kwargs: Any) -> Any:
+        """Read a CSV file and return a DataFrame-like object.
+
+        schema: optional ``{column: dtype}`` (dtype in
+            str/string/int/float/bool). When given, those columns are coerced
+            at parse time on every engine, so ID columns (ZIP/FIPS/GEOID) keep
+            their leading zeros identically (docs/engines/INVARIANTS.md,
+            #1546). Columns not named keep each backend's own inference.
+        """
 
     @abstractmethod
     def read_parquet(self, path: str, **kwargs: Any) -> Any:
@@ -1103,12 +1165,19 @@ class PandasEngine(DataFrameEngine):
 
     # -- I/O ----------------------------------------------------------------
 
-    def read_csv(self, path: str, **kwargs: Any) -> Any:
+    def read_csv(self, path: str, *, schema: "Optional[Dict[str, str]]" = None, **kwargs: Any) -> Any:
         """Read a CSV file.
 
+        schema: optional ``{column: dtype}`` to coerce specific columns at
+            parse time (dtype in str/string/int/float/bool). Use it to keep
+            leading-zero ID columns as strings identically across engines
+            (#1546). Columns not named keep pandas' own inference.
         **kwargs: Forwarded to :func:`pandas.read_csv`.
         """
         import pandas as pd
+        if schema:
+            merged = {**(kwargs.pop("dtype", None) or {}), **_schema_to_pandas_dtype(schema)}
+            kwargs["dtype"] = merged
         return pd.read_csv(path, **kwargs)
 
     def read_parquet(self, path: str, **kwargs: Any) -> Any:
@@ -1260,13 +1329,16 @@ class DuckDBEngine(DataFrameEngine):
 
     # -- I/O ----------------------------------------------------------------
 
-    def read_csv(self, path: str, **kwargs: Any) -> Any:
-        """Read a CSV via DuckDB's ``read_csv_auto``.
+    def read_csv(self, path: str, *, schema: "Optional[Dict[str, str]]" = None, **kwargs: Any) -> Any:
+        """Read a CSV via DuckDB's ``read_csv``.
 
-        Engine-specific kwargs (DuckDB's ``read_csv_auto`` options like
-        ``header``, ``delim``, ``columns``) are not yet forwarded; pass
-        the equivalent options inside a custom SQL via :meth:`query`
-        if you need to override auto-detection.
+        schema: optional ``{column: dtype}`` to coerce specific columns at
+            parse time (dtype in str/string/int/float/bool), for cross-engine
+            ID-column parity (#1546). Columns not named keep DuckDB's
+            auto-detection.
+        Other engine-specific kwargs (DuckDB ``read_csv_auto`` options like
+        ``header``, ``delim``, ``columns``) are not yet forwarded; pass them via
+        a custom SQL through :meth:`query`.
         """
         if kwargs:
             # #1206: abstract/extension-point placeholder; keep tracked until implemented or abstracted.
@@ -1277,6 +1349,12 @@ class DuckDBEngine(DataFrameEngine):
                 f"if you need to pass DuckDB-specific options. "
                 f"Tracked separately for proper kwargs forwarding."
             )
+        if schema:
+            # The duckdb Python API takes the path as a value (no SQL
+            # interpolation) and per-column types as a dict.
+            return self._connection.read_csv(
+                path, dtype=_schema_to_duckdb_types(schema)
+            ).df()
         # Parameter-bind the path so it can't break out of the string
         # literal in read_csv_auto's argument slot.
         return self._connection.execute(
@@ -2098,19 +2176,33 @@ class SparkEngine(DataFrameEngine):
 
     # -- I/O ----------------------------------------------------------------
 
-    def read_csv(self, path: str, **kwargs: Any) -> Any:
+    def read_csv(self, path: str, *, schema: "Optional[Dict[str, str]]" = None, **kwargs: Any) -> Any:
         """Read a CSV file via Spark.
 
+        schema: optional ``{column: dtype}`` to coerce specific columns
+            (dtype in str/string/int/float/bool), for cross-engine ID-column
+            parity (#1546). Named columns are cast after the read.
+        ⚠️ Behaviour change (#1546): ``inferSchema`` now defaults to Spark's own
+        default of ``False`` instead of being forced to ``True``. With it False,
+        every column reads as a string, so ZIP/FIPS/GEOID columns keep their
+        leading zeros (forcing True silently dropped them). Pass
+        ``inferSchema=True`` to restore numeric auto-detection, or a ``schema``
+        to type specific columns.
         **kwargs: Forwarded to Spark's ``DataFrameReader.csv()``.
         """
         header = kwargs.pop("header", True)
-        infer_schema = kwargs.pop("inferSchema", True)
-        return (
+        infer_schema = kwargs.pop("inferSchema", False)
+        df = (
             self._session.read
             .option("header", header)
             .option("inferSchema", infer_schema)
             .csv(path, **kwargs)
         )
+        if schema:
+            from pyspark.sql import functions as F
+            for col, spark_type in _schema_to_spark_types(schema).items():
+                df = df.withColumn(col, F.col(col).cast(spark_type))
+        return df
 
     def read_parquet(self, path: str, **kwargs: Any) -> Any:
         """Read a Parquet file via Spark.
@@ -2784,13 +2876,19 @@ class PostGISEngine(DataFrameEngine):
 
     # -- I/O ----------------------------------------------------------------
 
-    def read_csv(self, path: str, **kwargs: Any) -> Any:
+    def read_csv(self, path: str, *, schema: "Optional[Dict[str, str]]" = None, **kwargs: Any) -> Any:
         """Read a CSV file.
 
+        schema: optional ``{column: dtype}`` to coerce specific columns at
+            parse time (dtype in str/string/int/float/bool), for cross-engine
+            ID-column parity (#1546).
         **kwargs: Forwarded to :func:`pandas.read_csv`.
         """
         import geopandas as gpd
         import pandas as pd
+        if schema:
+            merged = {**(kwargs.pop("dtype", None) or {}), **_schema_to_pandas_dtype(schema)}
+            kwargs["dtype"] = merged
         df = pd.read_csv(path, **kwargs)
         # If there is a geometry column, parse it
         if "geometry" in df.columns:
