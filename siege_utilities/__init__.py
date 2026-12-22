@@ -310,9 +310,16 @@ _register_lazy([
     'get_comprehensive_state_info', 'get_state_by_abbreviation', 'get_state_by_name',
     'validate_state_fips', 'get_state_name', 'get_state_abbreviation', 'download_dataset',
     'get_unified_fips_data',
-    'normalize_state_input', 'normalize_state_name', 'normalize_state_abbreviation',
-    'normalize_fips_code',
 ], '.geo.spatial_data', deps=['geopandas'])
+
+# The pure state/FIPS input normalizers live in a dependency-free leaf (#1616);
+# register them with NO deps so they resolve to the real functions on a core
+# install instead of a geopandas stub. The state LOOKUP helpers above stay
+# gated — they delegate to the Census source.
+_register_lazy([
+    'normalize_state_input', 'normalize_state_name',
+    'normalize_state_abbreviation', 'normalize_fips_code',
+], '.geo._fips_normalize')
 
 # normalize_state_identifier delegates to the canonical config version;
 # no geopandas dependency needed for pure FIPS lookup.

@@ -2451,75 +2451,16 @@ def normalize_state_identifier_standalone(identifier: str) -> str:
     """
     return normalize_state_identifier(identifier)
 
-def normalize_state_input(raw_input: str) -> str:
-    """
-    Normalize state input to handle formatting and trivial errors.
-    
-    Args:
-        raw_input: Raw state input (name, abbreviation, or FIPS)
-    
-    Returns:
-        Normalized input (uppercase, trimmed, FIPS padded)
-    
-    Examples:
-        normalize_state_input("  ca  ") -> "CA"
-        normalize_state_input("CAlifornia") -> "CALIFORNIA" 
-        normalize_state_input("6") -> "06"
-    """
-    if not raw_input:
-        return raw_input
-    
-    # Trim whitespace and convert to uppercase
-    normalized = raw_input.strip().upper()
-    
-    # Handle numeric FIPS codes (6 -> 06)
-    if normalized.isdigit():
-        return normalized.zfill(2)
-    
-    return normalized
-
-def normalize_state_name(name: str) -> str:
-    """
-    Normalize state name input (e.g., "CAlifornia" -> "CALIFORNIA").
-    
-    Args:
-        name: State name input
-    
-    Returns:
-        Normalized state name in uppercase
-    """
-    return normalize_state_input(name)
-
-def normalize_state_abbreviation(abbrev: str) -> str:
-    """
-    Normalize state abbreviation input (e.g., " ca " -> "CA").
-    
-    Args:
-        abbrev: State abbreviation input
-    
-    Returns:
-        Normalized state abbreviation in uppercase
-    """
-    return normalize_state_input(abbrev)
-
-def normalize_fips_code(fips: Union[str, int]) -> str:
-    """
-    Normalize FIPS code input (e.g., 6 -> "06", "6" -> "06").
-    
-    Args:
-        fips: FIPS code as string or integer
-    
-    Returns:
-        Normalized FIPS code as 2-digit string
-    """
-    if isinstance(fips, int):
-        fips = str(fips)
-    
-    normalized = str(fips).strip()
-    if normalized.isdigit():
-        return normalized.zfill(2)
-    
-    return normalized.upper()
+# The pure state/FIPS input normalizers live in the dependency-free leaf
+# ``_fips_normalize`` (#1616) so they can be named on a core install; the lazy
+# loader registers them from there with no deps. Re-exported here unchanged for
+# the historical ``from siege_utilities.geo.spatial_data import ...`` path.
+from ._fips_normalize import (  # noqa: F401,E402  (re-export)
+    normalize_fips_code,
+    normalize_state_abbreviation,
+    normalize_state_input,
+    normalize_state_name,
+)
 
 def get_available_state_fips() -> Dict[str, str]:
     """Get available state FIPS codes as a ``{fips_code: state_name}`` mapping.
