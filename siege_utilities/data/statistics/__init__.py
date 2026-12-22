@@ -21,6 +21,8 @@ def _register(names: list[str], module: str) -> None:
 _register([
     "ChiSquareResult",
     "CrossTabSpec",
+], "._crosstab_types")
+_register([
     "chi_square_test",
     "contingency_table",
     "moe_cross_tab",
