@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`IN`, `NOT IN`, `EXISTS`, …) are still accepted; parameter-bound structured
   filters remain the preferred alternative to free-form fragments.
 
+### Fixed
+
+- The declared `django` floor in the `geodjango`/`dev`/`all` extras is raised
+  from `>=4.2.0` to `>=5.1` to match the GeoDjango models, which use
+  `CheckConstraint(condition=...)` — a keyword added in Django 5.1. The old
+  floor was import-incompatible: installing `siege-utilities[geodjango]` on
+  Django 4.2/5.0 and importing the geo models raised `TypeError` at import
+  time. A new guard (`tests/test_1633_django_floor.py`) ties the declared floor
+  to the `condition=` usage so it cannot silently drift below the code again
+  (#1633).
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0

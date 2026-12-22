@@ -173,7 +173,7 @@ distributed = [
 ]
 # GeoDjango (Django ORM + PostGIS)
 geodjango = [
-    "django>=4.2.0",
+    "django>=5.1",
     "djangorestframework>=3.14.0",
     "djangorestframework-gis>=1.0.0",
     "psycopg2-binary>=2.9.0",
@@ -270,7 +270,7 @@ dev = [
     "black>=21.0.0",
     "flake8>=3.8.0",
     "bandit>=1.7.0",
-    "django>=4.2.0",
+    "django>=5.1",
     "djangorestframework>=3.14.0",
     "djangorestframework-gis>=1.0.0",
     "psycopg2-binary>=2.9.0",
@@ -345,7 +345,7 @@ all = [
     "pyspark>=3.3.0",
     "apache-sedona>=1.5.0",
     # geodjango
-    "django>=4.2.0",
+    "django>=5.1",
     "djangorestframework>=3.14.0",
     "djangorestframework-gis>=1.0.0",
     "psycopg2-binary>=2.9.0",
