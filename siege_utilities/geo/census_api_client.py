@@ -79,33 +79,17 @@ log = logging.getLogger(__name__)
 # CUSTOM EXCEPTIONS
 # =============================================================================
 
-class CensusAPIError(Exception):
-    """Base exception for Census API errors."""
-    pass
-
-
-class CensusServerError(CensusAPIError):
-    """Census service unavailable: HTTP 5xx, connection/DNS failure, or timeout."""
-
-
-class CensusAPIKeyError(CensusAPIError):
-    """Error related to API key authentication."""
-    pass
-
-
-class CensusRateLimitError(CensusAPIError):
-    """Rate limit exceeded error."""
-    pass
-
-
-class CensusVariableError(CensusAPIError):
-    """Invalid or unavailable variable error."""
-    pass
-
-
-class CensusGeographyError(CensusAPIError):
-    """Invalid geography specification error."""
-    pass
+# The Census API exception hierarchy lives in the dependency-free leaf
+# ``_census_api_errors`` (#2295) so a caller can catch these on a minimal
+# install without pulling pandas. Re-exported here unchanged.
+from siege_utilities.geo._census_api_errors import (  # noqa: F401  (re-export)
+    CensusAPIError,
+    CensusServerError,
+    CensusAPIKeyError,
+    CensusRateLimitError,
+    CensusVariableError,
+    CensusGeographyError,
+)
 
 
 # =============================================================================

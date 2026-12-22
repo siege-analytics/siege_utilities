@@ -65,16 +65,10 @@ from .boundary_result import (
 log = logging.getLogger(__name__)
 
 
-class SpatialDataError(RuntimeError):
-    """Raised when a non-boundary spatial data fetch fails unexpectedly.
-
-    Used by GovernmentDataSource and OpenStreetMapDataSource, which load
-    generic portal datasets and OSM Overpass results respectively. Boundary
-    retrieval has its own exception hierarchy in boundary_result.py.
-
-    Use the ``__cause__`` attribute (set via ``raise ... from e``) to inspect
-    the underlying exception (HTTPError, JSONDecodeError, etc.).
-    """
+# SpatialDataError lives in the dependency-free leaf ``spatial_data_errors``
+# (#2295) so a caller can catch it on a minimal install without pulling
+# geopandas. Re-exported here unchanged.
+from siege_utilities.geo.spatial_data_errors import SpatialDataError  # noqa: F401  (re-export)
 
 # Type aliases
 FilePath = Union[str, Path]
