@@ -158,6 +158,10 @@ class WikidataGazetteer:
         sparql_url: str = _WIKIDATA_SPARQL_URL,
         overpass_url: str = _OVERPASS_URL,
     ) -> None:
+        # Set the close-state sentinel FIRST so __del__/close() never
+        # AttributeError on a partially-constructed instance when a dependency
+        # guard below raises (#2295 geo lazy-load regression).
+        self._closed = False
         if not REQUESTS_AVAILABLE:
             raise ImportError(
                 "WikidataGazetteer requires requests. Install with: "
@@ -177,15 +181,19 @@ class WikidataGazetteer:
             "Accept": "application/sparql-results+json",
             "User-Agent": _USER_AGENT,
         })
-        self._closed = False
         self._cached_lookup = functools.lru_cache(maxsize=cache_size)(
             self._uncached_lookup
         )
 
     def close(self) -> None:
         """Close the underlying HTTP session."""
-        if not self._closed:
-            self._session.close()
+        # Defensive against a half-built instance (a dependency guard in
+        # __init__ raised before _session/_closed were set): getattr fallbacks
+        # make close()/__del__ a no-op rather than an AttributeError.
+        if not getattr(self, "_closed", True):
+            session = getattr(self, "_session", None)
+            if session is not None:
+                session.close()
             self._closed = True
 
     def __enter__(self):
