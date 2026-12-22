@@ -118,6 +118,42 @@ def _validate_agg_names(agg_dict: "Dict[str, str]", engine_name: str) -> None:
         )
 
 
+# Column-collision suffixes for the tabular join(), identical across every
+# engine so result column names do not depend on the backend
+# (docs/engines/INVARIANTS.md #join). This is pandas' own merge default,
+# ``_x``/``_y`` -- the Pandas, DuckDB and PostGIS engines already produce it via
+# merge, and the Spark engine is made to match by renaming colliding non-key
+# columns before the join (#1546). (The separate spatial_join path uses
+# ``_left``/``_right`` and is unchanged.)
+_JOIN_SUFFIXES = ("_x", "_y")
+
+
+def _mask_na_as_false(condition: Any) -> Any:
+    """Coerce a filter mask so NA/NaN rows are treated as False (#1546).
+
+    pandas ``df.loc[mask]`` raises ``ValueError`` on a float/object mask that
+    contains NA/NaN -- the normal output of ``df["col"].str.contains("x")`` when
+    ``col`` has nulls. The engine contract (docs/engines/INVARIANTS.md #filter)
+    requires NaN in the condition to be treated as False on every backend, so
+    fill missing with False and cast to bool. A boolean mask with no missing
+    values is unaffected; a non-mask condition (e.g. an already-boolean ndarray
+    or a list) is returned unchanged.
+    """
+    import pandas as pd
+    import numpy as np
+
+    if isinstance(condition, pd.Series):
+        if condition.dtype == bool:
+            return condition
+        # np.where avoids the object-dtype fillna downcast (a FutureWarning on
+        # pandas 2.x that raises on 3.x); NA/NaN -> False, everything else bool.
+        values = np.where(pd.isna(condition.to_numpy()), False, condition.to_numpy())
+        return pd.Series(values.astype(bool), index=condition.index)
+    if isinstance(condition, np.ndarray) and condition.dtype != bool:
+        return np.where(pd.isna(condition), False, condition).astype(bool)
+    return condition
+
+
 # The shared agg-name set uses the Spark/SQL spellings (avg, stddev, variance).
 # pandas-family engines (Pandas, DuckDB, PostGIS driver-side) call
 # DataFrame.agg, whose method names are mean, std, var. Map every shared name
@@ -1120,7 +1156,7 @@ class PandasEngine(DataFrameEngine):
         return _aggregate_pandas_groups(grouped, normalised)
 
     def filter(self, df: Any, condition: Any) -> Any:
-        return df.loc[condition].reset_index(drop=True)
+        return df.loc[_mask_na_as_false(condition)].reset_index(drop=True)
 
     def join(
         self,
@@ -1443,7 +1479,7 @@ class DuckDBEngine(DataFrameEngine):
     def filter(self, df: Any, condition: Any) -> Any:
         import pandas as pd
         if isinstance(df, pd.DataFrame):
-            return df.loc[condition].reset_index(drop=True)
+            return df.loc[_mask_na_as_false(condition)].reset_index(drop=True)
         raise TypeError(
             "DuckDBEngine.filter expects a pandas DataFrame "
             "(use .query() with WHERE for pure-SQL workflows)"
@@ -2165,6 +2201,17 @@ class SparkEngine(DataFrameEngine):
         on: Union[str, List[str]],
         how: str = "inner",
     ) -> Any:
+        # Spark's join coalesces the join keys but leaves NON-key colliding
+        # columns with identical names, producing an unselectable ambiguous
+        # frame. Rename them with the same _x/_y suffixes pandas.merge uses
+        # BEFORE joining, so the tabular join() result matches the pandas-family
+        # engines and the INVARIANTS contract (#1546).
+        on_keys = [on] if isinstance(on, str) else list(on)
+        collisions = (set(left.columns) & set(right.columns)) - set(on_keys)
+        if collisions:
+            for col in sorted(collisions):
+                left = left.withColumnRenamed(col, f"{col}{_JOIN_SUFFIXES[0]}")
+                right = right.withColumnRenamed(col, f"{col}{_JOIN_SUFFIXES[1]}")
         return left.join(right, on=on, how=how)
 
     # -- Spatial -----------------------------------------------------------
@@ -2821,7 +2868,7 @@ class PostGISEngine(DataFrameEngine):
         return _aggregate_pandas_groups(grouped, normalised)
 
     def filter(self, df: Any, condition: Any) -> Any:
-        return df.loc[condition].reset_index(drop=True)
+        return df.loc[_mask_na_as_false(condition)].reset_index(drop=True)
 
     def join(
         self,
