@@ -49,6 +49,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   URL hash alone, so a cached logo is reused across report builds even when the
   response `Content-Type` disagrees with the URL suffix (previously re-fetched
   on the first page of every build); logo downloads are size-bounded (#1593).
+- CI now runs a class guard (`scripts/check_sql_fstring.py`, `static guards`
+  job) that fails on any `.execute`/`.sql`/`.query`/`read_sql*` call whose first
+  argument is an f-string, `%`-format or `+`-concatenation with an interpolated
+  value not produced by a vetted helper (`validate_sql_identifier[_in]`,
+  `_quote_ident`/`quote_ident`/`_quote_object_name`, `int()`/`float()`, or a
+  module constant). Existing audited sites are enumerated in a reviewed
+  allow-list (`scripts/sql_fstring_allowlist.json`); the check asserts zero
+  unlisted instances and also fails on a stale allow-list entry (#1563).
+- `distributed.spark_utils.reproject_geom_columns` now validates each geometry
+  column name as a safe identifier present on the DataFrame before
+  interpolating it into the Spark `expr()`, closing an injection via a crafted
+  column name (#1563).
+- `geo.gazetteers.census_gazetteer.CensusGazetteer._fetch_polygon` now rejects a
+  non-alphanumeric GEOID before building the TIGERWeb `where` clause (#1563).
 
 - The sample-data registry constants `SAMPLE_DATASETS`, `CENSUS_SAMPLES` and
   `SYNTHETIC_SAMPLES` now import on a no-extras install (#1616). They are pure

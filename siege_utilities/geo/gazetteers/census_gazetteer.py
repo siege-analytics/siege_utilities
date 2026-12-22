@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import re
 from typing import Any, Mapping, Optional
 from urllib.parse import urlencode
 
@@ -250,6 +251,14 @@ class CensusGazetteer:
 
     def _fetch_polygon(self, layer: int, geoid: str) -> Any:
         """Fetch the polygon for a (layer, GEOID) pair from TIGERWeb."""
+        # GEOID is interpolated into the ArcGIS ``where`` clause. Census GEOIDs
+        # are alphanumeric (digit FIPS codes, occasionally a letter), never
+        # quoted text; reject anything else so an upstream value cannot break
+        # out of the string literal and inject into the query (#1563). Checked
+        # before any import or network call.
+        if not re.fullmatch(r"[0-9A-Za-z]+", geoid or ""):
+            raise ValueError(f"Unsafe TIGERWeb GEOID {geoid!r}")
+
         from shapely.geometry import shape as shapely_shape
 
         params = {
