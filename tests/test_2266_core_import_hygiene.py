@@ -173,6 +173,39 @@ PUBLIC_EXCEPTION_IMPORTS = [
     ("siege_utilities.connectors", "ConnectorRateLimitError"),
     ("siege_utilities.connectors", "ConnectorNotFoundError"),
     ("siege_utilities", "ConnectorError"),
+    # geo Census API exception hierarchy — dep-free leaf _census_api_errors (#2295)
+    ("siege_utilities.geo._census_api_errors", "CensusAPIError"),
+    ("siege_utilities.geo._census_api_errors", "CensusServerError"),
+    ("siege_utilities.geo._census_api_errors", "CensusAPIKeyError"),
+    ("siege_utilities.geo._census_api_errors", "CensusRateLimitError"),
+    ("siege_utilities.geo._census_api_errors", "CensusVariableError"),
+    ("siege_utilities.geo._census_api_errors", "CensusGeographyError"),
+    ("siege_utilities.geo", "CensusAPIError"),
+    ("siege_utilities.geo", "CensusServerError"),
+    ("siege_utilities.geo", "CensusGeographyError"),
+    # geo spatial-data exception — dep-free leaf spatial_data_errors (#2295)
+    ("siege_utilities.geo.spatial_data_errors", "SpatialDataError"),
+    # survey exceptions — dep-free leaf survey._errors (#2295); registry is
+    # unblocked transitively (it only imports from survey.models).
+    ("siege_utilities.survey._errors", "SignificanceError"),
+    ("siege_utilities.survey._errors", "WavesError"),
+    ("siege_utilities.survey._errors", "WeightingConvergenceError"),
+    ("siege_utilities.survey._errors", "CrosstabInputError"),
+    ("siege_utilities.survey", "WavesError"),
+    ("siege_utilities.survey", "WeightingConvergenceError"),
+    ("siege_utilities.survey.registry", "ClientSurveyError"),
+    ("siege_utilities.survey", "ClientSurveyError"),
+    ("siege_utilities.survey.render", "RenderError"),
+    # reporting exceptions — dep-free leaves split out of heavy report modules (#2295)
+    ("siege_utilities.reporting.report_errors", "TableRowTooTallError"),
+    ("siege_utilities.reporting.analytics.polling_errors", "PollingAnalysisError"),
+    # analytics social-media errors — annotation-only pandas now TYPE_CHECKING-guarded (#2295)
+    ("siege_utilities.analytics._social_protocol", "SocialMediaError"),
+    ("siege_utilities.analytics._social_protocol", "SocialMediaAuthError"),
+    ("siege_utilities.analytics._social_protocol", "SocialMediaRateLimitError"),
+    ("siege_utilities.analytics", "SocialMediaError"),
+    ("siege_utilities.analytics", "SocialMediaAuthError"),
+    ("siege_utilities.analytics", "SocialMediaRateLimitError"),
 ]
 
 # (public export path, attribute) pairs for lightweight CONTRACT objects —
@@ -205,6 +238,38 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities.geo.census", "FamilyType"),
     ("siege_utilities.geo.census", "SearchLevel"),
     ("siege_utilities.geo.census", "SearchResult"),
+    # survey model/registry/render contract types — models' pandas is
+    # TYPE_CHECKING-guarded + locally imported; render's is annotation-only (#2295).
+    ("siege_utilities.survey.models", "Chain"),
+    ("siege_utilities.survey.models", "Cluster"),
+    ("siege_utilities.survey.models", "Stack"),
+    ("siege_utilities.survey.models", "View"),
+    ("siege_utilities.survey.models", "Wave"),
+    ("siege_utilities.survey.models", "WaveSet"),
+    ("siege_utilities.survey.models", "WeightScheme"),
+    ("siege_utilities.survey", "Chain"),
+    ("siege_utilities.survey", "WaveSet"),
+    ("siege_utilities.survey", "WeightScheme"),
+    ("siege_utilities.survey.registry", "ClientSurveyRegistry"),
+    ("siege_utilities.survey", "ClientSurveyRegistry"),
+    ("siege_utilities.survey.render", "ArgumentCluster"),
+    # data.statistics cross-tab result/spec types — dep-free leaf _crosstab_types (#2295)
+    ("siege_utilities.data.statistics._crosstab_types", "ChiSquareResult"),
+    ("siege_utilities.data.statistics._crosstab_types", "CrossTabSpec"),
+    ("siege_utilities.data.statistics", "ChiSquareResult"),
+    ("siege_utilities.data.statistics", "CrossTabSpec"),
+    # analytics social contract types — annotation-only pandas TYPE_CHECKING-guarded (#2295)
+    ("siege_utilities.analytics._social_protocol", "SocialMediaProtocol"),
+    ("siege_utilities.analytics._social_protocol", "SocialPost"),
+    ("siege_utilities.analytics._social_protocol", "SocialMetric"),
+    ("siege_utilities.analytics", "SocialMediaProtocol"),
+    ("siege_utilities.analytics", "SocialPost"),
+    ("siege_utilities.analytics", "SocialMetric"),
+    # analytics pricing result types — dep-free leaf _pricing_types (#2295)
+    ("siege_utilities.analytics._pricing_types", "PricePoint"),
+    ("siege_utilities.analytics._pricing_types", "PricingCorridor"),
+    ("siege_utilities.analytics", "PricePoint"),
+    ("siege_utilities.analytics", "PricingCorridor"),
 ]
 
 

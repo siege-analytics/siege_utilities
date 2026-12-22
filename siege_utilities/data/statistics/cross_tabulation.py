@@ -20,7 +20,6 @@ Usage::
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from typing import Optional
 
 import pandas as pd
@@ -32,42 +31,14 @@ log = logging.getLogger(__name__)
 # Data models
 # ---------------------------------------------------------------------------
 
-@dataclass
-class ChiSquareResult:
-    """Result of a chi-square test of independence.
-
-    Attributes:
-        statistic: Chi-square test statistic.
-        p_value: p-value under the null hypothesis of independence.
-        dof: Degrees of freedom.
-        expected_freq: Expected frequency table under independence.
-    """
-
-    statistic: float
-    p_value: float
-    dof: int
-    expected_freq: pd.DataFrame
-
-
-@dataclass
-class CrossTabSpec:
-    """Specification for a cross-tabulation operation.
-
-    Attributes:
-        row_var: Column name for rows.
-        col_var: Column name for columns.
-        value_var: Column to aggregate (default ``None`` → counts).
-        weight_var: Optional weight column.
-        aggfunc: Aggregation function name (``'sum'``, ``'mean'``, ``'count'``).
-        geography: Optional geography column for stratified cross-tabs.
-    """
-
-    row_var: str
-    col_var: str
-    value_var: Optional[str] = None
-    weight_var: Optional[str] = None
-    aggfunc: str = "sum"
-    geography: Optional[str] = None
+# ChiSquareResult / CrossTabSpec are pure-Python result/spec types; they live
+# in the dependency-free leaf ``_crosstab_types`` (#2295) so a caller can name
+# them on a minimal install without pulling pandas (the functions below need
+# it). Re-exported here unchanged for back-compat.
+from siege_utilities.data.statistics._crosstab_types import (  # noqa: F401  (re-export)
+    ChiSquareResult,
+    CrossTabSpec,
+)
 
 
 # ---------------------------------------------------------------------------

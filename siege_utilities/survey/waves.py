@@ -20,8 +20,7 @@ if TYPE_CHECKING:
 
 __all__ = ["WavesError", "compare_waves"]
 
-class WavesError(ValueError):
-    """Raised when a WaveSet operation is given incomplete or mismatched data."""
+from siege_utilities.survey._errors import WavesError  # noqa: F401  (re-export)
 
 
 def compare_waves(

@@ -60,7 +60,7 @@ _LAZY = {
     "Wave":            ".models",
     "WaveSet":         ".models",
     "WeightScheme":    ".models",
-    "WeightingConvergenceError": ".weights",
+    "WeightingConvergenceError": "._errors",
     "apply_rim_weights": ".weights",
     "build_chain":     ".crosstab",
     "column_proportion_test": ".significance",
@@ -68,7 +68,7 @@ _LAZY = {
     "chain_to_argument":   ".render",
     "stack_to_arguments":  ".render",
     "compare_waves":   ".waves",
-    "WavesError":      ".waves",
+    "WavesError":      "._errors",
     "ClientSurveyRegistry": ".registry",
     "ClientSurveyError":    ".registry",
 }

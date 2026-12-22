@@ -34,8 +34,7 @@ if TYPE_CHECKING:
 
 __all__ = ["SignificanceError", "column_proportion_test", "chi_square_flag"]
 
-class SignificanceError(RuntimeError):
-    """Raised when significance testing cannot complete on the given chain."""
+from siege_utilities.survey._errors import SignificanceError  # noqa: F401  (re-export)
 
 
 # Critical z-values for the scipy-less fallback. Only exact matches are honored;

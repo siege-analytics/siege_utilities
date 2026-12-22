@@ -127,9 +127,15 @@ _register([
 ], '.providers.census_geocoder')
 
 # --- census_api_client ---
+# The Census API exception hierarchy lives in the dependency-free leaf
+# ``_census_api_errors`` (#2295) so these import without pandas; the heavy
+# client/functions stay in ``census_api_client``.
 _register([
-    'CensusAPIClient', 'CensusAPIError', 'CensusAPIKeyError', 'CensusServerError',
+    'CensusAPIError', 'CensusAPIKeyError', 'CensusServerError',
     'CensusRateLimitError', 'CensusVariableError', 'CensusGeographyError',
+], '._census_api_errors')
+_register([
+    'CensusAPIClient',
     'VARIABLE_GROUPS', 'VARIABLE_DESCRIPTIONS',
     'get_demographics', 'get_population', 'get_income_data',
     'get_education_data', 'get_housing_data', 'get_census_api_client',
