@@ -21,12 +21,15 @@ Example usage:
 """
 
 import logging
-from dataclasses import dataclass
-from enum import Enum
 from typing import Dict, List, Optional, Union
 
 import pandas as pd
 import numpy as np
+
+# TrendCategory / TrendThresholds live in the dependency-free leaf
+# ``_trend_types`` (#2295) so they import without pandas/numpy; the
+# classification functions below keep using pandas/numpy. Re-exported unchanged.
+from ._trend_types import TrendCategory, TrendThresholds  # noqa: F401  (re-export)
 
 log = logging.getLogger(__name__)
 
@@ -48,16 +51,6 @@ __all__ = [
 # TREND CATEGORIES
 # =============================================================================
 
-class TrendCategory(Enum):
-    """Standard trend categories for classification."""
-
-    RAPID_GROWTH = "rapid_growth"
-    MODERATE_GROWTH = "moderate_growth"
-    STABLE = "stable"
-    MODERATE_DECLINE = "moderate_decline"
-    RAPID_DECLINE = "rapid_decline"
-
-
 # Default thresholds for percentage change classification
 DEFAULT_THRESHOLDS = {
     TrendCategory.RAPID_GROWTH: 20.0,      # > 20% growth
@@ -66,35 +59,6 @@ DEFAULT_THRESHOLDS = {
     TrendCategory.MODERATE_DECLINE: -20.0, # -20% to -5%
     TrendCategory.RAPID_DECLINE: None,     # < -20%
 }
-
-
-@dataclass
-class TrendThresholds:
-    """
-    Threshold configuration for trend classification.
-
-    Attributes:
-        rapid_growth: Threshold for rapid growth (values >= this)
-        moderate_growth: Threshold for moderate growth
-        stable_lower: Lower bound for stable category
-        moderate_decline: Threshold for moderate decline
-        rapid_decline: Values below this (or moderate_decline if None)
-    """
-
-    rapid_growth: float = 20.0
-    moderate_growth: float = 5.0
-    stable_lower: float = -5.0
-    moderate_decline: float = -20.0
-
-    def to_dict(self) -> Dict[str, float]:
-        """Convert to dictionary for display."""
-        return {
-            'rapid_growth': f'>= {self.rapid_growth}%',
-            'moderate_growth': f'{self.moderate_growth}% to {self.rapid_growth}%',
-            'stable': f'{self.stable_lower}% to {self.moderate_growth}%',
-            'moderate_decline': f'{self.moderate_decline}% to {self.stable_lower}%',
-            'rapid_decline': f'< {self.moderate_decline}%',
-        }
 
 
 # Preset threshold configurations
