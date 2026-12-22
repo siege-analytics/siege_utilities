@@ -583,6 +583,7 @@ class BarChartMixin:
         if not PANDAS_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="pandas")
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -650,6 +651,8 @@ class BarChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
             raise RuntimeError("Chart generation failed") from e
 
     def create_pie_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
@@ -675,6 +678,7 @@ class BarChartMixin:
         if not PANDAS_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="pandas")
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -744,6 +748,8 @@ class BarChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
             raise RuntimeError("Chart generation failed") from e
 
     # Pie legend table layout. Margins and shares are figure fractions; font

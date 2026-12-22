@@ -75,6 +75,7 @@ class StatsChartMixin:
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -126,6 +127,8 @@ class StatsChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(
@@ -157,6 +160,7 @@ class StatsChartMixin:
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -187,6 +191,8 @@ class StatsChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(

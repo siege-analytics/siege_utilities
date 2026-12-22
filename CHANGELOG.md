@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `files.operations.safe_json_write` now serializes to a string before touching
   the filesystem (#1516): a non-serializable value raises before any temp file
   is created, so the original is untouched and no partial temp is left behind.
+- Reporting chart engine: the >5 MB PNG "reduce quality" path re-rendered into a
+  fresh buffer instead of overwriting the existing one, which left a corrupt
+  double-PNG (trailing bytes after `IEND`) that was never smaller; the reduced
+  render is kept only when it is genuinely smaller. Chart methods that open a
+  matplotlib figure now close it on their error path, fixing a figure leak in
+  long-running processes (#1615).
 
 ## [9.0.0] - 2026-12-22
 
