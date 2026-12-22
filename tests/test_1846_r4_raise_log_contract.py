@@ -24,7 +24,15 @@ CONNECTOR_DIR = Path(__file__).resolve().parents[1] / "siege_utilities" / "conne
 CONNECTORS = ["salesforce.py", "hubspot.py", "zoho.py", "dynamics.py"]
 
 # Calls whose result is already value-redacted / short-credential-suppressed.
-REDACTORS = {"_redact_field", "_safe_upstream_detail", "_extract_error"}
+# ``_redact`` (key+value redaction, no truncation) and the module-level
+# ``redact_secrets`` were added for the data-side connectors (#2296): a
+# ``raise ... from e`` that wants to keep the driver detail routes it through
+# one of these so a configured credential cannot survive in the message.
+REDACTORS = {"_redact_field", "_safe_upstream_detail", "_extract_error", "_redact"}
+# Bare-name redactor calls (not attribute calls) treated as safe: the
+# connector-neutral key+value redaction primitive, used at module-level raise
+# sites that have no ``self`` to carry the funnel (#2296).
+NAME_REDACTORS = {"redact_secrets"}
 # Bare names that are reviewed non-credential diagnostics: the HTTP verb,
 # integer counters, an integer HTTP status code, and the Zoho data-center enum
 # that a config ValueError echoes back to the caller (it is validated against a
@@ -83,6 +91,10 @@ def _is_safe(node, assigns, seen):
     if isinstance(node, ast.Attribute):
         return node.attr in SAFE_ATTRS
     if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name):
+            # A bare-name redactor call (redact_secrets(...)) fully redacts its
+            # argument, so the interpolated result is safe regardless of args.
+            return node.func.id in NAME_REDACTORS
         if not isinstance(node.func, ast.Attribute):
             return False
         if node.func.attr in REDACTORS:
@@ -214,3 +226,193 @@ def test_checker_accepts_a_redacted_interpolation():
 
 def test_checker_flags_a_non_literal_log_template():
     assert violations(_RAW_LOG, "synthetic") != []
+
+
+# ---------------------------------------------------------------------------
+# Data-side connectors (#2296): the same R-1846 source lint now covers the
+# data-side connectors. Every raised driver-exception detail (``{e}``/``{exc}``)
+# is redacted through ``self._redact`` / ``redact_secrets``, so any such site is
+# ALREADY safe and never appears below. The residual flagged interpolations are
+# non-credential value echoes (CRS, SRID, column/table names, filesystem paths,
+# write modes, config enums) the caller supplied; each is pinned to a
+# fingerprint-bound allow-list entry keyed on the enclosing raise/log statement.
+# A newly-added OR edited interpolation changes the statement's canonical-AST
+# digest, so it no longer matches its entry and flags RED until re-reviewed --
+# in particular a new unredacted ``{e}`` is never pre-listed. This is the
+# ``scripts/exception_contracts_allowlist.json`` pattern, not a file exemption.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DATA_CONNECTORS = [
+    "siege_utilities/analytics/snowflake_connector.py",
+    "siege_utilities/geo/spatial_transformations.py",
+    "siege_utilities/geo/interpolation/areal.py",
+    "siege_utilities/distributed/spark_utils.py",
+]
+DATA_CONNECTOR_ALLOWLIST = REPO_ROOT / "scripts" / "r1846_data_connector_allowlist.json"
+
+
+def _canonical_ast(node):
+    """Semantic AST serialization stable across Python 3.11-3.15.
+
+    Mirrors scripts/check_exception_contracts.py: ignore absent/empty optional
+    fields, preserve node types and populated fields, so an edit to the
+    statement invalidates the reviewed allowance (its digest changes).
+    """
+    import ast as _ast
+
+    if isinstance(node, _ast.AST):
+        return (
+            type(node).__name__,
+            tuple(
+                (name, _canonical_ast(value))
+                for name, value in sorted(_ast.iter_fields(node))
+                if value is not None and value != []
+            ),
+        )
+    if isinstance(node, list):
+        return tuple(_canonical_ast(value) for value in node)
+    return node
+
+
+def _digest(node):
+    import hashlib
+
+    return hashlib.sha256(repr(_canonical_ast(node)).encode()).hexdigest()[:16]
+
+
+def keyed_violations(source, relpath):
+    """Return fingerprint-keyed R-1846 violations for one data-connector source.
+
+    Each entry: ``{"key", "location", "detail"}``. ``key`` is
+    ``<relpath>::<qualname>::<digest>::<n>`` where ``digest`` fingerprints the
+    enclosing ``raise``/log statement (so editing it invalidates the key) and
+    ``n`` disambiguates multiple unsafe interpolations in one statement.
+    """
+    tree = ast.parse(source)
+    parents = {
+        child: parent
+        for parent in ast.walk(tree)
+        for child in ast.iter_child_nodes(parent)
+    }
+
+    def enclosing_func(node):
+        cur = node
+        while cur in parents:
+            cur = parents[cur]
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return cur
+        return None
+
+    def qualname(node):
+        owners = []
+        cur = node
+        while cur in parents:
+            cur = parents[cur]
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                owners.append(cur.name)
+        return ".".join(reversed(owners)) or "<module>"
+
+    found = []
+    counters = {}
+
+    def emit(stmt_node, detail, lineno):
+        prefix = f"{relpath}::{qualname(stmt_node)}::{_digest(stmt_node)}"
+        counters[prefix] = counters.get(prefix, 0) + 1
+        found.append(
+            {
+                "key": f"{prefix}::{counters[prefix]}",
+                "location": f"{relpath}:{lineno}",
+                "detail": detail,
+            }
+        )
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Raise):
+            func = enclosing_func(node)
+            assigns = _assignments(func) if func else {}
+            acc = []
+            _message_strings(node.exc, assigns, set(), acc)
+            for joined in acc:
+                for part in joined.values:
+                    if isinstance(part, ast.FormattedValue) and not _is_safe(
+                        part.value, assigns, set()
+                    ):
+                        emit(node, ast.unparse(part.value), part.value.lineno)
+        elif isinstance(node, ast.Call) and _is_log_call(node):
+            template = node.args[0] if node.args else None
+            if not (isinstance(template, ast.Constant) and isinstance(template.value, str)):
+                shown = ast.unparse(template) if template is not None else "<no args>"
+                emit(node, f"log template {shown}", node.lineno)
+    return found
+
+
+def _load_data_allowlist():
+    import json
+
+    if not DATA_CONNECTOR_ALLOWLIST.exists():
+        return {}
+    allow = json.loads(DATA_CONNECTOR_ALLOWLIST.read_text(encoding="utf-8"))
+    assert isinstance(allow, dict), "allow-list must be a JSON object"
+    assert all(
+        isinstance(reason, str) and reason.strip() for reason in allow.values()
+    ), "every allow-list entry must carry a nonempty justification"
+    return allow
+
+
+@pytest.mark.parametrize("relpath", DATA_CONNECTORS)
+def test_data_connector_interpolations_redacted_or_reviewed(relpath):
+    """Every flagged interpolation in a data connector is redacted or pinned.
+
+    A site is clean only if it is redacted (never reaches here) or its exact
+    enclosing statement is fingerprint-listed. An unredacted ``{e}`` is never
+    pre-listed, so it fails here until it is redacted.
+    """
+    allow = _load_data_allowlist()
+    source = (REPO_ROOT / relpath).read_text(encoding="utf-8")
+    unlisted = [v for v in keyed_violations(source, relpath) if v["key"] not in allow]
+    assert not unlisted, "unlisted (redact the site, or review+fingerprint it):\n" + "\n".join(
+        f"  {v['location']}  {v['detail']}\n    key: {v['key']}" for v in unlisted
+    )
+
+
+def test_data_connector_allowlist_has_no_stale_entries():
+    """Every allow-list key still matches a live violation.
+
+    Keeps the list honest: a redaction or statement edit drops the old digest,
+    so its stale entry must be removed in the same change (and a re-review
+    recorded for the new digest).
+    """
+    allow = _load_data_allowlist()
+    live = set()
+    for relpath in DATA_CONNECTORS:
+        source = (REPO_ROOT / relpath).read_text(encoding="utf-8")
+        live.update(v["key"] for v in keyed_violations(source, relpath))
+    stale = sorted(key for key in allow if key not in live)
+    assert not stale, "stale allow-list entries (remove them):\n" + "\n".join(stale)
+
+
+# -- Tamper proof: injecting a fake UNREDACTED credential interpolation into
+# each data connector's real source must produce an unlisted violation (the
+# committed plant-one-red for #2296). A redacted sibling must not.
+@pytest.mark.parametrize("relpath", DATA_CONNECTORS)
+def test_injected_unredacted_credential_flags_red(relpath):
+    allow = _load_data_allowlist()
+    source = (REPO_ROOT / relpath).read_text(encoding="utf-8")
+    raw = source + (
+        "\n\ndef _r1846_tamper_probe(self, conn_secret):\n"
+        "    raise RuntimeError(f'injected leak: {conn_secret}')\n"
+    )
+    unlisted = [v for v in keyed_violations(raw, relpath) if v["key"] not in allow]
+    assert unlisted, f"extended lint failed to flag an injected unredacted interpolation in {relpath}"
+
+
+@pytest.mark.parametrize("relpath", DATA_CONNECTORS)
+def test_injected_redacted_credential_is_accepted(relpath):
+    allow = _load_data_allowlist()
+    source = (REPO_ROOT / relpath).read_text(encoding="utf-8")
+    redacted = source + (
+        "\n\ndef _r1846_tamper_probe_ok(self, conn_secret):\n"
+        "    raise RuntimeError(f'injected leak: {redact_secrets(str(conn_secret))}')\n"
+    )
+    before = {v["key"] for v in keyed_violations(source, relpath) if v["key"] not in allow}
+    after = {v["key"] for v in keyed_violations(redacted, relpath) if v["key"] not in allow}
+    assert after == before, f"a redacted interpolation should add no violation in {relpath}"
