@@ -96,6 +96,7 @@ class CompositeChartMixin:
             # below would raise AttributeError on None (#2079).
             return self._create_placeholder_chart(width, height, missing="numpy")
 
+        fig = None
         try:
             if not sources:
                 raise ValueError("No sources provided for convergence diagram")
@@ -212,6 +213,8 @@ class CompositeChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(
@@ -332,6 +335,7 @@ class CompositeChartMixin:
                 missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE, pandas=PANDAS_AVAILABLE),
             )
 
+        fig = None
         try:
             # Get numeric columns
             numeric_cols = df.select_dtypes(include=[np.number]).columns
@@ -364,6 +368,8 @@ class CompositeChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(

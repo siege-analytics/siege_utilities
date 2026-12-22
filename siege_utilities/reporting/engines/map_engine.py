@@ -264,6 +264,7 @@ class MapChartMixin:
                 missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE, geopandas=GEOPANDAS_AVAILABLE),
             )
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -316,6 +317,8 @@ class MapChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(
@@ -478,6 +481,7 @@ class MapChartMixin:
                 missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE, geopandas=GEOPANDAS_AVAILABLE),
             )
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -623,6 +627,8 @@ class MapChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(
@@ -758,6 +764,7 @@ class MapChartMixin:
         if not MATPLOTLIB_AVAILABLE:
             return self._create_placeholder_chart(width, height, missing="matplotlib")
 
+        fig = None
         try:
             # Convert data to DataFrame if needed
             if isinstance(data, dict):
@@ -804,6 +811,8 @@ class MapChartMixin:
             return self._matplotlib_to_reportlab_image(fig, width, height)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
 
 
             raise RuntimeError(

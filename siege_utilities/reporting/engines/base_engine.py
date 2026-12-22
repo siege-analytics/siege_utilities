@@ -111,6 +111,10 @@ class BaseChartEngine:
     #: return the chart without reportlab (#1147).
     IMAGE_OUTPUTS = ("reportlab", "png", "data_url", "figure")
 
+    #: PNG byte ceiling above which the figure is re-rendered at a lower DPI to
+    #: shrink the embedded raster (#1615).
+    _PNG_SIZE_LIMIT = 5 * 1024 * 1024
+
     def __init__(self, branding_config: Optional[Dict[str, Any]] = None,
                  output_dir: Optional[Path] = None,
                  max_chart_width: Optional[float] = None,
@@ -404,14 +408,23 @@ class BaseChartEngine:
 
             # Check if image is still too large
             img_size = len(img_buffer.getvalue())
-            if img_size > 5 * 1024 * 1024:  # 5MB limit
+            if img_size > self._PNG_SIZE_LIMIT:
                 log.warning(f"Image size {img_size/1024/1024:.1f}MB exceeds limit, reducing quality")
-                img_buffer.seek(0)
-                fig.savefig(img_buffer, format='png', dpi=100,
+                # Re-render into a FRESH buffer. Rewriting img_buffer in place
+                # without truncating left the shorter low-DPI PNG followed by
+                # the tail of the original, so getvalue() returned a corrupt
+                # double-PNG that was never smaller (#1615). Keep the reduced
+                # render only when it is genuinely smaller.
+                reduced = io.BytesIO()
+                fig.savefig(reduced, format='png', dpi=100,
                            facecolor='white', edgecolor='none', pad_inches=0.1,
                            bbox_inches=bbox_inches)
-                img_buffer.seek(0)
+                if reduced.tell() < img_size:
+                    img_buffer = reduced
+                else:
+                    log.warning("Reduced-quality render was not smaller; keeping the original")
 
+            img_buffer.seek(0)
             png_bytes = img_buffer.getvalue()
 
             # Encode as base64
