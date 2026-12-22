@@ -193,6 +193,35 @@ class TestSafeJsonWriteRead:
         result = safe_json_read(str(tmp_path / "nope.json"))
         assert result is None or result == {}
 
+    def test_nonserializable_serializes_before_touching_filesystem(self, tmp_path, monkeypatch):
+        """#1516: a non-serializable value must raise BEFORE the filesystem is
+        touched -- i.e. serialization happens before ``atomic_write_path`` is
+        entered -- so the original survives and no temp is ever created.
+
+        Asserting the *ordering* (atomic_write_path not called) is what makes
+        this non-vacuous: atomic_write_path cleans up its temp on failure, so a
+        post-hoc "no leftover" check would pass even if json were streamed into
+        the temp."""
+        import siege_utilities.files.operations as operations
+
+        calls = []
+        real_awp = operations.atomic_write_path
+
+        def spy(*args, **kwargs):
+            calls.append(args)
+            return real_awp(*args, **kwargs)
+
+        monkeypatch.setattr(operations, "atomic_write_path", spy)
+
+        f = tmp_path / "cfg.json"
+        f.write_text('{"keep": "me"}')
+        result = safe_json_write(str(f), {"a": 1, "b": object()})
+
+        assert result is False
+        assert calls == []  # never reached the write path
+        assert f.read_text() == '{"keep": "me"}'
+        assert [p.name for p in tmp_path.iterdir()] == ["cfg.json"]
+
 
 class TestGetFileSizeMb:
     def test_size(self, tmp_path):
@@ -390,3 +419,47 @@ class TestAtomicWriteShapefile:
         mock_gdf.to_file = fake_to_file
         atomic_write_shapefile(mock_gdf, target)
         assert target.exists()
+
+    def test_removes_stale_sidecars_from_earlier_write(self, tmp_path):
+        """#1516: a leftover sidecar the new write did not produce must go,
+        so a reader never pairs fresh geometry with stale metadata."""
+        target = tmp_path / "output.shp"
+        # Simulate an earlier write that left a .cpg and a .qix sidecar.
+        for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix"):
+            (tmp_path / f"output{ext}").write_text(f"stale {ext}")
+
+        mock_gdf = MagicMock()
+
+        def fake_to_file(path, driver, **kwargs):
+            p = Path(path)
+            for ext in (".shp", ".shx", ".dbf", ".prj"):  # no .cpg/.qix now
+                (p.parent / (p.stem + ext)).write_text(f"fresh {ext}")
+
+        mock_gdf.to_file = fake_to_file
+        atomic_write_shapefile(mock_gdf, target)
+
+        assert not (tmp_path / "output.cpg").exists()
+        assert not (tmp_path / "output.qix").exists()
+        assert (tmp_path / "output.shp").read_text() == "fresh .shp"
+        assert (tmp_path / "output.prj").read_text() == "fresh .prj"
+
+    def test_stale_sweep_leaves_unrelated_files(self, tmp_path):
+        """Only Shapefile companions at the exact stem are swept."""
+        target = tmp_path / "output.shp"
+        unrelated = tmp_path / "output.csv"          # not a sidecar suffix
+        other_stem = tmp_path / "other.cpg"          # different stem
+        unrelated.write_text("keep me")
+        other_stem.write_text("keep me too")
+
+        mock_gdf = MagicMock()
+
+        def fake_to_file(path, driver, **kwargs):
+            p = Path(path)
+            for ext in (".shp", ".shx", ".dbf"):
+                (p.parent / (p.stem + ext)).write_text(f"fresh {ext}")
+
+        mock_gdf.to_file = fake_to_file
+        atomic_write_shapefile(mock_gdf, target)
+
+        assert unrelated.read_text() == "keep me"
+        assert other_stem.read_text() == "keep me too"

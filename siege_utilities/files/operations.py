@@ -150,11 +150,35 @@ def atomic_write_path(
             log.debug("Directory fsync unavailable for %s", target.parent, exc_info=True)
 
 
+# Known Shapefile companion-file suffixes, used to sweep stale sidecars left
+# by an earlier write of the same stem (#1516). Conservative on purpose: only
+# recognised Shapefile companions at the target stem are ever removed.
+_SHAPEFILE_SIDECAR_SUFFIXES = (
+    ".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".qpj",
+    ".sbn", ".sbx", ".fix", ".ain", ".aih", ".atx", ".shp.xml",
+)
+
+
 def atomic_write_shapefile(gdf, target: FilePath, **kwargs) -> None:
     """Write a GeoDataFrame as a Shapefile atomically.
 
-    Shapefiles produce sidecar files (.shx, .dbf, .prj, .cpg). This writes
-    to a temp stem then renames all produced files to the final stem.
+    Shapefiles produce sidecar files (.shx, .dbf, .prj, .cpg). The whole set
+    is written to a private temp directory first, so a failure during
+    ``gdf.to_file`` leaves the destination untouched. On success the produced
+    files are renamed onto the final stem.
+
+    Atomicity note: a Shapefile is several files, and POSIX offers no
+    transactional multi-file rename, so publishing is per-sidecar
+    (``os.replace`` each). The geometry file (``.shp``) and its index/attribute
+    sidecars are each replaced atomically, but an interruption *between* two
+    renames can briefly leave a mixed set. This is still far stronger than an
+    in-place write and is the documented guarantee (#1516): individual files
+    are never torn, and the slow part (serialization) cannot damage the target.
+
+    Stale sidecars from an earlier write of the same stem that the new write
+    did not produce (e.g. a leftover ``.cpg``/``.qix``) are removed after the
+    new set is published, so a reader never pairs fresh geometry with stale
+    metadata (#1516).
     """
     target = Path(target)
     if not _safe_suffix(target.name):
@@ -177,6 +201,15 @@ def atomic_write_shapefile(gdf, target: FilePath, **kwargs) -> None:
         for f, dest in produced:
             os.replace(f, dest)
         tmp_dir.rmdir()
+        # Sweep stale sidecars the new write did not overwrite (#1516). Only
+        # known Shapefile companion suffixes at the exact target stem are
+        # touched; done after publish so an interruption leaves a consistent
+        # new Shapefile plus at most a harmless orphan, never a torn target.
+        published = {dest.name for _, dest in produced}
+        for ext in _SHAPEFILE_SIDECAR_SUFFIXES:
+            stale = target.parent / (target.stem + ext)
+            if stale.name not in published and stale.exists():
+                stale.unlink()
     except BaseException:
         import shutil
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -871,9 +904,14 @@ def safe_json_write(
             _create_parent_directory(validated)
         elif not validated.parent.is_dir():
             raise FileNotFoundError(f"Parent directory does not exist: {validated.parent}")
+        # Serialize fully to a string BEFORE touching the filesystem (#1516):
+        # a non-serializable value then raises here, so no temp file is ever
+        # created and the target is untouched -- rather than streaming a partial
+        # document into a temp that must be cleaned up.
+        serialized = json.dumps(data, indent=indent, ensure_ascii=False)
         with atomic_write_path(validated) as temporary:
             with open(temporary, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=indent, ensure_ascii=False)
+                f.write(serialized)
         return True
     except (OSError, TypeError, ValueError) as e:
         log.error(f"Error writing JSON to {validated}: {e}")
