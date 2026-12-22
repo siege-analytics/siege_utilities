@@ -173,6 +173,17 @@ PUBLIC_EXCEPTION_IMPORTS = [
     ("siege_utilities.connectors", "ConnectorRateLimitError"),
     ("siege_utilities.connectors", "ConnectorNotFoundError"),
     ("siege_utilities", "ConnectorError"),
+    # survey exceptions — dep-free leaf survey._errors (#2295); registry is
+    # unblocked transitively (it only imports from survey.models).
+    ("siege_utilities.survey._errors", "SignificanceError"),
+    ("siege_utilities.survey._errors", "WavesError"),
+    ("siege_utilities.survey._errors", "WeightingConvergenceError"),
+    ("siege_utilities.survey._errors", "CrosstabInputError"),
+    ("siege_utilities.survey", "WavesError"),
+    ("siege_utilities.survey", "WeightingConvergenceError"),
+    ("siege_utilities.survey.registry", "ClientSurveyError"),
+    ("siege_utilities.survey", "ClientSurveyError"),
+    ("siege_utilities.survey.render", "RenderError"),
     # reporting exceptions — dep-free leaves split out of heavy report modules (#2295)
     ("siege_utilities.reporting.report_errors", "TableRowTooTallError"),
     ("siege_utilities.reporting.analytics.polling_errors", "PollingAnalysisError"),
@@ -200,6 +211,21 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities", "ConnectorProtocol"),
     ("siege_utilities", "UpsertResult"),
     ("siege_utilities", "UpsertError"),
+    # survey model/registry/render contract types — models' pandas is
+    # TYPE_CHECKING-guarded + locally imported; render's is annotation-only (#2295).
+    ("siege_utilities.survey.models", "Chain"),
+    ("siege_utilities.survey.models", "Cluster"),
+    ("siege_utilities.survey.models", "Stack"),
+    ("siege_utilities.survey.models", "View"),
+    ("siege_utilities.survey.models", "Wave"),
+    ("siege_utilities.survey.models", "WaveSet"),
+    ("siege_utilities.survey.models", "WeightScheme"),
+    ("siege_utilities.survey", "Chain"),
+    ("siege_utilities.survey", "WaveSet"),
+    ("siege_utilities.survey", "WeightScheme"),
+    ("siege_utilities.survey.registry", "ClientSurveyRegistry"),
+    ("siege_utilities.survey", "ClientSurveyRegistry"),
+    ("siege_utilities.survey.render", "ArgumentCluster"),
     # data.statistics cross-tab result/spec types — dep-free leaf _crosstab_types (#2295)
     ("siege_utilities.data.statistics._crosstab_types", "ChiSquareResult"),
     ("siege_utilities.data.statistics._crosstab_types", "CrossTabSpec"),

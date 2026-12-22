@@ -40,15 +40,7 @@ def _critical_value(n: float, confidence: float = 0.95) -> float:
     return DEFAULT_Z_VALUE
 
 
-class CrosstabInputError(ValueError):
-    """Raised when build_chain receives an empty or schema-incompatible DataFrame.
-
-    Distinct from a successful Chain that happens to contain no rows
-    (e.g., every category was filtered out downstream). This signals
-    the caller fed in something the builder cannot work with at all --
-    typically an upstream filter that returned nothing, or a column
-    name typo.
-    """
+from siege_utilities.survey._errors import CrosstabInputError  # noqa: F401  (re-export)
 
 
 def build_chain(

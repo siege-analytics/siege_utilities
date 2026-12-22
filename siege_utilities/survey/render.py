@@ -22,11 +22,14 @@ from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 logger = logging.getLogger(__name__)
 
-import pandas as pd
-
 from ..reporting.pages.page_models import Argument, TableType
 
 if TYPE_CHECKING:
+    # pandas appears only in a function parameter annotation (string under
+    # ``from __future__ import annotations``), never at runtime, so guard it so
+    # RenderError / ArgumentCluster import on a minimal install (#2295).
+    import pandas as pd
+
     from .models import Chain, Stack
 
 __all__ = ["RenderError", "ArgumentCluster", "chain_to_argument", "stack_to_arguments"]
