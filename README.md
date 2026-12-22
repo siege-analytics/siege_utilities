@@ -74,6 +74,14 @@ su.log_info("Ready.")
 recommendations = su.select_census_datasets("demographics", "tract")
 ```
 
+Importing `siege_utilities` pulls in only the core (logging, settings, string
+utilities) — heavy dependencies load lazily on first use, so the package is
+safe to import with nothing but the core install. See
+[`docs/MIGRATING_TO_9.md`](docs/MIGRATING_TO_9.md) for importing without heavy
+extras, the 9.0.0 composition seams (`ReportSpec`, pluggable DataFrame
+executors, `query()` / `query_to_pandas()`), and breaking changes when
+upgrading from 8.0.0.
+
 ## Error Handling
 
 `siege_utilities` follows a **fail-loud-over-silent-swallow** policy: when a
@@ -180,6 +188,7 @@ See:
 - `docs/TEST_UPGRADES.md` — test-quality patterns and coverage scorecard (ELE-2419)
 - `docs/ARCHITECTURE.md` + `docs/adr/` — three-layer model and ADRs (ELE-2417)
 - `docs/NOTEBOOKS.md` — notebook inventory and consolidation plan (ELE-2421)
+- `docs/MIGRATING_TO_9.md` — upgrading from 8.0.0: import-without-extras, the `ReportSpec` / executor-registration / `query()` seams, and 9.0.0 breaking changes
 
 ## External Contributor Workflow
 
