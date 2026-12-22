@@ -544,6 +544,38 @@ jobs:
       run: |
         uv run pytest tests/test_backward_compat.py tests/test_pydantic_v1_compat.py tests/test_sql_safety.py -v --no-cov
 
+  test-parsons:
+    runs-on: ubuntu-24.04
+    name: "parsons connector tests"
+    # The parsons integration tests (tests/integrations/parsons/) importorskip
+    # the optional `parsons` package, so they are SILENTLY SKIPPED in every
+    # other job (none install a parsons extra). This dedicated job installs
+    # `parsons-van` (parsons[ngpvan,pandas]) so the adapter / auth-bridge /
+    # error-mapping / SiegeVAN wrapper are actually exercised against mocked
+    # transport. No live VAN key is required — the transport is stubbed via
+    # the `_van_factory` injection hook.
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install UV
+      run: |
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+    - name: Install parsons-van + dev
+      run: |
+        uv sync --extra parsons-van --extra dev
+
+    - name: Test parsons integration (mocked transport, no live keys)
+      run: |
+        uv run pytest tests/integrations/parsons/ -v --no-cov
+
   api-security-build:
     runs-on: ubuntu-24.04
     name: "api, security and build"

@@ -147,6 +147,11 @@
         "foundations/entity_identification.ipynb"
       ]
     },
+    "integrations": {
+      "status": "docs_tests",
+      "notebooks": [],
+      "rationale": "The TMC Parsons integration substrate (Table<->DataFrame adapter, credential bridge, exception mapping) and the SiegeVAN/EveryAction connector are covered by unit tests against mocked transport; a live end-to-end governed notebook is deferred until a VAN API key is available (epic #1148). Keep explicit until then."
+    },
     "oss_unity_catalog": {
       "status": "docs_tests",
       "notebooks": [],
