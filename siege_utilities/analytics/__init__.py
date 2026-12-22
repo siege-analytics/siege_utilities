@@ -122,6 +122,8 @@ _register([
 
 _register([
     'PricePoint', 'PricingCorridor',
+], '._pricing_types')
+_register([
     'analyze_price_sensitivity',
 ], '.pricing')
 

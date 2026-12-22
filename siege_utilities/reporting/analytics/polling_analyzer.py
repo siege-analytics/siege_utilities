@@ -37,8 +37,10 @@ __all__ = [
 ]
 
 
-class PollingAnalysisError(RuntimeError):
-    """Raised when polling analysis cannot complete due to bad input or config."""
+# PollingAnalysisError lives in the dependency-free leaf ``polling_errors``
+# (#2295) so a caller can catch it on a minimal install without pulling pandas
+# or the matplotlib-backed chart helpers imported below. Re-exported unchanged.
+from .polling_errors import PollingAnalysisError  # noqa: F401  (re-export)
 
 
 def _choose_heatmap_fmt(df: pd.DataFrame) -> str:
