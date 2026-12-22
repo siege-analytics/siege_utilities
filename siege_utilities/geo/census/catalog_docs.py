@@ -32,6 +32,20 @@ def generate_catalog_docs(
     output_dir: Path,
     title: str = "Census Table Catalog",
 ) -> list[Path]:
+    """Write Markdown catalog documentation for *catalog* into *output_dir*.
+
+    Produces an ``index.md`` (Subject → Family → Table tree) plus one
+    ``tables/<TABLE_ID>.md`` page per table, creating *output_dir* (and its
+    ``tables`` subdirectory) as needed.
+
+    Args:
+        catalog: The catalog to document.
+        output_dir: Directory to write the Markdown tree into.
+        title: Heading for the generated index page.
+
+    Returns:
+        The list of :class:`~pathlib.Path` objects written, index first.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
 
     written: list[Path] = []
@@ -62,6 +76,19 @@ def generate_catalog_markdown(
     catalog: CensusCatalog,
     title: str = "Census Table Catalog",
 ) -> str:
+    """Render *catalog* as a single Markdown index string.
+
+    Returns the same Subject → Family → Table index that
+    :func:`generate_catalog_docs` writes to ``index.md``, without touching the
+    filesystem or emitting per-table pages.
+
+    Args:
+        catalog: The catalog to render.
+        title: Heading for the index.
+
+    Returns:
+        The index page as a Markdown string.
+    """
     return _render_index(catalog, title)
 
 
