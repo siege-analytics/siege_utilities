@@ -144,6 +144,24 @@
         "runtime": "(success_count: 'int', failure_count: 'int', created_ids: 'list[str]' = <factory>, updated_ids: 'list[str]' = <factory>, errors: 'list[UpsertError]' = <factory>, redact: \"InitVar['Callable[[object], object] | None']\" = None) -> None",
         "static": "class[]{success_count: int; failure_count: int; created_ids: list[str] = field(default_factory=list); updated_ids: list[str] = field(default_factory=list); errors: list[UpsertError] = field(default_factory=list); redact: InitVar['Callable[[object], object] | None'] = None}"
       }
+    },
+    {
+      "name": "CENSUS_SAMPLES",
+      "baseline": "8.0.0",
+      "before": { "runtime": "(*args, **kwargs)", "static": "constant[List]" },
+      "after": { "runtime": null, "static": "constant[List]" }
+    },
+    {
+      "name": "SAMPLE_DATASETS",
+      "baseline": "8.0.0",
+      "before": { "runtime": "(*args, **kwargs)", "static": "constant[Dict]" },
+      "after": { "runtime": null, "static": "constant[Dict]" }
+    },
+    {
+      "name": "SYNTHETIC_SAMPLES",
+      "baseline": "8.0.0",
+      "before": { "runtime": "(*args, **kwargs)", "static": "constant[List]" },
+      "after": { "runtime": null, "static": "constant[List]" }
     }
   ],
   "kind_changes": [
@@ -188,6 +206,24 @@
       "baseline": "8.0.0",
       "before": "function",
       "after": "class"
+    },
+    {
+      "name": "CENSUS_SAMPLES",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "list"
+    },
+    {
+      "name": "SAMPLE_DATASETS",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "dict"
+    },
+    {
+      "name": "SYNTHETIC_SAMPLES",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "list"
     }
   ]
 }

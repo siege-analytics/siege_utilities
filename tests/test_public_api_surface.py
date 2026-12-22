@@ -391,13 +391,24 @@ class TestBatch6Promotions:
             f"{name!r} promoted per #1176 batch 6 / #1213 but missing from __all__"
         )
 
-    @pytest.mark.parametrize("name", BATCH_6)
-    def test_batch_6_lazy_metadata_targets_reference_sample_data(self, name):
+    @pytest.mark.parametrize("name", FUNCTION_SYMBOLS)
+    def test_batch_6_function_lazy_metadata_targets_reference_sample_data(self, name):
         from siege_utilities import _LAZY_IMPORTS
 
         module, _source_name, deps = _LAZY_IMPORTS[name]
         assert module == ".reference.sample_data"
         assert deps == ["pandas"]
+
+    @pytest.mark.parametrize("name", CONSTANT_SYMBOLS)
+    def test_batch_6_constant_lazy_metadata_targets_dependency_free_leaf(self, name):
+        # #1616: the registry CONSTANTS are pure data and now register from the
+        # dependency-free leaf with NO deps, so they resolve to the real
+        # dict/lists on a core install instead of a pandas stub.
+        from siege_utilities import _LAZY_IMPORTS
+
+        module, _source_name, deps = _LAZY_IMPORTS[name]
+        assert module == ".reference._sample_catalog"
+        assert deps == []
 
     @pytest.mark.parametrize("name", FUNCTION_SYMBOLS)
     def test_batch_6_function_resolves_to_reference_sample_data(self, name):

@@ -50,6 +50,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   response `Content-Type` disagrees with the URL suffix (previously re-fetched
   on the first page of every build); logo downloads are size-bounded (#1593).
 
+- The sample-data registry constants `SAMPLE_DATASETS`, `CENSUS_SAMPLES` and
+  `SYNTHETIC_SAMPLES` now import on a no-extras install (#1616). They are pure
+  data but were registered from the pandas-importing `reference.sample_data`
+  module, so a core install got a dependency *stub function* — e.g.
+  `siege_utilities.SAMPLE_DATASETS.keys()` raised `AttributeError: 'function'
+  object has no attribute 'keys'`. They now live in the dependency-free leaf
+  `siege_utilities/reference/_sample_catalog.py` (re-exported from
+  `sample_data` unchanged) and register with no deps, resolving to the real
+  dict/lists; the generator functions stay gated behind `[data]`.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0
