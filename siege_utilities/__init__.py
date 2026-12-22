@@ -366,12 +366,20 @@ _register_lazy([
 ], '.analytics.facebook_business', deps=['facebook-business'])
 
 # ── CRM Connectors (protocol + error types, core-only deps) ───────────
+# The protocol/result contract and the error hierarchy are pure-Python and
+# live in dependency-free leaves (#2295), so they must import on a minimal
+# install — register them there with no heavy deps rather than behind the
+# pandas-importing ``_protocol`` module (which would hand back a dependency
+# stub, not the real class, when pandas is absent).
 
 _register_lazy([
     'ConnectorProtocol', 'UpsertResult', 'UpsertError',
+], '.connectors._contracts')
+
+_register_lazy([
     'ConnectorError', 'ConnectorAuthError',
     'ConnectorRateLimitError', 'ConnectorNotFoundError',
-], '.connectors._protocol', deps=['pandas'])
+], '.core._redaction')
 
 # ── Reporting (requires matplotlib, reportlab, etc.) ─────────────────
 

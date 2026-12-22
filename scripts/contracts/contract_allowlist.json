@@ -1,5 +1,5 @@
 {
-  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands. Also pins the branch_analyzer base-branch signature changes (#1575): analyze_branch_status, get_file_changes, get_file_stats each gain an optional base_branch param — transcribed from the Python 3.11.18 compare output.",
+  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands. Also pins the branch_analyzer base-branch signature changes (#1575): analyze_branch_status, get_file_changes, get_file_stats each gain an optional base_branch param \u2014 transcribed from the Python 3.11.18 compare output. Pins the connectors import-hygiene relocation (#2295): ConnectorProtocol/UpsertResult/UpsertError and the ConnectorError hierarchy now resolve to the real class on a minimal install instead of an optional-dependency stub, so their signature/kind change vs the 8.0.0 stub (generated with --emit-pinned against PyPI 8.0.0).",
   "signature_changes": [
     {
       "name": "UserProfile",
@@ -72,7 +72,122 @@
         "runtime": "(repo_path: str = '.', base_branch: Optional[str] = None) -> Dict[str, int]",
         "static": "(repo_path: str='.', base_branch: Optional[str]=None) -> Dict[str, int]"
       }
+    },
+    {
+      "name": "ConnectorAuthError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class[ConnectorError]{}"
+      },
+      "after": {
+        "runtime": "(message: 'str') -> 'None'",
+        "static": "class[ConnectorError]{}"
+      }
+    },
+    {
+      "name": "ConnectorError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(message: str) -> None"
+      },
+      "after": {
+        "runtime": "(message: 'str') -> 'None'",
+        "static": "class(message: str) -> None"
+      }
+    },
+    {
+      "name": "ConnectorNotFoundError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class[ConnectorError]{}"
+      },
+      "after": {
+        "runtime": "(message: 'str') -> 'None'",
+        "static": "class[ConnectorError]{}"
+      }
+    },
+    {
+      "name": "ConnectorRateLimitError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class(message: str, retry_after: float | None=None) -> None"
+      },
+      "after": {
+        "runtime": "(message: 'str', retry_after: 'float | None' = None) -> 'None'",
+        "static": "class(message: str, retry_after: float | None=None) -> None"
+      }
+    },
+    {
+      "name": "UpsertError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class[]{record_index: int; message: str; field: str | None = None; code: str | None = None}"
+      },
+      "after": {
+        "runtime": "(record_index: 'int', message: 'str', field: 'str | None' = None, code: 'str | None' = None) -> None",
+        "static": "class[]{record_index: int; message: str; field: str | None = None; code: str | None = None}"
+      }
+    },
+    {
+      "name": "UpsertResult",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "class[]{success_count: int; failure_count: int; created_ids: list[str] = field(default_factory=list); updated_ids: list[str] = field(default_factory=list); errors: list[UpsertError] = field(default_factory=list); redact: InitVar['Callable[[object], object] | None'] = None}"
+      },
+      "after": {
+        "runtime": "(success_count: 'int', failure_count: 'int', created_ids: 'list[str]' = <factory>, updated_ids: 'list[str]' = <factory>, errors: 'list[UpsertError]' = <factory>, redact: \"InitVar['Callable[[object], object] | None']\" = None) -> None",
+        "static": "class[]{success_count: int; failure_count: int; created_ids: list[str] = field(default_factory=list); updated_ids: list[str] = field(default_factory=list); errors: list[UpsertError] = field(default_factory=list); redact: InitVar['Callable[[object], object] | None'] = None}"
+      }
     }
   ],
-  "kind_changes": []
+  "kind_changes": [
+    {
+      "name": "ConnectorAuthError",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "ConnectorError",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "ConnectorNotFoundError",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "ConnectorProtocol",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "ConnectorRateLimitError",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "UpsertError",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    },
+    {
+      "name": "UpsertResult",
+      "baseline": "8.0.0",
+      "before": "function",
+      "after": "class"
+    }
+  ]
 }

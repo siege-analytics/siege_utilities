@@ -20,16 +20,22 @@ def _register(names, module):
         _LAZY_IMPORTS[name] = module
 
 
-# Protocol, error hierarchy, bulk-operation types
+# Protocol + bulk-operation contract types live in the dependency-free leaf
+# ``_contracts``; the connector error hierarchy in the connector-neutral leaf
+# ``core._redaction`` (#2295). Register them at their dep-free homes so a caller
+# can import/catch them on a minimal install without pulling pandas/numpy
+# (the heavy ``_protocol`` module re-exports them unchanged for back-compat).
 _register([
     "ConnectorProtocol",
     "UpsertResult",
     "UpsertError",
+], "._contracts")
+_register([
     "ConnectorError",
     "ConnectorAuthError",
     "ConnectorRateLimitError",
     "ConnectorNotFoundError",
-], "._protocol")
+], "siege_utilities.core._redaction")
 
 # Canonical CRM data models
 _register([
