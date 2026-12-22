@@ -190,6 +190,20 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities", "ConnectorProtocol"),
     ("siege_utilities", "UpsertResult"),
     ("siege_utilities", "UpsertError"),
+    # geo timeseries contract types — dep-free leaves (_trend_types,
+    # _crosswalk_metrics), reachable via the lazy geo/timeseries/__init__ (#2295).
+    ("siege_utilities.geo.timeseries._trend_types", "TrendCategory"),
+    ("siege_utilities.geo.timeseries._trend_types", "TrendThresholds"),
+    ("siege_utilities.geo.timeseries._crosswalk_metrics", "BoundaryStabilityMetrics"),
+    ("siege_utilities.geo.timeseries._crosswalk_metrics", "AllocationEfficiencyMetrics"),
+    ("siege_utilities.geo.timeseries._crosswalk_metrics", "ChainLink"),
+    ("siege_utilities.geo.timeseries._crosswalk_metrics", "ReallocationChain"),
+    ("siege_utilities.geo.timeseries", "TrendCategory"),
+    ("siege_utilities.geo.timeseries", "TrendThresholds"),
+    ("siege_utilities.geo.timeseries", "BoundaryStabilityMetrics"),
+    ("siege_utilities.geo.timeseries", "AllocationEfficiencyMetrics"),
+    ("siege_utilities.geo.timeseries", "ChainLink"),
+    ("siege_utilities.geo.timeseries", "ReallocationChain"),
 ]
 
 
