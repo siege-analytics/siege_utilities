@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
+  free-form SQL fragment (allowlist posture), not just the structural
+  DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
+  file and environment readers — `read_text`, `read_csv`, `read_parquet`,
+  `glob`, `getenv`, `pg_read_file`, `lo_import` — could previously pass the
+  denylist inside a WHERE fragment and act as a blind-exfiltration oracle
+  (the row returns or not), leaking any file or environment variable the
+  process can read. SQL keyword operators that legitimately precede `(`
+  (`IN`, `NOT IN`, `EXISTS`, …) are still accepted; parameter-bound structured
+  filters remain the preferred alternative to free-form fragments.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0

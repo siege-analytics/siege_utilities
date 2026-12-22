@@ -314,3 +314,66 @@ class TestValidateSqlFragment:
         from siege_utilities.core.sql_safety import validate_sql_fragment
         with pytest.raises(ValueError, match="where_clause"):
             validate_sql_fragment("1=1; DROP TABLE x", "where_clause")
+
+
+class TestValidateSqlFragmentFunctionCalls:
+    """#1563: allowlist posture — no function calls in free-form fragments.
+
+    DuckDB/Postgres file and environment readers (read_text, getenv, glob,
+    read_csv, read_parquet, pg_read_file, lo_import) act as a blind-
+    exfiltration oracle inside a WHERE fragment. A denylist cannot anticipate
+    every reader, so any function call is rejected.
+    """
+
+    def test_issue_1563_acceptance_fragment(self):
+        """The exact fragment from the issue's 'Done when' must raise."""
+        from siege_utilities.core.sql_safety import validate_sql_fragment
+        with pytest.raises(ValueError):
+            validate_sql_fragment(
+                "1=1 AND (SELECT count(*) FROM read_text('/etc/hostname'))>0"
+            )
+
+    @pytest.mark.parametrize(
+        "frag",
+        [
+            "1=1 AND substr(getenv('HOME'),1,1)='A'",
+            "state='CA' OR getenv('AWS_SECRET_ACCESS_KEY') IS NOT NULL",
+            "len(read_text('/etc/hostname'))>0",
+            "glob('/etc/*') IS NOT NULL",
+            "x = read_csv('/etc/passwd')",
+            "x = read_parquet('/tmp/x.parquet')",
+            "x = pg_read_file('/etc/passwd')",
+            "lo_import('/etc/passwd') IS NOT NULL",
+        ],
+    )
+    def test_rejects_reader_function_calls(self, frag):
+        from siege_utilities.core.sql_safety import validate_sql_fragment
+        with pytest.raises(ValueError, match="Disallowed function call"):
+            validate_sql_fragment(frag)
+
+    @pytest.mark.parametrize(
+        "frag",
+        [
+            "state_fips = '06'",
+            "population > 1000 AND area_sqmi < 50",
+            "col IN (1, 2, 3)",
+            "region IN ('a', 'b')",
+            "x NOT IN (1, 2)",
+            "a=1 AND (b=2 OR c=3)",
+            "name = 'Drop Box Inc'",
+        ],
+    )
+    def test_allows_function_free_predicates(self, frag):
+        from siege_utilities.core.sql_safety import validate_sql_fragment
+        assert validate_sql_fragment(frag) == frag
+
+    def test_function_name_inside_string_literal_is_data(self):
+        """A reader name that is merely a quoted VALUE is not a call."""
+        from siege_utilities.core.sql_safety import validate_sql_fragment
+        frag = "note = 'please call getenv() later'"
+        assert validate_sql_fragment(frag) == frag
+
+    def test_disallowed_call_names_the_function(self):
+        from siege_utilities.core.sql_safety import validate_sql_fragment
+        with pytest.raises(ValueError, match="getenv"):
+            validate_sql_fragment("getenv('HOME') IS NOT NULL")
