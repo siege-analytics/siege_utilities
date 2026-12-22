@@ -190,6 +190,11 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities", "ConnectorProtocol"),
     ("siege_utilities", "UpsertResult"),
     ("siege_utilities", "UpsertError"),
+    # data.statistics cross-tab result/spec types — dep-free leaf _crosstab_types (#2295)
+    ("siege_utilities.data.statistics._crosstab_types", "ChiSquareResult"),
+    ("siege_utilities.data.statistics._crosstab_types", "CrossTabSpec"),
+    ("siege_utilities.data.statistics", "ChiSquareResult"),
+    ("siege_utilities.data.statistics", "CrossTabSpec"),
 ]
 
 
