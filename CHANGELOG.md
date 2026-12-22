@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. A new guard (`tests/test_1633_django_floor.py`) ties the declared floor
   to the `condition=` usage so it cannot silently drift below the code again
   (#1633).
+- `files.operations.atomic_write_shapefile` now removes stale companion files
+  left by an earlier write of the same stem (e.g. a leftover `.cpg`/`.qix` the
+  new write does not produce), so a reader never pairs fresh geometry with
+  stale metadata; its docstring also documents the per-sidecar publish
+  semantics (#1516). Only recognised Shapefile sidecar suffixes at the exact
+  target stem are swept.
+- `files.operations.safe_json_write` now serializes to a string before touching
+  the filesystem (#1516): a non-serializable value raises before any temp file
+  is created, so the original is untouched and no partial temp is left behind.
 
 ## [9.0.0] - 2026-12-22
 
