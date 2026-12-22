@@ -149,19 +149,29 @@ class LoggerManager:
             has_host_handler = any(
                 not getattr(h, "_siege_managed", False) for h in logger.handlers
             )
-            if not any(getattr(h, "_siege_managed", False) for h in logger.handlers):
+            has_siege_handler = any(
+                getattr(h, "_siege_managed", False) for h in logger.handlers
+            )
+            if not has_siege_handler:
                 null = logging.NullHandler()
                 null._siege_managed = True
                 logger.addHandler(null)
-            # When siege owns this logger (no host-attached handler), re-establish
-            # the library default: propagate to the host root and defer the level
-            # to it. This also undoes a leaked propagate=False / level left by an
-            # earlier configure_shared_logging that has since been cleared, so a
-            # default get_logger() is never silenced (#1548, #2055). A host that
-            # attached its own handler keeps full control of level/propagate.
-            if not has_host_handler:
-                logger.propagate = True
-                logger.setLevel(logging.NOTSET)
+                # Establish the library default the first time siege takes over
+                # this logger: a NullHandler and propagation to the host root
+                # (stdlib library guidance). The LEVEL is deliberately left
+                # untouched — a freshly created logger is already ``NOTSET``
+                # (defers to the root), so we never need to force it, and
+                # forcing ``setLevel(NOTSET)`` here clobbered a level the host
+                # (or a test via ``caplog.set_level``) had set *before* the
+                # logger was first materialised: under a host root raised above
+                # WARNING (e.g. a test suite's CRITICAL root) that silenced the
+                # library's WARNING records before emission, so ``caplog``
+                # captured nothing (#2059/#1548/#2055 regression). A leaked
+                # non-default level/propagate from a cleared shared config is
+                # restored by ``temporary_logging_config`` on exit, not here. A
+                # host that attached its own handler keeps full control.
+                if not has_host_handler:
+                    logger.propagate = True
 
         return logger
 

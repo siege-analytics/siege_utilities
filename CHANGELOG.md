@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `core.logging` no longer resets a managed logger's level on every
+  `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
+  level left at the logger's own `NOTSET`) is now established only on first
+  init. Re-applying `setLevel(NOTSET)` on each call clobbered a level set by the
+  host or by a test's `caplog.set_level(...)`; under a root raised above WARNING
+  (e.g. a test suite's CRITICAL root) that silenced the library's own WARNING
+  records before emission, so `caplog`/host handlers captured nothing. A leaked
+  level/propagate from a cleared shared config is still restored by
+  `temporary_logging_config` on exit (#1548/#2055 follow-up).
+
 ### Security
 
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
