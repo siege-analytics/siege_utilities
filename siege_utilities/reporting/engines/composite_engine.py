@@ -6,7 +6,7 @@ import logging
 import math
 from typing import Dict, List, Any, Optional
 
-from .base_engine import _missing_modules
+from .base_engine import _missing_modules, _styled
 from ..render_spec import RenderSpec
 
 # Core plotting libraries. seaborn is optional and guarded separately so a
@@ -54,6 +54,7 @@ __all__ = [
 class CompositeChartMixin:
     """Composite chart methods (convergence diagram, dashboard, summary charts, subplots)."""
 
+    @_styled
     def create_convergence_diagram(self,
                                    sources: List[Dict[str, Any]],
                                    hub_label: str = "Unified Hub",
@@ -225,6 +226,7 @@ class CompositeChartMixin:
 
             ) from e
 
+    @_styled
     def create_dashboard(self, charts: List[Dict[str, Any]],
                         layout: str = "2x2", width: float = 12.0, height: float = 8.0) -> Image:
         """
@@ -315,6 +317,7 @@ class CompositeChartMixin:
                 plt.close(fig)
             raise RuntimeError(f"Dashboard Error: {e}") from e
 
+    @_styled
     def create_dataframe_summary_charts(self, df: 'pd.DataFrame',
                                      title: str = "", width: float = 8.0, height: float = 6.0) -> Image:
         """
@@ -584,6 +587,7 @@ class CompositeChartMixin:
         ax.grid(True, alpha=0.3)
         return True
 
+    @_styled
     def create_facet_grid(self, panels: List[Dict[str, Any]], *,
                           order_by: Optional[str] = None,
                           category_order: Optional[List[Any]] = None,

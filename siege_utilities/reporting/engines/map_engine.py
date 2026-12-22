@@ -13,7 +13,7 @@ from typing import Dict, Any, Union
 
 from .._markup import _build_popup_html
 from .._range_labels import format_range_edges
-from .base_engine import _missing_modules
+from .base_engine import _missing_modules, _styled
 
 # Core plotting libraries. seaborn is optional and guarded separately so a
 # missing seaborn never disables matplotlib (#2041).
@@ -235,6 +235,7 @@ class MapChartMixin:
             return geo_data
         raise TypeError(f"Unsupported geo_data type: {type(geo_data)}")
 
+    @_styled
     def create_bivariate_choropleth_matplotlib(self, data: Union[pd.DataFrame, Dict[str, Any]],
                                              geodata: Union['gpd.GeoDataFrame', str, Path],
                                              location_column: str, value_column1: str, value_column2: str,
@@ -451,6 +452,7 @@ class MapChartMixin:
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             log.warning(f"Could not add bivariate legend: {e}")
 
+    @_styled
     def create_advanced_choropleth(self, data: Union[pd.DataFrame, Dict[str, Any]],
                                   geodata: Union['gpd.GeoDataFrame', str, Path],
                                   location_column: str, value_column: str,
@@ -740,6 +742,7 @@ class MapChartMixin:
 
             ) from e
 
+    @_styled
     def create_3d_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
                       latitude_column: str, longitude_column: str, elevation_column: str,
                       title: str = "", width: float = 12.0, height: float = 10.0,

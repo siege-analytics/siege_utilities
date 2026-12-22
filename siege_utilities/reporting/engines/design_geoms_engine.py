@@ -91,6 +91,8 @@ def _mpl(text: Any) -> str:
     return str(text).replace("$", r"\$")
 
 
+from .base_engine import _styled
+
 class DesignGeomsMixin:
     """Sparkline, Cleveland dot plot, stacked bar, histogram, status panel/strip.
 
@@ -159,6 +161,7 @@ class DesignGeomsMixin:
 
     # ---- sparkline -------------------------------------------------------
 
+    @_styled
     def create_sparkline(self, data: Union["pd.DataFrame", Dict[str, Any]],
                          value_column: Optional[str] = None, title: str = "",
                          width: float = 4.0, height: float = 1.0,
@@ -229,6 +232,7 @@ class DesignGeomsMixin:
 
     # ---- Cleveland dot plot ---------------------------------------------
 
+    @_styled
     def create_dot_plot(self, data: Union["pd.DataFrame", Dict[str, Any]],
                         label_column: Optional[str] = None, value_column: Optional[str] = None,
                         title: str = "", width: float = 6.0, height: float = 4.0,
@@ -320,6 +324,7 @@ class DesignGeomsMixin:
 
     # ---- histogram -------------------------------------------------------
 
+    @_styled
     def create_histogram(self, data: Union["pd.DataFrame", Dict[str, Any]],
                         value_column: Optional[str] = None, title: str = "",
                         width: float = 6.0, height: float = 4.0,
@@ -394,6 +399,7 @@ class DesignGeomsMixin:
 
     # ---- status panel ----------------------------------------------------
 
+    @_styled
     def create_status_panel(self, title: str, message: str,
                            width: float = 6.0, height: float = 1.4) -> Image:
         """Create a captioned placeholder for a section with nothing to plot —
@@ -434,6 +440,7 @@ class DesignGeomsMixin:
 
     # ---- availability / status strip ------------------------------------
 
+    @_styled
     def create_status_strip(self, rows: Sequence[Mapping[str, Any]],
                            ticks: Sequence[Tuple[int, str]] = (),
                            title: Optional[str] = None,

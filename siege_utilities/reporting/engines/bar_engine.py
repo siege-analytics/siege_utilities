@@ -86,9 +86,12 @@ __all__ = [
 ]
 
 
+from .base_engine import _styled
+
 class BarChartMixin:
     """Bar chart, line chart, pie chart, and proportional text bar chart methods."""
 
+    @_styled
     def create_bar_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
                         x_column: str = None, y_column: str = None,
                         title: str = "", width: float = 6.0, height: float = 4.0,
@@ -545,6 +548,7 @@ class BarChartMixin:
                     color=color, fontsize=9)
             return
 
+    @_styled
     def create_line_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
                          x_column: str = None, y_columns: List[str] = None,
                          title: str = "", width: float = 6.0, height: float = 4.0,
@@ -655,6 +659,7 @@ class BarChartMixin:
                 plt.close(fig)
             raise RuntimeError("Chart generation failed") from e
 
+    @_styled
     def create_pie_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
                         labels_column: str = None, values_column: str = None,
                         title: str = "", width: float = 6.0, height: float = 4.0,

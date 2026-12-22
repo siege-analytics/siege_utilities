@@ -98,6 +98,8 @@ _NO_DATA_EDGE = "#999999"
 _MISSING = object()
 
 
+from .base_engine import _styled
+
 class SchematicChartMixin:
     """Schematic (frame-based) choropleth methods — non-geographic value shading."""
 
@@ -294,6 +296,7 @@ class SchematicChartMixin:
     # ------------------------------------------------------------------ #
     # Public: general schematic choropleth (frame-first)
     # ------------------------------------------------------------------ #
+    @_styled
     def create_schematic_choropleth(self,
                                     frame: FrameSpec,
                                     values: Mapping[str, Optional[float]],
