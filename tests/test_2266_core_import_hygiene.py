@@ -173,6 +173,13 @@ PUBLIC_EXCEPTION_IMPORTS = [
     ("siege_utilities.connectors", "ConnectorRateLimitError"),
     ("siege_utilities.connectors", "ConnectorNotFoundError"),
     ("siege_utilities", "ConnectorError"),
+    # analytics social-media errors — annotation-only pandas now TYPE_CHECKING-guarded (#2295)
+    ("siege_utilities.analytics._social_protocol", "SocialMediaError"),
+    ("siege_utilities.analytics._social_protocol", "SocialMediaAuthError"),
+    ("siege_utilities.analytics._social_protocol", "SocialMediaRateLimitError"),
+    ("siege_utilities.analytics", "SocialMediaError"),
+    ("siege_utilities.analytics", "SocialMediaAuthError"),
+    ("siege_utilities.analytics", "SocialMediaRateLimitError"),
 ]
 
 # (public export path, attribute) pairs for lightweight CONTRACT objects —
@@ -190,6 +197,18 @@ PUBLIC_CONTRACT_IMPORTS = [
     ("siege_utilities", "ConnectorProtocol"),
     ("siege_utilities", "UpsertResult"),
     ("siege_utilities", "UpsertError"),
+    # analytics social contract types — annotation-only pandas TYPE_CHECKING-guarded (#2295)
+    ("siege_utilities.analytics._social_protocol", "SocialMediaProtocol"),
+    ("siege_utilities.analytics._social_protocol", "SocialPost"),
+    ("siege_utilities.analytics._social_protocol", "SocialMetric"),
+    ("siege_utilities.analytics", "SocialMediaProtocol"),
+    ("siege_utilities.analytics", "SocialPost"),
+    ("siege_utilities.analytics", "SocialMetric"),
+    # analytics pricing result types — dep-free leaf _pricing_types (#2295)
+    ("siege_utilities.analytics._pricing_types", "PricePoint"),
+    ("siege_utilities.analytics._pricing_types", "PricingCorridor"),
+    ("siege_utilities.analytics", "PricePoint"),
+    ("siege_utilities.analytics", "PricingCorridor"),
 ]
 
 

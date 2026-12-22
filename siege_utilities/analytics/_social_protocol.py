@@ -13,9 +13,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-import pandas as pd
+# pandas appears ONLY in method-return annotations (strings under
+# ``from __future__ import annotations``), never at runtime, so it is
+# import-guarded: the social-media error/contract types and the protocol must
+# import on a minimal install without pulling pandas (#2295).
+if TYPE_CHECKING:  # pragma: no cover - annotations only
+    import pandas as pd
 
 __all__ = [
     "SocialMediaProtocol",
