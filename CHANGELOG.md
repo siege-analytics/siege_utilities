@@ -18,6 +18,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records before emission, so `caplog`/host handlers captured nothing. A leaked
   level/propagate from a cleared shared config is still restored by
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
+### Changed
+
+- `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
+  completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
+  (dtype in str/string/int/float/bool) to coerce columns at parse time so
+  ID columns (ZIP/FIPS/GEOID) keep their leading zeros **identically** on
+  Pandas, DuckDB and Spark — previously only DuckDB preserved them, so a later
+  join to string keys matched on DuckDB and silently matched nothing on the
+  others. `DuckDBEngine.read_csv` accepts `schema` (other kwargs still raise);
+  `SparkEngine.read_csv` casts the named columns after the read.
+- **BREAKING (Spark):** `SparkEngine.read_csv` no longer forces
+  `inferSchema=True`; it now defaults to Spark's own `inferSchema=False`, so
+  every column reads as a string unless you pass `inferSchema=True` or a
+  `schema`. This stops ID columns silently losing their leading zeros. Callers
+  that relied on numeric auto-detection must pass `inferSchema=True` or a
+  `schema` (#1546).
 
 ### Security
 

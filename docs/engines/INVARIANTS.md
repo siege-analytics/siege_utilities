@@ -24,9 +24,10 @@ The granularity is operation-level, not backend-level. If an engine can't meet a
 
 ### `read_csv(path, *, schema=None)`
 
-- **Input:** UTF-8 CSV file at *path*. Optional schema dict; when present, engines must coerce dtypes to match.
+- **Input:** UTF-8 CSV file at *path*. Optional `schema` dict `{column: dtype}` with dtype in `str`/`string`/`int`/`float`/`bool`; every engine honours it, coercing the named columns at parse time (#1546). This is the supported way to get **identical** results across engines for ID columns: `schema={"zip": "str"}` keeps `02134` a string on Pandas, DuckDB and Spark alike. Columns not named keep each backend's own inference.
 - **Output:** DataFrame with header row as columns, all subsequent rows as data.
-- **Tolerance:**
+- **Tolerance (only when no `schema` is given for a column):**
+  - Pandas infers numeric columns, so a leading-zero ID column (`02134`, `01001`) becomes an integer and loses the zeros. DuckDB's auto-detection keeps such columns as strings. Spark reads every column as a string (its native `inferSchema=False`, which this engine now respects instead of forcing `True`, #1546). Because these differ, **pass `schema` for any column whose exact type matters** — especially ZIP/FIPS/GEOID keys used in later joins.
   - Spark may infer numeric columns as `LongType` where pandas picks `Int64` -- equivalent under `to_pandas()`.
   - PostGIS reads via `COPY FROM`; identifier rules apply.
 - **Open question:** behavior on malformed UTF-8 -- fail fast vs. replace.
