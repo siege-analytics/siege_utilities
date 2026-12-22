@@ -9,56 +9,20 @@ from __future__ import annotations
 
 import logging
 import warnings
-from dataclasses import dataclass
 from typing import Sequence
 
 import numpy as np
 
+# PricePoint / PricingCorridor are pure-Python result types; they live in the
+# dependency-free leaf ``_pricing_types`` (#2295) so a caller can inspect a
+# pricing result on a minimal install without pulling numpy (the analysis
+# functions below need it). Re-exported here unchanged for back-compat.
+from siege_utilities.analytics._pricing_types import (  # noqa: F401  (re-export)
+    PricePoint,
+    PricingCorridor,
+)
+
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class PricePoint:
-    """An intersection point on the price sensitivity curve."""
-
-    label: str
-    price: float
-    description: str
-
-
-@dataclass(frozen=True)
-class PricingCorridor:
-    """Van Westendorp pricing corridor result.
-
-    Attributes
-    ----------
-    pmc : PricePoint
-        Point of Marginal Cheapness (too cheap ∩ not cheap).
-    pme : PricePoint
-        Point of Marginal Expensiveness (too expensive ∩ not expensive).
-    opp : PricePoint
-        Optimal Price Point (too cheap ∩ too expensive).
-    idp : PricePoint
-        Indifference Price Point (cheap ∩ expensive).
-    price_grid : list[float]
-        Sorted price points used for cumulative distributions.
-    sample_size : int
-        Number of survey responses.
-    """
-
-    pmc: PricePoint | None
-    pme: PricePoint | None
-    opp: PricePoint | None
-    idp: PricePoint | None
-    price_grid: list[float]
-    sample_size: int
-
-    @property
-    def acceptable_range(self) -> tuple[float, float] | None:
-        """Return (PMC, PME) range or None if either endpoint is missing."""
-        if self.pmc is not None and self.pme is not None:
-            return (self.pmc.price, self.pme.price)
-        return None
 
 
 def _validate_responses(
