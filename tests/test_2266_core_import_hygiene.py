@@ -120,25 +120,28 @@ def test_core_import_pulls_no_optional_dep():
     )
 
 
-# (public export path, attribute) pairs for exception types a caller is
-# expected to catch. Each must import with the heavy extras unavailable.
-PUBLIC_EXCEPTION_IMPORTS = [
-    ("siege_utilities.geo.crosswalk", "CrosswalkUnavailable"),  # #2074
-    ("siege_utilities.geo", "CrosswalkUnavailable"),
-    ("siege_utilities.exceptions", "SiegeError"),
-    ("siege_utilities.exceptions", "SiegeDataError"),
-    ("siege_utilities.exceptions", "SiegeGeoError"),
-]
+# The full set of optional-extra import names, blocked inside the probe so a
+# public exception/contract type must resolve to its real class with EVERY
+# optional extra unavailable (not just pandas/numpy/geopandas). Only the core
+# runtime deps and the stdlib stay importable — exactly a minimal install.
+_BLOCK_ALL = tuple(sorted(OPTIONAL_DEP_IMPORT_NAMES))
 
 
-@pytest.mark.parametrize("module_path,attr", PUBLIC_EXCEPTION_IMPORTS)
-def test_public_exceptions_import_without_heavy_extras(module_path, attr):
-    """Public exception types import with pandas/numpy/geopandas blocked."""
-    proc = _run(
+def _probe_import(module_path: str, attr: str, *, require_exception: bool) -> subprocess.CompletedProcess:
+    """Resolve ``module_path.attr`` in a fresh interpreter with all optional extras blocked.
+
+    ``getattr`` is used (not just ``fromlist``) so the probe exercises a
+    package's lazy ``__getattr__`` — the real caller path. ``isinstance(obj,
+    type)`` rejects an optional-dependency wrapper (a stub *function* handed
+    back when a heavy dep is missing), which is the exact regression #2295
+    guards: a public type must come back as the real class, never a stub.
+    """
+    exc_clause = "assert issubclass(obj, Exception), obj\n        " if require_exception else ""
+    return _run(
         f"""
         import builtins, sys
         _real = builtins.__import__
-        _blocked = ("pandas", "numpy", "geopandas", "shapely", "pyproj", "fiona")
+        _blocked = {_BLOCK_ALL!r}
         def _guard(name, *a, **k):
             top = name.split(".", 1)[0]
             if top in _blocked:
@@ -147,12 +150,67 @@ def test_public_exceptions_import_without_heavy_extras(module_path, attr):
         builtins.__import__ = _guard
         mod = __import__({module_path!r}, fromlist=[{attr!r}])
         obj = getattr(mod, {attr!r})
-        assert isinstance(obj, type) and issubclass(obj, Exception), obj
-        print("OK")
+        assert isinstance(obj, type), ("not a type (optional-dep stub?): " + repr(obj))
+        {exc_clause}print("OK")
         """
     )
+
+
+# (public export path, attribute) pairs for exception types a caller is
+# expected to ``except``. Each must import with every optional extra blocked.
+# Keep in step with the import-hygiene sweep (#2295): when a public exception
+# moves to a dependency-free leaf, add both its leaf path and its public
+# package/top-level path here.
+PUBLIC_EXCEPTION_IMPORTS = [
+    ("siege_utilities.geo.crosswalk", "CrosswalkUnavailable"),  # #2074
+    ("siege_utilities.geo", "CrosswalkUnavailable"),
+    ("siege_utilities.exceptions", "SiegeError"),
+    ("siege_utilities.exceptions", "SiegeDataError"),
+    ("siege_utilities.exceptions", "SiegeGeoError"),
+    # connectors error hierarchy — dep-free leaf core._redaction (#2295/#2296)
+    ("siege_utilities.connectors", "ConnectorError"),
+    ("siege_utilities.connectors", "ConnectorAuthError"),
+    ("siege_utilities.connectors", "ConnectorRateLimitError"),
+    ("siege_utilities.connectors", "ConnectorNotFoundError"),
+    ("siege_utilities", "ConnectorError"),
+]
+
+# (public export path, attribute) pairs for lightweight CONTRACT objects —
+# result dataclasses, enums, runtime-checkable Protocols — that callers name
+# without catching. A Protocol/dataclass/enum is not an Exception subclass, so
+# these are checked for ``isinstance(obj, type)`` only (#2295).
+PUBLIC_CONTRACT_IMPORTS = [
+    # connectors protocol + bulk-upsert result types — dep-free leaf _contracts
+    ("siege_utilities.connectors._contracts", "ConnectorProtocol"),
+    ("siege_utilities.connectors._contracts", "UpsertResult"),
+    ("siege_utilities.connectors._contracts", "UpsertError"),
+    ("siege_utilities.connectors", "ConnectorProtocol"),
+    ("siege_utilities.connectors", "UpsertResult"),
+    ("siege_utilities.connectors", "UpsertError"),
+    ("siege_utilities", "ConnectorProtocol"),
+    ("siege_utilities", "UpsertResult"),
+    ("siege_utilities", "UpsertError"),
+]
+
+
+@pytest.mark.parametrize("module_path,attr", PUBLIC_EXCEPTION_IMPORTS)
+def test_public_exceptions_import_without_heavy_extras(module_path, attr):
+    """Public exception types import with every optional extra blocked."""
+    proc = _probe_import(module_path, attr, require_exception=True)
     assert proc.returncode == 0 and "OK" in proc.stdout, (
         f"{module_path}.{attr} is not importable without the heavy extras "
         f"(a public exception must be catchable on a minimal install):\n"
+        f"{proc.stderr}"
+    )
+
+
+@pytest.mark.parametrize("module_path,attr", PUBLIC_CONTRACT_IMPORTS)
+def test_public_contract_types_import_without_heavy_extras(module_path, attr):
+    """Public contract types (dataclass/enum/Protocol) import with extras blocked."""
+    proc = _probe_import(module_path, attr, require_exception=False)
+    assert proc.returncode == 0 and "OK" in proc.stdout, (
+        f"{module_path}.{attr} is not importable without the heavy extras "
+        f"(a public contract type must resolve to the real class on a minimal "
+        f"install, never an optional-dependency stub):\n"
         f"{proc.stderr}"
     )
