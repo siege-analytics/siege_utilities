@@ -17,8 +17,7 @@ import pandas as pd
 __all__ = ["WeightingConvergenceError", "apply_rim_weights"]
 
 
-class WeightingConvergenceError(RuntimeError):
-    """Raised when weightipy fails to converge within max_iterations."""
+from siege_utilities.survey._errors import WeightingConvergenceError  # noqa: F401  (re-export)
 
 
 def apply_rim_weights(

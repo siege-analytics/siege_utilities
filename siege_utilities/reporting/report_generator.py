@@ -98,13 +98,11 @@ def _coerce_theme(theme: Any) -> Any:
     return theme
 
 
-class TableRowTooTallError(ValueError):
-    """Raised when a report table row is taller than a page and cannot be split.
-
-    Rows of text are split across pages; a row holding an image or several
-    flowables taller than a page cannot be. The message names the table
-    section, row and column. No PDF is written.
-    """
+# TableRowTooTallError lives in the dependency-free leaf ``report_errors``
+# (#2295) so a caller can catch it on a minimal install without pulling pandas,
+# reportlab or the matplotlib-backed chart generator imported above.
+# Re-exported unchanged.
+from siege_utilities.reporting.report_errors import TableRowTooTallError  # noqa: F401  (re-export)
 
 # ReportLab defaults: a Frame pads 6 pt on each side, and so does a table cell.
 _FRAME_PADDING = 12
