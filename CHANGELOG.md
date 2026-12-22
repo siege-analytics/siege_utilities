@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   render is kept only when it is genuinely smaller. Chart methods that open a
   matplotlib figure now close it on their error path, fixing a figure leak in
   long-running processes (#1615).
+- Reporting: `BaseReportTemplate` branding-logo disk cache is now keyed on the
+  URL hash alone, so a cached logo is reused across report builds even when the
+  response `Content-Type` disagrees with the URL suffix (previously re-fetched
+  on the first page of every build); logo downloads are size-bounded (#1593).
 
 ## [9.0.0] - 2026-12-22
 
