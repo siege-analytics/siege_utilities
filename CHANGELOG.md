@@ -7,66 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Connector HTTP error-detail extraction now funnels through a single shared
-  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
-  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
-  (the structural drift risk the connector review named — one copy could forget
-  to redact); only the per-API body→text navigation is overridable, via a new
-  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
-  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
-  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
-  locks the funnel shared and verifies override output is still value-redacted.
-  (Extending this enforced redaction boundary to the data-side connectors —
-  Snowflake/spatial/Spark — remains the larger tracked remainder of #2267.)
-### Added
-
-- `ReportSpec` — a shared report content model promoting `Argument` to the
-  common currency so one authored spec renders to **HTML, CSV, XLSX, PDF and
-  PPTX** (`spec.to_html/to_tabular/to_pdf/to_pptx`), closing the fragmentation
-  where HTML/CSV/XLSX consumed `Argument`, PDF a bespoke `{'sections': …}` dict,
-  and PPTX its own `report_data`/`presentation_config` (#2298). The adapters sit
-  on top of the existing `render_html_report` / `export_arguments` /
-  `ReportGenerator` / `PowerPointGenerator` contracts (all untouched), so the
-  banner-book render path and every current caller are unaffected. `theme` is a
-  render-time choice on every format (a default on the spec, overridable per
-  render call) — matching HTML's per-call theme and `ReportGenerator`/
-  `PowerPointGenerator.rebrand`.
-- `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
-  render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
-  (#2298): re-apply a theme on an existing generator and re-run the same
-  `create_*_presentation` call to emit the same authored content under another
-  client's brand, without reconstruction. It re-resolves the theme's logo /
-  brand-mark assets through the same `resolve_theme_assets` path as `__init__`,
-  so a rebranded generator is indistinguishable from a freshly constructed one;
-  `theme=None` clears the themed assets (an unbranded deck).
-- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
-  theme on an existing generator so the SAME authored content can be
-  re-rendered under another client's brand without reconstructing the
-  generator — the first step of "one report spec → many branded outputs"
-  (#2268). Branding resolution (theme → branding → logo → validation →
-  chart generator) is factored into one `_apply_branding` path shared by
-  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
-  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
-  a single ReportSpec, and making theme a render-time param on PPTX too, remain
-  the larger tracked remainder of #2268.)
-- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
-  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
-  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
-  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
-  (#2269). `get_engine` resolves a registered custom name after the built-ins;
-  registration validates the class is a `DataFrameEngine` subclass and refuses
-  to shadow a built-in name. (Normalising the leaky `query()` return-type
-  contract across engines remains the tracked remainder of #2269.)
-- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
-  default is unchanged — a non-empty destination's backup
-  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
-  backup only after the new output has been promoted and verified; a failed or
-  refused promotion still restores it (the flag never leaves the destination
-  missing), and a removal failure keeps the published output and logs the
-  retained backup path instead of raising.
-## [9.0.0] - 2026-12-19
+## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0
 
@@ -368,6 +309,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ReportSpec` — a shared report content model promoting `Argument` to the
+  common currency so one authored spec renders to **HTML, CSV, XLSX, PDF and
+  PPTX** (`spec.to_html/to_tabular/to_pdf/to_pptx`), closing the fragmentation
+  where HTML/CSV/XLSX consumed `Argument`, PDF a bespoke `{'sections': …}` dict,
+  and PPTX its own `report_data`/`presentation_config` (#2298). The adapters sit
+  on top of the existing `render_html_report` / `export_arguments` /
+  `ReportGenerator` / `PowerPointGenerator` contracts (all untouched), so the
+  banner-book render path and every current caller are unaffected. `theme` is a
+  render-time choice on every format (a default on the spec, overridable per
+  render call) — matching HTML's per-call theme and `ReportGenerator`/
+  `PowerPointGenerator.rebrand`.
+- `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
+  render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
+  (#2298): re-apply a theme on an existing generator and re-run the same
+  `create_*_presentation` call to emit the same authored content under another
+  client's brand, without reconstruction. It re-resolves the theme's logo /
+  brand-mark assets through the same `resolve_theme_assets` path as `__init__`,
+  so a rebranded generator is indistinguishable from a freshly constructed one;
+  `theme=None` clears the themed assets (an unbranded deck).
+- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
+  theme on an existing generator so the SAME authored content can be
+  re-rendered under another client's brand without reconstructing the
+  generator — the first step of "one report spec → many branded outputs"
+  (#2268). Branding resolution (theme → branding → logo → validation →
+  chart generator) is factored into one `_apply_branding` path shared by
+  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
+  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
+  a single ReportSpec, and making theme a render-time param on PPTX too, remain
+  the larger tracked remainder of #2268.)
+- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
+  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
+  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
+  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
+  (#2269). `get_engine` resolves a registered custom name after the built-ins;
+  registration validates the class is a `DataFrameEngine` subclass and refuses
+  to shadow a built-in name. (Normalising the leaky `query()` return-type
+  contract across engines remains the tracked remainder of #2269.)
+- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
+  default is unchanged — a non-empty destination's backup
+  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
+  backup only after the new output has been promoted and verified; a failed or
+  refused promotion still restores it (the flag never leaves the destination
+  missing), and a removal failure keeps the published output and logs the
+  retained backup path instead of raising.
 - `apply_crosswalk_chain(df, [crosswalk1, crosswalk2, ...])` applies an ordered
   chain of crosswalks and propagates ACS margins of error correctly across the
   whole chain (#2128). Chaining `apply_crosswalk` yourself understates the MOE
@@ -382,6 +367,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Connector HTTP error-detail extraction now funnels through a single shared
+  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
+  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
+  (the structural drift risk the connector review named — one copy could forget
+  to redact); only the per-API body→text navigation is overridable, via a new
+  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
+  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
+  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
+  locks the funnel shared and verifies override output is still value-redacted.
+  (The data-side connectors — Snowflake/spatial/Spark — were brought onto this
+  same enforced redaction boundary in #2296.)
 - **BREAKING:** `SalesforceConnector.upsert_records` Bulk API path now writes
   nested dict/list cell values as **JSON text** instead of Python repr (#2120).
   Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
