@@ -59,6 +59,11 @@ class BaseReportTemplate:
     Enhanced version with additional features and better error handling.
     """
 
+    # Upper bound for a downloaded branding logo (#1593). Logos are small;
+    # this guards against a mis-pointed URL streaming an unbounded body into
+    # the cache. Enforced against Content-Length and the streamed byte count.
+    _MAX_LOGO_BYTES = 10 * 1024 * 1024
+
     def __init__(self, output_filename: str, branding_config_path: Optional[Path] = None,
                  page_size: str = "letter", margins: Optional[Dict[str, float]] = None,
                  branding_config: Optional[dict] = None,
@@ -366,19 +371,22 @@ class BaseReportTemplate:
         if is_remote:
             # Known bandit B324 finding, suppressed here and tracked in #1754.
             image_hash = md5(image_source.encode('utf-8')).hexdigest()  # nosec B324
-            
-            # Determine file extension based on content type
-            ext = '.png'  # Default
-            if 'jpg' in image_source.lower() or 'jpeg' in image_source.lower():
-                ext = '.jpg'
-            elif 'gif' in image_source.lower():
-                ext = '.gif'
 
-            cached_path = self.cache_dir / f"{image_hash}{ext}"
-
-            if cached_path.exists():
-                log.debug(f"Image found in cache: {cached_path}")
-                return str(cached_path)
+            # The disk-cache key is the URL hash alone, with no extension
+            # (#1593). The saved file keeps the Content-Type suffix for
+            # readability, but the lookup must not depend on it: the URL
+            # suffix and the served Content-Type routinely disagree (a `.png`
+            # URL served as image/jpeg, or a URL with no suffix at all), and a
+            # suffix-keyed lookup would then miss the saved file and
+            # re-download the logo on the first page of every report build.
+            cached = next(
+                (p for p in sorted(self.cache_dir.glob(f"{image_hash}.*")) if p.is_file()),
+                None,
+            )
+            if cached is not None:
+                log.debug(f"Image found in cache: {cached}")
+                self._fetched_images[image_source] = str(cached)
+                return str(cached)
 
             log.info(f"Downloading image from URL: {image_source}")
             # Cleared below once the download succeeds.
@@ -387,26 +395,46 @@ class BaseReportTemplate:
                 response = requests.get(image_source, stream=True, timeout=30)
                 response.raise_for_status()
 
-                # More robust extension determination from content type
+                # Extension taken from the Content-Type (default .png). Used
+                # only to name the saved file; lookup above globs by hash.
                 content_type = response.headers.get('Content-Type', '').lower()
+                ext = '.png'
                 if 'image/jpeg' in content_type:
-                    cached_path = cached_path.with_suffix('.jpg')
-                elif 'image/png' in content_type:
-                    cached_path = cached_path.with_suffix('.png')
+                    ext = '.jpg'
                 elif 'image/gif' in content_type:
-                    cached_path = cached_path.with_suffix('.gif')
+                    ext = '.gif'
+                cached_path = self.cache_dir / f"{image_hash}{ext}"
 
+                # Reject a logo whose declared length already exceeds the cap,
+                # before streaming it.
+                declared = response.headers.get('Content-Length')
+                if declared is not None and declared.isdigit() and int(declared) > self._MAX_LOGO_BYTES:
+                    raise ValueError(
+                        f"branding logo {image_source} is {declared} bytes, "
+                        f"over the {self._MAX_LOGO_BYTES}-byte cap"
+                    )
+
+                written = 0
                 with atomic_write_path(cached_path) as tmp:
                     with open(tmp, 'wb') as f:
                         for chunk in response.iter_content(chunk_size=8192):
+                            if not chunk:
+                                continue
+                            written += len(chunk)
+                            if written > self._MAX_LOGO_BYTES:
+                                # Raising discards the temp file atomically.
+                                raise ValueError(
+                                    f"branding logo {image_source} exceeds the "
+                                    f"{self._MAX_LOGO_BYTES}-byte cap"
+                                )
                             f.write(chunk)
                 log.info(f"Image cached to: {cached_path}")
                 self._unavailable_images.discard(image_source)
                 # The saved name follows the Content-Type, which can differ
-                # from the URL-derived name looked up above; remember it.
+                # from the URL-derived name; remember the resolved path.
                 self._fetched_images[image_source] = str(cached_path)
                 return str(cached_path)
-            except requests.exceptions.RequestException as e:
+            except (requests.exceptions.RequestException, ValueError) as e:
                 log.error(f"Error downloading image from {image_source}: {e}")
                 return None
         else:
