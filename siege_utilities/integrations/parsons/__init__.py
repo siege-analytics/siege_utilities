@@ -17,9 +17,13 @@ on failure.
   decorator that translates Parsons and transport exceptions into the
   siege ``ConnectorError`` hierarchy.
 
-**What this substrate does NOT ship yet:** connector wrapper classes
-(``SiegeVAN``, etc.) land per-connector under this package as follow-up
-PRs (see epic #1148).
+- ``SiegeVAN`` / ``SiegeEveryAction`` + ``VAN_SUPPORTED_OBJECT_TYPES`` —
+  the first end-to-end connector wrapper (VAN / EveryAction), lazily
+  imported so the heavy ``parsons`` dependency is only paid on first use.
+
+**What this substrate does NOT ship yet:** the remaining connector
+wrappers (ActionKit, Mobilize, ActBlue, Redshift, …) land per-connector
+under this package as follow-up PRs (see epic #1148).
 
 **Install:**
 
@@ -61,6 +65,8 @@ if TYPE_CHECKING:
         bridge_credentials,
     )
     from ._errors import map_parsons_exception, translate_errors
+    from .van import SUPPORTED_OBJECT_TYPES as VAN_SUPPORTED_OBJECT_TYPES
+    from .van import SiegeEveryAction, SiegeVAN
 
 
 __all__ = [
@@ -75,6 +81,10 @@ __all__ = [
     "CONNECTOR_KWARG_MAPS",
     "ConnectorKwargSpec",
     "ConnectorSpec",
+    # Connectors
+    "SiegeVAN",
+    "SiegeEveryAction",
+    "VAN_SUPPORTED_OBJECT_TYPES",
 ]
 
 
@@ -101,6 +111,15 @@ _LAZY_EXPORTS.update({
         "ConnectorKwargSpec",
         "ConnectorSpec",
     )
+})
+# VAN / EveryAction connector exports. Kept lazy because ``van`` imports
+# ``parsons`` (the heavy third-party dep) at module load; deferring it keeps
+# ``import siege_utilities.integrations.parsons`` cheap for consumers who
+# only touch the adapter / auth / error substrate.
+_LAZY_EXPORTS.update({
+    "SiegeVAN": (".van", "SiegeVAN"),
+    "SiegeEveryAction": (".van", "SiegeEveryAction"),
+    "VAN_SUPPORTED_OBJECT_TYPES": (".van", "SUPPORTED_OBJECT_TYPES"),
 })
 
 
