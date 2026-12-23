@@ -13,6 +13,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
   optional distributions, reconciled with `pyproject.toml` and guarded by a test
   that fails if the table drifts from the declared extras (#2394).
+### CI
+
+- The `notebook-governance` job now EXECUTES the 11 governed notebooks that
+  previously ran in no lane (#2390, follow-up to the #2389 coverage map): the 6
+  geo notebooks (`requires_gdal`, excluded only by the pure lane's `-k` filter)
+  and the offline-heavy groups — spark (1), databricks (1), reports_integration
+  (3) — which are `integration`-marked and were dropped by the pure lane's
+  `-m "not integration"`. Two new steps (gated to Python 3.11, reusing this
+  job's existing GDAL + `--extra all` env and the `siege-notebook-ci` kernel)
+  run them offline/call-shape — no live Spark/Trino cluster, databricks
+  workspace, or Google Slides creds are faked. The `release_acceptance`
+  notebook (`release_seams.ipynb`) is a **documented runner gap**, not wired:
+  its test asserts `SU_RELEASE_ACCEPTANCE_*` built-wheel provenance and
+  fails-never-skips, so it belongs to the release pipeline, not a PR lane. The
+  pure lane is unchanged (still 3.11/3.13/3.14).
+  `tests/test_2390_notebook_execution_lanes.py` guards the wiring so a renamed
+  function, emptied group, deleted step, or dropped `addopts=''` cannot turn a
+  lane back into a green no-op, and pins the `release_acceptance` exclusion so a
+  naive "cover all 12" re-add can't red every PR.
+### Build
+
+- Exact-pinned the lint toolchain `flake8==7.5.0` in both places CI installs it
+  (the `dev` extra used by `uv run flake8`, and the lint-ratchet job's
+  `pip install`), so local verification and CI resolve the IDENTICAL flake8
+  instead of a floored moving target (#2396). Behaviour-neutral today — every
+  enforced rule is a stable pyflakes/pycodestyle check (`E9,F63,F7,F82` +
+  `E722,F601,F403,F405,F401,F841,F541`), and all lint lanes stay green (phase-4
+  ratchet: 0/0). `tests/test_2396_lint_toolchain_pinned.py` guards that both
+  pins stay exact and in lockstep. No `uv.lock` is added: the CI gdal-pin sed
+  rewrites pyproject and invalidates any committed lock on the gdal-bearing
+  lanes (documented at pyproject `[project.optional-dependencies].geo`), so a
+  lockfile gives no parity there; ruff/mypy are not wired as CI gates.
 ### Tests
 
 - Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural

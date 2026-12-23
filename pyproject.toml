@@ -268,7 +268,14 @@ dev = [
     "nbformat>=5.7.0",
     "ipykernel>=6.0.0",
     "black>=21.0.0",
-    "flake8>=3.8.0",
+    # Exact-pinned (not floored) so `uv run flake8` and the lint-ratchet job's
+    # pip-installed flake8 resolve the IDENTICAL version CI validates against:
+    # the lint gates are a moving target otherwise (#2396). Keep in lockstep
+    # with the `flake8==` pin in .github/workflows/ci.yml (enforced by
+    # tests/test_2396_lint_toolchain_pinned.py). All enforced rules are stable
+    # pyflakes/pycodestyle checks (E9,F63,F7,F82 + E722,F601,F403,F405,F401,
+    # F841,F541), so the pin is behaviour-neutral today and deterministic forward.
+    "flake8==7.5.0",
     "bandit>=1.7.0",
     "django>=5.1",
     "djangorestframework>=3.14.0",
