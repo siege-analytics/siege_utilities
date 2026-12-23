@@ -25,6 +25,7 @@ import pandas as pd
 import requests
 
 from siege_utilities.files.operations import atomic_write_path
+from siege_utilities.files.paths import _stream_zip_member
 
 
 logger = logging.getLogger(__name__)
@@ -117,8 +118,8 @@ class QCEWFiles:
             if not csv_name:
                 raise ValueError(f"No CSV found inside {zip_path}")
             with atomic_write_path(csv_path) as tmp:
-                with zf.open(csv_name) as src, open(tmp, "wb") as dst:
-                    dst.write(src.read())
+                with open(tmp, "wb") as dst:
+                    _stream_zip_member(zf, csv_name, dst)
         zip_path.unlink(missing_ok=True)
         return csv_path
 

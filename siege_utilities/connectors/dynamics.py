@@ -46,7 +46,7 @@ from siege_utilities.connectors._protocol import (
     _SecretRedactionMixin,
     sanitize_record,
 )
-from siege_utilities.connectors._query_utils import _validate_identifier
+from siege_utilities.connectors._query_utils import _validate_identifier, _validate_record_id
 
 
 DEFAULT_TIMEOUT = 30
@@ -527,7 +527,10 @@ class DynamicsConnector(_SecretRedactionMixin):
         Return its ID from OData-EntityId, an edit link, or a body attribute.
         Raise ConnectorError if the response does not identify the new record.
         """
-        entity_set = STANDARD_ENTITIES.get(object_type, object_type)
+        # entity_set is interpolated into the REST path; an unmapped object_type
+        # is passed through raw, so validate the resolved value before building
+        # the path, as the $batch upsert write sink does (#2227).
+        entity_set = _validate_identifier(STANDARD_ENTITIES.get(object_type, object_type))
         path = f"/api/data/v9.2/{entity_set}"
         resp = self.request("POST", path, json_body=data)
         record_id = ""
@@ -559,7 +562,11 @@ class DynamicsConnector(_SecretRedactionMixin):
     def update_record(
         self, object_type: str, record_id: str, data: dict[str, Any]
     ) -> bool:
-        entity_set = STANDARD_ENTITIES.get(object_type, object_type)
+        # entity_set and record_id are interpolated into the REST path; an
+        # unmapped object_type is passed through raw, so validate both before
+        # building the path, as the $batch upsert write sink does (#2227).
+        entity_set = _validate_identifier(STANDARD_ENTITIES.get(object_type, object_type))
+        _validate_record_id(record_id)
         path = f"/api/data/v9.2/{entity_set}({record_id})"
         self.request("PATCH", path, json_body=data)
         self._log.info("Updated %s record: %s", entity_set, self._redact_field(record_id))

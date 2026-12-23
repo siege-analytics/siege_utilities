@@ -487,14 +487,28 @@ def _build_longitudinal(
     if len(periods) >= 2:
         first_key = str(periods[0])
         last_key = str(periods[-1])
-        first_map = {v.metric: v.count for v in views.get(first_key, [])}
-        last_map  = {v.metric: v.count for v in views.get(last_key, [])}
+        first_views = views.get(first_key, [])
+        last_views = views.get(last_key, [])
+        first_map = {v.metric: v.count for v in first_views}
+        last_map  = {v.metric: v.count for v in last_views}
+        # Period columns are rendered as percentages (pct_base=total), so the
+        # delta must carry a percentage-point change in View.pct to match that
+        # unit; the raw-count delta stays in View.count. Mirrors the
+        # WaveSet path in survey.waves.compare_waves (#2386 / was shown as a
+        # raw-count delta under percentage columns).
+        first_pct = {v.metric: v.pct for v in first_views if v.pct is not None}
+        last_pct  = {v.metric: v.pct for v in last_views if v.pct is not None}
         all_cats = set(first_map) | set(last_map)
         base = _base_respondents(df, weight_var)
         delta_views = []
         for cat in sorted(all_cats):
-            d = last_map.get(cat, 0.0) - first_map.get(cat, 0.0)
-            delta_views.append(View(metric=cat, base=base, count=d, pct=None))
+            count_delta = last_map.get(cat, 0.0) - first_map.get(cat, 0.0)
+            pct_delta = None
+            if cat in first_pct and cat in last_pct:
+                pct_delta = last_pct[cat] - first_pct[cat]
+            delta_views.append(
+                View(metric=cat, base=base, count=count_delta, pct=pct_delta)
+            )
         delta_col = "Δ (change)"
         views[delta_col] = delta_views
 

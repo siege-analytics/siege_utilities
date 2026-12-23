@@ -66,7 +66,14 @@ _HEATMAP_THRESHOLD = 5  # switch CROSS_TAB to heatmap above this many row catego
 def _select_chart_type(chain: "Chain") -> str:
     ct = _CHART_TYPE_MAP[chain.table_type]
     if chain.table_type == TableType.CROSS_TAB:
-        n_cats = len(chain.views) if chain.views else 0
+        # The threshold is on ROW categories (distinct metrics / DataFrame
+        # rows), not on break-value columns. chain.views is keyed by break
+        # value, so len(chain.views) counted columns — the wrong dimension
+        # (#2386): a 12-category question broken by a 2-value gender stayed a
+        # 12-bar grouped_bar instead of flipping to a heatmap.
+        n_cats = len({
+            v.metric for views in chain.views.values() for v in views
+        }) if chain.views else 0
         if n_cats > _HEATMAP_THRESHOLD:
             ct = "heatmap"
     return ct
@@ -179,8 +186,12 @@ def _build_map(chain: "Chain", map_generator: Optional[Any] = None) -> Optional[
         return None
 
     # With row_var == geo_column, the DataFrame index holds geographic values
-    # (e.g. state FIPS, state abbreviations). Aggregate across break columns.
-    agg = df.iloc[:, 0].reset_index()
+    # (e.g. state FIPS, state abbreviations) and the columns are break values.
+    # Aggregate across all break columns (row sum) to one value per geo unit;
+    # previously only the first column was used, silently dropping every other
+    # break column from the map (#2386).
+    value = df.sum(axis=1) if df.shape[1] > 1 else df.iloc[:, 0]
+    agg = value.reset_index()
     agg.columns = [chain.geo_column, "value"]
 
     try:
