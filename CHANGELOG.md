@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records before emission, so `caplog`/host handlers captured nothing. A leaked
   level/propagate from a cleared shared config is still restored by
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
+### Security
+
+- CI workflow hardening (#1621): `ci.yml` now declares a top-level
+  `permissions: contents: read` (only the `documentation` gh-pages job elevates
+  to `contents: write`); third-party actions `codecov/codecov-action` and
+  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
+  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
+  instead of an unpinned `curl … | sh`.
 ### Changed
 
 - CI `test` lane now also runs the in-package unit dirs

@@ -34,6 +34,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Least privilege (#1621): every job gets a read-only GITHUB_TOKEN by default.
+# Only `documentation` needs more (contents: write, to push gh-pages) and
+# elevates at the job level below.
+permissions:
+  contents: read
+
 jobs:
   # Compute the Python matrix for the `test` job. Pull requests run only the
   # required interpreters (3.11/3.12/3.13) to keep per-PR load low; pushes to
@@ -214,9 +220,9 @@ jobs:
         packages: gdal-bin libgdal-dev libgeos-dev libproj-dev
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install notebook execution dependencies
       run: |
@@ -343,9 +349,9 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install dependencies
       run: |
@@ -389,7 +395,7 @@ jobs:
       run: uv run pytest tests/test_files_remote_tls.py -v -m integration --no-cov
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
       with:
         file: ./coverage.xml
         flags: unittests
@@ -466,9 +472,9 @@ jobs:
         dpkg-timeout: "60"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install all test dependencies + GDAL + schema
       run: |
@@ -538,9 +544,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install core + dev only
       run: |
@@ -574,9 +580,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install parsons-van + dev
       run: |
@@ -725,9 +731,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install data + geo + dev (no GDAL system libs)
       run: |
@@ -790,9 +796,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install geo + geodjango + dev
       run: |
@@ -888,9 +894,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install dependencies
       run: |
@@ -917,6 +923,10 @@ jobs:
   documentation:
     runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
+    # Only this job needs write: peaceiris/actions-gh-pages pushes the built
+    # docs to the gh-pages branch with GITHUB_TOKEN (#1621).
+    permissions:
+      contents: write
 
     steps:
     - uses: actions/checkout@v4
@@ -950,7 +960,7 @@ jobs:
 
     - name: Deploy documentation
       if: steps.check_sphinx.outputs.sphinx_ready == 'true'
-      uses: peaceiris/actions-gh-pages@v3
+      uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 # v3.9.3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./docs/build/html
