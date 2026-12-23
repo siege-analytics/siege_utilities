@@ -2510,6 +2510,7 @@ class SparkEngine(DataFrameEngine):
             # positional row order, so `FROM l, r` is a Cartesian product, not
             # aligned pairs, and the projection dropped every identifier. Reject
             # rather than return a silently wrong N*M result.
+            # Intentional refusal, tracked in #1353.
             raise NotImplementedError(
                 "SparkEngine.distance does not support DataFrame-to-DataFrame "
                 "row-aligned pairwise distance: Spark has no positional row "
@@ -2712,6 +2713,7 @@ class SparkEngine(DataFrameEngine):
         result into another join.
         """
         if crs is not None:
+            # Intentional refusal, tracked in #1852.
             raise NotImplementedError(
                 "SparkEngine.nearest does not support crs: Spark stores no source CRS, "
                 "so distances use the stored coordinates' units and cannot be reprojected "

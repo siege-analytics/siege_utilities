@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
 ### Changed
 
+- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
+  `static guards` job (not the advisory one), after the 3 carried ticketless
+  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
+  uncovered #1148 case). It reds only on a new hollow-work regression; the
+  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
+
 - `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
   completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
   (dtype in str/string/int/float/bool) to coerce columns at parse time so
