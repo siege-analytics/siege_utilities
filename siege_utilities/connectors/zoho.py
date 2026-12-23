@@ -169,6 +169,38 @@ def _lookup_id(record: dict[str, Any], field: str) -> str | None:
     return str(value) if value is not None else None
 
 
+# Zoho subform identity/control fields that must never be forwarded as a JSON
+# null inside a nested row: a null ``id`` makes Zoho APPEND a subform row
+# instead of updating the existing one, and ``_delete`` is a destructive
+# per-row delete marker. The shared sanitizer now preserves a nested explicit
+# null (rather than dropping it), so such a null would reach the API and
+# silently change update/delete intent (#1816). Ordinary nullable data leaves
+# are unaffected — only these control keys are policed.
+_ZOHO_CONTROL_FIELDS = ("id", "_delete")
+
+
+def _assert_zoho_control_fields_safe(value: Any, *, path: str = "$") -> None:
+    """Raise :class:`ConnectorError` if a Zoho identity/control field is a null
+    in a nested row, where a null would change update/delete intent.
+
+    Walks the already-sanitized payload. Top-level missing fields are dropped
+    by the sanitizer, so in practice this guards nested subform rows.
+    """
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key in _ZOHO_CONTROL_FIELDS and child is None:
+                raise ConnectorError(
+                    f"Zoho control field {key!r} is null at {path}: a null "
+                    f"{key!r} changes intent (a null 'id' appends instead of "
+                    f"updates; a null '_delete' deletes the row). Provide a "
+                    f"valid value or omit the field entirely."
+                )
+            _assert_zoho_control_fields_safe(child, path=f"{path}[{key!r}]")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _assert_zoho_control_fields_safe(child, path=f"{path}[{index}]")
+
+
 class ZohoConnector(_SecretRedactionMixin):
     """Zoho CRM connector implementing ConnectorProtocol.
 
@@ -572,6 +604,11 @@ class ZohoConnector(_SecretRedactionMixin):
             return UpsertResult(success_count=0, failure_count=0, redact=self._redact_field)
 
         record_dicts = [sanitize_record(row) for row in records.to_dict(orient="records")]
+        # Reject a null identity/control field (subform id / _delete) before
+        # any request — a preserved nested null would silently change
+        # update/delete intent (#1816).
+        for record in record_dicts:
+            _assert_zoho_control_fields_safe(record)
         batches = [
             record_dicts[i:i + BATCH_SIZE]
             for i in range(0, len(record_dicts), BATCH_SIZE)
