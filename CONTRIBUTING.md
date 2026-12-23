@@ -208,6 +208,26 @@ The lint ratchet is a one-way quality gate — the total violation count can onl
 
 See [docs/policies/LINT_POLICY.md](docs/policies/LINT_POLICY.md) for root-cause analysis of common CI lint failures, baseline update procedures, and the full rule reference.
 
+The ratchet enforces `F401` (unused imports) among its rules, so a PR can pass a
+narrow local `flake8 --select=E9,F63,F7,F82` subset yet red on `lint ratchet` in CI.
+Run the full pre-PR lint commands above rather than a hand-picked subset.
+
+### A stale merge conflict silently suppresses CI
+
+If a PR branch drifts to `mergeable: CONFLICTING` (its base advanced — commonly the
+`CHANGELOG.md` `[Unreleased]` section or `scripts/exception_contracts_allowlist.json`),
+GitHub Actions **stops creating CI runs for new pushes to that branch**: the run never
+registers and `gh pr checks` shows only the external checks. Pushing empty commits or
+closing/reopening the PR does not help while it stays conflicting. Clear it by merging the
+base back in and resolving the conflict:
+
+```bash
+git fetch origin && git merge origin/develop   # resolve CHANGELOG/allowlist as a UNION, then push
+```
+
+Resolving the conflict both unblocks the PR and lets the next push trigger CI again.
+Before blaming runner-pool lag for a missing run, check `gh pr view <n> --json mergeable` first.
+
 ## Pull Request Guidelines
 
 1. Branch from `develop`, not `main`
