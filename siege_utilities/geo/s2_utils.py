@@ -624,7 +624,8 @@ def s2_cell_id_to_uint64(cell_or_token: SupportsInt | str) -> int:
     numpy.int64, numpy.uint64); only token parsing requires s2sphere.
 
     Raises:
-        TypeError: If the input cannot be converted to an integer.
+        TypeError: If the input is not an integer-like type or hex token
+            string. Floats are rejected rather than truncated (#2019).
         ValueError: If the integer is outside the signed/unsigned 64-bit range.
         ImportError: If parsing a token without s2sphere installed.
     """
@@ -632,8 +633,12 @@ def s2_cell_id_to_uint64(cell_or_token: SupportsInt | str) -> int:
         _require_s2()
         return _s2.CellId.from_token(cell_or_token).id()
     try:
-        value = int(cell_or_token)
-    except (TypeError, ValueError) as exc:
+        # operator.index() accepts integer-like types (int, numpy.int64,
+        # numpy.uint64) but rejects float/str/Decimal, unlike int() which would
+        # silently truncate a float. A float64 cannot represent most 64-bit cell
+        # IDs exactly, so truncation returns a result for the wrong cell (#2019).
+        value = operator.index(cell_or_token)
+    except TypeError as exc:
         raise TypeError(
             f"Expected uint64/signed int64 cell id or hex token string, got "
             f"{type(cell_or_token).__name__}"
@@ -660,9 +665,22 @@ def s2_cell_id_to_int64(cell_or_token: SupportsInt | str) -> int:
 
 
 def s2_uint64_to_cell_id(n: int):
-    """Return an :class:`s2sphere.CellId` from a raw uint64 value."""
+    """Return an :class:`s2sphere.CellId` from a raw uint64 value.
+
+    Raises:
+        TypeError: If *n* is not an integer-like value. Floats are rejected
+            rather than truncated (#2019), since a float64 cannot represent
+            most 64-bit cell IDs exactly.
+    """
     _require_s2()
-    return _s2.CellId(int(n))
+    try:
+        value = operator.index(n)
+    except TypeError as exc:
+        raise TypeError(
+            f"s2_uint64_to_cell_id expected an integer cell id, got "
+            f"{type(n).__name__}"
+        ) from exc
+    return _s2.CellId(value)
 
 
 def s2_cell_id_to_token(cell_id) -> str:

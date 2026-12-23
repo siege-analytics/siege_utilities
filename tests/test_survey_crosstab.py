@@ -109,3 +109,48 @@ class TestBuildChainGeoColumn:
         chain = build_chain(respondent_df, "party", ["county"],
                             table_type=TableType.CROSS_TAB)
         assert chain.geo_column is None
+
+
+class TestLongitudinalPeriodOrder:
+    """Issue #2359: period columns must follow true (not lexicographic) order."""
+
+    @staticmethod
+    def _ten_wave_df():
+        # Wave Wk contributes k "yes" rows, so the count at Wk is k.
+        rows = []
+        for k in range(1, 11):
+            rows.extend({"wave": f"W{k}", "ans": "yes"} for _ in range(k))
+        return pd.DataFrame(rows)
+
+    def test_ten_wave_delta_uses_true_last_period(self):
+        # True last period is W10 (count 10); first is W1 (count 1), so the
+        # delta is 9.0. Lexicographic order makes W9 (count 9) the "last",
+        # giving 8.0 — the bug.
+        chain = build_chain(
+            self._ten_wave_df(), row_var="ans", break_vars=["wave"],
+            table_type=TableType.LONGITUDINAL,
+        )
+        period_keys = [k for k in chain.views if k != chain.delta_column]
+        assert period_keys == [f"W{k}" for k in range(1, 11)]
+        delta = {v.metric: v.count for v in chain.views[chain.delta_column]}
+        assert delta["yes"] == 9.0
+
+    def test_explicit_period_order_is_authoritative(self):
+        # Reversed order makes W10 (count 10) first and W1 (count 1) last,
+        # so the delta is 1 - 10 = -9.0.
+        chain = build_chain(
+            self._ten_wave_df(), row_var="ans", break_vars=["wave"],
+            table_type=TableType.LONGITUDINAL,
+            period_order=[f"W{k}" for k in range(10, 0, -1)],
+        )
+        delta = {v.metric: v.count for v in chain.views[chain.delta_column]}
+        assert delta["yes"] == -9.0
+
+    def test_incomplete_period_order_raises(self):
+        from siege_utilities.survey.crosstab import CrosstabInputError
+        with pytest.raises(CrosstabInputError, match="period_order is missing"):
+            build_chain(
+                self._ten_wave_df(), row_var="ans", break_vars=["wave"],
+                table_type=TableType.LONGITUDINAL,
+                period_order=["W1", "W2"],
+            )

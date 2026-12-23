@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The three CAGR paths now document their units explicitly (#1890):
+  `TimeseriesService._cagr` and `TemporalTimeseriesBuilder._cagr` return a
+  **fraction** (the unit stored in `DemographicTimeSeries.cagr`), while
+  `change_metrics._calculate_cagr` / the `*_cagr_<start>_<end>` column return a
+  **percentage** — a factor of 100 apart. The units are left as they are (each
+  is an established stored/column contract) but are now stated at every path and
+  pinned on a shared input by `tests/test_cagr_unit_contract.py`, so the 100×
+  footgun is documented and any future silent drift fails the test.
+
 ### Fixed
 
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
@@ -22,6 +33,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now include `@computed_field` values (minus sensitive ones) instead of
   dropping them (#1857).
 
+- `survey.crosstab.build_chain` LONGITUDINAL tables no longer order period
+  columns lexicographically (`W1, W10, W2, …`), which took the delta between
+  the first and the lexicographically-last period (`W9`) instead of the true
+  last (`W10`). Periods are now placed in true chronological order — a natural
+  numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
+  the date-ordered `waves.compare_waves` path; an incomplete `period_order`
+  raises `CrosstabInputError` (#2359).
+- `scripts/check_secure_writes.py` no longer over-matches the bare substring
+  `refresh` when deciding whether a write scope is a credential write. Its
+  SECRET regex `refresh` alternative matched benign identifiers
+  (`refresh_complete`, `refresh_failed`, `refresh_interval`, `last_refresh`)
+  and spuriously flagged ordinary public-JSON writes as `credential-write`
+  violations. It is narrowed to `refresh[_-]?token`; a real refresh token still
+  matches (also via `token`), and the other credential words are unchanged. An
+  over-matching gate erodes trust the same way a vacuous one does (#2285).
+
+- `SnowflakeConnector.upload_dataframe` now passes `use_logical_type=True` to
+  `write_pandas` (at both the insert and staging-load call sites) when the
+  installed SDK accepts it, detected from the function signature rather than a
+  version string. Without it `write_pandas` writes `datetime64` columns as raw
+  Parquet integers, so naive and tz-aware timestamps loaded into
+  `TIMESTAMP_NTZ`/`TIMESTAMP_TZ` as out-of-range dates or "Invalid date". On an
+  older SDK that cannot accept the keyword, a frame with datetime columns now
+  logs a warning and continues (no call fails, so this is not breaking).
+  Timedelta columns are unaffected — the auto-create mapping deliberately gives
+  them `VARCHAR` (#1484 item 1) (#1884).
+
+- The S2 cell-ID helpers (`s2_cell_id_to_uint64`, `s2_cell_id_to_int64`,
+  `s2_cell_id_to_token`, `s2_parent`, `s2_children`, `s2_kring`, `s2_distance`,
+  `s2_cell_to_boundary`, `s2_uint64_to_cell_id`) now reject non-integral inputs
+  with `TypeError` via `operator.index` instead of silently truncating a float
+  with `int()`. A float64 cannot represent most 64-bit cell IDs exactly, so
+  truncation returned a result for the wrong cell (e.g. `s2_cell_id_to_uint64(1.5)`
+  returned `1`). numpy integer types are still accepted (#2019).
+  **Migration:** callers that passed float cell IDs must pass integers (or hex
+  token strings); such calls now raise instead of returning a wrong-cell result.
+
+- `analytics.forecast._compute_accuracy` no longer reports `inf` for MAPE or
+  bias on finite inputs whose naive sum overflows: the means are now formed
+  with exact power-of-two scaling, so a finite mean-times-100 stays finite
+  while ordinary results are bit-identical. The means are computed in Python
+  `float` space, so a NumPy `float16` MAPE above ~655% round-trips instead of
+  overflowing to `inf`, and the grade and bias direction are now derived from
+  the reported (rounded) values rather than the unrounded ones (#1960, #1961).
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
@@ -31,8 +86,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records before emission, so `caplog`/host handlers captured nothing. A leaked
   level/propagate from a cleared shared config is still restored by
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
+### Security
+
+- CI workflow hardening (#1621): `ci.yml` now declares a top-level
+  `permissions: contents: read` (only the `documentation` gh-pages job elevates
+  to `contents: write`); third-party actions `codecov/codecov-action` and
+  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
+  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
+  instead of an unpinned `curl … | sh`.
 ### Changed
 
+- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
+  `static guards` job (not the advisory one), after the 3 carried ticketless
+  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
+  uncovered #1148 case). It reds only on a new hollow-work regression; the
+  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
+
+- CI `test` lane now also runs the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
+  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
+  name-normalization spine and the migration-runner discovery tests ran in no
+  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
+  (#1551/#1653).
 - `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
   completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
   (dtype in str/string/int/float/bool) to coerce columns at parse time so
@@ -49,6 +124,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `schema` (#1546).
 
 ### Security
+
+- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
+  validates `object_type` and `match_field` with the shared
+  `_validate_identifier` before interpolating them into the REST path
+  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
+  SOQL builder validated identifiers on the read path, but this write sink did
+  not, so a crafted value could break out of the path segment. Validation now
+  happens before any request is issued (#2228, the #1699 sub-item b sink;
+  sibling #2227 did the same for Dynamics).
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
+- `core._http.redact_secrets` now masks two URL credential shapes it previously
+  echoed verbatim: plain (unencoded) URL userinfo
+  (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
+  (`...%3Fcode%3D<value>`, at every nesting depth). The userinfo pattern was
+  applied only inside percent-encoded layers, and the decoded query-layer scan
+  did not treat `code` as a credential name even though the top-level `?code=`
+  form already did. A connector error or log line echoing such a URL no longer
+  leaks the password or authorization code. Ordinary non-URL `code`/`key`
+  fields are unaffected (#1987).
 
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
   free-form SQL fragment (allowlist posture), not just the structural

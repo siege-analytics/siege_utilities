@@ -58,6 +58,40 @@ class ForecastReport:
     trend_direction: str | None
 
 
+def _mean_percent(values: list[float]) -> float:
+    """Return the mean of ``values`` times 100, overflow-safe.
+
+    The mean is formed with power-of-two scaling so a finite percentage
+    result does not overflow through the intermediate sum: about 200
+    per-observation errors of ``1.5e306`` have a finite mean (``1.5e306``)
+    and a finite mean-times-100 (``1.5e308``), yet their naive
+    ``sum(values)`` overflows to ``inf`` (issue #1960). Scaling by a power
+    of two is exact, so ordinary inputs are bit-identical to
+    ``sum(values) / len(values) * 100``.
+
+    The result is always a Python ``float``, because :func:`math.ldexp`
+    returns one. A NumPy ``float16`` mean of 700 percent therefore
+    round-trips as ``700.0`` instead of overflowing the float16 range
+    (65504) to ``inf`` (issue #1961).
+
+    When the true mean, or the mean times 100, is not representable as a
+    float, the result is ``inf``; the caller decides how to report a
+    non-finite value.
+
+    ``values`` must be non-empty.
+    """
+    n = len(values)
+    peak = max(abs(v) for v in values)
+    if peak == 0.0:
+        return 0.0
+    _, exp = math.frexp(peak)
+    # ldexp(v, -exp) scales every value by the same power of two (exact),
+    # bringing the largest magnitude into [0.5, 1) so the sum cannot
+    # overflow; ldexp back by exp restores the true magnitude.
+    scaled_sum = sum(math.ldexp(v, -exp) for v in values)
+    return math.ldexp(scaled_sum / n, exp) * 100
+
+
 def _grade_mape(mape: float | None) -> str:
     if mape is None or not math.isfinite(mape):
         return "Insufficient data"
@@ -125,9 +159,13 @@ def _compute_accuracy(
             "All observations have actual=0; MAPE is undefined"
         )
 
-    mape = sum(errors) / len(errors) * 100
-    bias = sum(biases) / len(biases) * 100
+    # Overflow-safe means in Python float space (issues #1960, #1961).
+    mape = round(_mean_percent(errors), 2)
+    bias = round(_mean_percent(biases), 2)
 
+    # Grade and bias direction are derived from the reported, rounded
+    # values, so a raw MAPE of 9.996 reported as 10.0 grades as 10.0 and a
+    # raw bias of 1.004 reported as 1.0 is neutral (issue #1961).
     if bias > 1.0:
         bias_direction = "over-forecasting"
     elif bias < -1.0:
@@ -136,8 +174,8 @@ def _compute_accuracy(
         bias_direction = "neutral"
 
     return ForecastAccuracy(
-        mape=round(mape, 2),
-        bias=round(bias, 2),
+        mape=mape,
+        bias=bias,
         bias_direction=bias_direction,
         grade=_grade_mape(mape),
         n_observations=len(actuals),

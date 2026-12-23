@@ -1245,6 +1245,12 @@ class SalesforceConnector(_SecretRedactionMixin):
         """Execute a single Composite SObject Collections upsert batch."""
         from siege_utilities.connectors._protocol import UpsertError
 
+        # object_type and match_field are interpolated into the REST path, so
+        # validate them as identifiers before building it. The SOQL builder
+        # validates on the read path, but this write sink did not (#2228, the
+        # #1699 sub-item b sink; sibling #2227 did the same for Dynamics).
+        _validate_identifier(object_type)
+        _validate_identifier(match_field)
         path = (
             f"/services/data/{API_VERSION}/composite/sobjects"
             f"/{object_type}/{match_field}"

@@ -61,6 +61,15 @@ class Command(BaseCommand):
             action="store_true",
             help="Update existing snapshots instead of skipping",
         )
+        parser.add_argument(
+            "--allow-partial",
+            action="store_true",
+            help=(
+                "Report non-numeric count values as errors but still exit 0 "
+                "when at least one record was created or updated. Without this "
+                "flag, any non-numeric count makes the command exit non-zero."
+            ),
+        )
 
     def handle(self, *args, **options):
         from django.contrib.contenttypes.models import ContentType
@@ -76,6 +85,7 @@ class Command(BaseCommand):
         tables = options["tables"]
         batch_size = options["batch_size"]
         update_existing = options["update"]
+        allow_partial = options.get("allow_partial", False)
 
         # Validate state
         try:
@@ -134,19 +144,18 @@ class Command(BaseCommand):
         created = 0
         updated = 0
         skipped = 0
+        # Non-numeric, non-empty count values that could not be parsed. Empty
+        # and missing counts are NOT errors -- they keep their skip treatment
+        # below. A populated value that fails float() is dropped from the row's
+        # values (as before) but is now surfaced here instead of silently lost
+        # (#1947).
+        errors = []
 
         with transaction.atomic():
             to_create = []
             for _, row in df.iterrows():
                 geoid = str(row[geoid_col])
-                values = {}
-                for col in var_cols:
-                    val = row.get(col)
-                    if val is not None and val != "" and str(val) != "nan":
-                        try:
-                            values[col] = float(val)
-                        except (ValueError, TypeError):
-                            pass
+                values = self._coerce_count_values(geoid, row, var_cols, errors)
 
                 if not values:
                     skipped += 1
@@ -198,7 +207,45 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Created={created}, updated={updated}, skipped={skipped}"
         )
+
+        if errors:
+            self.stdout.write(
+                self.style.ERROR(f"Non-numeric count values: {len(errors)}")
+            )
+            for error in errors[:10]:
+                self.stdout.write(self.style.ERROR(f"  {error}"))
+            if len(errors) > 10:
+                self.stdout.write(
+                    self.style.ERROR(f"  ... and {len(errors) - 10} more")
+                )
+            if not allow_partial or (created + updated) == 0:
+                raise CommandError(
+                    f"PL demographics load found {len(errors)} non-numeric "
+                    f"count value(s); re-run with --allow-partial to accept the "
+                    f"partial load once the data source is corrected."
+                )
+
         self.stdout.write(self.style.SUCCESS("Done."))
+
+    @staticmethod
+    def _coerce_count_values(geoid, row, var_cols, errors):
+        """Coerce a row's PL count columns to floats.
+
+        Empty and missing counts (``None``, ``""``, ``nan``) are skipped
+        silently -- they are an expected part of PL files. A populated value
+        that is not numeric is appended to *errors* (naming the GEOID, column
+        and value) and omitted from the returned dict, instead of being
+        silently dropped (#1947). Returns the ``{column: float}`` mapping.
+        """
+        values = {}
+        for col in var_cols:
+            val = row.get(col)
+            if val is not None and val != "" and str(val) != "nan":
+                try:
+                    values[col] = float(val)
+                except (ValueError, TypeError):
+                    errors.append(f"{geoid} {col}={val!r}: not a numeric count")
+        return values
 
     def _resolve_model(self, geography_level: str):
         """Resolve geography level to Django model."""
