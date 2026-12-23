@@ -80,9 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `HubSpotConnector` now validates the `object_type`, `record_id` and
   association segments it interpolates into REST paths (`create_record`,
   `update_record`, `upsert_records`, `get_associations`, `create_association`,
-  `remove_association`, list/search) via `_validate_record_id` — the one guard
-  that still admits HubSpot custom object-type ids such as `2-12345`. Previously
-  it imported no validator at all (#2408).
+  `remove_association`, list/search) via the new `_validate_path_segment`,
+  which rejects only breakout/navigation characters and so still admits the
+  varied HubSpot id forms (custom object-type ids like `2-12345`, public ids
+  like `Z7q!9xA`). Previously it imported no validator at all (#2408).
 
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses

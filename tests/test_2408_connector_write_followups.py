@@ -60,13 +60,14 @@ def test_dynamics_upsert_falls_back_to_match_value_without_id(monkeypatch):
 # #2408(2) — HubSpot path sinks validate interpolated segments
 # --------------------------------------------------------------------------
 
+# Only values that break out of the path segment or navigate the path. HubSpot
+# ids are otherwise varied (e.g. "Z7q!9xA"), so punctuation like ! ; is allowed.
 BAD_SEGMENTS = [
     "contacts/../../limits",
     "contacts WHERE x",
-    "contacts;DROP",
-    "a b",
     "../describe",
     "id)/associations/x?y=",
+    "..",
     "",
 ]
 
@@ -81,7 +82,7 @@ def _boom(c, monkeypatch):
 def test_hubspot_create_record_rejects_bad_object_type(monkeypatch, bad):
     c = connector("hubspot")
     _boom(c, monkeypatch)
-    with pytest.raises(ValueError, match="record id"):
+    with pytest.raises(ValueError, match="path segment"):
         c.create_record(bad, {"name": "x"})
 
 
@@ -89,7 +90,7 @@ def test_hubspot_create_record_rejects_bad_object_type(monkeypatch, bad):
 def test_hubspot_update_record_rejects_bad_record_id(monkeypatch, bad):
     c = connector("hubspot")
     _boom(c, monkeypatch)
-    with pytest.raises(ValueError, match="record id"):
+    with pytest.raises(ValueError, match="path segment"):
         c.update_record("contacts", bad, {"name": "x"})
 
 
@@ -97,7 +98,7 @@ def test_hubspot_update_record_rejects_bad_record_id(monkeypatch, bad):
 def test_hubspot_create_association_rejects_bad_segment(monkeypatch, bad):
     c = connector("hubspot")
     _boom(c, monkeypatch)
-    with pytest.raises(ValueError, match="record id"):
+    with pytest.raises(ValueError, match="path segment"):
         c.create_association(bad, "1", "companies", "2")
 
 
@@ -108,3 +109,12 @@ def test_hubspot_accepts_custom_object_type_id(monkeypatch):
     monkeypatch.setattr(c, "request", lambda *a, **k: calls.append((a, k)) or {"id": "9"})
     assert c.create_record("2-12345", {"name": "x"}) == "9"
     assert "2-12345" in calls[0][0][1]  # object_type reached the path
+
+
+def test_hubspot_accepts_varied_public_id_with_punctuation(monkeypatch):
+    """A HubSpot public id with '!' (e.g. Z7q!9xA) must reach the request."""
+    c = connector("hubspot")
+    calls = []
+    monkeypatch.setattr(c, "request", lambda *a, **k: calls.append((a, k)) or None)
+    c.create_association("contacts", "Z7q!9xA", "companies", "ordinary")
+    assert any("Z7q!9xA" in a[1] for a, _ in calls)  # id reached the path
