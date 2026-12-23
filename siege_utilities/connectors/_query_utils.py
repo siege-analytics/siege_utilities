@@ -9,6 +9,11 @@ _DOTTED_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9
 # Dynamics GUIDs (hex with hyphens) all match. No path/query/OData-navigation
 # delimiter (``/ ? # ( ) & ; .`` or whitespace) is allowed.
 _RECORD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+# A value breaks out of ONE REST path segment if it contains a slash,
+# backslash, query/fragment marker, or whitespace. Used for providers whose
+# ids are more varied than the strict record-id form (e.g. HubSpot public ids
+# such as ``Z7q!9xA``), where only breakout/navigation must be blocked.
+_PATH_SEGMENT_UNSAFE = re.compile(r"[/\\?#\s]")
 
 
 def _validate_identifier(identifier: str, *, allow_dotted: bool = False) -> str:
@@ -35,3 +40,22 @@ def _validate_record_id(record_id: str) -> str:
     if not isinstance(record_id, str) or _RECORD_ID.fullmatch(record_id) is None:
         raise ValueError(f"Invalid CRM record id: {record_id!r}")
     return record_id
+
+
+def _validate_path_segment(value: str) -> str:
+    """Return a value safe to interpolate into ONE REST path segment, or raise.
+
+    Looser than :func:`_validate_record_id`: it permits provider id characters
+    such as ``!`` (HubSpot public ids like ``Z7q!9xA``) but rejects anything
+    that would break out of the segment or navigate the path — a slash,
+    backslash, query/fragment marker, whitespace, a control character, an empty
+    value, or a ``.`` / ``..`` navigation segment.
+    """
+    if (
+        not isinstance(value, str)
+        or value in ("", ".", "..")
+        or _PATH_SEGMENT_UNSAFE.search(value) is not None
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+    ):
+        raise ValueError(f"Invalid CRM path segment: {value!r}")
+    return value

@@ -24,6 +24,8 @@ from urllib.parse import quote, urlencode
 
 import pandas as pd
 
+from siege_utilities.connectors._query_utils import _validate_path_segment
+
 try:
     import requests
 
@@ -330,6 +332,9 @@ class HubSpotConnector(_SecretRedactionMixin):
     ) -> list[str]:
         """Get associated record IDs."""
         self._ensure_connected()
+        _validate_path_segment(from_type)
+        _validate_path_segment(record_id)
+        _validate_path_segment(to_type)
         path = f"/crm/v3/objects/{from_type}/{record_id}/associations/{to_type}"
         data = self.request("GET", path)
         return [r["id"] for r in data.get("results", [])]
@@ -470,6 +475,11 @@ class HubSpotConnector(_SecretRedactionMixin):
     def create_record(
         self, object_type: str, data: dict[str, Any]
     ) -> str:
+        # object_type/record_id are interpolated into the REST path; validate
+        # as path segments — HubSpot ids are varied (custom object-type ids
+        # like "2-12345", public ids like "Z7q!9xA"), so only breakout and
+        # navigation characters are rejected, not _validate_identifier's set.
+        _validate_path_segment(object_type)
         path = f"/crm/v3/objects/{object_type}"
         resp = self.request("POST", path, json_body={"properties": data})
         record_id = resp.get("id", "")
@@ -481,6 +491,8 @@ class HubSpotConnector(_SecretRedactionMixin):
     def update_record(
         self, object_type: str, record_id: str, data: dict[str, Any]
     ) -> bool:
+        _validate_path_segment(object_type)
+        _validate_path_segment(record_id)
         path = f"/crm/v3/objects/{object_type}/{record_id}"
         self.request("PATCH", path, json_body={"properties": data})
         self._log.info("Updated %s record: %s", object_type, self._redact_field(record_id))
@@ -523,6 +535,7 @@ class HubSpotConnector(_SecretRedactionMixin):
         """
         from siege_utilities.connectors._protocol import UpsertError
 
+        _validate_path_segment(object_type)
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame", object_type)
             return UpsertResult(success_count=0, failure_count=0, redact=self._redact_field)
@@ -627,6 +640,8 @@ class HubSpotConnector(_SecretRedactionMixin):
         association_type: str | None = None,
     ) -> None:
         """Create an association between two records."""
+        for _seg in (from_type, from_id, to_type, to_id):
+            _validate_path_segment(_seg)
         path = f"/crm/v3/objects/{from_type}/{from_id}/associations/{to_type}/{to_id}"
         body: list[dict[str, Any]] = []
         if association_type:
@@ -645,6 +660,8 @@ class HubSpotConnector(_SecretRedactionMixin):
         to_id: str,
     ) -> None:
         """Remove an association between two records."""
+        for _seg in (from_type, from_id, to_type, to_id):
+            _validate_path_segment(_seg)
         path = f"/crm/v3/objects/{from_type}/{from_id}/associations/{to_type}/{to_id}"
         self.request("DELETE", path)
         self._log.info("Removed association %s/%s -> %s/%s", from_type, self._redact_field(from_id), to_type, self._redact_field(to_id))
@@ -669,6 +686,7 @@ class HubSpotConnector(_SecretRedactionMixin):
         limit: int | None,
     ) -> pd.DataFrame:
         """List objects via the CRM v3 list endpoint with cursor pagination."""
+        _validate_path_segment(object_type)
         if limit == 0:
             return self._records_to_dataframe([], properties)
         all_records: list[dict[str, Any]] = []
@@ -710,6 +728,7 @@ class HubSpotConnector(_SecretRedactionMixin):
         limit: int | None,
     ) -> pd.DataFrame:
         """Search objects, raising if pagination crosses the 10,000-result cap."""
+        _validate_path_segment(object_type)
         if limit == 0:
             return self._records_to_dataframe([], properties)
         filter_groups = []
