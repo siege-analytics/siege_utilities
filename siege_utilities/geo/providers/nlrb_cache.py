@@ -49,6 +49,11 @@ def _result_to_dict(result: NLRBFetchResult) -> dict:
     return {
         "source": result.source,
         "fetched_at": datetime.now().isoformat(),
+        # Persist errors so a partial result round-trips as success == False.
+        # Without this, a cached partial (e.g. one source 503'd) came back with
+        # errors == [] and success == True — served as complete for the TTL
+        # (#1610). success is derived from errors on NLRBFetchResult.
+        "errors": list(result.errors),
         "cases": [
             {
                 "case_number": c.case_number,
@@ -146,6 +151,7 @@ def _dict_to_result(data: dict) -> NLRBFetchResult:
         elections=elections,
         ulp_charges=ulp_charges,
         source=data.get("source", "cache"),
+        errors=list(data.get("errors", [])),
     )
 
 
@@ -262,7 +268,12 @@ class NLRBLoader:
             self._client = NLRBDataClient()
 
         result = self._client.fetch_all()
-        if result.success or result.total_records > 0:
+        # Only cache a fully-successful result. A partial (some records but one
+        # source errored) must not be pinned for the 30-day TTL and re-served
+        # as if complete — the caller should get a fresh attempt next time
+        # (#1610). errors also round-trip now, so even a cached result reports
+        # its true success.
+        if result.success:
             self._cache.put(key, result)
 
         return result
