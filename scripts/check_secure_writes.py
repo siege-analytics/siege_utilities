@@ -2,7 +2,7 @@
 """Reject unsafe credential writes, write-then-chmod, and fixed /tmp paths.
 
 Scan library Python sources. A credential scope contains a dict key, dict()
-keyword, or subscript matching token|secret|password|api_key|private_key|refresh.
+keyword, or subscript matching token|secret|password|api_key|private_key|refresh_token.
 Known persistence entry points are also protected when their payload comes from
 another function or model. Each direct sink is checked independently: calling
 secure_write_text elsewhere in the function does not exempt an unsafe write.
@@ -22,7 +22,11 @@ from pathlib import Path
 import re
 
 
-SECRET = re.compile(r"token|secret|password|api_key|private_key|refresh", re.I)
+# ``refresh`` matches only in an OAuth refresh-token context: the bare
+# substring over-matched benign identifiers (refresh_complete, refresh_failed,
+# refresh_interval, last_refresh) and spuriously flagged ordinary writes as
+# credential writes (#2285). A real refresh token still matches via ``token``.
+SECRET = re.compile(r"token|secret|password|api_key|private_key|refresh[_-]?token", re.I)
 PERSISTENCE = {
     "save_facebook_account_profile", "save_instagram_account_profile",
     "save_x_account_profile", "save_ga_account_profile", "_save_credentials",
