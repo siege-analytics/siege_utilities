@@ -4,6 +4,11 @@ import re
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _DOTTED_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
+# Provider record ids are opaque but must be safe to interpolate into a REST
+# path segment: Salesforce 15/18-char alphanumeric ids, Zoho numeric ids and
+# Dynamics GUIDs (hex with hyphens) all match. No path/query/OData-navigation
+# delimiter (``/ ? # ( ) & ; .`` or whitespace) is allowed.
+_RECORD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
 def _validate_identifier(identifier: str, *, allow_dotted: bool = False) -> str:
@@ -18,3 +23,15 @@ def _validate_identifier(identifier: str, *, allow_dotted: bool = False) -> str:
     if not isinstance(identifier, str) or pattern.fullmatch(identifier) is None:
         raise ValueError(f"Invalid CRM identifier: {identifier!r}")
     return identifier
+
+
+def _validate_record_id(record_id: str) -> str:
+    """Return a record id safe to interpolate into a REST path, or raise.
+
+    Unlike :func:`_validate_identifier`, a record id may start with a digit and
+    contain hyphens (GUIDs), but any path, query or OData-navigation delimiter
+    breaks it out of its path segment and is rejected before the path is built.
+    """
+    if not isinstance(record_id, str) or _RECORD_ID.fullmatch(record_id) is None:
+        raise ValueError(f"Invalid CRM record id: {record_id!r}")
+    return record_id

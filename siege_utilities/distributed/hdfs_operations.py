@@ -256,6 +256,11 @@ class AbstractHDFSOperations:
         dependency_paths: Optional[List[str]]=None):
         """Main setup function with proper verification.
 
+        ``dependency_paths`` is accepted for forward compatibility but not
+        yet implemented — when provided it only logs a warning; dependencies
+        must be pre-installed on the workers. The third tuple element is
+        therefore always ``None``.
+
         Returns:
             Tuple of (spark_session, data_url, None).
 
@@ -314,12 +319,13 @@ def setup_distributed_environment(config, data_path: Optional[str]=None,
         :class:`AbstractHDFSOperations`).
     data_path : str, optional
         Local path to a data payload that should be staged onto HDFS
-        before the Spark session starts. When ``None``, no staging
-        happens.
+        before the Spark session starts. When ``None``, the config's
+        ``data_path`` is used.
     dependency_paths : list of str, optional
-        Additional local paths (e.g. Python source directories) to zip
-        and stage as PySpark dependencies. When ``None``, only the
-        library's own default dependency bundle is staged.
+        Accepted for forward compatibility but **not yet implemented**:
+        distributed dependency staging is a no-op and dependencies must
+        be pre-installed on the workers. When provided, a warning is
+        logged and the paths are otherwise ignored.
 
     Returns
     -------
@@ -327,8 +333,10 @@ def setup_distributed_environment(config, data_path: Optional[str]=None,
         ``(spark_session, staged_data_url, dependency_zip_url)`` —
         matching the tuple returned by
         :meth:`AbstractHDFSOperations.setup_distributed_environment`.
-        Both URLs are ``None`` when their corresponding argument was
-        omitted.
+        ``staged_data_url`` is the HDFS path when HDFS is available, or a
+        ``file://`` URL for the local fallback. ``dependency_zip_url`` is
+        **always ``None``** because dependency staging is not implemented
+        (see ``dependency_paths``).
     """
     hdfs_ops = AbstractHDFSOperations(config)
     return hdfs_ops.setup_distributed_environment(data_path, dependency_paths)

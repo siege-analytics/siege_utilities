@@ -489,6 +489,9 @@ class ZohoConnector(_SecretRedactionMixin):
     def create_record(
         self, object_type: str, data: dict[str, Any]
     ) -> str:
+        # object_type is interpolated into the REST path; validate it before
+        # building the path, as the COQL read builder validates its module.
+        _validate_identifier(object_type)
         path = f"/crm/{API_VERSION}/{object_type}"
         resp = self.request("POST", path, json_body={"data": [data]})
         results = resp.get("data", [])
@@ -506,6 +509,9 @@ class ZohoConnector(_SecretRedactionMixin):
     def update_record(
         self, object_type: str, record_id: str, data: dict[str, Any]
     ) -> bool:
+        # object_type is interpolated into the REST path; validate it before
+        # building the path, as the COQL read builder validates its module.
+        _validate_identifier(object_type)
         data["id"] = record_id
         path = f"/crm/{API_VERSION}/{object_type}"
         resp = self.request("PUT", path, json_body={"data": [data]})
@@ -556,6 +562,10 @@ class ZohoConnector(_SecretRedactionMixin):
                 the returned :class:`UpsertResult`.
         """
         from siege_utilities.connectors._protocol import UpsertError
+
+        # object_type is interpolated into the REST path; validate it before
+        # building the path, as the COQL read builder validates its module.
+        _validate_identifier(object_type)
 
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame", object_type)

@@ -44,6 +44,7 @@ from typing import Any, BinaryIO, Dict, List, Optional, Union
 from urllib.parse import urlparse
 
 from siege_utilities.core._http import redact_url_secrets
+from siege_utilities.files.paths import _safe_extractall
 
 try:
     import pandas as pd
@@ -774,7 +775,7 @@ class RDHClient:
         extract_dir.mkdir(parents=True, exist_ok=True)
 
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(extract_dir)
+            _safe_extractall(zf, extract_dir)
 
         log_info(redact_url_secrets(f"RDH: Extracted to {extract_dir}"))
         return extract_dir

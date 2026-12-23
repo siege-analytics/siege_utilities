@@ -158,6 +158,14 @@ class HealthScorer:
                     f"Score for {name!r} must be in [0, 100], got {value}"
                 )
 
+        # previous_score feeds the trend; validate it like the dimension
+        # scores (this idiom also rejects NaN and inf, whose comparisons are
+        # False) so garbage can't flow into the trend direction (#2406).
+        if previous_score is not None and not (0 <= previous_score <= 100):
+            raise ValueError(
+                f"previous_score must be in [0, 100], got {previous_score}"
+            )
+
         composite = sum(
             scores[d.name] * d.weight / 100.0 for d in self._dimensions
         )
@@ -172,7 +180,12 @@ class HealthScorer:
         trend = None
         trend_direction = None
         if previous_score is not None:
-            trend = composite - previous_score
+            # Derive the trend and its direction from the REPORTED (rounded)
+            # composite and the rounded trend, so the direction can never
+            # contradict the displayed current score or the displayed trend
+            # value — e.g. a reported 70.0 vs a previous 70.0 is "stable", not
+            # "improving" off a sub-0.01 raw difference (#2406).
+            trend = round(reported_composite - previous_score, 2)
             if trend > 0:
                 trend_direction = "improving"
             elif trend < 0:
@@ -188,7 +201,7 @@ class HealthScorer:
             tier=tier,
             dimension_scores=dimension_scores,
             segment=segment,
-            trend=round(trend, 2) if trend is not None else None,
+            trend=trend,
             trend_direction=trend_direction,
         )
 
