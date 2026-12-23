@@ -50,6 +50,20 @@ def test_identical_ulp_within_one_source_both_kept():
     assert len(merged.ulp_charges) == 2  # never dedupe within one source
 
 
+def test_cross_source_distinct_ulps_sharing_prefix_both_kept():
+    # Isolates the key-precision fix: two DISTINCT charges that share their
+    # first 50 chars, one per source. A truncated key would collapse them
+    # across sources to one; the full-allegation key keeps both.
+    hi = NLRBFetchResult(source="labordata", ulp_charges=[
+        ULPRecord("05-CA-1", allegation=_PREFIX + " variant A", source="labordata"),
+    ])
+    lo = NLRBFetchResult(source="datagov", ulp_charges=[
+        ULPRecord("05-CA-1", allegation=_PREFIX + " variant B", source="datagov"),
+    ])
+    merged = _client()._reconcile([hi, lo])
+    assert len(merged.ulp_charges) == 2
+
+
 def test_cross_source_duplicate_ulp_deduped_prefers_priority():
     hi = NLRBFetchResult(source="labordata",
                          ulp_charges=[ULPRecord("05-CA-1", allegation="X", source="labordata")])
