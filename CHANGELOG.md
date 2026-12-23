@@ -164,6 +164,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (PEP 562 `__getattr__`), and the pure helpers register with no deps; the
   Spark/pandas bridges and SDK features stay gated behind their extras.
 
+### Changed
+
+- The dual-source Census `Protocol` is renamed from `CensusDataSource` to
+  `CensusSourceProtocol` to disambiguate it from the unrelated TIGER boundary
+  downloader `siege_utilities.geo.spatial_data.CensusDataSource` (#1423). The
+  old name remains as a deprecation alias (in `geo.census.dual_source` and
+  `geo.census._dual_source_types`) for one minor release; prefer
+  `CensusSourceProtocol`.
+
+### Deprecated
+
+- The module-move deprecation shims that were mis-labelled "removed in v4.0.0"
+  (the release they still shipped in) now state a real future deadline,
+  **v10.0.0**, and keep emitting their `DeprecationWarning`: the
+  `siege_utilities.data.*`, `siege_utilities.geo.boundary_providers`,
+  `geo.census_geocoder`, `geo.nces_download`, `databricks.unity_catalog` and
+  `reporting.analytics.analytics_reports` shims (#1423). Update imports to the
+  new module locations before v10.0.0.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0

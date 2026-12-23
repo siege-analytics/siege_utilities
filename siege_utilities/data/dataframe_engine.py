@@ -2,14 +2,14 @@
 
 The multi-engine DataFrame abstraction moved to ``siege_utilities.engines``
 (engines are an execution concern, not a data-domain one). Update your imports;
-this shim will be removed in v4.0.0.
+this shim will be removed in v10.0.0.
 """
 import warnings as _warnings
 
 _warnings.warn(
     "siege_utilities.data.dataframe_engine has moved to "
     "siege_utilities.engines.dataframe_engine. Update your imports; "
-    "this shim will be removed in v4.0.0.",
+    "this shim will be removed in v10.0.0.",
     DeprecationWarning,
     stacklevel=2,
 )

@@ -35,7 +35,8 @@ from .variable_registry import (
 
 __all__ = [
     "Provenance",
-    "CensusDataSource",
+    "CensusSourceProtocol",
+    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
     "ApiSource",
     "BulkFileSource",
     "api_to_summary_variable",
@@ -92,13 +93,15 @@ def summary_to_api_variable(variable: str) -> str:
     return f"{table}_{line}{measure}"
 
 
-# Provenance, the CensusDataSource Protocol and AlternationPolicy are the
-# dependency-free contract objects of the dual-source client; they live in
-# the leaf ``_dual_source_types`` (#2295) so they import without pandas/numpy.
-# Re-exported here unchanged.
+# Provenance, the CensusSourceProtocol source Protocol and AlternationPolicy
+# are the dependency-free contract objects of the dual-source client; they live
+# in the leaf ``_dual_source_types`` (#2295) so they import without
+# pandas/numpy. Re-exported here unchanged. ``CensusDataSource`` is the
+# deprecated alias of ``CensusSourceProtocol`` (#1423).
 from ._dual_source_types import (  # noqa: F401  (re-export)
     AlternationPolicy,
     CensusDataSource,
+    CensusSourceProtocol,
     Provenance,
 )
 
@@ -526,8 +529,8 @@ class DualSourceCensusClient:
 
     def __init__(
         self,
-        primary: CensusDataSource,
-        secondary: CensusDataSource,
+        primary: CensusSourceProtocol,
+        secondary: CensusSourceProtocol,
         policy: AlternationPolicy | None = None,
     ) -> None:
         self.primary = primary
