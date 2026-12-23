@@ -102,12 +102,16 @@ def test_native_dynamics_http_error_does_not_expose_unknown_upstream_credentials
     assert SECRET not in str(caught.value) + repr(caught.value) + caplog.text
 
 
-# Bare (unwrapped) forms are the pre-existing gaps tracked by #1987; this pins
-# that PR C does not claim to fix them. Update it when #1987 lands.
+# Bare (unwrapped) forms were the pre-existing gaps tracked by #1987 (plain URL
+# userinfo and a percent-encoded nested OAuth ``code``). #1987 closes them, so
+# the synthetic credential must now be gone from the bare form too, not only
+# when it is wrapped in a preserved field.
 @pytest.mark.parametrize('shape', ['userinfo', 'nested-encoded-code'])
-def test_bare_disclosed_gaps_are_not_silently_claimed_fixed(shape):
+def test_bare_disclosed_gaps_are_redacted(shape):
     text = credential_url(shape)
-    assert redact_secrets(text) == text
+    redacted = redact_secrets(text)
+    assert SECRET not in redacted
+    assert '[REDACTED]' in redacted
 
 
 @pytest.mark.parametrize('field', ['code', 'key'])
