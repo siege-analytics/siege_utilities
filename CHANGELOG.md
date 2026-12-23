@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
+  validates `object_type` and `match_field` with the shared
+  `_validate_identifier` before interpolating them into the REST path
+  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
+  SOQL builder validated identifiers on the read path, but this write sink did
+  not, so a crafted value could break out of the path segment. Validation now
+  happens before any request is issued (#2228, the #1699 sub-item b sink;
+  sibling #2227 did the same for Dynamics).
+
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
   free-form SQL fragment (allowlist posture), not just the structural
   DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
