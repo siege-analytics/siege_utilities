@@ -7,7 +7,6 @@ the table cannot drift back to phantom entries.
 """
 
 import re
-import sys
 import tomllib
 from pathlib import Path
 
