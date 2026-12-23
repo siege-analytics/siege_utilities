@@ -7,7 +7,6 @@ chi_square_flag: wraps data.cross_tabulation.chi_square_test.
 
 from __future__ import annotations
 
-import string
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -42,6 +41,22 @@ from siege_utilities.survey._errors import SignificanceError  # noqa: F401  (re-
 _FALLBACK_Z_CRIT = {0.05: 1.96, 0.01: 2.576, 0.10: 1.645}
 
 
+def _column_label(index: int) -> str:
+    """Spreadsheet-style column label for a 0-based index: A..Z, AA, AB, ....
+
+    Identical to ``string.ascii_uppercase[index]`` for the first 26 columns;
+    beyond that it continues with two-letter labels instead of raising
+    ``IndexError`` (a banner with 27+ break columns previously crashed the
+    whole significance pass).
+    """
+    label = ""
+    index += 1
+    while index > 0:
+        index, rem = divmod(index - 1, 26)
+        label = chr(ord("A") + rem) + label
+    return label
+
+
 def column_proportion_test(chain: "Chain", alpha: float = 0.05) -> "Chain":
     """Add significance markers (letters A/B/C…) to Chain Views.
 
@@ -61,8 +76,7 @@ def column_proportion_test(chain: "Chain", alpha: float = 0.05) -> "Chain":
     if n_cols < 2:
         return chain
 
-    letters = list(string.ascii_uppercase)
-    col_labels = {key: letters[i] for i, key in enumerate(keys)}
+    col_labels = {key: _column_label(i) for i, key in enumerate(keys)}
 
     # Collect per-column proportions and effective sample sizes.
     col_data: dict[str, dict] = {}

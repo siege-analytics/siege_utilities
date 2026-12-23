@@ -213,7 +213,15 @@ def s2_index_points(
         if col not in df.columns:
             raise ValueError(f"Column '{col}' not found in DataFrame")
 
+    from siege_utilities.geo._geographic_crs import _check_coordinate
+
     def _one(lat, lon) -> object:
+        # Validate the coordinate range like the polygon/GeoSeries entry
+        # points do; without this an out-of-range or transposed lat/lon is
+        # accepted and silently mislocated into a valid-looking wrong cell
+        # (#2407).
+        _check_coordinate(lon, 180, "longitude", "s2_index_points")
+        _check_coordinate(lat, 90, "latitude", "s2_index_points")
         ll = _s2.LatLng.from_degrees(lat, lon)
         cell = _s2.CellId.from_lat_lng(ll).parent(level)
         if as_token:

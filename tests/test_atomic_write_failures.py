@@ -258,21 +258,24 @@ def test_nces_extraction_is_published_only_when_complete(tmp_path, monkeypatch, 
     final = tmp_path / "schools_2023"
     if existing_empty:
         final.mkdir()
-    real_extractall = zipfile.ZipFile.extractall
+    # nces_download extracts through files.paths._safe_extractall (#1583), not
+    # ZipFile.extractall directly; patch the name bound in the module.
+    import siege_utilities.geo.providers.nces_download as nces_mod
+    real_safe_extractall = nces_mod._safe_extractall
 
-    def interrupted_extract(self, path, *args, **kwargs):
-        assert Path(path).parent == final.parent
+    def interrupted_extract(zip_ref, dest, *args, **kwargs):
+        assert Path(dest).parent == final.parent
         assert not final.exists() or not any(final.iterdir())
-        (Path(path) / "schools.csv").write_text("id\n1\n")
+        (Path(dest) / "schools.csv").write_text("id\n1\n")
         raise OSError(errno.ENOSPC, "disk full")
 
-    monkeypatch.setattr(zipfile.ZipFile, "extractall", interrupted_extract)
+    monkeypatch.setattr(nces_mod, "_safe_extractall", interrupted_extract)
     with pytest.raises(OSError):
         downloader._download_and_extract("https://example.test/schools.zip", "schools", 2023)
     assert not final.exists() or not any(final.iterdir())
     assert not list(tmp_path.glob("nces_extract_*"))
 
-    monkeypatch.setattr(zipfile.ZipFile, "extractall", real_extractall)
+    monkeypatch.setattr(nces_mod, "_safe_extractall", real_safe_extractall)
     assert downloader._download_and_extract("https://example.test/schools.zip", "schools", 2023) == final
     assert (final / "schools.csv").read_text() == "id\n1\n2\n"
     assert len(calls) == 2
