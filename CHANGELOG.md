@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- CRM single-record write sinks now validate the identifiers they interpolate
+  into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
+  `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
+  `object_type` and `record_id` into the request path unvalidated, while the
+  bulk upsert sinks were hardened (#2227, #2228). A value carrying a path,
+  query or OData-navigation delimiter could retarget the request; these sinks
+  now call `_validate_identifier(object_type)` and the new
+  `_validate_record_id(record_id)` before building the path (#2386).
+
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
   `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
