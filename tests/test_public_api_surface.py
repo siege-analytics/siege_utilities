@@ -111,12 +111,25 @@ class TestBatch1Promotions:
     @pytest.mark.parametrize("name", BATCH_1)
     def test_batch_1_symbol_resolves_to_geo_spatial_data(self, name):
         obj = getattr(siege_utilities, name)
-        # Every batch-1 symbol must resolve to geo.spatial_data (hostile
-        # review F1: prevents future promotion batches from silently
-        # rebinding to a colliding sibling def in a different module).
-        assert obj.__module__ == "siege_utilities.geo.spatial_data", (
-            f"{name!r} resolves to {obj.__module__!r}, expected "
-            "'siege_utilities.geo.spatial_data' — cross-module collision"
+        # The pure state/FIPS normalizers moved to the dependency-free leaf
+        # ``geo/_fips_normalize.py`` (#1616) so they import without geopandas;
+        # they are re-exported from spatial_data but their canonical home (and
+        # ``__module__``) is now the leaf. Everything else in batch 1 must still
+        # resolve to geo.spatial_data (hostile review F1: prevents future
+        # promotion batches from silently rebinding to a colliding sibling def
+        # in a different module).
+        GEO_NORMALIZE_LEAF = {
+            "normalize_fips_code", "normalize_state_abbreviation",
+            "normalize_state_input", "normalize_state_name",
+        }
+        expected = (
+            "siege_utilities.geo._fips_normalize"
+            if name in GEO_NORMALIZE_LEAF
+            else "siege_utilities.geo.spatial_data"
+        )
+        assert obj.__module__ == expected, (
+            f"{name!r} resolves to {obj.__module__!r}, expected {expected!r} "
+            "— cross-module collision"
         )
 
 

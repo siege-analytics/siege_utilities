@@ -148,20 +148,38 @@
     {
       "name": "CENSUS_SAMPLES",
       "baseline": "8.0.0",
-      "before": { "runtime": "(*args, **kwargs)", "static": "constant[List]" },
-      "after": { "runtime": null, "static": "constant[List]" }
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "constant[List]"
+      },
+      "after": {
+        "runtime": null,
+        "static": "constant[List]"
+      }
     },
     {
       "name": "SAMPLE_DATASETS",
       "baseline": "8.0.0",
-      "before": { "runtime": "(*args, **kwargs)", "static": "constant[Dict]" },
-      "after": { "runtime": null, "static": "constant[Dict]" }
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "constant[Dict]"
+      },
+      "after": {
+        "runtime": null,
+        "static": "constant[Dict]"
+      }
     },
     {
       "name": "SYNTHETIC_SAMPLES",
       "baseline": "8.0.0",
-      "before": { "runtime": "(*args, **kwargs)", "static": "constant[List]" },
-      "after": { "runtime": null, "static": "constant[List]" }
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "constant[List]"
+      },
+      "after": {
+        "runtime": null,
+        "static": "constant[List]"
+      }
     },
     {
       "name": "build_databricks_run_url",
@@ -329,6 +347,54 @@
       "after": {
         "runtime": "(scope: str, key: str, dbutils: Optional[Any] = None) -> bool",
         "static": "(scope: str, key: str, dbutils: Optional[Any]=None) -> bool"
+      }
+    },
+    {
+      "name": "normalize_fips_code",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(fips: Union[str, int]) -> str"
+      },
+      "after": {
+        "runtime": "(fips: 'Union[str, int]') -> 'str'",
+        "static": "(fips: Union[str, int]) -> str"
+      }
+    },
+    {
+      "name": "normalize_state_abbreviation",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(abbrev: str) -> str"
+      },
+      "after": {
+        "runtime": "(abbrev: 'str') -> 'str'",
+        "static": "(abbrev: str) -> str"
+      }
+    },
+    {
+      "name": "normalize_state_input",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(raw_input: str) -> str"
+      },
+      "after": {
+        "runtime": "(raw_input: 'str') -> 'str'",
+        "static": "(raw_input: str) -> str"
+      }
+    },
+    {
+      "name": "normalize_state_name",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(name: str) -> str"
+      },
+      "after": {
+        "runtime": "(name: 'str') -> 'str'",
+        "static": "(name: str) -> str"
       }
     }
   ],

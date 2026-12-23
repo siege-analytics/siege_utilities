@@ -310,6 +310,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reporting.analytics.analytics_reports` shims (#1423). Update imports to the
   new module locations before v10.0.0.
 
+- The pure state/FIPS input normalizers `normalize_state_input`,
+  `normalize_state_name`, `normalize_state_abbreviation` and
+  `normalize_fips_code` now import and work on a no-extras install (#1616).
+  They are pure string helpers but lived in `geo/spatial_data.py` (which imports
+  geopandas at module top), so a core install got a dependency stub
+  (`normalize_fips_code(6)` raised `ImportError` naming geopandas). They now
+  live in the dependency-free leaf `siege_utilities/geo/_fips_normalize.py`
+  (re-exported from `spatial_data` unchanged) and register with no deps. The
+  state *lookup* helpers (`validate_state_fips`, `get_state_abbreviation`, …)
+  delegate to the Census source and correctly stay gated behind `[geo]`.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0
