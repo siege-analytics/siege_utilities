@@ -58,6 +58,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `core._http.redact_secrets` now masks two URL credential shapes it previously
+  echoed verbatim: plain (unencoded) URL userinfo
+  (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
+  (`...%3Fcode%3D<value>`, at every nesting depth). The userinfo pattern was
+  applied only inside percent-encoded layers, and the decoded query-layer scan
+  did not treat `code` as a credential name even though the top-level `?code=`
+  form already did. A connector error or log line echoing such a URL no longer
+  leaks the password or authorization code. Ordinary non-URL `code`/`key`
+  fields are unaffected (#1987).
+
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
   free-form SQL fragment (allowlist posture), not just the structural
   DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
