@@ -232,6 +232,7 @@ class SiegeVAN:
     def update_record(
         self, object_type: str, record_id: str, data: dict[str, Any]
     ) -> None:
+        # VAN write surface not yet wrapped; see #1148 Phase 3 fan-out.
         raise NotImplementedError(
             "SiegeVAN.update_record: VAN write surface not yet wrapped. "
             "See #1148 Phase 3 fan-out. Use self._van directly for now."

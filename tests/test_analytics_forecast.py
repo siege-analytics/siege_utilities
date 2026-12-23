@@ -151,3 +151,93 @@ class TestForecastAnalyzer:
         )
         report = analyzer.analyze()
         assert report.trend_direction is None
+
+
+class TestOverflowSafeMean:
+    """Issue #1960: finite inputs must not overflow the intermediate sum."""
+
+    def test_mape_finite_when_sum_overflows_but_mean_representable(self):
+        # 200 errors of 1.5e306: naive sum = 3e308 overflows to inf, but
+        # the mean (1.5e306) and mean*100 (1.5e308) are both representable.
+        # actual=1.0, forecast=1.5e306 -> error = 1.5e306.
+        actuals = [1.0] * 200
+        forecasts = [1.5e306] * 200
+        acc = _compute_accuracy(actuals, forecasts)
+        import math
+
+        # The defining behaviour: the result is finite (develop reports inf
+        # because sum(errors) overflows). The value is the mean (1.5e306)
+        # times 100; assert to within a few ULPs since the final ``* 100``
+        # rounds, rather than pinning an exact rounding path.
+        assert math.isfinite(acc.mape)
+        assert acc.mape == pytest.approx(1.5e308, rel=1e-12)
+        # bias = (f - a)/|a| = 1.5e306 too.
+        assert math.isfinite(acc.bias)
+        assert acc.bias == pytest.approx(1.5e308, rel=1e-12)
+
+    def test_mape_inf_when_mean_times_100_unrepresentable(self):
+        # mean = 1.8e306 -> *100 = 1.8e308 exceeds the largest float, so
+        # the result is honestly non-finite (documented boundary).
+        actuals = [1.0] * 10
+        forecasts = [1.8e306] * 10
+        acc = _compute_accuracy(actuals, forecasts)
+        assert acc.mape == float("inf")
+        assert acc.grade == "Insufficient data"
+
+    def test_ordinary_inputs_bit_identical(self):
+        # Power-of-two scaling is exact, so ordinary results are unchanged.
+        actuals = [100.0, 200.0, 150.0, 300.0]
+        forecasts = [110.0, 180.0, 160.0, 270.0]
+        errors = [abs(a - f) / abs(a) for a, f in zip(actuals, forecasts)]
+        expected_mape = round(sum(errors) / len(errors) * 100, 2)
+        acc = _compute_accuracy(actuals, forecasts)
+        assert acc.mape == expected_mape
+
+
+class TestFloat16Rounding:
+    """Issue #1961: float16 rounding and rounded-value grading."""
+
+    def test_float16_mape_700_not_inf(self):
+        import numpy as np
+
+        # A single float16 observation with a 700% error: round() in
+        # float16 space overflows past 65504 to inf; in float space it is
+        # reported as 700.0.
+        actuals = [np.float16(1.0)]
+        forecasts = [np.float16(8.0)]  # |1-8|/1 = 7.0 -> 700%
+        acc = _compute_accuracy(actuals, forecasts)
+        assert acc.mape == 700.0
+
+    def test_float16_trend_matches_float64(self):
+        import numpy as np
+
+        # Periods with MAPEs 700, 10, 20, 30 percent. If the 700% period
+        # overflows to inf it is dropped and the direction flips.
+        def analyzer(cast):
+            return ForecastAnalyzer(
+                actuals=[cast(1.0), cast(1.0), cast(1.0), cast(1.0)],
+                forecasts=[cast(8.0), cast(1.1), cast(1.2), cast(1.3)],
+                periods=["Q1", "Q2", "Q3", "Q4"],
+            )
+
+        f16 = analyzer(np.float16).analyze().trend_direction
+        f64 = analyzer(float).analyze().trend_direction
+        assert f16 == f64
+
+
+class TestRoundedGrading:
+    """Issue #1961: grade and bias direction use the reported value."""
+
+    def test_grade_from_rounded_mape_at_boundary(self):
+        # Raw MAPE 9.996 rounds to 10.0 and must grade as 10.0 ("Good"),
+        # not as the sub-10 "Excellent".
+        acc = _compute_accuracy([100000.0], [90004.0])  # 9996/100000 = 9.996%
+        assert acc.mape == 10.0
+        assert acc.grade == "Good"
+
+    def test_bias_direction_from_rounded_value_at_boundary(self):
+        # Raw bias 1.004 rounds to 1.0, which is not > 1.0, so the
+        # direction is neutral rather than over-forecasting.
+        acc = _compute_accuracy([100000.0], [101004.0])  # +1.004%
+        assert acc.bias == 1.0
+        assert acc.bias_direction == "neutral"
