@@ -78,7 +78,14 @@ def _infer_native_spatial_support(runtime_version: Optional[str]) -> bool:
 
 
 def _detect_sedona_available() -> bool:
-    """Best-effort Sedona availability detection via import."""
+    """Best-effort Sedona availability detection via import.
+
+    ADVISORY ONLY: a ``True`` result means the ``sedona`` Python package
+    imports, NOT that ``SedonaRegistrator.registerAll`` / ``SedonaContext``
+    has run on a live SparkSession. Callers that go on to execute ``ST_*``
+    SQL must still ensure registration themselves; do not treat this flag as
+    proof the JVM functions are reachable (#2407).
+    """
     try:
         import sedona  # type: ignore  # noqa: F401
 
