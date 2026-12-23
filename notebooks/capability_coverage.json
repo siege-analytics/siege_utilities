@@ -19,6 +19,7 @@
         "analytics/01_connectors.ipynb",
         "analytics/02_ga_end_to_end.ipynb",
         "analytics/03_social_media_analytics.ipynb",
+        "analytics/06_forecast_accuracy.ipynb",
         "acceptance/release_seams.ipynb"
       ]
     },
@@ -80,9 +81,10 @@
       "rationale": "Development architecture helpers are maintainer-facing and covered by tests/docs rather than end-user notebooks."
     },
     "distributed": {
-      "status": "docs_tests",
-      "notebooks": [],
-      "rationale": "Distributed Spark/HDFS helpers are not directly exercised by the current governed Spark notebook, which demonstrates the engines SparkEngine surface only. Keep this explicit until a Spark-tier notebook safely exercises siege_utilities.distributed helpers such as column-name sanitization, row counts, or HDFS configuration with fixtures."
+      "status": "demonstrated",
+      "notebooks": [
+        "distributed/01_hdfs_operations.ipynb"
+      ]
     },
     "economic": {
       "status": "demonstrated",
@@ -200,9 +202,10 @@
       "rationale": "Testing helpers support maintainers and CI; they are intentionally exercised by tests rather than notebooks."
     },
     "trino": {
-      "status": "docs_tests",
-      "notebooks": [],
-      "rationale": "Trino federation is not currently a governed notebook surface; keep explicit until a live or fixture-backed federation notebook is added."
+      "status": "demonstrated",
+      "notebooks": [
+        "trino/01_federation_views.ipynb"
+      ]
     }
   }
 }
