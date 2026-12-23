@@ -26,6 +26,7 @@ import pandas as pd
 import requests
 
 from siege_utilities.files.operations import atomic_write_path
+from siege_utilities.files.paths import _stream_zip_member
 
 
 logger = logging.getLogger(__name__)
@@ -151,8 +152,8 @@ class NCESFiles:
             if not csv_name:
                 raise ValueError(f"No CSV/TXT inside {url}")
             with atomic_write_path(csv_path) as tmp:
-                with zf.open(csv_name) as src, open(tmp, "wb") as dst:
-                    dst.write(src.read())
+                with open(tmp, "wb") as dst:
+                    _stream_zip_member(zf, csv_name, dst)
         return csv_path
 
     # ── District-level CCD loaders ────────────────────────────────────

@@ -90,24 +90,6 @@
     "reason": "Paths are passed by Command._export_type from TemporaryDirectory, and uploads start only after _write_exports returns. Interprocedural temporary-path provenance is not inferred by this guard; existing staging stays unchanged."
   },
   {
-    "scope": "NCESDownloader._download_and_extract",
-    "rule": "extractall",
-    "sha256": "2e89e6e68f9e0563ea94f65ba3bfa567061568b7203aa6581cf9019f1a8b7d7e",
-    "call": "zf.extractall(staging)",
-    "file": "geo/providers/nces_download.py",
-    "count": 1,
-    "reason": "Reviewed NCES extraction uses a UUID sibling staging directory, publishes it with os.replace only after complete extraction, and removes it on failure. Dynamic sibling-directory provenance is not inferred by the scanner."
-  },
-  {
-    "scope": "RDHClient._extract_zip",
-    "rule": "extractall",
-    "sha256": "f2e91be74cecb3bb81fb94036946f0e78b320be18b73be29634b53f1ece66258",
-    "call": "zf.extractall(extract_dir)",
-    "file": "geo/providers/redistricting_data_hub.py",
-    "count": 1,
-    "reason": "RDH ZIP extraction is not yet atomic; #1925 tracks extracting into a staging directory and publishing it, and partial extraction handling remains that issue's responsibility."
-  },
-  {
     "scope": "generate_branch_report",
     "rule": "open",
     "sha256": "6b7190bdb75ea25c05a46e53193a64ddde5be26b639b937fadd810b3f5bdc183",
@@ -259,5 +241,14 @@
     "file": "testing/runner.py",
     "count": 1,
     "reason": "Diagnostic process log is deliberately opened for live streaming; replacing it only at process exit would hide progress."
+  },
+  {
+    "file": "files/paths.py",
+    "scope": "_safe_extractall",
+    "rule": "open",
+    "sha256": "57f0c6ddefeb2605b76b98ba4db0b3fd1901cac482f6c1758236e5ed62a210c3",
+    "call": "open(target, 'wb')",
+    "count": 1,
+    "reason": "Reviewed (#1583): _safe_extractall streams each ZIP member to disk under the caller-provided destination after bounding total uncompressed size and member count; member paths are normalised via _zip_member_write_path so nothing is written outside dest. Atomic publication (staging dir + os.replace) remains the caller's responsibility, as it was for the extractall calls this helper replaces (NCES staging; RDH tracked by #1925)."
   }
 ]
