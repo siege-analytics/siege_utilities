@@ -177,9 +177,24 @@ def _lookup_id(record: dict[str, Any], field: str) -> str | None:
 # silently change update/delete intent (#1816). Ordinary nullable data leaves
 # are unaffected — only these control keys are policed.
 _ZOHO_CONTROL_FIELDS = ("id", "_delete")
+# Literal per-field messages (no interpolation) — a connector raise must not
+# interpolate raw values (R-1846 raise/log redaction contract). The offending
+# field is one of exactly two known keys, so a literal message per key keeps
+# the diagnostic specific without interpolation.
+_ZOHO_CONTROL_NULL_MSG = {
+    "id": (
+        "Zoho subform control field 'id' is null: a null 'id' appends a new "
+        "row instead of updating the existing one. Provide the existing row "
+        "id or omit the field entirely."
+    ),
+    "_delete": (
+        "Zoho subform control field '_delete' is null: a null '_delete' "
+        "deletes the row. Omit it unless you intend to delete the row."
+    ),
+}
 
 
-def _assert_zoho_control_fields_safe(value: Any, *, path: str = "$") -> None:
+def _assert_zoho_control_fields_safe(value: Any) -> None:
     """Raise :class:`ConnectorError` if a Zoho identity/control field is a null
     in a nested row, where a null would change update/delete intent.
 
@@ -189,16 +204,11 @@ def _assert_zoho_control_fields_safe(value: Any, *, path: str = "$") -> None:
     if isinstance(value, dict):
         for key, child in value.items():
             if key in _ZOHO_CONTROL_FIELDS and child is None:
-                raise ConnectorError(
-                    f"Zoho control field {key!r} is null at {path}: a null "
-                    f"{key!r} changes intent (a null 'id' appends instead of "
-                    f"updates; a null '_delete' deletes the row). Provide a "
-                    f"valid value or omit the field entirely."
-                )
-            _assert_zoho_control_fields_safe(child, path=f"{path}[{key!r}]")
+                raise ConnectorError(_ZOHO_CONTROL_NULL_MSG[key])
+            _assert_zoho_control_fields_safe(child)
     elif isinstance(value, list):
-        for index, child in enumerate(value):
-            _assert_zoho_control_fields_safe(child, path=f"{path}[{index}]")
+        for child in value:
+            _assert_zoho_control_fields_safe(child)
 
 
 class ZohoConnector(_SecretRedactionMixin):
