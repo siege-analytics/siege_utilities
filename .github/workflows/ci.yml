@@ -270,9 +270,12 @@ jobs:
         python-version: "3.11"
 
     - name: Install flake8
+      # Exact-pinned for CI/local parity (#2396); keep in lockstep with the
+      # `flake8==` pin in pyproject.toml (both enforced by
+      # tests/test_2396_lint_toolchain_pinned.py).
       run: |
         python -m pip install --upgrade pip
-        python -m pip install flake8
+        python -m pip install flake8==7.5.0
 
     - name: Enforce phase 1 lint ratchet on touched Python files
       if: ${{ !cancelled() }}

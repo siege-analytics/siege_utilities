@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Build
+
+- Exact-pinned the lint toolchain `flake8==7.5.0` in both places CI installs it
+  (the `dev` extra used by `uv run flake8`, and the lint-ratchet job's
+  `pip install`), so local verification and CI resolve the IDENTICAL flake8
+  instead of a floored moving target (#2396). Behaviour-neutral today — every
+  enforced rule is a stable pyflakes/pycodestyle check (`E9,F63,F7,F82` +
+  `E722,F601,F403,F405,F401,F841,F541`), and all lint lanes stay green (phase-4
+  ratchet: 0/0). `tests/test_2396_lint_toolchain_pinned.py` guards that both
+  pins stay exact and in lockstep. No `uv.lock` is added: the CI gdal-pin sed
+  rewrites pyproject and invalidates any committed lock on the gdal-bearing
+  lanes (documented at pyproject `[project.optional-dependencies].geo`), so a
+  lockfile gives no parity there; ruff/mypy are not wired as CI gates.
 ### Tests
 
 - Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
