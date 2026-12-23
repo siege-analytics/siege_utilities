@@ -366,8 +366,18 @@ jobs:
       run: uv run python scripts/check_test_litter.py snapshot "$RUNNER_TEMP/untracked-before"
 
     - name: Test with pytest
+      # In-package unit dirs are appended explicitly: the bare `tests/` arg
+      # overrides pytest.ini `testpaths`, so the identifier/UUID5 +
+      # name-normalization spine, the political readers, and the migration
+      # runner would otherwise run in ZERO lanes (#1551/#1653). `-m "not
+      # integration and not postgis"` still deselects the heavy/DB cases
+      # (e.g. schema/tests/test_migration_runner_integration.py runs in the
+      # required test-postgis lane instead).
       run: |
-        uv run pytest tests/ siege_utilities/political/tests/test_schema_migrations.py \
+        uv run pytest tests/ \
+          siege_utilities/identifiers/tests \
+          siege_utilities/political/tests \
+          siege_utilities/schema/tests \
           -v --cov=siege_utilities --cov-report=xml --cov-fail-under=45 \
           -m "not integration and not postgis" --ignore=tests/test_notebooks.py
 

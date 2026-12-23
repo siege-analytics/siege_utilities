@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
 ### Changed
 
+- CI `test` lane now also runs the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
+  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
+  name-normalization spine and the migration-runner discovery tests ran in no
+  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
+  (#1551/#1653).
 - `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
   completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
   (dtype in str/string/int/float/bool) to coerce columns at parse time so
