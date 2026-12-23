@@ -162,6 +162,174 @@
       "baseline": "8.0.0",
       "before": { "runtime": "(*args, **kwargs)", "static": "constant[List]" },
       "after": { "runtime": null, "static": "constant[List]" }
+    },
+    {
+      "name": "build_databricks_run_url",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(host: str, workspace_id: str, run_id: str) -> str"
+      },
+      "after": {
+        "runtime": "(host: str, workspace_id: str, run_id: str) -> str",
+        "static": "(host: str, workspace_id: str, run_id: str) -> str"
+      }
+    },
+    {
+      "name": "build_foreign_table_sql",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(catalog: str, schema: str, table: str, connection_name: str, source_schema: str, source_table: str | None=None) -> str"
+      },
+      "after": {
+        "runtime": "(catalog: str, schema: str, table: str, connection_name: str, source_schema: str, source_table: str | None = None) -> str",
+        "static": "(catalog: str, schema: str, table: str, connection_name: str, source_schema: str, source_table: str | None=None) -> str"
+      }
+    },
+    {
+      "name": "build_jdbc_url",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(host: str, dbname: str, port: int | None=None) -> str"
+      },
+      "after": {
+        "runtime": "(host: str, dbname: str, port: int | None = None) -> str",
+        "static": "(host: str, dbname: str, port: int | None=None) -> str"
+      }
+    },
+    {
+      "name": "build_lakebase_psql_command",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(host: str, user: str, dbname: str, port: int | None=None, sslmode: str | None=None) -> str"
+      },
+      "after": {
+        "runtime": "(host: str, user: str, dbname: str, port: int | None = None, sslmode: str | None = None) -> str",
+        "static": "(host: str, user: str, dbname: str, port: int | None=None, sslmode: str | None=None) -> str"
+      }
+    },
+    {
+      "name": "build_pgpass_entry",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(host: str, port: int, dbname: str, user: str, password: str) -> str"
+      },
+      "after": {
+        "runtime": "(host: str, port: int, dbname: str, user: str, password: str) -> str",
+        "static": "(host: str, port: int, dbname: str, user: str, password: str) -> str"
+      }
+    },
+    {
+      "name": "build_schema_and_table_sync_sql",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(catalog: str, schema: str, connection_name: str, source_schema: str, tables: Iterable[str]) -> List[str]"
+      },
+      "after": {
+        "runtime": "(catalog: str, schema: str, connection_name: str, source_schema: str, tables: Iterable[str]) -> List[str]",
+        "static": "(catalog: str, schema: str, connection_name: str, source_schema: str, tables: Iterable[str]) -> List[str]"
+      }
+    },
+    {
+      "name": "ensure_secret_scope",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(scope: str, workspace_client: Any) -> str"
+      },
+      "after": {
+        "runtime": "(scope: str, workspace_client: Any) -> str",
+        "static": "(scope: str, workspace_client: Any) -> str"
+      }
+    },
+    {
+      "name": "get_active_spark_session",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(create_if_missing: bool=False, app_name: str='siege_utilities_databricks') -> Any"
+      },
+      "after": {
+        "runtime": "(create_if_missing: bool = False, app_name: str = 'siege_utilities_databricks') -> Any",
+        "static": "(create_if_missing: bool=False, app_name: str='siege_utilities_databricks') -> Any"
+      }
+    },
+    {
+      "name": "get_dbutils",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(spark: Optional[Any]=None) -> Any"
+      },
+      "after": {
+        "runtime": "(spark: Optional[Any] = None) -> Any",
+        "static": "(spark: Optional[Any]=None) -> Any"
+      }
+    },
+    {
+      "name": "get_runtime_secret",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(scope: str, key: str, dbutils: Optional[Any]=None) -> str"
+      },
+      "after": {
+        "runtime": "(scope: str, key: str, dbutils: Optional[Any] = None) -> str",
+        "static": "(scope: str, key: str, dbutils: Optional[Any]=None) -> str"
+      }
+    },
+    {
+      "name": "get_workspace_client",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(profile: Optional[str]=None, host: Optional[str]=None, token: Optional[str]=None, azure_client_id: Optional[str]=None, azure_client_secret: Optional[str]=None, azure_tenant_id: Optional[str]=None, **kwargs: Any) -> Any"
+      },
+      "after": {
+        "runtime": "(profile: Optional[str] = None, host: Optional[str] = None, token: Optional[str] = None, azure_client_id: Optional[str] = None, azure_client_secret: Optional[str] = None, azure_tenant_id: Optional[str] = None, **kwargs: Any) -> Any",
+        "static": "(profile: Optional[str]=None, host: Optional[str]=None, token: Optional[str]=None, azure_client_id: Optional[str]=None, azure_client_secret: Optional[str]=None, azure_tenant_id: Optional[str]=None, **kwargs: Any) -> Any"
+      }
+    },
+    {
+      "name": "parse_conninfo",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(conninfo: str) -> Dict[str, str]"
+      },
+      "after": {
+        "runtime": "(conninfo: str) -> Dict[str, str]",
+        "static": "(conninfo: str) -> Dict[str, str]"
+      }
+    },
+    {
+      "name": "put_secret",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(scope: str, key: str, value: str, workspace_client: Any) -> str"
+      },
+      "after": {
+        "runtime": "(scope: str, key: str, value: str, workspace_client: Any) -> str",
+        "static": "(scope: str, key: str, value: str, workspace_client: Any) -> str"
+      }
+    },
+    {
+      "name": "runtime_secret_exists",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(*args, **kwargs)",
+        "static": "(scope: str, key: str, dbutils: Optional[Any]=None) -> bool"
+      },
+      "after": {
+        "runtime": "(scope: str, key: str, dbutils: Optional[Any] = None) -> bool",
+        "static": "(scope: str, key: str, dbutils: Optional[Any]=None) -> bool"
+      }
     }
   ],
   "kind_changes": [

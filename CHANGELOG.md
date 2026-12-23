@@ -154,6 +154,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     null condition), via a version-robust coercion that avoids the pandas 3.x
     object-downcast break.
 
+- The pure LakeBase string helpers `build_jdbc_url`, `parse_conninfo`,
+  `build_pgpass_entry` and `build_lakebase_psql_command` now import and work on
+  a no-extras (or `[databricks]`-without-pandas) install (#1616). The
+  `databricks` package `__init__` eagerly imported `dataframe_bridge` (→ pandas)
+  and `auth`/`secrets`/`session` (→ databricks-sdk/pyspark), so even
+  `from siege_utilities.databricks import build_jdbc_url` raised
+  `ModuleNotFoundError: pandas`. The subpackage `__init__` is now lazy
+  (PEP 562 `__getattr__`), and the pure helpers register with no deps; the
+  Spark/pandas bridges and SDK features stay gated behind their extras.
+
 ## [9.0.0] - 2026-12-22
 
 ### Breaking changes for 9.0.0
