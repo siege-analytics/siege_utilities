@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The three CAGR paths now document their units explicitly (#1890):
+  `TimeseriesService._cagr` and `TemporalTimeseriesBuilder._cagr` return a
+  **fraction** (the unit stored in `DemographicTimeSeries.cagr`), while
+  `change_metrics._calculate_cagr` / the `*_cagr_<start>_<end>` column return a
+  **percentage** — a factor of 100 apart. The units are left as they are (each
+  is an established stored/column contract) but are now stated at every path and
+  pinned on a shared input by `tests/test_cagr_unit_contract.py`, so the 100×
+  footgun is documented and any future silent drift fails the test.
+
 ### Fixed
 
 - `core.logging` no longer resets a managed logger's level on every

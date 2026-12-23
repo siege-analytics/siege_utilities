@@ -316,7 +316,14 @@ class TimeseriesService:
             periods: Elapsed calendar years (must be > 0).
 
         Returns:
-            The compound annual growth rate.
+            The compound annual growth rate as a **fraction** per year
+            (``0.0096`` means 0.96%/yr), the unit stored in the
+            ``DemographicTimeSeries.cagr`` FloatField. This matches
+            :meth:`TemporalTimeseriesBuilder._cagr`. Note it differs by a
+            factor of 100 from
+            :func:`siege_utilities.geo.timeseries.change_metrics._calculate_cagr`,
+            whose ``*_cagr_<start>_<end>`` column is a **percentage**; do not
+            mix a stored ``cagr`` with that column without converting (#1890).
 
         Raises:
             ValueError: When inputs violate constraints, including a negative
