@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flags `psycopg2.connect` without `connect_timeout` and
   `read_file`/`read_csv`/… of a remote (http) argument, so the discipline can't
   regress.
+- The NLRB cache no longer serves a partial fetch as complete (#1610). Fetch
+  `errors` now round-trip through the cache (so a partial result reports
+  `success == False` instead of coming back with `errors == []` /
+  `success == True`), and `NLRBLoader.load` caches only a fully-successful
+  result — a partial (some records but one source errored, e.g. a data.gov
+  503) is no longer pinned for the 30-day TTL and re-served as complete.
 
 - `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
