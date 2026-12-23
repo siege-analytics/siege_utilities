@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `analytics.forecast._compute_accuracy` no longer reports `inf` for MAPE or
+  bias on finite inputs whose naive sum overflows: the means are now formed
+  with exact power-of-two scaling, so a finite mean-times-100 stays finite
+  while ordinary results are bit-identical. The means are computed in Python
+  `float` space, so a NumPy `float16` MAPE above ~655% round-trips instead of
+  overflowing to `inf`, and the grade and bias direction are now derived from
+  the reported (rounded) values rather than the unrounded ones (#1960, #1961).
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
