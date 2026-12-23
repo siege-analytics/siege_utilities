@@ -778,6 +778,7 @@ class DynamicsConnector(_SecretRedactionMixin):
         else:
             parts = self._parse_batch_response(resp)
             by_id = {}
+            entity_id_by_index: dict[int, str] = {}
             invalid = False
             for position, (content_id, status, headers, body) in enumerate(parts, 1):
                 self._raise_batch_control_error(status, headers, body)
@@ -789,6 +790,7 @@ class DynamicsConnector(_SecretRedactionMixin):
                 if index in by_id or not 1 <= index <= len(records):
                     invalid = True
                 by_id[index] = (status, body)
+                entity_id_by_index[index] = self._entity_id_from_part(headers, body)
 
             # All submitted operations share one atomic changeset. A failed
             # operation rolls back the other records, even if parts are absent
@@ -813,7 +815,13 @@ class DynamicsConnector(_SecretRedactionMixin):
                 else:
                     success_count += 1
                     target = created if result[0] == 201 else updated
-                    target.append(rec.get(match_field, f"record-{base_index + i}"))
+                    # Return the Dynamics record GUID (UpsertResult contract),
+                    # not the match-field VALUE; fall back to the match value
+                    # only if no id is parseable from the response part (#2408).
+                    rid = entity_id_by_index.get(i + 1) or rec.get(
+                        match_field, f"record-{base_index + i}"
+                    )
+                    target.append(rid)
             failure_count = len(errors)
 
         return UpsertResult(
@@ -861,6 +869,36 @@ class DynamicsConnector(_SecretRedactionMixin):
                 int(tokens[1]), http, http.get_payload(),
             ))
         return parts
+
+    @staticmethod
+    def _entity_id_from_part(headers: Any, body: str) -> str:
+        """Best-effort record GUID for one $batch upsert response part.
+
+        Prefers the ``OData-EntityId`` / ``Location`` header, then an
+        ``@odata.editLink`` / ``@odata.id`` in the ``return=representation``
+        body. Returns ``""`` when nothing parseable is present.
+        """
+        import json as _json
+
+        def _guid(ref: str) -> str:
+            _, sep, key = (ref or "").rpartition("(")
+            return key[:-1] if sep and key.endswith(")") else ""
+
+        for hdr in ("OData-EntityId", "Location"):
+            ref = headers.get(hdr) if headers is not None else None
+            rid = _guid(ref)
+            if rid:
+                return rid
+        try:
+            obj = _json.loads(body) if isinstance(body, str) and body.strip() else {}
+        except ValueError:
+            obj = {}
+        if isinstance(obj, dict):
+            for key in ("@odata.editLink", "@odata.id"):
+                rid = _guid(obj.get(key, ""))
+                if rid:
+                    return rid
+        return ""
 
     def _batch_error_detail(self, status: int, body: str) -> tuple[str, str | None]:
         import json
