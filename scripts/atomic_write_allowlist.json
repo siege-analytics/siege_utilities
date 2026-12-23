@@ -27,33 +27,6 @@
     "reason": "Explicit developer-generated architecture/build dependency artifacts, outside the enumerated #1509 writers; exact existing calls retained."
   },
   {
-    "scope": "generate_requirements_txt",
-    "rule": "open",
-    "sha256": "b52f91735907543397395c6783914cd542adbf734e76e72761fde34c6067653c",
-    "call": "open(output_path, 'w', encoding='utf-8')",
-    "file": "development/architecture.py",
-    "count": 1,
-    "reason": "Explicit developer-generated architecture/build dependency artifacts, outside the enumerated #1509 writers; exact existing calls retained."
-  },
-  {
-    "scope": "generate_pyproject_toml",
-    "rule": "open",
-    "sha256": "b52f91735907543397395c6783914cd542adbf734e76e72761fde34c6067653c",
-    "call": "open(output_path, 'w', encoding='utf-8')",
-    "file": "development/architecture.py",
-    "count": 1,
-    "reason": "Explicit developer-generated architecture/build dependency artifacts, outside the enumerated #1509 writers; exact existing calls retained."
-  },
-  {
-    "scope": "generate_poetry_toml",
-    "rule": "open",
-    "sha256": "b52f91735907543397395c6783914cd542adbf734e76e72761fde34c6067653c",
-    "call": "open(output_path, 'w', encoding='utf-8')",
-    "file": "development/architecture.py",
-    "count": 1,
-    "reason": "Explicit developer-generated architecture/build dependency artifacts, outside the enumerated #1509 writers; exact existing calls retained."
-  },
-  {
     "scope": "demo_spatial_data_sources",
     "rule": "to_file",
     "sha256": "1287c6dd73d77c24f1217868c61e298f6b313c2de36502f1796c061a16764832",

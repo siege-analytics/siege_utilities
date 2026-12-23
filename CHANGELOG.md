@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `development.architecture` packaging generators: parse the `setuptools.setup(...)`
+  attribute-call form (not only the bare `setup(...)` name), write output
+  atomically so a pre-existing `requirements.txt` is never truncated to 0 bytes,
+  and TOML-escape metadata so a quoted description no longer yields invalid TOML
+  (#1594).
+- `distributed.hdfs_operations.sync_directory_to_hdfs` no longer nests a synced
+  directory one level too deep (`<subdir>/<name>/<name>`), and verification now
+  asserts the actual target path instead of a just-created directory, so a
+  failed sync can report failure (#1601).
+- `config.models.person`: redacted exports (`to_dict(exclude_sensitive=True)`)
+  now include `@computed_field` values (minus sensitive ones) instead of
+  dropping them (#1857).
+
 - `survey.crosstab.build_chain` LONGITUDINAL tables no longer order period
   columns lexicographically (`W1, W10, W2, …`), which took the delta between
   the first and the lexicographically-last period (`W9`) instead of the true
