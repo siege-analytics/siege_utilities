@@ -248,6 +248,7 @@ def load_sample_data(dataset_name: str, **kwargs) -> Union[pd.DataFrame, "gpd.Ge
 
     if not SAMPLE_DATASETS[dataset_name].get("available", True):
         implemented = [n for n, d in SAMPLE_DATASETS.items() if d.get("available", True)]
+        # Declared-but-unimplemented sample datasets, tracked in #1360.
         raise NotImplementedError(
             f"Sample dataset {dataset_name!r} is declared but not implemented "
             f"(#1360). Use siege_utilities.geo.census.api.CensusAPI for real "
