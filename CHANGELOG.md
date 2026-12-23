@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `analytics.scoring.HealthScorer.score` now derives the trend and its
+  direction from the **reported (rounded) composite** and the rounded trend,
+  so the direction can no longer contradict the displayed numbers (a reported
+  70.0 against a previous 70.0 is "stable", not "improving" off a sub-0.01
+  raw difference). `previous_score` is also validated to `[0, 100]` (the idiom
+  rejects NaN and inf), so a non-finite or out-of-range value raises instead of
+  producing a garbage trend/direction (#2406).
 - `survey.crosstab` LONGITUDINAL `Δ (change)` column now carries the
   percentage-point change in `View.pct` (matching the percentage unit the
   period columns render in) with the raw-count delta kept in `View.count`,
