@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `survey.crosstab.build_chain` LONGITUDINAL tables no longer order period
+  columns lexicographically (`W1, W10, W2, …`), which took the delta between
+  the first and the lexicographically-last period (`W9`) instead of the true
+  last (`W10`). Periods are now placed in true chronological order — a natural
+  numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
+  the date-ordered `waves.compare_waves` path; an incomplete `period_order`
+  raises `CrosstabInputError` (#2359).
 - `scripts/check_secure_writes.py` no longer over-matches the bare substring
   `refresh` when deciding whether a write scope is a credential write. Its
   SECRET regex `refresh` alternative matched benign identifiers

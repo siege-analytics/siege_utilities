@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import decimal
 import fractions
-from typing import Dict, List, Optional
+import re
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -52,6 +53,7 @@ def build_chain(
     table_type: TableType = TableType.CROSS_TAB,
     top_n: Optional[int] = None,
     geo_column: Optional[str] = None,
+    period_order: Optional[Sequence] = None,
 ) -> Chain:
     """Build a Chain from a respondent/donor-level DataFrame.
 
@@ -73,6 +75,13 @@ def build_chain(
         If set, keep only the top N row categories by total volume.
     geo_column:
         If set, attached to Chain to signal map generation.
+    period_order:
+        LONGITUDINAL only. Explicit chronological order of the period
+        labels (the first break var, or ``row_var`` when no breaks). Must
+        cover every period present in the data. When omitted, periods are
+        ordered by a natural, numeric-aware sort so ``W1 … W10`` order
+        correctly rather than lexicographically; pass this for non-numeric
+        labels (e.g. month names). Ignored for other table types.
 
     Returns
     -------
@@ -171,6 +180,9 @@ def build_chain(
         TableType.BANNER:            _build_banner,
     }
     fn = dispatchers[table_type]
+    extra = {}
+    if table_type == TableType.LONGITUDINAL:
+        extra["period_order"] = period_order
     return fn(
         df=df,
         row_var=row_var,
@@ -179,6 +191,7 @@ def build_chain(
         weight_var=weight_var,
         top_n=top_n,
         geo_column=geo_column,
+        **extra,
     )
 
 
@@ -191,6 +204,66 @@ def _unused_label(df: pd.DataFrame, label: str) -> str:
     while label in df.columns:
         label += "_"
     return label
+
+
+_NATURAL_CHUNK = re.compile(r"(\d+)")
+
+
+def _natural_key(period) -> tuple:
+    """A numeric-aware sort key for a period label.
+
+    Splits the string form into digit and non-digit runs, turning digit
+    runs into ints, so ``W1 < W2 < … < W10`` rather than the lexicographic
+    ``W1 < W10 < W2``. Even positions are always strings and odd positions
+    always ints, so the keys compare consistently across labels that share
+    a shape. The first element tags the comparison with the digit/non-digit
+    shape so a label that starts with a digit never has to compare an int
+    against a str at the same position.
+    """
+    text = str(period)
+    parts = _NATURAL_CHUNK.split(text)
+    # re.split with a capturing group yields [nondigit, digit, nondigit, …].
+    starts_with_digit = text[:1].isdigit()
+    key = tuple(int(p) if p.isdigit() else p for p in parts)
+    return (starts_with_digit, key)
+
+
+def _resolve_period_order(
+    periods: Sequence, period_order: Optional[Sequence]
+) -> list:
+    """Return ``periods`` in true chronological order.
+
+    ``periods`` are the distinct period values present in the data. When
+    ``period_order`` is given it is authoritative and must cover every
+    present period; present periods are returned in that order (comparison
+    is on the string form, matching the column keys the builder emits).
+    Otherwise a natural, numeric-aware sort is applied so numeric-suffixed
+    labels (``W1`` … ``W10``, ``2024-Q1`` …) order correctly instead of
+    lexicographically.
+
+    Natural ordering is undefined for non-numeric sequences (month names,
+    arbitrary codes); pass ``period_order`` for those. A genuinely
+    unorderable set raises :class:`CrosstabInputError`.
+    """
+    present = list(periods)
+    if period_order is not None:
+        rank = {}
+        for i, p in enumerate(period_order):
+            rank.setdefault(str(p), i)
+        missing = [p for p in present if str(p) not in rank]
+        if missing:
+            raise CrosstabInputError(
+                "build_chain: period_order is missing periods present in the "
+                f"data: {missing!r}. Supply every period in chronological order."
+            )
+        return sorted(present, key=lambda p: rank[str(p)])
+    try:
+        return sorted(present, key=_natural_key)
+    except TypeError as exc:  # pragma: no cover - defensive
+        raise CrosstabInputError(
+            "build_chain: longitudinal period labels are not naturally "
+            "sortable; pass period_order=[...] in chronological order."
+        ) from exc
 
 
 def _exact_values_as_floats(values: pd.Series, kinds: tuple) -> pd.Series:
@@ -377,12 +450,21 @@ def _build_cross_tab(
 
 
 def _build_longitudinal(
-    df, row_var, break_vars, metric, weight_var, top_n, geo_column
+    df, row_var, break_vars, metric, weight_var, top_n, geo_column,
+    period_order=None,
 ) -> Chain:
-    """Time periods become columns; adds a delta column (last − first period)."""
+    """Time periods become columns; adds a delta column (last − first period).
+
+    Periods are placed in true chronological order (``period_order`` when
+    given, else a natural numeric-aware sort), so the delta is taken
+    between the first and genuinely-last period rather than between the
+    lexicographic endpoints (``W1`` vs ``W9`` for ``W1 … W10``) — issue
+    #2359. This mirrors the WaveSet/date-ordered path in
+    :func:`siege_utilities.survey.waves.compare_waves`.
+    """
     views: Dict[str, List[View]] = {}
     time_col = break_vars[0] if break_vars else row_var
-    periods = sorted(df[time_col].dropna().unique())
+    periods = _resolve_period_order(df[time_col].dropna().unique(), period_order)
 
     for period in periods:
         subset = df[df[time_col] == period]
