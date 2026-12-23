@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Third-party ZIP archives are now extracted through bounded, streaming helpers
+  so a zip bomb cannot fill the disk or exhaust RAM (#1583). `files.paths`
+  gains `_safe_extractall` (total-uncompressed-size + member-count bound, then
+  streams each member in bounded chunks) and `_stream_zip_member`
+  (bounded single-member stream); both cap the *real* decompressed stream, not
+  just the Zip header's declared `file_size`. The NCES (`geo.providers.nces_download`),
+  RDH (`geo.providers.redistricting_data_hub`) `extractall` sites and the QCEW
+  (`economic.bls.qcew`) / NCES (`education.nces.files`) whole-member
+  `dst.write(src.read())` reads now go through these helpers. The swmaps read
+  path was already fixed; the CI AST class-guard for extract/read sites remains
+  tracked (#2390 follow-up).
 - `files.operations` path-safety validation now fails **closed**: the per-call
   `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
   and fell back from to a bare `Path(path)` (silently skipping traversal /
