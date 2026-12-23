@@ -49,7 +49,7 @@ from siege_utilities.connectors._retry import (
     backoff_wait, rate_limit_error, retry_attempts, validate_wait_settings,
 )
 from siege_utilities.connectors._http import RefreshOn401, request_raw
-from siege_utilities.connectors._query_utils import _validate_identifier
+from siege_utilities.connectors._query_utils import _validate_identifier, _validate_record_id
 
 
 PRODUCTION_LOGIN_URL = "https://login.salesforce.com"
@@ -717,6 +717,9 @@ class SalesforceConnector(_SecretRedactionMixin):
         Raises:
             ConnectorError: Validation or API failure.
         """
+        # object_type is interpolated into the REST path; validate it before
+        # building the path, as the composite-upsert write sink does (#2228).
+        _validate_identifier(object_type)
         path = f"/services/data/{API_VERSION}/sobjects/{object_type}"
         resp = self.request("POST", path, json_body=data)
         if not resp.get("success"):
@@ -737,6 +740,11 @@ class SalesforceConnector(_SecretRedactionMixin):
 
         Raises on failure — never returns False silently (SU-1).
         """
+        # Both object_type and record_id are interpolated into the REST path;
+        # validate them before building it, as the composite-upsert write sink
+        # validates its identifiers (#2228).
+        _validate_identifier(object_type)
+        _validate_record_id(record_id)
         path = f"/services/data/{API_VERSION}/sobjects/{object_type}/{record_id}"
         self.request("PATCH", path, json_body=data)
         self._log.info("Updated %s record: %s", object_type, self._redact_field(record_id))
