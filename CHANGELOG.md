@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `success == True`), and `NLRBLoader.load` caches only a fully-successful
   result — a partial (some records but one source errored, e.g. a data.gov
   503) is no longer pinned for the 30-day TTL and re-served as complete.
+- `NLRBDataClient._reconcile` no longer collapses distinct records (#1610).
+  ULP charges were keyed on `case_number + allegation[:50]`, so two different
+  charges on a case that shared a long allegation prefix merged to one, and
+  elections keyed on `case_number + tally_date` merged every election with a
+  missing tally date. Dedupe also ran within a single source. ULPs now key on
+  the full allegation plus charge date and elections on disambiguating tally
+  fields; keys are claimed only after each source is processed, so records
+  within one source are never deduped while cross-source duplicates still
+  prefer the higher-priority source.
 
 - `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real

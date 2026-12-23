@@ -628,10 +628,22 @@ class NLRBDataClient:
         merged = NLRBFetchResult(source="unified")
 
         case_map: dict[str, NLRBCaseRecord] = {}
-        election_map: dict[str, ElectionRecord] = {}
-        ulp_map: dict[str, ULPRecord] = {}
+        # Dedupe only ACROSS sources (prefer the higher-priority source's copy
+        # of the same record); never within a single source — two distinct
+        # charges/elections a source returns are kept. Keys are precise so
+        # distinct records don't collapse: the FULL allegation + charge date
+        # for ULPs (truncating to allegation[:50] collapsed charges sharing a
+        # long prefix) and disambiguating tally fields for elections (keying on
+        # tally_date alone collapsed every election with a missing date) —
+        # #1610 defect 2.
+        elections: list[ElectionRecord] = []
+        ulps: list[ULPRecord] = []
+        election_claimed: set = set()
+        ulp_claimed: set = set()
 
         for source_name in self.SOURCE_PRIORITY:
+            source_election_keys: set = set()
+            source_ulp_keys: set = set()
             for result in results:
                 if result.source != source_name:
                     continue
@@ -639,18 +651,30 @@ class NLRBDataClient:
                     if case.case_number not in case_map:
                         case_map[case.case_number] = case
                 for election in result.elections:
-                    key = f"{election.case_number}:{election.tally_date}"
-                    if key not in election_map:
-                        election_map[key] = election
+                    key = (
+                        election.case_number, election.tally_date,
+                        election.union_name, election.eligible_voters,
+                        election.votes_for, election.votes_against,
+                    )
+                    if key in election_claimed:
+                        continue  # same election already taken from a higher source
+                    elections.append(election)
+                    source_election_keys.add(key)
                 for ulp in result.ulp_charges:
-                    key = f"{ulp.case_number}:{ulp.allegation[:50]}"
-                    if key not in ulp_map:
-                        ulp_map[key] = ulp
+                    key = (ulp.case_number, ulp.allegation, ulp.date_filed)
+                    if key in ulp_claimed:
+                        continue
+                    ulps.append(ulp)
+                    source_ulp_keys.add(key)
                 merged.errors.extend(result.errors)
+            # Claim this source's keys only after it is fully processed, so
+            # within-source duplicates are all kept.
+            election_claimed |= source_election_keys
+            ulp_claimed |= source_ulp_keys
 
         merged.cases = list(case_map.values())
-        merged.elections = list(election_map.values())
-        merged.ulp_charges = list(ulp_map.values())
+        merged.elections = elections
+        merged.ulp_charges = ulps
 
         log.info(
             "unified: %d cases, %d elections, %d charges (%d errors)",
