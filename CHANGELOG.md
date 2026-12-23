@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `NLRBDataClient.fetch_all` no longer calls NxGen with an empty case number —
   NxGen is a per-case search with no bulk endpoint, so the blind empty scrape
   that merged an unfiltered listing is dropped.
+- NLRB closed subregional case prefixes 33, 34 and 36 now roll up to their
+  current parent regional office in `assign_region` / `region_summary` instead
+  of resolving to "Unknown" (#1610). Per the NLRB 2012 field-restructuring
+  notice (77 FR 72886): Subregion 33 Peoria → Region 25 Indianapolis,
+  Subregion 34 Hartford → Region 1 Boston, Subregion 36 Oregon → Region 19
+  Seattle. Region 23 is not named in that notice and is deliberately left
+  unmapped rather than guessed. (The region-28/21/32 table errors the issue
+  cited at v4.0.0 were already corrected on `develop`.)
 
 - `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
