@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `geo.s2_utils.s2_index_points` and `geo.h3_utils.h3_index_points` now
+  range-validate each point's latitude/longitude (via the same
+  `_geographic_crs._check_coordinate` the polygon/GeoSeries paths use), so an
+  out-of-range or transposed coordinate raises instead of being silently
+  mislocated into a valid-looking wrong cell. `geo.spatial_runtime`'s Sedona
+  availability flag is documented as advisory (import-only, not proof of
+  `registerAll`) (#2407).
 - `analytics.scoring.HealthScorer.score` now derives the trend and its
   direction from the **reported (rounded) composite** and the rounded trend,
   so the direction can no longer contradict the displayed numbers (a reported
