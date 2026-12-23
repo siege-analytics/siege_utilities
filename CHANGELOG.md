@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
+  `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
+  `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
+  slots-only objects. These shapes were not traversed, so a secret inside them
+  (a URL userinfo password, or a value under a sensitive key) was exported
+  verbatim while the same secret in a `list`/`tuple`/`dict` was redacted
+  (#2011 item 3). Set-like containers serialize to a list and a `MappingProxyType`
+  to a dict, matching the existing `list`/`dict` handling. Slot traversal
+  skips the serialization leaves `_convert_to_yaml_safe` handles by value
+  (`Path`/`datetime`/`Enum`/`SecretStr`/`SecretBytes`) so the export round-trip
+  is unchanged.
+
 ### Fixed
 
 - `core.logging` no longer resets a managed logger's level on every
