@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The S2 cell-ID helpers (`s2_cell_id_to_uint64`, `s2_cell_id_to_int64`,
+  `s2_cell_id_to_token`, `s2_parent`, `s2_children`, `s2_kring`, `s2_distance`,
+  `s2_cell_to_boundary`, `s2_uint64_to_cell_id`) now reject non-integral inputs
+  with `TypeError` via `operator.index` instead of silently truncating a float
+  with `int()`. A float64 cannot represent most 64-bit cell IDs exactly, so
+  truncation returned a result for the wrong cell (e.g. `s2_cell_id_to_uint64(1.5)`
+  returned `1`). numpy integer types are still accepted (#2019).
+  **Migration:** callers that passed float cell IDs must pass integers (or hex
+  token strings); such calls now raise instead of returning a wrong-cell result.
+
 - `analytics.forecast._compute_accuracy` no longer reports `inf` for MAPE or
   bias on finite inputs whose naive sum overflows: the means are now formed
   with exact power-of-two scaling, so a finite mean-times-100 stays finite
