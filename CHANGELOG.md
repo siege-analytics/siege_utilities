@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `scripts/check_secure_writes.py` no longer over-matches the bare substring
+  `refresh` when deciding whether a write scope is a credential write. Its
+  SECRET regex `refresh` alternative matched benign identifiers
+  (`refresh_complete`, `refresh_failed`, `refresh_interval`, `last_refresh`)
+  and spuriously flagged ordinary public-JSON writes as `credential-write`
+  violations. It is narrowed to `refresh[_-]?token`; a real refresh token still
+  matches (also via `token`), and the other credential words are unchanged. An
+  over-matching gate erodes trust the same way a vacuous one does (#2285).
+
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
