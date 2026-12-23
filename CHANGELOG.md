@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### CI
+
+- The `notebook-governance` job now EXECUTES the 11 governed notebooks that
+  previously ran in no lane (#2390, follow-up to the #2389 coverage map): the 6
+  geo notebooks (`requires_gdal`, excluded only by the pure lane's `-k` filter)
+  and the offline-heavy groups — spark (1), databricks (1), reports_integration
+  (3) — which are `integration`-marked and were dropped by the pure lane's
+  `-m "not integration"`. Two new steps (gated to Python 3.11, reusing this
+  job's existing GDAL + `--extra all` env and the `siege-notebook-ci` kernel)
+  run them offline/call-shape — no live Spark/Trino cluster, databricks
+  workspace, or Google Slides creds are faked. The `release_acceptance`
+  notebook (`release_seams.ipynb`) is a **documented runner gap**, not wired:
+  its test asserts `SU_RELEASE_ACCEPTANCE_*` built-wheel provenance and
+  fails-never-skips, so it belongs to the release pipeline, not a PR lane. The
+  pure lane is unchanged (still 3.11/3.13/3.14).
+  `tests/test_2390_notebook_execution_lanes.py` guards the wiring so a renamed
+  function, emptied group, deleted step, or dropped `addopts=''` cannot turn a
+  lane back into a green no-op, and pins the `release_acceptance` exclusion so a
+  naive "cover all 12" re-add can't red every PR.
 ### Build
 
 - Exact-pinned the lint toolchain `flake8==7.5.0` in both places CI installs it
