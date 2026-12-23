@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fields; keys are claimed only after each source is processed, so records
   within one source are never deduped while cross-source duplicates still
   prefer the higher-priority source.
+- NLRB NxGen fetches are hardened (#1610). `NLRBNxGenClient.fetch_case` now
+  rejects an empty case number and URL-encodes the case number it interpolates
+  into the search URL (a `&` or `#` previously changed the query), and
+  `NLRBDataClient.fetch_all` no longer calls NxGen with an empty case number —
+  NxGen is a per-case search with no bulk endpoint, so the blind empty scrape
+  that merged an unfiltered listing is dropped.
 
 - `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
