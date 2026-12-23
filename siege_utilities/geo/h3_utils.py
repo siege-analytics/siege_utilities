@@ -114,16 +114,19 @@ def h3_index_points(
         if col not in df.columns:
             raise ValueError(f"Column '{col}' not found in DataFrame")
 
-    if _H3_V4:
-        hex_ids = df.apply(
-            lambda row: h3.latlng_to_cell(row[lat_col], row[lon_col], resolution),
-            axis=1,
-        )
-    else:
-        hex_ids = df.apply(
-            lambda row: h3.geo_to_h3(row[lat_col], row[lon_col], resolution),
-            axis=1,
-        )
+    from siege_utilities.geo._geographic_crs import _check_coordinate
+
+    def _cell(lat, lon):
+        # Validate the coordinate range like the polygon/GeoSeries entry
+        # points do; an out-of-range or transposed lat/lon would otherwise be
+        # passed straight to the backend and mislocated (#2407).
+        _check_coordinate(lon, 180, "longitude", "h3_index_points")
+        _check_coordinate(lat, 90, "latitude", "h3_index_points")
+        if _H3_V4:
+            return h3.latlng_to_cell(lat, lon, resolution)
+        return h3.geo_to_h3(lat, lon, resolution)
+
+    hex_ids = df.apply(lambda row: _cell(row[lat_col], row[lon_col]), axis=1)
 
     hex_ids.name = "h3_index"
     return hex_ids

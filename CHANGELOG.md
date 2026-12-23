@@ -20,8 +20,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rewrites pyproject and invalidates any committed lock on the gdal-bearing
   lanes (documented at pyproject `[project.optional-dependencies].geo`), so a
   lockfile gives no parity there; ruff/mypy are not wired as CI gates.
+### Tests
+
+- Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
+  guard that the required `test` lane keeps running the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`), that each named dir
+  exists and holds at least one `test_*.py`, and that the heavy
+  `integration`/`postgis` cases stay deselected. Closes the vacuous-gate gap
+  left by #2364: nothing caught a revert/edit that re-stranded the identifier
+  UUID5/name-spine, political readers, and migration-runner tests in zero lanes
+  (#1551/#1653, #2390).
 
 ### Security
+
+- Third-party ZIP archives are now extracted through bounded, streaming helpers
+  so a zip bomb cannot fill the disk or exhaust RAM (#1583). `files.paths`
+  gains `_safe_extractall` (total-uncompressed-size + member-count bound, then
+  streams each member in bounded chunks) and `_stream_zip_member`
+  (bounded single-member stream); both cap the *real* decompressed stream, not
+  just the Zip header's declared `file_size`. The NCES (`geo.providers.nces_download`),
+  RDH (`geo.providers.redistricting_data_hub`) `extractall` sites and the QCEW
+  (`economic.bls.qcew`) / NCES (`education.nces.files`) whole-member
+  `dst.write(src.read())` reads now go through these helpers. The swmaps read
+  path was already fixed; the CI AST class-guard for extract/read sites remains
+  tracked (#2390 follow-up).
+- `files.operations` path-safety validation now fails **closed**: the per-call
+  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
+  and fell back from to a bare `Path(path)` (silently skipping traversal /
+  sensitive-path checks), is centralized in one `_require_path_validation()`
+  helper that **raises** when the validation module is unavailable instead of
+  operating on an unvalidated path (#2393).
+- CRM single-record write sinks now validate the identifiers they interpolate
+  into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
+  `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
+  `object_type` and `record_id` into the request path unvalidated, while the
+  bulk upsert sinks were hardened (#2227, #2228). A value carrying a path,
+  query or OData-navigation delimiter could retarget the request; these sinks
+  now call `_validate_identifier(object_type)` and the new
+  `_validate_record_id(record_id)` before building the path (#2386).
 
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
@@ -46,6 +82,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   footgun is documented and any future silent drift fails the test.
 
 ### Fixed
+
+- `geo.s2_utils.s2_index_points` and `geo.h3_utils.h3_index_points` now
+  range-validate each point's latitude/longitude (via the same
+  `_geographic_crs._check_coordinate` the polygon/GeoSeries paths use), so an
+  out-of-range or transposed coordinate raises instead of being silently
+  mislocated into a valid-looking wrong cell. `geo.spatial_runtime`'s Sedona
+  availability flag is documented as advisory (import-only, not proof of
+  `registerAll`) (#2407).
+- `analytics.scoring.HealthScorer.score` now derives the trend and its
+  direction from the **reported (rounded) composite** and the rounded trend,
+  so the direction can no longer contradict the displayed numbers (a reported
+  70.0 against a previous 70.0 is "stable", not "improving" off a sub-0.01
+  raw difference). `previous_score` is also validated to `[0, 100]` (the idiom
+  rejects NaN and inf), so a non-finite or out-of-range value raises instead of
+  producing a garbage trend/direction (#2406).
+- `survey.crosstab` LONGITUDINAL `Δ (change)` column now carries the
+  percentage-point change in `View.pct` (matching the percentage unit the
+  period columns render in) with the raw-count delta kept in `View.count`,
+  mirroring `survey.waves.compare_waves`. Previously the delta was a
+  raw-count difference with `pct=None`, so it rendered on a different scale
+  than the period columns it sat beside (#2404).
+- `survey.render._select_chart_type` switches a CROSS_TAB to a heatmap on the
+  number of **row categories**, not the number of break-value columns
+  (`len(chain.views)` counted columns), so a many-category question broken by
+  a low-cardinality variable now flips to a heatmap as intended (#2405).
+- `survey.render._build_map` aggregates (row-sum) across **all** break columns
+  for the choropleth value instead of using only the first column, which
+  silently dropped every other break column from the map (#2405).
+- `survey.significance.column_proportion_test` no longer raises `IndexError`
+  when a banner has 27+ break columns: column labels continue past `Z` as
+  `AA`, `AB`, … (identical to the previous behaviour for the first 26
+  columns) instead of indexing a 26-element letter list (#2386).
+- `analytics.forecast.ForecastAnalyzer.analyze` no longer raises `ValueError`
+  when every actual is zero. It now returns an insufficient-data overall
+  result (MAPE/bias `None`, grade "Insufficient data"), consistent with the
+  per-category and per-period paths that already handle that condition (#2386).
+- `reporting.wave_charts.heatmap` no longer annotates a missing-in-wave cell
+  with the literal "nan"; non-finite cells are left blank, matching the
+  masking in `reporting._heatmap` (#2386).
 
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
   attribute-call form (not only the bare `setup(...)` name), write output
