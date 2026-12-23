@@ -304,7 +304,14 @@ class TemporalTimeseriesBuilder:
     def _cagr(
         start_value: float, end_value: float, periods: int
     ) -> float | None:
-        """Compound annual growth rate (matches Django TimeseriesService)."""
+        """Compound annual growth rate as a **fraction** per year.
+
+        ``0.0096`` means 0.96%/yr. This is the unit stored in the
+        ``DemographicTimeSeries.cagr`` FloatField and matches
+        :meth:`TimeseriesService._cagr`. It differs by a factor of 100 from
+        :func:`siege_utilities.geo.timeseries.change_metrics._calculate_cagr`,
+        whose ``*_cagr_<start>_<end>`` column is a **percentage** (#1890).
+        """
         if periods <= 0 or start_value <= 0:
             return None
         try:

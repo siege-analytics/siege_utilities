@@ -8,9 +8,13 @@ from urllib.parse import quote, quote_plus, unquote, unquote_plus
 from ._sensitivity import SECRET_FIELD_NAME
 
 
-# Provider abbreviations that cannot be inferred from a standalone word.
+# Provider abbreviations that cannot be inferred from a standalone word, plus
+# ``code``: an OAuth authorization code is a credential in a query/callback URL
+# even though the bare word is not a secret name. This mirrors how the form
+# pattern already redacts a top-level ``?code=`` and extends it to nested,
+# percent-encoded callback URLs scanned as decoded query layers (#1987).
 _ALWAYS_SENSITIVE_QUERY_PARAMS = frozenset({
-    "sig", "signature", "x-amz-signature", "x-goog-signature",
+    "sig", "signature", "x-amz-signature", "x-goog-signature", "code",
 })
 _URL_USERINFO = re.compile(r'(://[^\s/:?#@]*:)[^\s/?#]*(@)')
 _QUERY_PARAM = re.compile(
@@ -51,27 +55,35 @@ def _query_fields(text: str) -> Iterator[tuple[int, int, int, bool]]:
 
 def _redact_encoded_value(value: str, replacement: str) -> str:
     """Decode to a bounded fixed point, retaining offsets into the original."""
-    if "%" not in value:
-        return value
     decoded = value
     offsets = list(range(len(value) + 1))
     spans = set()
-    for _ in range(_MAX_ENCODING_LAYERS):
-        # Latin-1 keeps one character per decoded byte. Only ASCII URL syntax
-        # is inspected; original UTF-8 bytes and escape casing remain intact.
-        tokens = list(_ENCODED_BYTE.finditer(decoded))
-        next_value = "".join(unquote(token[0], encoding="latin-1") for token in tokens)
-        if next_value == decoded:
-            break
-        offsets = [offsets[token.start()] for token in tokens] + [offsets[-1]]
-        decoded = next_value
-        for _, start, end, sensitive in _query_fields(decoded):
-            if sensitive:
-                spans.add((offsets[start], offsets[end]))
-        for match in _URL_USERINFO.finditer(decoded):
-            spans.add((offsets[match.end(1)], offsets[match.start(2)]))
-    if unquote(decoded, encoding="latin-1") != decoded:
-        return replacement
+    # Plain (layer 0) userinfo must be redacted even when the URL carries no
+    # percent-encoding -- ``https://user:PASSWORD@host`` would otherwise pass
+    # through unchanged, because the decoding loop only scanned deeper layers
+    # (#1987). Offsets are the identity at layer 0, so match positions map
+    # straight onto the original text.
+    for match in _URL_USERINFO.finditer(value):
+        spans.add((match.end(1), match.start(2)))
+    if "%" in value:
+        for _ in range(_MAX_ENCODING_LAYERS):
+            # Latin-1 keeps one character per decoded byte. Only ASCII URL syntax
+            # is inspected; original UTF-8 bytes and escape casing remain intact.
+            tokens = list(_ENCODED_BYTE.finditer(decoded))
+            next_value = "".join(unquote(token[0], encoding="latin-1") for token in tokens)
+            if next_value == decoded:
+                break
+            offsets = [offsets[token.start()] for token in tokens] + [offsets[-1]]
+            decoded = next_value
+            for _, start, end, sensitive in _query_fields(decoded):
+                if sensitive:
+                    spans.add((offsets[start], offsets[end]))
+            for match in _URL_USERINFO.finditer(decoded):
+                spans.add((offsets[match.end(1)], offsets[match.start(2)]))
+        if unquote(decoded, encoding="latin-1") != decoded:
+            return replacement
+    if not spans:
+        return value
 
     # Earlier layers can identify a whole secret containing encoded delimiters.
     # Merge overlapping spans so later decoding cannot expose its tail again.

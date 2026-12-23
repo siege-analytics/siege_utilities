@@ -179,7 +179,25 @@ def test_postgis_rejects_failed_connection(monkeypatch):
         module.PostGISConnector()
 
 
-def test_mapclassify_error_does_not_switch_backend(monkeypatch):
+def test_mapclassify_error_falls_back_to_numpy_for_numpy_scheme(monkeypatch):
+    # #2010: a mapclassify backend failure for a scheme that HAS a numpy
+    # implementation now degrades to numpy instead of failing the whole call
+    # (previously this re-raised, leaving the numpy fallback unreachable).
+    from siege_utilities.geo import classification
+
+    monkeypatch.setattr(classification, "_MAPCLASSIFY_AVAILABLE", True)
+    monkeypatch.setattr(
+        classification,
+        "_classify_with_mapclassify",
+        Mock(side_effect=ValueError("bad breaks")),
+    )
+    result = classification.classify_series([1, 2, 4, 8], scheme="quantiles", k=2)
+    assert result.backend == "numpy"
+
+
+def test_mapclassify_error_still_raises_for_mapclassify_only_scheme(monkeypatch):
+    # #2010: a scheme with no numpy implementation (max_p) has nothing to fall
+    # back to, so a mapclassify failure still surfaces as RuntimeError.
     from siege_utilities.geo import classification
 
     monkeypatch.setattr(classification, "_MAPCLASSIFY_AVAILABLE", True)
@@ -189,7 +207,7 @@ def test_mapclassify_error_does_not_switch_backend(monkeypatch):
         Mock(side_effect=ValueError("bad breaks")),
     )
     with pytest.raises(RuntimeError, match="mapclassify") as exc:
-        classification.classify_series([1, 2, 4, 8], scheme="quantiles", k=2)
+        classification.classify_series([1, 2, 4, 8], scheme="max_p", k=2)
     assert isinstance(exc.value.__cause__, ValueError)
 
 
