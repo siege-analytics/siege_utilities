@@ -27,6 +27,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
   the date-ordered `waves.compare_waves` path; an incomplete `period_order`
   raises `CrosstabInputError` (#2359).
+- `scripts/check_secure_writes.py` no longer over-matches the bare substring
+  `refresh` when deciding whether a write scope is a credential write. Its
+  SECRET regex `refresh` alternative matched benign identifiers
+  (`refresh_complete`, `refresh_failed`, `refresh_interval`, `last_refresh`)
+  and spuriously flagged ordinary public-JSON writes as `credential-write`
+  violations. It is narrowed to `refresh[_-]?token`; a real refresh token still
+  matches (also via `token`), and the other credential words are unchanged. An
+  over-matching gate erodes trust the same way a vacuous one does (#2285).
+
+- `SnowflakeConnector.upload_dataframe` now passes `use_logical_type=True` to
+  `write_pandas` (at both the insert and staging-load call sites) when the
+  installed SDK accepts it, detected from the function signature rather than a
+  version string. Without it `write_pandas` writes `datetime64` columns as raw
+  Parquet integers, so naive and tz-aware timestamps loaded into
+  `TIMESTAMP_NTZ`/`TIMESTAMP_TZ` as out-of-range dates or "Invalid date". On an
+  older SDK that cannot accept the keyword, a frame with datetime columns now
+  logs a warning and continues (no call fails, so this is not breaking).
+  Timedelta columns are unaffected — the auto-create mapping deliberately gives
+  them `VARCHAR` (#1484 item 1) (#1884).
+
 - The S2 cell-ID helpers (`s2_cell_id_to_uint64`, `s2_cell_id_to_int64`,
   `s2_cell_id_to_token`, `s2_parent`, `s2_children`, `s2_kring`, `s2_distance`,
   `s2_cell_to_boundary`, `s2_uint64_to_cell_id`) now reject non-integral inputs
@@ -92,6 +112,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
+  validates `object_type` and `match_field` with the shared
+  `_validate_identifier` before interpolating them into the REST path
+  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
+  SOQL builder validated identifiers on the read path, but this write sink did
+  not, so a crafted value could break out of the path segment. Validation now
+  happens before any request is issued (#2228, the #1699 sub-item b sink;
+  sibling #2227 did the same for Dynamics).
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
 - `core._http.redact_secrets` now masks two URL credential shapes it previously
   echoed verbatim: plain (unencoded) URL userinfo
   (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
