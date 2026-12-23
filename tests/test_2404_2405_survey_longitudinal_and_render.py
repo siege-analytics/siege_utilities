@@ -11,9 +11,7 @@ choropleth aggregates across all break columns instead of using only the first.
 import pandas as pd
 import pytest
 
-from siege_utilities.survey import render as render_mod
 from siege_utilities.survey.crosstab import build_chain
-from siege_utilities.survey.models import Chain, View
 from siege_utilities.survey.render import _build_map, _select_chart_type
 from siege_utilities.reporting.pages.page_models import TableType
 

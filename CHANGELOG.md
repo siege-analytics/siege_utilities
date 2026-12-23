@@ -33,6 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `survey.crosstab` LONGITUDINAL `Δ (change)` column now carries the
+  percentage-point change in `View.pct` (matching the percentage unit the
+  period columns render in) with the raw-count delta kept in `View.count`,
+  mirroring `survey.waves.compare_waves`. Previously the delta was a
+  raw-count difference with `pct=None`, so it rendered on a different scale
+  than the period columns it sat beside (#2404).
+- `survey.render._select_chart_type` switches a CROSS_TAB to a heatmap on the
+  number of **row categories**, not the number of break-value columns
+  (`len(chain.views)` counted columns), so a many-category question broken by
+  a low-cardinality variable now flips to a heatmap as intended (#2405).
+- `survey.render._build_map` aggregates (row-sum) across **all** break columns
+  for the choropleth value instead of using only the first column, which
+  silently dropped every other break column from the map (#2405).
+
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
   attribute-call form (not only the bare `setup(...)` name), write output
   atomically so a pre-existing `requirements.txt` is never truncated to 0 bytes,
