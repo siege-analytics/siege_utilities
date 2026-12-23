@@ -28,8 +28,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Pinned to ubuntu-24.04 to match ci.yml (#1892): the release build must run
+  # on the same runner generation CI exercised, not a moving ubuntu-latest (#1893).
   verify-tag:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - name: Require a v* tag ref
       env:
@@ -78,7 +80,7 @@ jobs:
 
   build:
     needs: [verify-tag, ci]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
 
@@ -111,7 +113,7 @@ jobs:
 
   publish:
     needs: [verify-tag, ci, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: pypi
       url: https://pypi.org/project/siege-utilities/
