@@ -213,14 +213,14 @@ class AbstractHDFSOperations:
             raise ValueError("local_path must not start with '-'")
         if not local_path.exists():
             raise FileNotFoundError(f'Local path not found: {local_path}')
-        if local_path.is_file():
-            hdfs_directory = (self.config.hdfs_base_directory +
-                f'{hdfs_subdir}/')
-            hdfs_full_path = hdfs_directory + local_path.name
-        else:
-            hdfs_directory = (self.config.hdfs_base_directory +
-                f'{hdfs_subdir}/{local_path.name}/')
-            hdfs_full_path = hdfs_directory
+        # Both files and directories land at <base>/<subdir>/<name>. Only the
+        # PARENT (<base>/<subdir>/) is pre-created; the leaf <name> is written
+        # by `-put` itself. Pre-creating the leaf and then putting into it made
+        # `hdfs dfs -put local/<name> <subdir>/<name>/` nest the source one
+        # level deeper as <subdir>/<name>/<name>, so spark.read on the returned
+        # path saw an empty directory.
+        hdfs_directory = self.config.hdfs_base_directory + f'{hdfs_subdir}/'
+        hdfs_full_path = hdfs_directory + local_path.name
         if hdfs_directory.startswith('-'):
             raise ValueError("hdfs_directory must not start with '-'")
         if not self.check_hdfs_status():
@@ -228,13 +228,27 @@ class AbstractHDFSOperations:
         self.config.log_info(f'Syncing: {local_path} -> {hdfs_full_path}')
         subprocess.run(['hdfs', 'dfs', '-mkdir', '-p', hdfs_directory],
             check=True, timeout=60)
-        subprocess.run(['hdfs', 'dfs', '-put', '-f', str(local_path),
-            hdfs_full_path], check=True, timeout=self.config.
-            hdfs_copy_timeout)
+        if local_path.is_dir():
+            # Clear any stale target first so `-put` writes to exactly
+            # hdfs_full_path rather than nesting under an existing directory.
+            subprocess.run(['hdfs', 'dfs', '-rm', '-r', '-f', hdfs_full_path],
+                check=False, timeout=60)
+            subprocess.run(['hdfs', 'dfs', '-put', str(local_path),
+                hdfs_full_path], check=True,
+                timeout=self.config.hdfs_copy_timeout)
+        else:
+            subprocess.run(['hdfs', 'dfs', '-put', '-f', str(local_path),
+                hdfs_full_path], check=True,
+                timeout=self.config.hdfs_copy_timeout)
+        # Real post-sync verification on the ACTUAL target path. hdfs_full_path
+        # is never a directory we just mkdir'd, so `-test -e` here is a genuine
+        # assertion that the data landed where the returned path points — a
+        # wrong or missing target makes it fail (returncode != 0).
         result = subprocess.run(['hdfs', 'dfs', '-test', '-e',
             hdfs_full_path], capture_output=True, timeout=60)
         if result.returncode != 0:
-            raise RuntimeError('Sync verification failed: file not found on HDFS after put')
+            raise RuntimeError(
+                f'Sync verification failed: {hdfs_full_path} not found on HDFS after put')
         self.config.log_info(f'✅ Sync complete: {hdfs_full_path}')
         return hdfs_full_path, {local_path.name: {'path': str(local_path)}}
 

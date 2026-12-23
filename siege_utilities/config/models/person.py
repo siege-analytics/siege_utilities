@@ -743,6 +743,20 @@ def _strip_sensitive_fields(data: Any) -> Any:
             # and redacts the whole value otherwise); a non-sensitive value is
             # recursed, including falsey ones.
             result[name] = _redact_sensitive_value(value) if sensitive else _strip_sensitive_fields(value)
+        # Computed fields are part of the public serialized output (model_dump
+        # emits them) but live in model_computed_fields, not model_fields, so
+        # iterating model_fields alone silently dropped them. Include them here,
+        # applying the same sensitivity policy (explicit marker, else the
+        # secret-name floor on the field name and its alias).
+        for name, info in type(data).model_computed_fields.items():
+            value = getattr(data, name)
+            extra = info.json_schema_extra
+            policy = extra.get('sensitive') if isinstance(extra, dict) else None
+            alias = getattr(info, 'alias', None)
+            names = [name] + ([alias] if isinstance(alias, str) else [])
+            name_floor = any(SECRET_FIELD_NAME.search(n) is not None for n in names)
+            sensitive = policy is True or (policy is not False and name_floor)
+            result[name] = _redact_sensitive_value(value) if sensitive else _strip_sensitive_fields(value)
         if data.model_extra is not None:
             result.update(_strip_sensitive_fields(data.model_extra))
         return result

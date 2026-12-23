@@ -2,9 +2,12 @@
 Architecture analysis and diagram generation for siege_utilities package.
 """
 
+import ast
 import logging
 import inspect
 import importlib
+import os
+import tempfile
 import types
 from pathlib import Path
 from typing import Dict, Any, Optional
@@ -39,6 +42,64 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 _PACKAGE = "siege_utilities"
+
+
+def _is_setup_call(node: Any) -> bool:
+    """True for a call to ``setup(...)`` or ``setuptools.setup(...)``.
+
+    The original guard only matched the bare ``setup`` name imported via
+    ``from setuptools import setup``; the equally common attribute form
+    ``setuptools.setup(...)`` (an ``ast.Attribute``) has no ``.id`` and was
+    silently skipped, yielding an empty dependency/metadata set.
+    """
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id == 'setup'
+    if isinstance(func, ast.Attribute):
+        return func.attr == 'setup'
+    return False
+
+
+def _toml_basic_string(value: Any) -> str:
+    """Render ``value`` as a quoted, escaped TOML basic string.
+
+    Interpolating a raw value (e.g. a description containing a double quote)
+    straight into ``"..."`` produces invalid TOML; this escapes the TOML
+    basic-string special characters so the generated file always parses.
+    """
+    s = str(value)
+    s = (s.replace('\\', '\\\\')
+          .replace('"', '\\"')
+          .replace('\n', '\\n')
+          .replace('\r', '\\r')
+          .replace('\t', '\\t'))
+    return f'"{s}"'
+
+
+def _atomic_write_text(output_path: str, content: str) -> None:
+    """Write ``content`` to ``output_path`` atomically.
+
+    A temp file in the destination directory is written in full and then
+    ``os.replace``'d over the target. The destination is never truncated in
+    place, so a failure mid-generation leaves any existing file untouched —
+    unlike opening the target directly in ``'w'`` mode, which zeroes it before
+    a single byte of new content is known to be good.
+    """
+    out = Path(output_path)
+    parent = out.parent if str(out.parent) not in ('', '.') else Path('.')
+    fd, tmp = tempfile.mkstemp(dir=str(parent), prefix='.sg_arch_', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(content)
+        os.replace(tmp, str(out))
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _attribute_kind(item: Any) -> Optional[str]:
@@ -487,17 +548,18 @@ def generate_requirements_txt(setup_py_path: str = "setup.py", output_path: str 
         dependencies = []
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and hasattr(node.func, 'id') and node.func.id == 'setup':
+            if _is_setup_call(node):
                 for keyword in node.keywords:
                     if keyword.arg == 'install_requires' and isinstance(keyword.value, ast.List):
                         for elt in keyword.value.elts:
                             if isinstance(elt, ast.Constant):
                                 dependencies.append(elt.value)
 
-        # Write requirements.txt
-        with open(output_path, 'w', encoding='utf-8') as f:
-            for dep in dependencies:
-                f.write(f"{dep}\n")
+        # Write requirements.txt atomically — build the full content first so a
+        # pre-existing requirements.txt is never truncated to 0 bytes before we
+        # know the new content is good.
+        req_content = ''.join(f"{dep}\n" for dep in dependencies)
+        _atomic_write_text(output_path, req_content)
 
         log_info(f"Generated {output_path} with {len(dependencies)} dependencies")
         return True
@@ -556,7 +618,7 @@ def generate_pyproject_toml(setup_py_path: str = "setup.py", output_path: str = 
         package_info = {}
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and hasattr(node.func, 'id') and node.func.id == 'setup':
+            if _is_setup_call(node):
                 for keyword in node.keywords:
                     if keyword.arg in ['name', 'version', 'description', 'author', 'author_email', 'url']:
                         if isinstance(keyword.value, ast.Constant):
@@ -580,26 +642,27 @@ def generate_pyproject_toml(setup_py_path: str = "setup.py", output_path: str = 
                     elif keyword.arg == 'python_requires' and isinstance(keyword.value, ast.Constant):
                         package_info['python_requires'] = keyword.value.value
 
-        # Generate pyproject.toml content
+        # Generate pyproject.toml content (string values escaped as TOML basic
+        # strings so quotes/newlines in metadata never produce invalid TOML).
         toml_content = f'''[build-system]
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "{package_info.get('name', 'unknown-package')}"
-version = "{package_info.get('version', '0.1.0')}"
-description = "{package_info.get('description', '')}"
+name = {_toml_basic_string(package_info.get('name', 'unknown-package'))}
+version = {_toml_basic_string(package_info.get('version', '0.1.0'))}
+description = {_toml_basic_string(package_info.get('description', ''))}
 readme = "README.md"
-requires-python = "{package_info.get('python_requires', '>=3.8')}"
+requires-python = {_toml_basic_string(package_info.get('python_requires', '>=3.8'))}
 authors = [
-    {{name = "{package_info.get('author', 'Unknown')}", email = "{package_info.get('author_email', '')}"}}
+    {{name = {_toml_basic_string(package_info.get('author', 'Unknown'))}, email = {_toml_basic_string(package_info.get('author_email', ''))}}}
 ]
 
 dependencies = [
 '''
 
         for dep in package_info.get('dependencies', []):
-            toml_content += f'    "{dep}",\n'
+            toml_content += f'    {_toml_basic_string(dep)},\n'
 
         toml_content += "]\n"
 
@@ -608,17 +671,16 @@ dependencies = [
             for extra_name, extra_deps in package_info['optional_dependencies'].items():
                 toml_content += f"{extra_name} = [\n"
                 for dep in extra_deps:
-                    toml_content += f'    "{dep}",\n'
+                    toml_content += f'    {_toml_basic_string(dep)},\n'
                 toml_content += "]\n"
 
         if package_info.get('url'):
-            toml_content += f'\n[project.urls]\nHomepage = "{package_info["url"]}"\n'
+            toml_content += f'\n[project.urls]\nHomepage = {_toml_basic_string(package_info["url"])}\n'
 
         toml_content += '\n[tool.setuptools.packages.find]\nwhere = ["."]\ninclude = ["*"]\n'
 
-        # Write pyproject.toml
-        with open(output_path, 'w', encoding='utf-8') as f:
-            f.write(toml_content)
+        # Write pyproject.toml atomically (never truncate an existing file in place)
+        _atomic_write_text(output_path, toml_content)
 
         log_info(f"Generated {output_path} from {setup_py_path}")
         return True
@@ -677,7 +739,7 @@ def generate_poetry_toml(setup_py_path: str = "setup.py", output_path: str = "py
         package_info = {}
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and hasattr(node.func, 'id') and node.func.id == 'setup':
+            if _is_setup_call(node):
                 for keyword in node.keywords:
                     if keyword.arg in ['name', 'version', 'description', 'author', 'author_email', 'url']:
                         if isinstance(keyword.value, ast.Constant):
@@ -701,37 +763,39 @@ def generate_poetry_toml(setup_py_path: str = "setup.py", output_path: str = "py
                     elif keyword.arg == 'python_requires' and isinstance(keyword.value, ast.Constant):
                         package_info['python_requires'] = keyword.value.value
 
-        # Generate Poetry pyproject.toml content
+        # Generate Poetry pyproject.toml content (string values escaped as TOML
+        # basic strings so quotes/newlines in metadata never produce invalid TOML).
+        _author_line = f"{package_info.get('author', 'Unknown')} <{package_info.get('author_email', '')}>"
+        _pkg_include = package_info.get('name', 'unknown_package').replace('-', '_')
         toml_content = f'''[tool.poetry]
-name = "{package_info.get('name', 'unknown-package')}"
-version = "{package_info.get('version', '0.1.0')}"
-description = "{package_info.get('description', '')}"
-authors = ["{package_info.get('author', 'Unknown')} <{package_info.get('author_email', '')}>"]
+name = {_toml_basic_string(package_info.get('name', 'unknown-package'))}
+version = {_toml_basic_string(package_info.get('version', '0.1.0'))}
+description = {_toml_basic_string(package_info.get('description', ''))}
+authors = [{_toml_basic_string(_author_line)}]
 readme = "README.md"
-packages = [{{include = "{package_info.get('name', 'unknown_package').replace('-', '_')}"}}]
+packages = [{{include = {_toml_basic_string(_pkg_include)}}}]
 
 [tool.poetry.dependencies]
-python = "{package_info.get('python_requires', '>=3.8')}"
+python = {_toml_basic_string(package_info.get('python_requires', '>=3.8'))}
 '''
 
         for dep in package_info.get('dependencies', []):
-            toml_content += f'"{dep}"\n'
+            toml_content += f'{_toml_basic_string(dep)}\n'
 
         if package_info.get('optional_dependencies'):
             toml_content += "\n[tool.poetry.group.dev.dependencies]\n"
             for extra_name, extra_deps in package_info['optional_dependencies'].items():
                 if extra_name == 'dev':
                     for dep in extra_deps:
-                        toml_content += f'"{dep}"\n'
+                        toml_content += f'{_toml_basic_string(dep)}\n'
 
         if package_info.get('url'):
-            toml_content += f'\n[tool.poetry.urls]\nHomepage = "{package_info["url"]}"\n'
+            toml_content += f'\n[tool.poetry.urls]\nHomepage = {_toml_basic_string(package_info["url"])}\n'
 
         toml_content += '\n[build-system]\nrequires = ["poetry-core"]\nbuild-backend = "poetry.core.masonry.api"\n'
 
-        # Write pyproject.toml
-        with open(output_path, 'w', encoding='utf-8') as f:
-            f.write(toml_content)
+        # Write pyproject.toml atomically (never truncate an existing file in place)
+        _atomic_write_text(output_path, toml_content)
 
         log_info(f"Generated Poetry-compatible {output_path} from {setup_py_path}")
         return True
