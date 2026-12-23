@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   query or OData-navigation delimiter could retarget the request; these sinks
   now call `_validate_identifier(object_type)` and the new
   `_validate_record_id(record_id)` before building the path (#2386).
+- `HubSpotConnector` now validates the `object_type`, `record_id` and
+  association segments it interpolates into REST paths (`create_record`,
+  `update_record`, `upsert_records`, `get_associations`, `create_association`,
+  `remove_association`, list/search) via `_validate_record_id` — the one guard
+  that still admits HubSpot custom object-type ids such as `2-12345`. Previously
+  it imported no validator at all (#2408).
 
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
@@ -140,6 +146,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `reporting.wave_charts.heatmap` no longer annotates a missing-in-wave cell
   with the literal "nan"; non-finite cells are left blank, matching the
   masking in `reporting._heatmap` (#2386).
+- `DynamicsConnector` batch upsert now reports the record **GUID** in
+  `UpsertResult.created_ids` / `updated_ids` (extracted from each `$batch`
+  response part's `OData-EntityId` / `@odata` link), matching the other
+  connectors. It previously reported the match-field VALUE (e.g. an email),
+  so downstream id-based calls in a cross-CRM pipeline silently targeted
+  nothing; the match-value fallback is kept only when no id is parseable
+  (#2408).
 
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
   attribute-call form (not only the bare `setup(...)` name), write output
