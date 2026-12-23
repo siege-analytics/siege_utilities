@@ -1,6 +1,6 @@
 """Deprecation shim — re-exports from :mod:`siege_utilities.geo.providers.census_geocoder`.
 
-Moved during ELE-2438. Will be removed in v4.0.0.
+Moved during ELE-2438. Will be removed in v10.0.0.
 """
 
 # __all__ is inherited from the wildcard re-export below.
@@ -10,7 +10,7 @@ import warnings as _warnings
 _warnings.warn(
     "siege_utilities.geo.census_geocoder has moved to "
     "siege_utilities.geo.providers.census_geocoder. Update your imports; "
-    "this shim will be removed in v4.0.0.",
+    "this shim will be removed in v10.0.0.",
     DeprecationWarning,
     stacklevel=2,
 )

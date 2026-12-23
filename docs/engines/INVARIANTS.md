@@ -24,9 +24,10 @@ The granularity is operation-level, not backend-level. If an engine can't meet a
 
 ### `read_csv(path, *, schema=None)`
 
-- **Input:** UTF-8 CSV file at *path*. Optional schema dict; when present, engines must coerce dtypes to match.
+- **Input:** UTF-8 CSV file at *path*. Optional `schema` dict `{column: dtype}` with dtype in `str`/`string`/`int`/`float`/`bool`; every engine honours it, coercing the named columns at parse time (#1546). This is the supported way to get **identical** results across engines for ID columns: `schema={"zip": "str"}` keeps `02134` a string on Pandas, DuckDB and Spark alike. Columns not named keep each backend's own inference.
 - **Output:** DataFrame with header row as columns, all subsequent rows as data.
-- **Tolerance:**
+- **Tolerance (only when no `schema` is given for a column):**
+  - Pandas infers numeric columns, so a leading-zero ID column (`02134`, `01001`) becomes an integer and loses the zeros. DuckDB's auto-detection keeps such columns as strings. Spark reads every column as a string (its native `inferSchema=False`, which this engine now respects instead of forcing `True`, #1546). Because these differ, **pass `schema` for any column whose exact type matters** — especially ZIP/FIPS/GEOID keys used in later joins.
   - Spark may infer numeric columns as `LongType` where pandas picks `Int64` -- equivalent under `to_pandas()`.
   - PostGIS reads via `COPY FROM`; identifier rules apply.
 - **Open question:** behavior on malformed UTF-8 -- fail fast vs. replace.
@@ -56,7 +57,7 @@ The granularity is operation-level, not backend-level. If an engine can't meet a
 ### `join(other, on, how)`
 
 - **Input:** another DataFrame; `on` is column or list; `how ∈ {inner, left, right, outer}`.
-- **Output:** Join semantics per `how`. Column collision is resolved by appending `_left` / `_right` suffixes (pandas default behavior -- other engines must match).
+- **Output:** Join semantics per `how`. A non-key column present on both sides is renamed with pandas' default `_x` / `_y` suffixes on every engine. The Pandas, DuckDB and PostGIS engines get this from `merge`; the Spark engine renames the colliding non-key columns to `_x` / `_y` before the join (its raw join would otherwise leave two identically named columns), so every engine produces the same names -- #1546. (The separate `spatial_join` operation uses `_left` / `_right`; see its section.)
 - **Tolerance:**
   - Row order on `outer` is not guaranteed.
   - PostGIS may not support arbitrary join keys (must be indexable); the engine raises `NotImplementedError` on the unsupported key types rather than silently coercing.

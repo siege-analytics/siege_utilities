@@ -61,10 +61,11 @@ blocks a release (#2214). The remaining guards run in `test file hygiene`,
 | `check_secure_writes.py` | `static guards` | yes |
 | `check_secret_repr.py` | `static guards` | yes |
 | `check_credential_urls.py` | `static guards` | yes |
+| `check_sql_fstring.py` | `static guards` | yes |
 | `check_lazy_imports.py` | `static guards` | yes |
 | `check_unbounded_io.py` | `static guards (advisory)` | no (advisory) |
 | `check_error_path_coverage.py` | `static guards (advisory)` | no (advisory) |
-| `check_hollow_work.py --strict` | `static guards (advisory)` | no (advisory) |
+| `check_hollow_work.py --strict` | `static guards` | yes |
 | `check_test_file_hygiene.py` | `test file hygiene` | yes |
 | `check_lint_ratchet_phase1.py` | `lint ratchet` | yes |
 | `check_lint_ratchet.py` | `lint ratchet` | yes |

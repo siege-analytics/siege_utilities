@@ -45,7 +45,11 @@ from siege_utilities.config.census_constants import (
 
 log = logging.getLogger(__name__)
 
-_VTD_GEOID_RE = re.compile(r"^\d{5}[0-9A-Za-z./-]{6}$")
+# FIPS STATEFP+COUNTYFP prefix is ASCII-only. Python's ``\d`` matches Unicode
+# decimal digits (e.g. Arabic-Indic U+0660), which this validator would accept
+# but a PostgreSQL CHECK (whose ``\d`` is ASCII) rejects, so an app-accepted VTD
+# GEOID could then fail to persist. Use ``[0-9]`` to match the database. (#1656)
+_VTD_GEOID_RE = re.compile(r"^[0-9]{5}[0-9A-Za-z./-]{6}$")
 
 
 # =============================================================================

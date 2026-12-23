@@ -395,6 +395,10 @@ class RDHClient:
         base_url: str = RDH_BASE_URL,
         cache_dir: Optional[Union[str, Path]] = None,
     ):
+        # Set the close-state sentinel FIRST so __del__/close() never
+        # AttributeError on a partially-constructed instance when the
+        # dependency guard below raises (#2295 geo lazy-load regression).
+        self._closed = False
         if not HAS_REQUESTS:
             raise ImportError(
                 "requests is required for RDH integration. "
@@ -411,12 +415,16 @@ class RDHClient:
             self.cache_dir = Path(cache_dir)
 
         self._session = requests.Session()
-        self._closed = False
 
     def close(self) -> None:
         """Close the underlying HTTP session."""
-        if not self._closed:
-            self._session.close()
+        # Defensive against a half-built instance (the dependency guard in
+        # __init__ raised before _session/_closed were set): getattr fallbacks
+        # make close()/__del__ a no-op rather than an AttributeError.
+        if not getattr(self, "_closed", True):
+            session = getattr(self, "_session", None)
+            if session is not None:
+                session.close()
             self._closed = True
 
     def __enter__(self):

@@ -251,8 +251,29 @@ def check_undeclared_imports(core: List[str], extras: Dict[str, List[str]],
     return violations
 
 
+def _version_constraint(spec: str) -> str:
+    """Return a dep spec with its optional-extra bracket removed.
+
+    ``parsons[ngpvan,pandas]>=6.1.0,<7.0`` -> ``parsons>=6.1.0,<7.0``.
+
+    The version-consistency gate exists to catch VERSION drift — one extra
+    pinning ``X<2`` while another needs ``X>=2``. It must NOT forbid a
+    package from exposing different optional sub-extras per consuming extra:
+    e.g. ``parsons-van`` pulls ``parsons[ngpvan,pandas]`` while
+    ``parsons-redshift`` pulls ``parsons[redshift,pandas]`` — same version
+    floor/ceiling, different optional chains on purpose (a VAN install must
+    not be forced to also drag in the redshift/boto3 chain to satisfy a
+    string-equality gate). Comparing on the version constraint alone keeps
+    the drift protection while allowing legitimate per-extra sub-extras.
+    """
+    import re
+    return re.sub(r"\[[^\]]*\]", "", spec)
+
+
 def check_version_consistency(extras: Dict[str, List[str]]) -> List[str]:
-    """Check 2: when a package appears in multiple extras, all specs must match."""
+    """Check 2: when a package appears in multiple extras, every occurrence
+    must agree on the VERSION constraint (optional-extra brackets may differ).
+    """
     violations = []
     pkg_specs: Dict[str, Dict[str, str]] = defaultdict(dict)
     for extra, deps in extras.items():
@@ -260,11 +281,11 @@ def check_version_consistency(extras: Dict[str, List[str]]) -> List[str]:
             name = pkg_name(spec)
             pkg_specs[name][extra] = spec
     for pkg, extras_specs in pkg_specs.items():
-        specs = set(extras_specs.values())
-        if len(specs) > 1:
+        constraints = {_version_constraint(s) for s in extras_specs.values()}
+        if len(constraints) > 1:
             violations.append(
                 f"  {pkg}: appears in {list(extras_specs.keys())} with "
-                f"conflicting specs: {sorted(specs)}")
+                f"conflicting version specs: {sorted(set(extras_specs.values()))}")
     return violations
 
 

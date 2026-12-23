@@ -34,6 +34,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Least privilege (#1621): every job gets a read-only GITHUB_TOKEN by default.
+# Only `documentation` needs more (contents: write, to push gh-pages) and
+# elevates at the job level below.
+permissions:
+  contents: read
+
 jobs:
   # Compute the Python matrix for the `test` job. Pull requests run only the
   # required interpreters (3.11/3.12/3.13) to keep per-PR load low; pushes to
@@ -107,6 +113,21 @@ jobs:
       - name: 'credential URL guard: Reject unreviewed credential-bearing URL construction'
         if: ${{ !cancelled() }}
         run: python scripts/check_credential_urls.py
+      - name: 'SQL interpolation class guard: Reject unvetted SQL built by f-string/%/concat'
+        if: ${{ !cancelled() }}
+        run: python scripts/check_sql_fstring.py
+      - name: 'hollow-work scan (writing-code:19): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
+        if: ${{ !cancelled() }}
+        # BLOCKING (#1991/#2282). #2114 first wired this into the advisory job
+        # because develop carried 3 ticketless NotImplementedError refusals
+        # (day-one red). Those refusals are now ticket-ref'd (#1353/#1852/#1360
+        # + #1148), so develop exits 0 and the guard graduates into this hard
+        # `static guards` job alongside the other correctness guards — it reds
+        # only on a NEW hollow-work regression, which should not land. Kept out
+        # of `static guards (advisory)` on purpose so that job's #2214
+        # never-fails-the-run invariant (it gates PyPI publish via `needs: ci`)
+        # stays intact.
+        run: python scripts/check_hollow_work.py --strict
       - name: 'lazy import integrity: Install package (no extras)'
         if: ${{ !cancelled() }}
         run: |
@@ -151,17 +172,6 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python scripts/check_error_path_coverage.py --report
-      - name: 'hollow-work scan (writing-code:19, advisory): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
-        if: ${{ !cancelled() }}
-        # Advisory (#2114): quality/robustness, not a security or correctness
-        # gate. Runs against the PR head so a new hollow-work regression is
-        # caught in CI (the script was previously local-only, so regressions
-        # landed silently). Born carrying 3 known ticketless NotImplementedError
-        # refusals on develop (dataframe_engine.py x2, sample_data.py) tracked
-        # for cleanup; continue-on-error keeps the job green meanwhile, exactly
-        # like the error-path step above.
-        continue-on-error: true
-        run: python scripts/check_hollow_work.py --strict
 
   test-file-hygiene:
     runs-on: ubuntu-24.04
@@ -211,9 +221,9 @@ jobs:
         packages: gdal-bin libgdal-dev libgeos-dev libproj-dev
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install notebook execution dependencies
       run: |
@@ -340,9 +350,9 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install dependencies
       run: |
@@ -363,8 +373,18 @@ jobs:
       run: uv run python scripts/check_test_litter.py snapshot "$RUNNER_TEMP/untracked-before"
 
     - name: Test with pytest
+      # In-package unit dirs are appended explicitly: the bare `tests/` arg
+      # overrides pytest.ini `testpaths`, so the identifier/UUID5 +
+      # name-normalization spine, the political readers, and the migration
+      # runner would otherwise run in ZERO lanes (#1551/#1653). `-m "not
+      # integration and not postgis"` still deselects the heavy/DB cases
+      # (e.g. schema/tests/test_migration_runner_integration.py runs in the
+      # required test-postgis lane instead).
       run: |
-        uv run pytest tests/ siege_utilities/political/tests/test_schema_migrations.py \
+        uv run pytest tests/ \
+          siege_utilities/identifiers/tests \
+          siege_utilities/political/tests \
+          siege_utilities/schema/tests \
           -v --cov=siege_utilities --cov-report=xml --cov-fail-under=45 \
           -m "not integration and not postgis" --ignore=tests/test_notebooks.py
 
@@ -376,7 +396,7 @@ jobs:
       run: uv run pytest tests/test_files_remote_tls.py -v -m integration --no-cov
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
       with:
         file: ./coverage.xml
         flags: unittests
@@ -453,9 +473,9 @@ jobs:
         dpkg-timeout: "60"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install all test dependencies + GDAL + schema
       run: |
@@ -525,9 +545,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install core + dev only
       run: |
@@ -540,6 +560,38 @@ jobs:
     - name: Test core modules
       run: |
         uv run pytest tests/test_backward_compat.py tests/test_pydantic_v1_compat.py tests/test_sql_safety.py -v --no-cov
+
+  test-parsons:
+    runs-on: ubuntu-24.04
+    name: "parsons connector tests"
+    # The parsons integration tests (tests/integrations/parsons/) importorskip
+    # the optional `parsons` package, so they are SILENTLY SKIPPED in every
+    # other job (none install a parsons extra). This dedicated job installs
+    # `parsons-van` (parsons[ngpvan,pandas]) so the adapter / auth-bridge /
+    # error-mapping / SiegeVAN wrapper are actually exercised against mocked
+    # transport. No live VAN key is required — the transport is stubbed via
+    # the `_van_factory` injection hook.
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install UV
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
+
+    - name: Install parsons-van + dev
+      run: |
+        uv sync --extra parsons-van --extra dev
+
+    - name: Test parsons integration (mocked transport, no live keys)
+      run: |
+        uv run pytest tests/integrations/parsons/ -v --no-cov
 
   api-security-build:
     runs-on: ubuntu-24.04
@@ -680,9 +732,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install data + geo + dev (no GDAL system libs)
       run: |
@@ -745,9 +797,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install geo + geodjango + dev
       run: |
@@ -843,9 +895,9 @@ jobs:
         python-version: "3.11"
 
     - name: Install UV
-      run: |
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
 
     - name: Install dependencies
       run: |
@@ -872,6 +924,10 @@ jobs:
   documentation:
     runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
+    # Only this job needs write: peaceiris/actions-gh-pages pushes the built
+    # docs to the gh-pages branch with GITHUB_TOKEN (#1621).
+    permissions:
+      contents: write
 
     steps:
     - uses: actions/checkout@v4
@@ -905,7 +961,7 @@ jobs:
 
     - name: Deploy documentation
       if: steps.check_sphinx.outputs.sphinx_ready == 'true'
-      uses: peaceiris/actions-gh-pages@v3
+      uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 # v3.9.3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./docs/build/html

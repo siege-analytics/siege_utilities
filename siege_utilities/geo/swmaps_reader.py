@@ -55,6 +55,28 @@ __all__ = [
 _ARCHIVE_EXTS = {".swmz", ".zip"}
 _SQLITE_EXTS = {".sqlite", ".db"}
 
+# Zip-bomb guards for untrusted .swmz archives (field crews / partners).
+# A field SWMaps database is a few MB; cap the total uncompressed size and
+# member count so a tiny crafted archive cannot fill the disk (#1583).
+_MAX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024  # 500 MB
+_MAX_ARCHIVE_MEMBERS = 10_000
+
+
+def _is_safe_member(name: str) -> bool:
+    """True if a zip member name stays inside the extraction directory.
+
+    Rejects absolute paths and any ``..`` traversal component so a crafted
+    archive cannot point the reader at an arbitrary local file (#1583).
+    """
+    if not name or name.startswith(("/", "\\")) or os.path.isabs(name):
+        return False
+    # Normalise with both separators treated as path separators.
+    parts = name.replace("\\", "/").split("/")
+    if ".." in parts:
+        return False
+    norm = os.path.normpath(name)
+    return not (os.path.isabs(norm) or norm == ".." or norm.startswith(".." + os.sep))
+
 # Default join query — SWMaps schema verified against the salvage source
 # (DataUtils.py:687-692).
 _FEATURE_QUERY = (
@@ -124,8 +146,10 @@ def open_swmaps(path: str) -> SWMapsArchive:
 
     Raises:
         FileNotFoundError: If ``path`` does not exist.
-        ValueError: If an archive contains no SQLite member, or if the
-            file extension is not one of the recognized forms.
+        ValueError: If an archive contains no SQLite member, if the only
+            SQLite members have unsafe (absolute or ``..``) paths, if the
+            archive exceeds the member-count or uncompressed-size caps, or if
+            the file extension is not one of the recognized forms.
     """
     if not os.path.exists(path):
         raise FileNotFoundError(path)
@@ -143,6 +167,20 @@ def open_swmaps(path: str) -> SWMapsArchive:
     tmp = tempfile.mkdtemp(prefix="swmaps_")
     try:
         with zipfile.ZipFile(path) as zf:
+            infos = zf.infolist()
+            # Zip-bomb guard: bound member count and total uncompressed size
+            # from the central directory BEFORE extracting anything (#1583).
+            if len(infos) > _MAX_ARCHIVE_MEMBERS:
+                raise ValueError(
+                    f"SWMaps archive {path!r} has too many members "
+                    f"({len(infos)} > {_MAX_ARCHIVE_MEMBERS})"
+                )
+            total_uncompressed = sum(i.file_size for i in infos)
+            if total_uncompressed > _MAX_UNCOMPRESSED_BYTES:
+                raise ValueError(
+                    f"SWMaps archive {path!r} uncompressed size "
+                    f"{total_uncompressed} exceeds cap {_MAX_UNCOMPRESSED_BYTES}"
+                )
             sqlite_members = [
                 n for n in zf.namelist()
                 if os.path.splitext(n)[1].lower() in _SQLITE_EXTS
@@ -151,10 +189,30 @@ def open_swmaps(path: str) -> SWMapsArchive:
                 raise ValueError(
                     f"SWMaps archive {path!r} contains no .sqlite / .db member"
                 )
-            # Prefer a top-level member; otherwise take the first.
-            member = sqlite_members[0]
-            zf.extract(member, tmp)
-            db_path = os.path.join(tmp, member)
+            # Reject absolute / parent-traversal member names so a crafted
+            # archive cannot make the reader open a file outside tmp (#1583).
+            safe_members = [n for n in sqlite_members if _is_safe_member(n)]
+            if not safe_members:
+                raise ValueError(
+                    f"SWMaps archive {path!r} has only unsafe .sqlite member "
+                    f"paths (absolute or parent-traversal); refusing to extract"
+                )
+            # Prefer a top-level member (fewest path separators); else first.
+            member = min(
+                safe_members,
+                key=lambda n: (n.replace("\\", "/").count("/"), n),
+            )
+            # Use the path RETURNED by extract (confined to tmp), never a path
+            # rebuilt from the raw member name -- os.path.join(tmp, member)
+            # returns member itself for an absolute name, escaping tmp (#1583).
+            db_path = zf.extract(member, tmp)
+            # Defense in depth: the extracted file must resolve inside tmp.
+            real_tmp = os.path.realpath(tmp)
+            if os.path.commonpath([real_tmp, os.path.realpath(db_path)]) != real_tmp:
+                raise ValueError(
+                    f"SWMaps archive {path!r} member {member!r} escaped the "
+                    f"extraction directory"
+                )
     except (OSError, ValueError, RuntimeError, KeyError):
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -175,10 +233,13 @@ def read_features(
     * ``feature_group`` — from ``feature_layers.group_name``.
     * ``layer_id`` — from ``feature_layers.uuid``.
     * ``feature_name`` — from ``features.name``.
-    * ``geometry_wkt`` — POINT (single coordinate) or LINESTRING (two or
-      more coordinates), built via :mod:`shapely`. Z dimension included
-      when every coordinate row carries a non-null ``elv``; dropped
-      otherwise.
+    * ``geometry_wkt`` — POINT, LINESTRING or POLYGON, built via
+      :mod:`shapely`. The layer's ``feature_layers.geom_type`` drives the
+      type (a polygon layer closes its ring into a POLYGON); when
+      ``geom_type`` is absent or unrecognised the legacy point-count rule
+      applies (one coordinate -> POINT, two or more -> LINESTRING). Z
+      dimension included when every coordinate row carries a non-null
+      ``elv``; dropped otherwise.
     * ``attributes`` — ``{field_name: value}`` mapping pulled from
       ``attribute_values`` joined to ``attribute_fields``. Keys can be
       renamed by passing ``mapper``. When neither optional attribute table
@@ -203,7 +264,7 @@ def read_features(
     with ``.wkt`` rather than manual string concatenation.
     """
     try:
-        from shapely.geometry import LineString, Point
+        from shapely.geometry import LineString, Point, Polygon
     except ImportError as exc:  # pragma: no cover - dep guard
         raise ImportError(
             "shapely is required for SWMaps geometry construction. "
@@ -266,7 +327,31 @@ def read_features(
             else:
                 coords.append((lon, lat))
 
-        if len(coords) == 1:
+        # Geometry type is driven by the layer's geom_type (#1576): a polygon
+        # (area) layer must become a Polygon, not an open LineString. When
+        # geom_type is absent or unrecognised, fall back to the legacy
+        # point-count rule (1 -> Point, 2+ -> LineString).
+        geom_type = (rows[0]["geom_type"] or "").strip().lower()
+        if "polygon" in geom_type or geom_type in ("area", "poly"):
+            if len(coords) < 3:
+                # Too few vertices to close a ring; degrade rather than raise
+                # on malformed area data.
+                log.warning(
+                    "SWMaps feature %s is on a polygon layer but has %d "
+                    "coordinate(s); emitting %s instead of a Polygon",
+                    fid, len(coords), "a point" if len(coords) == 1 else "a line",
+                )
+                geom = Point(coords[0]) if len(coords) == 1 else LineString(coords)
+            else:
+                ring = list(coords)
+                if ring[0] != ring[-1]:
+                    ring.append(ring[0])  # close the ring
+                geom = Polygon(ring)
+        elif "line" in geom_type:
+            geom = LineString(coords)
+        elif "point" in geom_type:
+            geom = Point(coords[0]) if len(coords) == 1 else LineString(coords)
+        elif len(coords) == 1:
             geom = Point(coords[0])
         else:
             geom = LineString(coords)

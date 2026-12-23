@@ -4,10 +4,12 @@ Base Person model with comprehensive validation and credential management.
 
 from pydantic import SecretStr, SecretBytes, BaseModel, Field, field_validator, ConfigDict
 from typing import List, Optional, Dict, Any, Union
+from collections import deque
 from datetime import datetime
 from dataclasses import fields, is_dataclass
 from enum import Enum
 from pathlib import Path
+from types import MappingProxyType
 import re
 
 import yaml
@@ -741,13 +743,29 @@ def _strip_sensitive_fields(data: Any) -> Any:
             # and redacts the whole value otherwise); a non-sensitive value is
             # recursed, including falsey ones.
             result[name] = _redact_sensitive_value(value) if sensitive else _strip_sensitive_fields(value)
+        # Computed fields are part of the public serialized output (model_dump
+        # emits them) but live in model_computed_fields, not model_fields, so
+        # iterating model_fields alone silently dropped them. Include them here,
+        # applying the same sensitivity policy (explicit marker, else the
+        # secret-name floor on the field name and its alias).
+        for name, info in type(data).model_computed_fields.items():
+            value = getattr(data, name)
+            extra = info.json_schema_extra
+            policy = extra.get('sensitive') if isinstance(extra, dict) else None
+            alias = getattr(info, 'alias', None)
+            names = [name] + ([alias] if isinstance(alias, str) else [])
+            name_floor = any(SECRET_FIELD_NAME.search(n) is not None for n in names)
+            sensitive = policy is True or (policy is not False and name_floor)
+            result[name] = _redact_sensitive_value(value) if sensitive else _strip_sensitive_fields(value)
         if data.model_extra is not None:
             result.update(_strip_sensitive_fields(data.model_extra))
         return result
     if is_dataclass(data) and not isinstance(data, type):
         return _strip_sensitive_fields({field.name: getattr(data, field.name)
                                         for field in fields(data)})
-    if isinstance(data, dict):
+    if isinstance(data, (dict, MappingProxyType)):
+        # MappingProxyType (a read-only dict view) is not a dict subclass, so it
+        # was not traversed and leaked its values verbatim (#2011 item 3).
         return {
             # A sensitive mapping key redacts its value via _redact_sensitive_value
             # (fail-closed allowlist by exact class identity: only a genuinely
@@ -757,14 +775,51 @@ def _strip_sensitive_fields(data: Any) -> Any:
             else _strip_sensitive_fields(value)
             for name, value in data.items()
         }
-    if isinstance(data, (list, tuple)):
+    if isinstance(data, (list, tuple, set, frozenset, deque)):
+        # set/frozenset/deque were not traversed and leaked contained secret
+        # strings verbatim (#2011 item 3). They serialize to a list like
+        # list/tuple; order of an unordered container is not meaningful.
         return [_strip_sensitive_fields(item) for item in data]
     if isinstance(data, str):
         data = _URL_PASSWORD.sub(lambda match: match[1] + _REDACTED + match[2], data)
         return redact_url_secrets(data, replacement=_REDACTED)
     if hasattr(data, '__dict__') and not isinstance(data, type):
         return _strip_sensitive_fields(vars(data))
+    slots = _slot_items(data)
+    if slots is not None:
+        # A __slots__ object has no __dict__, so it fell through and leaked its
+        # attributes verbatim (#2011 item 3). Traverse its slot attributes with
+        # the same key-sensitivity rules as a mapping.
+        return _strip_sensitive_fields(slots)
     return data
+
+
+def _slot_items(data: Any):
+    """Attribute dict of a slots-only instance, or None if not applicable.
+
+    Returns ``None`` for a class/type, an instance that also has a ``__dict__``
+    (handled by the ``vars`` branch), a serialization leaf that
+    ``_convert_to_yaml_safe`` handles by value (``Path``/``datetime``/``Enum``
+    and Pydantic secret wrappers -- all slotted, and exploding them would break
+    the export round-trip), or any object without ``__slots__``. Slot names are
+    collected across the MRO; unset slots are skipped.
+    """
+    if isinstance(data, type) or hasattr(data, '__dict__'):
+        return None
+    if isinstance(data, (Path, datetime, Enum, SecretStr, SecretBytes)):
+        return None
+    names: list[str] = []
+    for klass in type(data).__mro__:
+        slot_spec = klass.__dict__.get('__slots__')
+        if slot_spec is None:
+            continue
+        if isinstance(slot_spec, str):
+            slot_spec = (slot_spec,)
+        names.extend(slot_spec)
+    if not names:
+        return None
+    return {name: getattr(data, name) for name in names
+            if name != '__weakref__' and hasattr(data, name)}
 
 
 def _reject_redacted_values(data: Any) -> None:

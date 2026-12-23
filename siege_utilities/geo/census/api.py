@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Union, Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
 
 import pandas as pd
 import requests
@@ -196,6 +196,32 @@ class CensusAPI:
 
         return None
 
+    def _redact(self, text: object) -> str:
+        """Redact the configured API key verbatim, then URL/query secrets.
+
+        ``_build_url`` appends ``&key=<api_key>`` unencoded, so a requests
+        exception's URL carries the key as-is. A malformed or pasted key
+        (quotes, a leading/inner space or tab, ``&``, ``#``, ``<>``, a
+        ``Bearer `` prefix) makes ``redact_url_secrets`` stop at the first
+        delimiter and leak the tail. Replacing the configured key as a whole
+        value first removes it in full, whatever characters it contains; the
+        name-based ``redact_url_secrets`` pass then handles any other query
+        secrets. Whole-value replacement is deliberately used instead of
+        ``redact_secrets``' header/form passes, which would over-consume an
+        adjacent query parameter when the key's own name is header-like
+        (``apiKey``) (#2013).
+        """
+        text = str(text)
+        key = self.api_key
+        if key:
+            # Longest first so a longer encoding is replaced before a shorter
+            # substring of it. Skip very short forms to avoid blanking common
+            # strings; a real Census key is 40 hex characters.
+            forms = {form for form in (key, quote(key, safe=""), quote_plus(key)) if len(form) >= 8}
+            for form in sorted(forms, key=len, reverse=True):
+                text = text.replace(form, "[REDACTED]")
+        return redact_url_secrets(text)
+
     # ------------------------------------------------------------------
     # Core fetch
     # ------------------------------------------------------------------
@@ -356,8 +382,8 @@ class CensusAPI:
                     data = response.json()
                 except ValueError as e:
                     content_type = response.headers.get("Content-Type", "unknown")
-                    log.error(redact_url_secrets(f"Failed to parse API response: {e}"))
-                    parse_error = redact_url_secrets(
+                    log.error(self._redact(f"Failed to parse API response: {e}"))
+                    parse_error = self._redact(
                         f"Invalid API response (content type {content_type!r}): {e}"
                     )
                 if parse_error is not None:
@@ -383,7 +409,7 @@ class CensusAPI:
                         f"Census API request timed out after {attempt + 1} attempts"
                     )
                 elif isinstance(e, requests.exceptions.RequestException):
-                    log.warning(redact_url_secrets(f"Request failed: {e}"))
+                    log.warning(self._redact(f"Request failed: {e}"))
                     # 408 is a server-side request timeout: treat it like a
                     # transport timeout so it retries and can fall back.
                     is_server_error = isinstance(e, requests.exceptions.ConnectionError) or (
@@ -393,7 +419,7 @@ class CensusAPI:
                     )
                     error_type = CensusServerError if is_server_error else CensusAPIError
                     last_exception = error_type(
-                        redact_url_secrets(f"Census API request failed: {e}")
+                        self._redact(f"Census API request failed: {e}")
                     )
                     # Other 4xx (429 is handled above) are permanent client
                     # errors: retrying cannot change the answer.
@@ -401,8 +427,8 @@ class CensusAPI:
                     if not is_server_error and status is not None and 400 <= status < 500:
                         break
                 elif isinstance(e, ValueError):
-                    log.error(redact_url_secrets(f"Failed to parse API response: {e}"))
-                    last_exception = CensusAPIError(redact_url_secrets(f"Invalid API response: {e}"))
+                    log.error(self._redact(f"Failed to parse API response: {e}"))
+                    last_exception = CensusAPIError(self._redact(f"Invalid API response: {e}"))
                     break
                 else:
                     raise

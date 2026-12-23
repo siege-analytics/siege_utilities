@@ -9,6 +9,161 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
+  `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
+  `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
+  slots-only objects. These shapes were not traversed, so a secret inside them
+  (a URL userinfo password, or a value under a sensitive key) was exported
+  verbatim while the same secret in a `list`/`tuple`/`dict` was redacted
+  (#2011 item 3). Set-like containers serialize to a list and a `MappingProxyType`
+  to a dict, matching the existing `list`/`dict` handling. Slot traversal
+  skips the serialization leaves `_convert_to_yaml_safe` handles by value
+  (`Path`/`datetime`/`Enum`/`SecretStr`/`SecretBytes`) so the export round-trip
+  is unchanged.
+### Documentation
+
+- The three CAGR paths now document their units explicitly (#1890):
+  `TimeseriesService._cagr` and `TemporalTimeseriesBuilder._cagr` return a
+  **fraction** (the unit stored in `DemographicTimeSeries.cagr`), while
+  `change_metrics._calculate_cagr` / the `*_cagr_<start>_<end>` column return a
+  **percentage** — a factor of 100 apart. The units are left as they are (each
+  is an established stored/column contract) but are now stated at every path and
+  pinned on a shared input by `tests/test_cagr_unit_contract.py`, so the 100×
+  footgun is documented and any future silent drift fails the test.
+
+### Fixed
+
+- `development.architecture` packaging generators: parse the `setuptools.setup(...)`
+  attribute-call form (not only the bare `setup(...)` name), write output
+  atomically so a pre-existing `requirements.txt` is never truncated to 0 bytes,
+  and TOML-escape metadata so a quoted description no longer yields invalid TOML
+  (#1594).
+- `distributed.hdfs_operations.sync_directory_to_hdfs` no longer nests a synced
+  directory one level too deep (`<subdir>/<name>/<name>`), and verification now
+  asserts the actual target path instead of a just-created directory, so a
+  failed sync can report failure (#1601).
+- `config.models.person`: redacted exports (`to_dict(exclude_sensitive=True)`)
+  now include `@computed_field` values (minus sensitive ones) instead of
+  dropping them (#1857).
+
+- `survey.crosstab.build_chain` LONGITUDINAL tables no longer order period
+  columns lexicographically (`W1, W10, W2, …`), which took the delta between
+  the first and the lexicographically-last period (`W9`) instead of the true
+  last (`W10`). Periods are now placed in true chronological order — a natural
+  numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
+  the date-ordered `waves.compare_waves` path; an incomplete `period_order`
+  raises `CrosstabInputError` (#2359).
+- `scripts/check_secure_writes.py` no longer over-matches the bare substring
+  `refresh` when deciding whether a write scope is a credential write. Its
+  SECRET regex `refresh` alternative matched benign identifiers
+  (`refresh_complete`, `refresh_failed`, `refresh_interval`, `last_refresh`)
+  and spuriously flagged ordinary public-JSON writes as `credential-write`
+  violations. It is narrowed to `refresh[_-]?token`; a real refresh token still
+  matches (also via `token`), and the other credential words are unchanged. An
+  over-matching gate erodes trust the same way a vacuous one does (#2285).
+
+- `SnowflakeConnector.upload_dataframe` now passes `use_logical_type=True` to
+  `write_pandas` (at both the insert and staging-load call sites) when the
+  installed SDK accepts it, detected from the function signature rather than a
+  version string. Without it `write_pandas` writes `datetime64` columns as raw
+  Parquet integers, so naive and tz-aware timestamps loaded into
+  `TIMESTAMP_NTZ`/`TIMESTAMP_TZ` as out-of-range dates or "Invalid date". On an
+  older SDK that cannot accept the keyword, a frame with datetime columns now
+  logs a warning and continues (no call fails, so this is not breaking).
+  Timedelta columns are unaffected — the auto-create mapping deliberately gives
+  them `VARCHAR` (#1484 item 1) (#1884).
+
+- The S2 cell-ID helpers (`s2_cell_id_to_uint64`, `s2_cell_id_to_int64`,
+  `s2_cell_id_to_token`, `s2_parent`, `s2_children`, `s2_kring`, `s2_distance`,
+  `s2_cell_to_boundary`, `s2_uint64_to_cell_id`) now reject non-integral inputs
+  with `TypeError` via `operator.index` instead of silently truncating a float
+  with `int()`. A float64 cannot represent most 64-bit cell IDs exactly, so
+  truncation returned a result for the wrong cell (e.g. `s2_cell_id_to_uint64(1.5)`
+  returned `1`). numpy integer types are still accepted (#2019).
+  **Migration:** callers that passed float cell IDs must pass integers (or hex
+  token strings); such calls now raise instead of returning a wrong-cell result.
+
+- `analytics.forecast._compute_accuracy` no longer reports `inf` for MAPE or
+  bias on finite inputs whose naive sum overflows: the means are now formed
+  with exact power-of-two scaling, so a finite mean-times-100 stays finite
+  while ordinary results are bit-identical. The means are computed in Python
+  `float` space, so a NumPy `float16` MAPE above ~655% round-trips instead of
+  overflowing to `inf`, and the grade and bias direction are now derived from
+  the reported (rounded) values rather than the unrounded ones (#1960, #1961).
+- `core.logging` no longer resets a managed logger's level on every
+  `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
+  level left at the logger's own `NOTSET`) is now established only on first
+  init. Re-applying `setLevel(NOTSET)` on each call clobbered a level set by the
+  host or by a test's `caplog.set_level(...)`; under a root raised above WARNING
+  (e.g. a test suite's CRITICAL root) that silenced the library's own WARNING
+  records before emission, so `caplog`/host handlers captured nothing. A leaked
+  level/propagate from a cleared shared config is still restored by
+  `temporary_logging_config` on exit (#1548/#2055 follow-up).
+### Security
+
+- CI workflow hardening (#1621): `ci.yml` now declares a top-level
+  `permissions: contents: read` (only the `documentation` gh-pages job elevates
+  to `contents: write`); third-party actions `codecov/codecov-action` and
+  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
+  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
+  instead of an unpinned `curl … | sh`.
+### Changed
+
+- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
+  `static guards` job (not the advisory one), after the 3 carried ticketless
+  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
+  uncovered #1148 case). It reds only on a new hollow-work regression; the
+  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
+
+- CI `test` lane now also runs the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
+  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
+  name-normalization spine and the migration-runner discovery tests ran in no
+  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
+  (#1551/#1653).
+- `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
+  completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
+  (dtype in str/string/int/float/bool) to coerce columns at parse time so
+  ID columns (ZIP/FIPS/GEOID) keep their leading zeros **identically** on
+  Pandas, DuckDB and Spark — previously only DuckDB preserved them, so a later
+  join to string keys matched on DuckDB and silently matched nothing on the
+  others. `DuckDBEngine.read_csv` accepts `schema` (other kwargs still raise);
+  `SparkEngine.read_csv` casts the named columns after the read.
+- **BREAKING (Spark):** `SparkEngine.read_csv` no longer forces
+  `inferSchema=True`; it now defaults to Spark's own `inferSchema=False`, so
+  every column reads as a string unless you pass `inferSchema=True` or a
+  `schema`. This stops ID columns silently losing their leading zeros. Callers
+  that relied on numeric auto-detection must pass `inferSchema=True` or a
+  `schema` (#1546).
+
+### Security
+
+- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
+  validates `object_type` and `match_field` with the shared
+  `_validate_identifier` before interpolating them into the REST path
+  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
+  SOQL builder validated identifiers on the read path, but this write sink did
+  not, so a crafted value could break out of the path segment. Validation now
+  happens before any request is issued (#2228, the #1699 sub-item b sink;
+  sibling #2227 did the same for Dynamics).
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
+- `core._http.redact_secrets` now masks two URL credential shapes it previously
+  echoed verbatim: plain (unencoded) URL userinfo
+  (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
+  (`...%3Fcode%3D<value>`, at every nesting depth). The userinfo pattern was
+  applied only inside percent-encoded layers, and the decoded query-layer scan
+  did not treat `code` as a credential name even though the top-level `?code=`
+  form already did. A connector error or log line echoing such a URL no longer
+  leaks the password or authorization code. Ordinary non-URL `code`/`key`
+  fields are unaffected (#1987).
+
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
   free-form SQL fragment (allowlist posture), not just the structural
   DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
@@ -21,6 +176,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   filters remain the preferred alternative to free-form fragments.
 
 ### Fixed
+
+- `WikidataGazetteer` and `RDHClient` (redistricting data hub) no longer raise
+  `AttributeError: '...' object has no attribute '_closed'` from `__del__` /
+  `close()` when their `__init__` dependency guard (missing `requests`/`shapely`)
+  raised before the instance was fully built. The `_closed` sentinel is now set
+  as the first line of `__init__`, and `close()` reads it defensively
+  (`getattr(self, "_closed", True)`), so teardown of a partially-constructed
+  instance is a clean no-op. This fixes the collection/teardown error the geo
+  lazy-load sweep (#2295) exposed.
 
 - The declared `django` floor in the `geodjango`/`dev`/`all` extras is raised
   from `>=4.2.0` to `>=5.1` to match the GeoDjango models, which use
@@ -49,6 +213,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   URL hash alone, so a cached logo is reused across report builds even when the
   response `Content-Type` disagrees with the URL suffix (previously re-fetched
   on the first page of every build); logo downloads are size-bounded (#1593).
+- CI now runs a class guard (`scripts/check_sql_fstring.py`, `static guards`
+  job) that fails on any `.execute`/`.sql`/`.query`/`read_sql*` call whose first
+  argument is an f-string, `%`-format or `+`-concatenation with an interpolated
+  value not produced by a vetted helper (`validate_sql_identifier[_in]`,
+  `_quote_ident`/`quote_ident`/`_quote_object_name`, `int()`/`float()`, or a
+  module constant). Existing audited sites are enumerated in a reviewed
+  allow-list (`scripts/sql_fstring_allowlist.json`); the check asserts zero
+  unlisted instances and also fails on a stale allow-list entry (#1563).
+- `distributed.spark_utils.reproject_geom_columns` now validates each geometry
+  column name as a safe identifier present on the DataFrame before
+  interpolating it into the Spark `expr()`, closing an injection via a crafted
+  column name (#1563).
+- `geo.gazetteers.census_gazetteer.CensusGazetteer._fetch_polygon` now rejects a
+  non-alphanumeric GEOID before building the TIGERWeb `where` clause (#1563).
 
 - The sample-data registry constants `SAMPLE_DATASETS`, `CENSUS_SAMPLES` and
   `SYNTHETIC_SAMPLES` now import on a no-extras install (#1616). They are pure
@@ -59,6 +237,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `siege_utilities/reference/_sample_catalog.py` (re-exported from
   `sample_data` unchanged) and register with no deps, resolving to the real
   dict/lists; the generator functions stay gated behind `[data]`.
+### Changed
+
+- Reporting chart engine: matplotlib/seaborn styling is now scoped per figure
+  via `plt.style.context` rather than mutated into the process-global
+  `plt.rcParams` in `BaseChartEngine.__init__`. Constructing a `ChartGenerator`
+  no longer clobbers a host notebook's style, and two differently-branded
+  generators no longer share one global style; rendered output is unchanged
+  (#2270, #1615).
+
+### Added
+
+- TMC Parsons integration substrate under `siege_utilities.integrations.parsons`
+  (#1148): Table↔DataFrame adapter, credential-profile→constructor-kwarg bridge,
+  and Parsons/transport exception mapping onto the siege `ConnectorError`
+  hierarchy. Install via the `parsons-*` extras. Lazy-imported, so it adds no
+  import cost until used.
+### Added
+
+- `files.operations.sweep_orphaned_atomic_temps(directory, ...)` — an opt-in,
+  conservative sweeper for `atomic_<hex>` temp files orphaned by a SIGKILL
+  during an atomic write (nothing calls it automatically; only files older than
+  a configurable threshold and matching a prefix are removed) (#1707 item 3).
+
+### Fixed
+
+- `distributed.spark_utils.export_pyspark_df_to_excel` now writes through
+  `atomic_write_path`, so an interrupted export cannot leave a truncated
+  `.xlsx` at the final path; its `scripts/atomic_write_allowlist.json` pin is
+  removed (#1707 item 1).
+- Engine parity for `join` column collisions and `filter` NaN handling, per
+  `docs/engines/INVARIANTS.md` (#1546):
+  - `SparkEngine.join` renamed nothing on a non-key column collision, returning
+    two identically named columns that could not be selected. It now renames
+    them with the same `_x`/`_y` suffixes `pandas.merge` uses, so the tabular
+    `join()` result is identical across Pandas/DuckDB/PostGIS/Spark. (The doc's
+    `join` note is corrected from `_left`/`_right` to the actual `_x`/`_y`; the
+    separate `spatial_join` keeps `_left`/`_right`.)
+  - `PandasEngine.filter`, `DuckDBEngine.filter` and `PostGISEngine.filter` ran
+    `df.loc[condition]`, which raises `ValueError` for a float/object mask with
+    NaN (the output of `str.contains` on a column with nulls). NaN/NA in the
+    condition is now treated as False on every engine (Spark already excludes a
+    null condition), via a version-robust coercion that avoids the pandas 3.x
+    object-downcast break.
+
+- The pure LakeBase string helpers `build_jdbc_url`, `parse_conninfo`,
+  `build_pgpass_entry` and `build_lakebase_psql_command` now import and work on
+  a no-extras (or `[databricks]`-without-pandas) install (#1616). The
+  `databricks` package `__init__` eagerly imported `dataframe_bridge` (→ pandas)
+  and `auth`/`secrets`/`session` (→ databricks-sdk/pyspark), so even
+  `from siege_utilities.databricks import build_jdbc_url` raised
+  `ModuleNotFoundError: pandas`. The subpackage `__init__` is now lazy
+  (PEP 562 `__getattr__`), and the pure helpers register with no deps; the
+  Spark/pandas bridges and SDK features stay gated behind their extras.
+
+### Changed
+
+- The dual-source Census `Protocol` is renamed from `CensusDataSource` to
+  `CensusSourceProtocol` to disambiguate it from the unrelated TIGER boundary
+  downloader `siege_utilities.geo.spatial_data.CensusDataSource` (#1423). The
+  old name remains as a deprecation alias (in `geo.census.dual_source` and
+  `geo.census._dual_source_types`) for one minor release; prefer
+  `CensusSourceProtocol`.
+
+### Deprecated
+
+- The module-move deprecation shims that were mis-labelled "removed in v4.0.0"
+  (the release they still shipped in) now state a real future deadline,
+  **v10.0.0**, and keep emitting their `DeprecationWarning`: the
+  `siege_utilities.data.*`, `siege_utilities.geo.boundary_providers`,
+  `geo.census_geocoder`, `geo.nces_download`, `databricks.unity_catalog` and
+  `reporting.analytics.analytics_reports` shims (#1423). Update imports to the
+  new module locations before v10.0.0.
 
 - The pure state/FIPS input normalizers `normalize_state_input`,
   `normalize_state_name`, `normalize_state_abbreviation` and
@@ -5061,7 +5311,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raise instead of assigning an inferred rural code. (#1441)
 - Non-secret data files written by `atomic_write_path` now use `0666 & ~umask`
   (0644 with umask 022), including replacement of previously owner-only data
-  exports. Consumers that relied on the old accidental 0600 mode should use
+  exports. This also covers the public re-exported helpers that write through
+  `atomic_write_path` — `safe_file_write` and `safe_json_write` — whose output
+  is likewise now `0666 & ~umask` rather than the old accidental 0600.
+  Consumers that relied on the old accidental 0600 mode should use
   umask 077. Credential/token/config exports using `secure_write_text` remain
   0600 and are not routed through this helper. `atomic_write_path` and
   `secure_write_text` replace final-component symlinks rather than following

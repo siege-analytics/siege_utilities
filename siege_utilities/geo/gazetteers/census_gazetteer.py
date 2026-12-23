@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import re
 from typing import Any, Mapping, Optional
 from urllib.parse import urlencode
 
@@ -55,15 +56,23 @@ _TIGERWEB_BASE = (
     "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/"
     "State_County/MapServer"
 )
+# Incorporated Places (and county subdivisions, CDPs, …) live in a separate
+# MapServer; the State_County server above has no place layer.
+_TIGERWEB_PLACES = (
+    "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/"
+    "Places_CouSub_ConCity_SubMCD/MapServer"
+)
 _DEFAULT_BENCHMARK = "Public_AR_Current"
 _DEFAULT_VINTAGE = "Current_Current"
 _DEFAULT_TIMEOUT = 15.0
 
-# Map common-name admin layers in TIGERWeb. Layer IDs are stable in the
-# State_County MapServer; if Census ever renumbers we'll see test
-# failures, not silent geometry corruption.
+# Map common-name admin layers to their (MapServer, layer id). Layer IDs are
+# the current-vintage layer in each service; if Census ever renumbers we'll see
+# test failures, not silent geometry corruption. Incorporated Places is layer 4
+# of the Places MapServer; State/County are layers 0/1 of State_County.
 _LAYER_STATE = 0
 _LAYER_COUNTY = 1
+_LAYER_PLACE = 4
 
 
 class CensusGazetteer:
@@ -207,12 +216,26 @@ class CensusGazetteer:
         rows = []
         for m in matches:
             geos = m.get("geographies", {}) or {}
+            places = geos.get("Incorporated Places", []) or []
             counties = geos.get("Counties", []) or []
             states = geos.get("States", []) or []
-            if not counties and not states:
+            # Resolve the MOST SPECIFIC matched geography so a named place
+            # (e.g. Austin) returns the place polygon, not the containing
+            # county's (#1521). The Census geocoder returns every geography
+            # the matched point falls in; previously only Counties/States were
+            # kept, so every place query silently collapsed to its county.
+            # Fall back to county, then state, when no place contains the point.
+            if places:
+                target = places[0]
+                layer, base = _LAYER_PLACE, _TIGERWEB_PLACES
+            elif counties:
+                target = counties[0]
+                layer, base = _LAYER_COUNTY, _TIGERWEB_BASE
+            elif states:
+                target = states[0]
+                layer, base = _LAYER_STATE, _TIGERWEB_BASE
+            else:
                 continue
-            target = counties[0] if counties else states[0]
-            layer = _LAYER_COUNTY if counties else _LAYER_STATE
             # Coordinates missing -> skip rather than silently emit
             # (0.0, 0.0). A real match always carries x/y; the only way
             # to get the fallback was an upstream malformed response,
@@ -225,10 +248,12 @@ class CensusGazetteer:
             rows.append({
                 "name": target.get("BASENAME") or target.get("NAME") or name,
                 "state_fips": target.get("STATE"),
-                "county_fips": target.get("COUNTY") if counties else None,
+                "county_fips": target.get("COUNTY") if layer == _LAYER_COUNTY else None,
+                "place_fips": target.get("PLACE") if layer == _LAYER_PLACE else None,
                 "lat": float(lat_raw),
                 "lon": float(lon_raw),
                 "_layer": layer,
+                "_base": base,
                 "_geoid": target.get("GEOID"),
                 "raw": m,
             })
@@ -248,8 +273,21 @@ class CensusGazetteer:
             deduped.append(row)
         return tuple(deduped)
 
-    def _fetch_polygon(self, layer: int, geoid: str) -> Any:
-        """Fetch the polygon for a (layer, GEOID) pair from TIGERWeb."""
+    def _fetch_polygon(self, layer: int, geoid: str, base: str = _TIGERWEB_BASE) -> Any:
+        """Fetch the polygon for a (layer, GEOID) pair from a TIGERWeb MapServer.
+
+        *base* selects the MapServer: State/County layers live in the
+        State_County service (default); Incorporated Places live in the Places
+        service (``_TIGERWEB_PLACES``).
+        """
+        # GEOID is interpolated into the ArcGIS ``where`` clause. Census GEOIDs
+        # are alphanumeric (digit FIPS codes, occasionally a letter), never
+        # quoted text; reject anything else so an upstream value cannot break
+        # out of the string literal and inject into the query (#1563). Checked
+        # before any import or network call.
+        if not re.fullmatch(r"[0-9A-Za-z]+", geoid or ""):
+            raise ValueError(f"Unsafe TIGERWeb GEOID {geoid!r}")
+
         from shapely.geometry import shape as shapely_shape
 
         params = {
@@ -258,7 +296,7 @@ class CensusGazetteer:
             "f": "geojson",
             "returnGeometry": "true",
         }
-        url = f"{_TIGERWEB_BASE}/{layer}/query?{urlencode(params)}"
+        url = f"{base}/{layer}/query?{urlencode(params)}"
         try:
             resp = self._session.get(url, timeout=self._timeout)
         except requests.exceptions.RequestException as exc:
@@ -288,6 +326,8 @@ class CensusGazetteer:
             admin["state_fips"] = str(row["state_fips"])
         if row.get("county_fips"):
             admin["county_fips"] = str(row["county_fips"])
+        if row.get("place_fips"):
+            admin["place_fips"] = str(row["place_fips"])
         path: tuple[str, ...] = ("US",)
         if row.get("state_fips"):
             path = path + (str(row["state_fips"]),)
@@ -306,7 +346,10 @@ class CensusGazetteer:
 
         geoid = row.get("_geoid")
         if geoid:
-            geometry = self._fetch_polygon(int(row["_layer"]), str(geoid))
+            geometry = self._fetch_polygon(
+                int(row["_layer"]), str(geoid),
+                base=row.get("_base", _TIGERWEB_BASE),
+            )
             centroid = geometry.centroid
         else:
             geometry = Point(row["lon"], row["lat"])
@@ -316,6 +359,10 @@ class CensusGazetteer:
             admin["state_fips"] = str(row["state_fips"])
         if row.get("county_fips"):
             admin["county_fips"] = str(row["county_fips"])
+        # Label the resolved geography so a place result is not mistaken for a
+        # county (#1521): place results carry place_fips, county results county_fips.
+        if row.get("place_fips"):
+            admin["place_fips"] = str(row["place_fips"])
         path: tuple[str, ...] = ("US",)
         if row.get("state_fips"):
             path = path + (str(row["state_fips"]),)

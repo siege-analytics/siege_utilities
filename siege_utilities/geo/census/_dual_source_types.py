@@ -1,7 +1,7 @@
 """Dependency-free dual-source Census contract types (#2295).
 
-``Provenance`` (retrieval history), ``CensusDataSource`` (the source Protocol)
-and ``AlternationPolicy`` (pure fallback configuration) are the lightweight
+``Provenance`` (retrieval history), ``CensusSourceProtocol`` (the source
+Protocol) and ``AlternationPolicy`` (pure fallback configuration) are the lightweight
 contract objects of the dual-source Census client. They lived in
 ``dual_source``, which imports pandas and numpy at module top (the concrete
 sources and the client need them), so they could not be named on a minimal
@@ -24,7 +24,12 @@ from siege_utilities.geo._census_api_errors import (
 if TYPE_CHECKING:  # pragma: no cover - annotations only (PEP 563 strings at runtime)
     import pandas as pd
 
-__all__ = ["Provenance", "CensusDataSource", "AlternationPolicy"]
+__all__ = [
+    "Provenance",
+    "CensusSourceProtocol",
+    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
+    "AlternationPolicy",
+]
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,7 @@ class Provenance:
             object.__setattr__(self, "location", (self.url_or_path,))
 
 
-class CensusDataSource(Protocol):
+class CensusSourceProtocol(Protocol):
     """A tabular source accepting CensusAPI.fetch_data keyword arguments."""
 
     name: str
@@ -64,6 +69,14 @@ class CensusDataSource(Protocol):
     def fetch(self, **request: Any) -> tuple[pd.DataFrame, Provenance]:
         """Return a frame and its provenance, or raise a retrieval error."""
         ...
+
+
+# Deprecated alias (#1423). The dual-source Census source Protocol was named
+# ``CensusDataSource``, which collides with the unrelated TIGER boundary
+# downloader ``siege_utilities.geo.spatial_data.CensusDataSource``. Use
+# ``CensusSourceProtocol``. Kept for one minor release so existing imports and
+# type annotations keep resolving; remove in the following minor.
+CensusDataSource = CensusSourceProtocol
 
 
 @dataclass(frozen=True)

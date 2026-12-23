@@ -256,7 +256,13 @@ _MC_SCHEME_MAP = {
     "fisher_jenks": "FisherJenks",
     "percentiles": "Percentiles",
     "std_mean": "StdMean",
-    "headtailbreaks": "HeadTailBreaks",
+    # "headtailbreaks" is intentionally NOT routed through mapclassify. Its
+    # classifier is mapclassify.HeadTailBreaks(y) -- it takes no ``k`` argument,
+    # so the shared ``cls(values, k=k)`` construction raised TypeError on every
+    # call and the scheme was unusable whenever mapclassify was installed
+    # (#2010). It also uses a different recursive rule than the numpy
+    # implementation, so routing it here would make results depend on whether
+    # mapclassify is installed. The numpy backend is the single source of truth.
     "boxplot": "BoxPlot",
     "max_p": "MaxP",
 }
@@ -338,7 +344,9 @@ def classify_series(
 
     Raises:
         ValueError: If scheme is unknown or no finite values are supplied.
-        RuntimeError: If the selected mapclassify backend fails.
+        RuntimeError: If the mapclassify backend fails for a scheme that has
+            no numpy implementation to fall back to. Schemes with a numpy
+            implementation fall back to it (logged at WARNING) instead.
     """
     arr = np.asarray(values, dtype=np.float64).ravel()
 
@@ -386,7 +394,18 @@ def classify_series(
             )
             return result
         except Exception as exc:
-            raise RuntimeError(f"mapclassify failed for scheme {scheme!r}") from exc
+            # A mapclassify failure must not mask a working numpy backend
+            # (#2010). Fall back when a numpy implementation exists for the
+            # scheme; otherwise there is nothing to fall back to, so re-raise.
+            if scheme not in _NUMPY_SCHEMES:
+                raise RuntimeError(
+                    f"mapclassify failed for scheme {scheme!r}"
+                ) from exc
+            log.warning(
+                "mapclassify backend failed for scheme %r (%s); falling back "
+                "to the numpy implementation.", scheme, exc,
+            )
+            # fall through to the numpy path below
 
     if scheme not in _NUMPY_SCHEMES:
         available = sorted(set(list(_NUMPY_SCHEMES.keys()) + (

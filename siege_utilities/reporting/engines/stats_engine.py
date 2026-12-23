@@ -51,9 +51,12 @@ __all__ = [
 ]
 
 
+from .base_engine import _styled
+
 class StatsChartMixin:
     """Statistical chart methods (heatmap, scatter plot, text heatmap)."""
 
+    @_styled
     def create_heatmap(self, data: Union[pd.DataFrame, Dict[str, Any]],
                       x_column: str = None, y_column: str = None, value_column: str = None,
                       title: str = "", width: float = 8.0, height: float = 6.0) -> Image:
@@ -139,6 +142,7 @@ class StatsChartMixin:
 
             ) from e
 
+    @_styled
     def create_scatter_plot(self, data: Union[pd.DataFrame, Dict[str, Any]],
                            x_column: str, y_column: str, color_column: str = None,
                            title: str = "", width: float = 6.0, height: float = 4.0) -> Image:
