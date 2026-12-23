@@ -66,9 +66,18 @@ NLRB_REGIONS: dict[int, dict] = {
     32: {"office": "Oakland", "states": ["CA", "NV"]},
 }
 
-# Verified parent regional offices for historical subregional case prefixes.
-# Prefixes 33, 34 and 36 remain unmapped until their parents are verified.
-NLRB_SUBREGIONS: dict[int, int] = {11: 10, 17: 14, 24: 12, 26: 15, 30: 18, 37: 20}
+# Verified parent regional offices for historical subregional case prefixes,
+# so an old case number keyed to a closed region rolls up to the current
+# office in assign_region/region_summary instead of resolving to "Unknown".
+# 33/34/36 verified against the NLRB's 2012 field-restructuring notice
+# (Federal Register 77 FR 72886, 2012-29463): Subregion 33 Peoria now reports
+# to Region 25 Indianapolis; Subregion 34 Hartford to Region 1 Boston;
+# Subregion 36 (Oregon) to Region 19 Seattle (appendix "S-36 (19)").
+# Region 23 is not named in that notice and remains unmapped pending an
+# authoritative source (#1610).
+NLRB_SUBREGIONS: dict[int, int] = {
+    11: 10, 17: 14, 24: 12, 26: 15, 30: 18, 33: 25, 34: 1, 36: 19, 37: 20,
+}
 
 
 def _build_state_to_regions() -> dict[str, list[int]]:

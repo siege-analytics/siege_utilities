@@ -115,6 +115,8 @@ class TestStateToRegions:
 class TestAssignRegion:
     @pytest.mark.parametrize("subregion,parent", [
         (11, 10), (17, 14), (24, 12), (26, 15), (30, 18), (37, 20),
+        # 2012 FR restructuring successors (#1610 defect 4).
+        (33, 25), (34, 1), (36, 19),
     ])
     def test_subregional_prefix_rolls_up_to_parent(self, subregion, parent):
         case = NLRBCaseRecord(
@@ -201,6 +203,9 @@ class TestRegionSummary:
         (26, 15, "New Orleans"),
         (30, 18, "Minneapolis"),
         (37, 20, "San Francisco"),
+        (33, 25, "Indianapolis"),
+        (34, 1, "Boston"),
+        (36, 19, "Seattle"),
     ])
     def test_subregion_and_parent_share_summary(self, subregion, parent, office):
         cases = [{"region": subregion}, {"region": parent}]
@@ -208,8 +213,10 @@ class TestRegionSummary:
             "region_number": parent, "office": office, "case_count": 2,
         }]
 
-    @pytest.mark.parametrize("region", [33, 34, 36])
+    @pytest.mark.parametrize("region", [23])
     def test_unverified_prefix_remains_unknown(self, region):
+        # Region 23 is not named in the 2012 FR restructuring notice, so it is
+        # left unmapped (honest Unknown) rather than guessed (#1610 defect 4).
         case = {"region": region, "state": "TX"}
         assert assign_region(case) == region
         assert region_summary([case]) == [{
