@@ -58,6 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `ZohoConnector.upsert_records` now rejects a null subform identity/control
+  field (`id` or `_delete`) with `ConnectorError` before any request. The
+  shared sanitizer preserves a nested explicit null, but for a Zoho subform a
+  null `id` makes the API append a new row instead of updating the existing
+  one, and a null `_delete` deletes the row — so a null that slipped in
+  silently changed update/delete intent. Ordinary nullable data leaves still
+  pass through as JSON null (#1816).
 - Third-party ZIP archives are now extracted through bounded, streaming helpers
   so a zip bomb cannot fill the disk or exhaust RAM (#1583). `files.paths`
   gains `_safe_extractall` (total-uncompressed-size + member-count bound, then

@@ -251,7 +251,10 @@ def test_zoho_nested_numpy_boolean_preserves_object(monkeypatch):
     assert row["$append_values"]["Foreign_Languages"] is True
 
 
-def test_zoho_upsert_preserves_subform_delete_null(monkeypatch):
+def test_zoho_upsert_rejects_subform_delete_null(monkeypatch):
+    # #1816: the sanitizer preserves a nested null, but a null subform
+    # `_delete` is a destructive delete marker — Zoho upsert now rejects it
+    # before any request rather than forwarding it (was: preserved/forwarded).
     connector = _connector("zoho")
     send = _mock_http(monkeypatch, [_response({"data": [{
         "status": "success", "action": "update", "details": {"id": "test"},
@@ -262,15 +265,14 @@ def test_zoho_upsert_preserves_subform_delete_null(monkeypatch):
         "Languages": [{"id": "554023000000480721", "_delete": None}],
     }], dtype=object)
 
-    connector.upsert_records("Contacts", frame, "Email")
-
-    send.assert_called_once()
-    child = json.loads(send.call_args.args[0].body)["data"][0]["Languages"][0]
-    assert "_delete" in child  # FAILS at 6ae6dc00; present at 4983299e
-    assert child["_delete"] is None
+    with pytest.raises(ConnectorError, match=r"control field '_delete' is null"):
+        connector.upsert_records("Contacts", frame, "Email")
+    send.assert_not_called()
 
 
-def test_zoho_upsert_preserves_subform_null_id(monkeypatch):
+def test_zoho_upsert_rejects_subform_null_id(monkeypatch):
+    # #1816: a null subform `id` makes Zoho append instead of update — rejected
+    # before any request (was: preserved/forwarded).
     connector = _connector("zoho")
     send = _mock_http(monkeypatch, [_response({"data": [{
         "status": "success", "action": "update", "details": {"id": "test"},
@@ -281,13 +283,9 @@ def test_zoho_upsert_preserves_subform_null_id(monkeypatch):
         "Languages": [{"id": None, "Proficiency": "Professional"}],
     }], dtype=object)
 
-    connector.upsert_records("Contacts", frame, "Email")
-
-    send.assert_called_once()
-    child = json.loads(send.call_args.args[0].body)["data"][0]["Languages"][0]
-    assert "id" in child
-    assert child["id"] is None
-    assert child["Proficiency"] == "Professional"
+    with pytest.raises(ConnectorError, match=r"control field 'id' is null"):
+        connector.upsert_records("Contacts", frame, "Email")
+    send.assert_not_called()
 
 
 def test_zoho_upsert_preserves_subform_nullable_leaf_none(monkeypatch):

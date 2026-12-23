@@ -573,7 +573,10 @@ class ZohoConnector(_SecretRedactionMixin):
         use ``update_record(object_type, record_id, {"Field": None})``;
         whether that clears the field depends on the field. Pandas dtype
         coercion can turn a ``None`` into NaN before sanitizing. Inside a
-        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        nested dict, an explicit ``None`` is sent as JSON null for ordinary
+        data fields, but a null subform identity/control field (``id`` or
+        ``_delete``) is rejected with :class:`ConnectorError` because a null
+        there changes update/delete intent (#1816); a NaN, NaT
         or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
         Missing list items are sent as null in place. Dates and timestamps are
         sent as ISO 8601 strings and numpy scalars as native Python values.
