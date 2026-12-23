@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records before emission, so `caplog`/host handlers captured nothing. A leaked
   level/propagate from a cleared shared config is still restored by
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
+### Security
+
+- CI workflow hardening (#1621): `ci.yml` now declares a top-level
+  `permissions: contents: read` (only the `documentation` gh-pages job elevates
+  to `contents: write`); third-party actions `codecov/codecov-action` and
+  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
+  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
+  instead of an unpinned `curl … | sh`.
 ### Changed
 
 - CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
@@ -26,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uncovered #1148 case). It reds only on a new hollow-work regression; the
   advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
 
+- CI `test` lane now also runs the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
+  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
+  name-normalization spine and the migration-runner discovery tests ran in no
+  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
+  (#1551/#1653).
 - `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
   completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
   (dtype in str/string/int/float/bool) to coerce columns at parse time so
