@@ -214,22 +214,26 @@ class TestGADMProvider:
             # Importing geopandas will raise ImportError when module is None
             assert provider.is_available() is False
 
+    @patch('siege_utilities.files.remote.download_file')
     @patch('geopandas.read_file')
-    def test_get_boundary_builds_correct_url(self, mock_read):
+    def test_get_boundary_builds_correct_url(self, mock_read, mock_download):
+        # #1572: the remote URL now flows to the bounded download_file; the read
+        # happens on the downloaded local file. Assert the URL at the download.
         mock_read.return_value = MagicMock(name='gdf')
         provider = GADMProvider()
         provider.get_boundary('admin1', country_code='DEU')
-        url = mock_read.call_args[0][0]
+        url = mock_download.call_args[0][0]
         assert 'DEU' in url
         assert '_1.json' in url
 
+    @patch('siege_utilities.files.remote.download_file')
     @patch('geopandas.read_file')
-    def test_get_boundary_identifier_as_country_code(self, mock_read):
+    def test_get_boundary_identifier_as_country_code(self, mock_read, mock_download):
         """identifier parameter works as country_code."""
         mock_read.return_value = MagicMock(name='gdf')
         provider = GADMProvider()
         provider.get_boundary('country', identifier='FRA')
-        url = mock_read.call_args[0][0]
+        url = mock_download.call_args[0][0]
         assert 'FRA' in url
         assert '_0.json' in url
 
