@@ -9,7 +9,7 @@ at source, tests, and architectural decisions.
 
 The notebooks tell a single story threaded through two partner firms of Siege
 Analytics. A first-time reader sees how the library's modules compose end-to-end
-for realistic work. The current repository has 29 live notebooks: 29 governed
+for realistic work. The current repository has 31 live notebooks: 31 governed
 canonical notebooks; #1227 has no remaining legacy live notebook rewrite/archive backlog.
 
 - **ElectInfo** ([elect.info](https://elect.info)) — political / civic analytics. Owns the spatial,
@@ -90,6 +90,12 @@ notebooks/
 | [`03_social_media_analytics.ipynb`](./analytics/03_social_media_analytics.ipynb) | Social media fixture analytics and report payload assembly |
 | [`04_crm_pipeline.ipynb`](./analytics/04_crm_pipeline.ipynb) | CRM pipeline deduplication, geographic preparation, and write-back planning |
 | [`05_crm_sales_reports.ipynb`](./analytics/05_crm_sales_reports.ipynb) | CRM sales reporting fixtures, charts, and report planning |
+| [`06_forecast_accuracy.ipynb`](./analytics/06_forecast_accuracy.ipynb) | Forecast accuracy scorecard (MAPE, bias, per-category breakdown) via `ForecastAnalyzer` |
+
+### `distributed/`
+| File | Capability |
+|---|---|
+| [`01_hdfs_operations.ipynb`](./distributed/01_hdfs_operations.ipynb) | HDFS config factories + operations handle + content addressing, exercised offline (local/cluster call-shape symmetry) |
 
 ### `engines/`
 | File | Capability |
@@ -146,7 +152,7 @@ If you have a bookmark or external link pointing at the old flat numbering, this
 
 ## Governance status
 
-All 29 live notebooks are listed in hygiene governance after #1227/#1225/#1226; 28 are in
+All 31 live notebooks are listed in hygiene governance after #1227/#1225/#1226; 30 are in
 execution groups and `spatial/06` is a markdown-only schematic (#1671). No legacy live
 notebook backlog remains.
 
