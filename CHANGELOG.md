@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
 - `core._http.redact_secrets` now masks two URL credential shapes it previously
   echoed verbatim: plain (unencoded) URL userinfo
   (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
