@@ -4,7 +4,7 @@
 
 ## Shape
 
-43 notebooks are present: 31 live notebooks and 12 archived notebooks. 31 live
+44 notebooks are present: 32 live notebooks and 12 archived notebooks. 32 live
 notebooks are currently canonical/governed by `tests/test_notebook_hygiene.py`
 and `tests/test_notebooks.py`; #1227 has no remaining legacy live notebook rewrite,
 promotion, or archive/removal backlog. Canonical notebooks
@@ -54,6 +54,7 @@ introduces both and proves the wire-up by rendering the same chart under each br
 | analytics | 05 | CRM sales reporting fixtures, charts, and report planning | Masai |
 | analytics | 06 | Forecast accuracy scorecard — MAPE, bias, per-campaign breakdown | Masai |
 | distributed | 01 | HDFS config factories + operations handle + content addressing, offline call-shape | ElectInfo |
+| trino | 01 | Trino federation CREATE VIEW SQL over PostgreSQL (OSS UC analog), allow-list safety, offline | ElectInfo |
 | config | credential_management | Credential backend discovery and missing-credential handling without real secrets | Both |
 | git | repo_analysis | Repository status, branch, and commit analysis against a temporary fixture repo | Both |
 | economic | economic_data_irs_bls | IRS SOI and BLS QCEW parsing with deterministic fixture data and provenance/grain notes | ElectInfo |

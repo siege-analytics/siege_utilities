@@ -50,6 +50,7 @@ RE_WRITTEN: list[str] = [
     "analytics/02_ga_end_to_end.ipynb",
     "analytics/06_forecast_accuracy.ipynb",
     "distributed/01_hdfs_operations.ipynb",
+    "trino/01_federation_views.ipynb",
     "engines/01_multi_engine_dataframes.ipynb",
     "engines/02_distributed_spark.ipynb",
     "engines/03_databricks_geo.ipynb",

@@ -9,7 +9,7 @@ at source, tests, and architectural decisions.
 
 The notebooks tell a single story threaded through two partner firms of Siege
 Analytics. A first-time reader sees how the library's modules compose end-to-end
-for realistic work. The current repository has 31 live notebooks: 31 governed
+for realistic work. The current repository has 32 live notebooks: 32 governed
 canonical notebooks; #1227 has no remaining legacy live notebook rewrite/archive backlog.
 
 - **ElectInfo** ([elect.info](https://elect.info)) — political / civic analytics. Owns the spatial,
@@ -97,6 +97,11 @@ notebooks/
 |---|---|
 | [`01_hdfs_operations.ipynb`](./distributed/01_hdfs_operations.ipynb) | HDFS config factories + operations handle + content addressing, exercised offline (local/cluster call-shape symmetry) |
 
+### `trino/`
+| File | Capability |
+|---|---|
+| [`01_federation_views.ipynb`](./trino/01_federation_views.ipynb) | Trino federation `CREATE VIEW` SQL generation over a PostgreSQL source (OSS UC analog), with allow-list identifier safety, offline |
+
 ### `engines/`
 | File | Capability |
 |---|---|
@@ -152,7 +157,7 @@ If you have a bookmark or external link pointing at the old flat numbering, this
 
 ## Governance status
 
-All 31 live notebooks are listed in hygiene governance after #1227/#1225/#1226; 30 are in
+All 32 live notebooks are listed in hygiene governance after #1227/#1225/#1226; 31 are in
 execution groups and `spatial/06` is a markdown-only schematic (#1671). No legacy live
 notebook backlog remains.
 

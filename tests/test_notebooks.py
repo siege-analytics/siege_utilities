@@ -84,6 +84,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
         "analytics/05_crm_sales_reports.ipynb",
         "analytics/06_forecast_accuracy.ipynb",
         "distributed/01_hdfs_operations.ipynb",
+        "trino/01_federation_views.ipynb",
         "engines/01_multi_engine_dataframes.ipynb",
         "engines/04_statistics_primitives.ipynb",
         "reports/01_charts_and_pdf.ipynb",

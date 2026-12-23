@@ -202,9 +202,10 @@
       "rationale": "Testing helpers support maintainers and CI; they are intentionally exercised by tests rather than notebooks."
     },
     "trino": {
-      "status": "docs_tests",
-      "notebooks": [],
-      "rationale": "Trino federation is not currently a governed notebook surface; keep explicit until a live or fixture-backed federation notebook is added."
+      "status": "demonstrated",
+      "notebooks": [
+        "trino/01_federation_views.ipynb"
+      ]
     }
   }
 }
