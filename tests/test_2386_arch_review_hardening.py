@@ -7,8 +7,6 @@ Covers three independent fixes surfaced by the fresh re-architecture review:
 - reporting.wave_charts.heatmap: a category missing in a wave (NaN) is left
   blank instead of annotated with the literal "nan".
 """
-import math
-
 import pytest
 
 from siege_utilities.survey.models import Chain, View
