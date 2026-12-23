@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `files.operations` path-safety validation now fails **closed**: the per-call
+  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
+  and fell back from to a bare `Path(path)` (silently skipping traversal /
+  sensitive-path checks), is centralized in one `_require_path_validation()`
+  helper that **raises** when the validation module is unavailable instead of
+  operating on an unvalidated path (#2393).
 - CRM single-record write sinks now validate the identifiers they interpolate
   into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
   `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
