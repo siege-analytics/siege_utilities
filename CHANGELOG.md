@@ -33,6 +33,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `survey.significance.column_proportion_test` no longer raises `IndexError`
+  when a banner has 27+ break columns: column labels continue past `Z` as
+  `AA`, `AB`, … (identical to the previous behaviour for the first 26
+  columns) instead of indexing a 26-element letter list (#2386).
+- `analytics.forecast.ForecastAnalyzer.analyze` no longer raises `ValueError`
+  when every actual is zero. It now returns an insufficient-data overall
+  result (MAPE/bias `None`, grade "Insufficient data"), consistent with the
+  per-category and per-period paths that already handle that condition (#2386).
+- `reporting.wave_charts.heatmap` no longer annotates a missing-in-wave cell
+  with the literal "nan"; non-finite cells are left blank, matching the
+  masking in `reporting._heatmap` (#2386).
+
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
   attribute-call form (not only the bare `setup(...)` name), write output
   atomically so a pre-existing `requirements.txt` is never truncated to 0 bytes,
