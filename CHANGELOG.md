@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The S2 cell-ID helpers (`s2_cell_id_to_uint64`, `s2_cell_id_to_int64`,
+  `s2_cell_id_to_token`, `s2_parent`, `s2_children`, `s2_kring`, `s2_distance`,
+  `s2_cell_to_boundary`, `s2_uint64_to_cell_id`) now reject non-integral inputs
+  with `TypeError` via `operator.index` instead of silently truncating a float
+  with `int()`. A float64 cannot represent most 64-bit cell IDs exactly, so
+  truncation returned a result for the wrong cell (e.g. `s2_cell_id_to_uint64(1.5)`
+  returned `1`). numpy integer types are still accepted (#2019).
+  **Migration:** callers that passed float cell IDs must pass integers (or hex
+  token strings); such calls now raise instead of returning a wrong-cell result.
+
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
