@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `files.operations` path-safety validation now fails **closed**: the per-call
+  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
+  and fell back from to a bare `Path(path)` (silently skipping traversal /
+  sensitive-path checks), is centralized in one `_require_path_validation()`
+  helper that **raises** when the validation module is unavailable instead of
+  operating on an unvalidated path (#2393).
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
   `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
