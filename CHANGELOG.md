@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
+  `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
+  optional distributions, reconciled with `pyproject.toml` and guarded by a test
+  that fails if the table drifts from the declared extras (#2394).
 ### CI
 
 - The `notebook-governance` job now EXECUTES the 11 governed notebooks that
