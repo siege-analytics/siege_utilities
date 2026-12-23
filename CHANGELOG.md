@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `survey.crosstab.build_chain` LONGITUDINAL tables no longer order period
+  columns lexicographically (`W1, W10, W2, …`), which took the delta between
+  the first and the lexicographically-last period (`W9`) instead of the true
+  last (`W10`). Periods are now placed in true chronological order — a natural
+  numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
+  the date-ordered `waves.compare_waves` path; an incomplete `period_order`
+  raises `CrosstabInputError` (#2359).
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
