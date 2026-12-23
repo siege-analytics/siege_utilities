@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Tests
+
+- Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
+  guard that the required `test` lane keeps running the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`), that each named dir
+  exists and holds at least one `test_*.py`, and that the heavy
+  `integration`/`postgis` cases stay deselected. Closes the vacuous-gate gap
+  left by #2364: nothing caught a revert/edit that re-stranded the identifier
+  UUID5/name-spine, political readers, and migration-runner tests in zero lanes
+  (#1551/#1653, #2390).
+
 ### Security
 
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
