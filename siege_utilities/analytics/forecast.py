@@ -254,7 +254,23 @@ class ForecastAnalyzer:
         -------
         ForecastReport
         """
-        overall = _compute_accuracy(self._actuals, self._forecasts)
+        try:
+            overall = _compute_accuracy(self._actuals, self._forecasts)
+        except ValueError:
+            # Every actual is zero → MAPE is undefined for the whole series.
+            # Degrade to insufficient-data rather than crashing the report,
+            # consistent with the per-category and per-period paths which
+            # already swallow this exact condition. Mismatched-length and
+            # empty inputs are rejected in __init__, so the only ValueError
+            # reachable here is the all-zero case (#2386).
+            overall = ForecastAccuracy(
+                mape=None,
+                bias=None,
+                bias_direction="insufficient-data",
+                grade="Insufficient data",
+                n_observations=len(self._actuals),
+                n_excluded=len(self._actuals),
+            )
 
         by_category = self._category_breakdown()
         trend, trend_direction = self._trend_analysis()
