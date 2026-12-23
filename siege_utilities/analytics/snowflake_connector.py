@@ -4,6 +4,7 @@ Snowflake data warehouse connector for Siege Utilities.
 Provides seamless integration with Snowflake for data warehousing and analytics.
 """
 
+import inspect
 import logging
 from contextlib import contextmanager
 from typing import Optional, Dict, List, Any, Union
@@ -535,6 +536,7 @@ class SnowflakeConnector(_RedactionFunnel):
                     table,
                     auto_create_table=False,
                     overwrite=False,
+                    **self._write_pandas_kwargs(df),
                 )
 
                 if not success:
@@ -816,6 +818,40 @@ class SnowflakeConnector(_RedactionFunnel):
         _quote_object_name(staging_name)
         return staging_name
 
+    def _write_pandas_kwargs(self, df: 'pd.DataFrame') -> Dict[str, Any]:
+        """Logical-type keyword args for ``write_pandas``.
+
+        Returns ``{"use_logical_type": True}`` when the installed SDK accepts
+        it, so ``datetime64`` columns (naive and tz-aware) load as timestamps
+        rather than the raw Parquet integers ``write_pandas`` writes by default
+        -- without it those land in ``TIMESTAMP_NTZ``/``TIMESTAMP_TZ`` as
+        out-of-range dates or "Invalid date" (#1484 / #1884). Support is
+        detected from ``write_pandas``'s signature, not a version string, so a
+        repackaged SDK is handled the same way.
+
+        When the installed SDK is too old to accept the keyword and the frame
+        has datetime columns, warn and continue: the columns may load
+        incorrectly and there is no switch to enable. Timedelta columns are
+        unaffected -- the auto-create mapping deliberately gives them VARCHAR
+        (#1484 item 1), so logical types do not change how they load.
+        """
+        try:
+            supported = "use_logical_type" in inspect.signature(write_pandas).parameters
+        except (TypeError, ValueError):
+            supported = False
+        if supported:
+            return {"use_logical_type": True}
+        datetime_columns = [col for col, dtype in df.dtypes.items()
+                            if str(dtype).startswith("datetime")]
+        if datetime_columns:
+            log.warning(
+                "Installed snowflake-connector-python's write_pandas does not accept "
+                "use_logical_type; datetime column(s) %s may load as out-of-range dates. "
+                "Upgrade the [snowflake] extra to load timestamps correctly.",
+                datetime_columns,
+            )
+        return {}
+
     def _load_staging_table(self, df: 'pd.DataFrame', staging_name: str, table_name: str,
                             table_type: str = "") -> int:
         """Load ``df`` into the staging table and return the row count.
@@ -854,6 +890,7 @@ class SnowflakeConnector(_RedactionFunnel):
             auto_create_table=False,
             overwrite=True,
             table_type=table_type,
+            **self._write_pandas_kwargs(df),
         )
         if not success:
             raise RuntimeError(f"write_pandas reported failure for table {table_name}")

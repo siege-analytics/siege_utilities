@@ -69,7 +69,9 @@ def calculate_change_metrics(
         DataFrame with original columns plus new metric columns:
         - {value_column}_change_{start}_{end}: Absolute change
         - {value_column}_pct_change_{start}_{end}: Percentage change
-        - {value_column}_cagr_{start}_{end}: CAGR
+        - {value_column}_cagr_{start}_{end}: CAGR as a **percentage** per
+          year (e.g. 5.2 for 5.2%/yr) — a factor of 100 larger than the
+          fraction stored in ``DemographicTimeSeries.cagr`` (#1890)
 
     Example:
         df = calculate_change_metrics(
@@ -183,7 +185,19 @@ def _calculate_cagr(
         num_years: Number of years between
 
     Returns:
-        CAGR as percentage (e.g., 5.2 for 5.2% annual growth)
+        CAGR as a **percentage** (e.g., 5.2 for 5.2% annual growth).
+
+        .. warning::
+           This is a percentage, a factor of 100 larger than the
+           **fraction** returned by
+           :meth:`siege_utilities.geo.django.services.timeseries_service.TimeseriesService._cagr`
+           and :meth:`siege_utilities.geo.temporal.services.TemporalTimeseriesBuilder._cagr`
+           (the unit stored in ``DemographicTimeSeries.cagr``). Do not combine
+           a ``*_cagr_<start>_<end>`` column from
+           :func:`calculate_change_metrics` with a stored ``cagr`` without
+           converting one to the other (#1890). The ``_pct`` convention is not
+           used in the column name for backward compatibility; the unit is
+           documented here and pinned by ``test_cagr_unit_contract``.
     """
     with np.errstate(divide='ignore', invalid='ignore'):
         # Handle negative and zero values
