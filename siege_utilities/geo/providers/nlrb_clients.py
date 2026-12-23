@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, asdict
 from datetime import date, datetime
 from enum import Enum
 from typing import Optional
+from urllib.parse import quote
 
 log = logging.getLogger(__name__)
 
@@ -487,8 +488,12 @@ class NLRBNxGenClient:
 
         HTTP and parse failures raise RuntimeError rather than returning partial data.
         """
+        if not case_number or not case_number.strip():
+            raise ValueError("fetch_case requires a non-empty case number")
         result = NLRBFetchResult(source="nxgen")
-        url = f"{self._base_url}?f%5B0%5D=case_number%3A{case_number}"
+        # URL-encode the case number: interpolating it raw let a '&' or '#' in
+        # the value change the query (#1610 defect 3).
+        url = f"{self._base_url}?f%5B0%5D=case_number%3A{quote(case_number, safe='')}"
 
         try:
             resp = self._get_session().get(url, timeout=self._timeout)
@@ -618,8 +623,12 @@ class NLRBDataClient:
         results.append(datagov_result)
 
         if self._nxgen:
-            nxgen_result = self._nxgen.fetch_case("")
-            results.append(nxgen_result)
+            # NxGen is a per-case search with no bulk endpoint; calling
+            # fetch_case("") scraped an unfiltered listing and merged whatever
+            # it returned (#1610 defect 3). It is not usable for a bulk fetch,
+            # so skip it here — callers look up specific cases via
+            # NLRBNxGenClient.fetch_case(case_number) directly.
+            log.debug("NxGen is per-case only; skipped in fetch_all bulk reconcile")
 
         return self._reconcile(results)
 
