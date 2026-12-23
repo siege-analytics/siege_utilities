@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Tests
+
+- Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
+  guard that the required `test` lane keeps running the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`), that each named dir
+  exists and holds at least one `test_*.py`, and that the heavy
+  `integration`/`postgis` cases stay deselected. Closes the vacuous-gate gap
+  left by #2364: nothing caught a revert/edit that re-stranded the identifier
+  UUID5/name-spine, political readers, and migration-runner tests in zero lanes
+  (#1551/#1653, #2390).
+
 ### Security
 
 - Third-party ZIP archives are now extracted through bounded, streaming helpers
@@ -20,6 +31,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dst.write(src.read())` reads now go through these helpers. The swmaps read
   path was already fixed; the CI AST class-guard for extract/read sites remains
   tracked (#2390 follow-up).
+- `files.operations` path-safety validation now fails **closed**: the per-call
+  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
+  and fell back from to a bare `Path(path)` (silently skipping traversal /
+  sensitive-path checks), is centralized in one `_require_path_validation()`
+  helper that **raises** when the validation module is unavailable instead of
+  operating on an unvalidated path (#2393).
+- CRM single-record write sinks now validate the identifiers they interpolate
+  into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
+  `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
+  `object_type` and `record_id` into the request path unvalidated, while the
+  bulk upsert sinks were hardened (#2227, #2228). A value carrying a path,
+  query or OData-navigation delimiter could retarget the request; these sinks
+  now call `_validate_identifier(object_type)` and the new
+  `_validate_record_id(record_id)` before building the path (#2386).
 
 - `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
   `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
@@ -44,6 +69,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   footgun is documented and any future silent drift fails the test.
 
 ### Fixed
+
+- `survey.significance.column_proportion_test` no longer raises `IndexError`
+  when a banner has 27+ break columns: column labels continue past `Z` as
+  `AA`, `AB`, … (identical to the previous behaviour for the first 26
+  columns) instead of indexing a 26-element letter list (#2386).
+- `analytics.forecast.ForecastAnalyzer.analyze` no longer raises `ValueError`
+  when every actual is zero. It now returns an insufficient-data overall
+  result (MAPE/bias `None`, grade "Insufficient data"), consistent with the
+  per-category and per-period paths that already handle that condition (#2386).
+- `reporting.wave_charts.heatmap` no longer annotates a missing-in-wave cell
+  with the literal "nan"; non-finite cells are left blank, matching the
+  masking in `reporting._heatmap` (#2386).
 
 - `development.architecture` packaging generators: parse the `setuptools.setup(...)`
   attribute-call form (not only the bare `setup(...)` name), write output

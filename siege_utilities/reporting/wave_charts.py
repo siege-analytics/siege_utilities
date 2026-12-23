@@ -10,6 +10,7 @@ produces matplotlib figures:
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -144,6 +145,11 @@ def heatmap(
         for i in range(len(df.index)):
             for j in range(len(df.columns)):
                 val = df.values[i, j]
+                # A category absent in a wave is NaN; skip it so the cell is
+                # left blank instead of annotated with the literal "nan",
+                # matching the masking in reporting._heatmap (#2386).
+                if not math.isfinite(val):
+                    continue
                 ax.text(
                     j, i, f"{val:.1f}",
                     ha="center", va="center",

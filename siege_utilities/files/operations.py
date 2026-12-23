@@ -80,6 +80,46 @@ def _create_parent_directory(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
 
+def _require_path_validation():
+    """Import the path-safety validation module, failing CLOSED (#2393).
+
+    Every public operation in this module validates its path(s) against the
+    traversal / sensitive-path policy in :mod:`siege_utilities.files.validation`.
+    The import is done lazily, per call, rather than at module top so that a
+    circular import during partial package initialization cannot break loading
+    of this module.
+
+    Earlier revisions wrapped that import in ``try/except ImportError`` and fell
+    back to a bare ``Path(path)`` when it failed, which SILENTLY dropped every
+    security check — a guard that quietly degrades to no guard. The secure
+    default is to fail closed: if the validation module cannot be imported we
+    raise instead of operating on an unvalidated path. The module lives in this
+    same package, so in practice this never triggers; the raise exists so a
+    future import-time regression surfaces loudly rather than silently disabling
+    path safety.
+
+    Returns
+    -------
+    module
+        The imported ``siege_utilities.files.validation`` module, exposing
+        ``validate_safe_path`` / ``validate_file_path`` /
+        ``validate_directory_path`` and ``PathSecurityError``.
+
+    Raises
+    ------
+    ImportError
+        If the validation module cannot be imported.
+    """
+    try:
+        from siege_utilities.files import validation
+    except ImportError as exc:  # pragma: no cover - in-package module always importable
+        raise ImportError(
+            "siege_utilities.files.validation is unavailable; refusing to operate "
+            "on an unvalidated path (fail-closed, #2393)"
+        ) from exc
+    return validation
+
+
 @contextlib.contextmanager
 def atomic_write_path(
     target: FilePath, *, mode: Optional[int] = None,
@@ -294,11 +334,7 @@ def remove_tree(path: FilePath) -> None:
         >>> remove_tree("temp_directory")  # doctest: +SKIP
         >>> remove_tree(Path("old_files"))  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_safe_path
-        path_obj = validate_safe_path(path, allow_absolute=True)
-    except ImportError:
-        path_obj = Path(path)
+    path_obj = _require_path_validation().validate_safe_path(path, allow_absolute=True)
 
     if path_obj.is_file():
         path_obj.unlink()
@@ -334,27 +370,20 @@ def file_exists(path: FilePath) -> bool:
         - Now validates paths to block path traversal
         - Blocks access to sensitive system files
     """
+    validation = _require_path_validation()
     try:
-        # Import validation function
+        # Validate path with security checks
         try:
-            from siege_utilities.files.validation import validate_safe_path, PathSecurityError
-        except ImportError:
-            # Fallback: use basic Path validation without security checks
-            log.warning("Path validation module not available - using basic validation")
-            path_obj = Path(path)
-        else:
-            # Validate path with security checks
-            try:
-                path_obj = validate_safe_path(path, allow_absolute=True)
-            except PathSecurityError as e:
-                log.error(f"Path security validation failed: {e}")
-                raise  # Re-raise to caller
+            path_obj = validation.validate_safe_path(path, allow_absolute=True)
+        except validation.PathSecurityError as e:
+            log.error(f"Path security validation failed: {e}")
+            raise  # Re-raise to caller
 
         exists = path_obj.exists()
         log.debug(f"File exists check for {path}: {exists}")
         return exists
 
-    except PathSecurityError:
+    except validation.PathSecurityError:
         # Re-raise security errors
         raise
     except OSError as e:
@@ -379,11 +408,7 @@ def touch_file(path: FilePath, create_parents: bool = True) -> None:
         >>> touch_file("logs/app.log")  # doctest: +SKIP
         >>> touch_file(Path("data/output.txt"))  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_safe_path
-        path_obj = validate_safe_path(path, allow_absolute=True)
-    except ImportError:
-        path_obj = Path(path)
+    path_obj = _require_path_validation().validate_safe_path(path, allow_absolute=True)
 
     if create_parents:
         _create_parent_directory(path_obj)
@@ -417,11 +442,7 @@ def count_lines(file_path: FilePath, encoding: str = 'utf-8') -> int:
         >>> line_count = count_lines("data.csv")  # doctest: +SKIP
         >>> print(f"File has {line_count} lines")  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        path_obj = validate_file_path(file_path, must_exist=True)
-    except ImportError:
-        path_obj = Path(file_path)
+    path_obj = _require_path_validation().validate_file_path(file_path, must_exist=True)
 
     if not path_obj.exists():
         raise FileNotFoundError(f"File does not exist: {path_obj}")
@@ -456,13 +477,9 @@ def copy_file(source: FilePath, destination: FilePath, overwrite: bool = False) 
         >>> copy_file("source.txt", "backup/source.txt")  # doctest: +SKIP
         >>> copy_file(Path("config.yaml"), Path("config.yaml.bak"))  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path, validate_safe_path
-        source_obj = validate_file_path(source, must_exist=True)
-        dest_obj = validate_safe_path(destination, allow_absolute=True)
-    except ImportError:
-        source_obj = Path(source)
-        dest_obj = Path(destination)
+    validation = _require_path_validation()
+    source_obj = validation.validate_file_path(source, must_exist=True)
+    dest_obj = validation.validate_safe_path(destination, allow_absolute=True)
 
     if not source_obj.exists():
         raise FileNotFoundError(f"Source file does not exist: {source_obj}")
@@ -502,13 +519,9 @@ def move_file(source: FilePath, destination: FilePath, overwrite: bool = False) 
         >>> move_file("temp.txt", "archive/temp.txt")  # doctest: +SKIP
         >>> move_file(Path("old.log"), Path("logs/old.log"))  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path, validate_safe_path
-        source_obj = validate_file_path(source, must_exist=True)
-        dest_obj = validate_safe_path(destination, allow_absolute=True)
-    except ImportError:
-        source_obj = Path(source)
-        dest_obj = Path(destination)
+    validation = _require_path_validation()
+    source_obj = validation.validate_file_path(source, must_exist=True)
+    dest_obj = validation.validate_safe_path(destination, allow_absolute=True)
 
     if not source_obj.exists():
         raise FileNotFoundError(f"Source file does not exist: {source_obj}")
@@ -549,11 +562,7 @@ def get_file_size(file_path: FilePath) -> int:
         >>> size = get_file_size("large_file.zip")  # doctest: +SKIP
         >>> print(f"File size: {size} bytes")  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        path_obj = validate_file_path(file_path, must_exist=True)
-    except ImportError:
-        path_obj = Path(file_path)
+    path_obj = _require_path_validation().validate_file_path(file_path, must_exist=True)
 
     if not path_obj.exists():
         raise FileNotFoundError(f"File does not exist: {path_obj}")
@@ -592,11 +601,7 @@ def list_directory(path: FilePath,
         >>> files = list_directory("data", "*.csv")  # doctest: +SKIP
         >>> dirs = list_directory("logs", include_files=False)  # doctest: +SKIP
     """
-    try:
-        from siege_utilities.files.validation import validate_directory_path
-        path_obj = validate_directory_path(path, must_exist=True)
-    except ImportError:
-        path_obj = Path(path)
+    path_obj = _require_path_validation().validate_directory_path(path, must_exist=True)
 
     if not path_obj.exists():
         raise FileNotFoundError(f"Directory does not exist: {path_obj}")
@@ -704,11 +709,9 @@ def run_command(command: Union[str, List[str]],
         # Resolve cwd before checking operands so validation and execution agree.
         validated_cwd = None
         if cwd is not None:
-            try:
-                from siege_utilities.files.validation import validate_safe_path
-                validated_cwd = str(validate_safe_path(cwd, allow_absolute=True))
-            except ImportError:
-                validated_cwd = str(cwd)
+            validated_cwd = str(
+                _require_path_validation().validate_safe_path(cwd, allow_absolute=True)
+            )
 
         # Security validation (unless explicitly bypassed)
         if not unsafe:
@@ -809,13 +812,9 @@ def delete_existing_file_and_replace_it_with_an_empty_file(file_path: FilePath, 
         DeprecationWarning,
         stacklevel=2,
     )
+    validation = _require_path_validation()
     try:
-        # Validate path
-        try:
-            from siege_utilities.files.validation import validate_safe_path, PathSecurityError
-            path_obj = validate_safe_path(file_path, allow_absolute=True)
-        except ImportError:
-            path_obj = Path(file_path)
+        path_obj = validation.validate_safe_path(file_path, allow_absolute=True)
 
         # Create parent directories if needed
         if create_parents:
@@ -829,7 +828,7 @@ def delete_existing_file_and_replace_it_with_an_empty_file(file_path: FilePath, 
 
         path_obj.touch()
         log.info(f"Created/updated empty file: {path_obj}")
-    except PathSecurityError:
+    except validation.PathSecurityError:
         raise
     except OSError as e:
         raise OSError(f"Failed to create empty file {file_path}") from e
@@ -850,11 +849,7 @@ def ensure_directory_exists(directory: Union[str, Path]) -> Path:
     Raises:
         PathSecurityError: If path fails security validation.
     """
-    try:
-        from siege_utilities.files.validation import validate_directory_path
-        dir_path = validate_directory_path(directory, must_exist=False)
-    except ImportError:
-        dir_path = Path(directory)
+    dir_path = _require_path_validation().validate_directory_path(directory, must_exist=False)
     dir_path.mkdir(parents=True, exist_ok=True)
     return dir_path
 
@@ -880,11 +875,7 @@ def safe_file_write(
     Raises:
         PathSecurityError: If path fails security validation.
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        validated = validate_file_path(file_path, must_exist=False)
-    except ImportError:
-        validated = Path(file_path)
+    validated = _require_path_validation().validate_file_path(file_path, must_exist=False)
     try:
         if create_dirs:
             _create_parent_directory(validated)
@@ -918,11 +909,7 @@ def safe_file_read(
     Raises:
         PathSecurityError: If path fails security validation.
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        validated = validate_file_path(file_path, must_exist=False)
-    except ImportError:
-        validated = Path(file_path)
+    validated = _require_path_validation().validate_file_path(file_path, must_exist=False)
     try:
         if not validated.exists():
             return default
@@ -954,11 +941,7 @@ def safe_json_write(
     Raises:
         PathSecurityError: If path fails security validation.
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        validated = validate_file_path(file_path, must_exist=False)
-    except ImportError:
-        validated = Path(file_path)
+    validated = _require_path_validation().validate_file_path(file_path, must_exist=False)
     try:
         if create_dirs:
             _create_parent_directory(validated)
@@ -995,11 +978,7 @@ def safe_json_read(
     Raises:
         PathSecurityError: If path fails security validation.
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        validated = validate_file_path(file_path, must_exist=False)
-    except ImportError:
-        validated = Path(file_path)
+    validated = _require_path_validation().validate_file_path(file_path, must_exist=False)
     try:
         if not validated.exists():
             return default
@@ -1025,13 +1004,9 @@ def get_file_size_mb(file_path: Union[str, Path]) -> float:
         PathSecurityError: If path fails security validation.
         OSError: If the file size cannot be determined.
     """
-    try:
-        from siege_utilities.files.validation import validate_file_path
-        validated = validate_file_path(file_path, must_exist=True)
-    except ImportError:
-        validated = Path(file_path)
-        if not validated.exists():
-            raise FileNotFoundError(f"File does not exist: {validated}")
+    validated = _require_path_validation().validate_file_path(file_path, must_exist=True)
+    if not validated.exists():
+        raise FileNotFoundError(f"File does not exist: {validated}")
     size_bytes = validated.stat().st_size
     return round(size_bytes / (1024 * 1024), 2)
 
@@ -1057,11 +1032,7 @@ def list_files_recursive(
         PathSecurityError: If path fails security validation.
         OSError: If the directory cannot be read.
     """
-    try:
-        from siege_utilities.files.validation import validate_safe_path
-        validated = validate_safe_path(directory, allow_absolute=True)
-    except ImportError:
-        validated = Path(directory)
+    validated = _require_path_validation().validate_safe_path(directory, allow_absolute=True)
     if not validated.exists():
         raise FileNotFoundError(f"Directory does not exist: {validated}")
     if exclude_dirs:
