@@ -82,7 +82,7 @@ def duck_observations():
 
 def postgis_observations():
     dsn = os.environ["SIEGE_TEST_POSTGIS_DSN"]
-    observer = psycopg2.connect(dsn)
+    observer = psycopg2.connect(dsn, connect_timeout=30)
     observer.autocommit = True
     schema = "r2_outputs_" + uuid4().hex
     table = f'"{schema}".places'
@@ -103,7 +103,7 @@ def postgis_observations():
                 cursor.execute(f"TRUNCATE {table}")
                 cursor.execute(f"INSERT INTO {table} VALUES (7,ST_SetSRID(ST_Point(1,2),4326))")
             connector = PostGISConnector.__new__(PostGISConnector)
-            connector.connection = psycopg2.connect(dsn)
+            connector.connection = psycopg2.connect(dsn, connect_timeout=30)
             try:
                 if name in {"b3_read", "caller_write"}:
                     with connector.connection.cursor() as cursor:

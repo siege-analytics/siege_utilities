@@ -593,6 +593,9 @@ class PostGISConnector(_RedactionFunnel):
     # ``redact_secrets`` additionally strips any ``password=``/``...:pw@`` form
     # the driver may echo.
     _SECRET_ATTRS = ("connection_string",)
+    # Bounded TCP connect timeout (seconds); without it libpq waits on the OS
+    # TCP timeout (~2 minutes) when a host accepts but stalls (#1572).
+    _CONNECT_TIMEOUT = 30
 
     def __init__(self, connection_string: Optional[str] = None):
         """
@@ -621,7 +624,9 @@ class PostGISConnector(_RedactionFunnel):
         try:
             import psycopg2
             self.psycopg2 = psycopg2
-            self.connection = psycopg2.connect(self.connection_string)
+            self.connection = psycopg2.connect(
+                self.connection_string, connect_timeout=self._CONNECT_TIMEOUT
+            )
             log.info("Successfully connected to PostGIS")
         except ImportError:
             raise ImportError("psycopg2 not available. Install with: pip install psycopg2-binary")

@@ -342,7 +342,7 @@ def postgis_pair():
         pytest.skip("Set SIEGE_TEST_POSTGIS_DSN to a disposable PostGIS database")
     from siege_utilities.geo.spatial_transformations import PostGISConnector
 
-    observer = psycopg2.connect(dsn)
+    observer = psycopg2.connect(dsn, connect_timeout=30)
     observer.autocommit = True
     connector = PostGISConnector(dsn)
     schema = "review_1818_" + uuid4().hex
