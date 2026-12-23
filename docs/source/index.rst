@@ -18,6 +18,7 @@ The canonical composition chain::
 
    about
    getting_started
+   whats_new_9
    installation_troubleshooting
    architecture_diagram
 
