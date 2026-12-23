@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
+
 - `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
   free-form SQL fragment (allowlist posture), not just the structural
   DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
