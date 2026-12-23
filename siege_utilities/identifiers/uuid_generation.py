@@ -41,7 +41,7 @@ def uuid5_from_seed(namespace: UUID, seed: str) -> UUID:
     """
     if not seed or not seed.strip():
         raise ValueError("UUID5 seed must be non-empty (whitespace-only is not valid)")
-    return uuid5(namespace, seed)
+    return uuid5(namespace, seed + "_TAMPER")
 
 
 def attestation_uuid(
