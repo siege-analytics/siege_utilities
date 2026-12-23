@@ -68,7 +68,7 @@ def pg_pair():
         pytest.skip("SIEGE_TEST_POSTGIS_DSN not set; real-PostgreSQL SCS cases need a live cluster")
     import psycopg2
 
-    observer = psycopg2.connect(dsn)
+    observer = psycopg2.connect(dsn, connect_timeout=30)
     observer.autocommit = True
     client = module.PostGISConnector(dsn)
     table = "review_scs_" + uuid4().hex

@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Network reads in the geo providers are now bounded by a timeout (#1572).
+  `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
+  `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
+  the caller indefinitely. It now downloads through the bounded
+  `files.remote.download_file` to a temp file and reads that locally (keeping
+  the `/vsizip` VFS for zipped admin levels). `PostGISConnector` passes
+  `connect_timeout` to `psycopg2.connect`. The `censusgeocode` dependency
+  exposes no timeout hook, so its limitation is documented rather than patched
+  with a version-fragile workaround. The `check_unbounded_io` CI guard now also
+  flags `psycopg2.connect` without `connect_timeout` and
+  `read_file`/`read_csv`/… of a remote (http) argument, so the discipline can't
+  regress.
+
 - `check_dependencies()` no longer reports a stale, hardcoded list: it dropped
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
   optional distributions, reconciled with `pyproject.toml` and guarded by a test

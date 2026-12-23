@@ -20,7 +20,7 @@ def pg_pair():
     if not dsn:
         pytest.skip('SIEGE_TEST_POSTGIS_DSN not set; real-PostGIS boundary cases need a live cluster')
     import psycopg2
-    observer=psycopg2.connect(dsn);observer.autocommit=True
+    observer=psycopg2.connect(dsn, connect_timeout=30);observer.autocommit=True
     client=module.PostGISConnector(dsn)
     table='review_lex_'+uuid4().hex
     with observer.cursor() as cursor:cursor.execute(f'CREATE TABLE {table}(id INT, geometry geometry)')

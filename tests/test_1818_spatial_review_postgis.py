@@ -329,7 +329,7 @@ def test_r2_1_constructor_records_connection_ownership(monkeypatch):
     monkeypatch.setattr(psycopg2, "connect", connect)
     connector = PostGISConnector("dbname=test")
     assert connector.connection is connection
-    connect.assert_called_once_with("dbname=test")
+    connect.assert_called_once_with("dbname=test", connect_timeout=30)
 
 
 @pytest.mark.parametrize("crs", [None, "EPSG:4326"])

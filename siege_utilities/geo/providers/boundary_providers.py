@@ -198,6 +198,11 @@ _GADM_BASE_URL = (
 )
 
 _GADM_LEVELS = ['country', 'admin1', 'admin2', 'admin3']
+# Bounded per-request timeout (seconds) for the GADM download; GDAL /vsicurl
+# itself has no overall timeout, so a stalled server would hang indefinitely
+# (#1572). Applied to the connect/read of the bounded download, not a total cap.
+_GADM_DOWNLOAD_TIMEOUT = 60
+_VSIZIP_VSICURL_PREFIX = '/vsizip//vsicurl/'
 _GADM_LEVEL_MAP = {
     'country': 0,
     'admin1': 1,
@@ -261,7 +266,9 @@ class GADMProvider(BoundaryProvider):
 
         logger.info('Downloading GADM boundaries: %s', url)
         try:
-            gdf = gpd.read_file(url)
+            gdf = self._read_remote_boundary(url, gpd)
+        except BoundaryFetchError:
+            raise
         except Exception as e:
             # A 404 (wrong country/level) or any GDAL/network read error must
             # surface as the provider's typed error, not a raw DataSourceError
@@ -271,6 +278,32 @@ class GADMProvider(BoundaryProvider):
                 f"from {url}: {e}"
             ) from e
         return self._maybe_convert(gdf, engine)
+
+    def _read_remote_boundary(self, url: str, gpd):
+        """Download the GADM file through a bounded request, then read it locally.
+
+        GDAL's ``/vsicurl`` has no overall timeout (#1572), so reading the
+        remote URL directly can hang on a stalled server. Fetch the bytes with
+        a bounded timeout to a temp file first, then read that file — keeping
+        GDAL's ``/vsizip`` VFS for the zipped admin levels (``level >= 1``).
+        """
+        import os
+        import tempfile
+        from siege_utilities.files.remote import download_file
+
+        zipped = url.startswith(_VSIZIP_VSICURL_PREFIX)
+        remote = url[len(_VSIZIP_VSICURL_PREFIX):] if zipped else url
+        suffix = '.zip' if zipped else '.json'
+        with tempfile.TemporaryDirectory() as tmp:
+            local = os.path.join(tmp, f'gadm{suffix}')
+            try:
+                download_file(remote, local, timeout=_GADM_DOWNLOAD_TIMEOUT)
+            except Exception as e:
+                raise BoundaryFetchError(
+                    f"GADMProvider: failed to download {remote!r}: {e}"
+                ) from e
+            read_target = f'/vsizip/{local}' if zipped else local
+            return gpd.read_file(read_target)
 
     def _gadm_url(self, country_code: str, numeric_level: int) -> str:
         """Build the GADM 4.1 download URL for an ISO-3 country and level.

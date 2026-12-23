@@ -231,6 +231,14 @@ def _get_geocoder(vintage: CensusVintage = CensusVintage.CURRENT):
             "censusgeocode is required for Census geocoding. "
             "Install it with: pip install 'siege-utilities[geo]' or pip install censusgeocode"
         ) from e
+    # NOTE (#1572): censusgeocode's public API (CensusGeocode and its
+    # onelineaddress/addressbatch methods) exposes no timeout parameter — its
+    # internal requests calls inherit requests' no-overall-timeout default, so
+    # a stalled Census server can block a geocode. There is no supported hook
+    # to bound it without reaching into the third-party internals, which vary
+    # by version; callers that need a hard bound should run geocoding under an
+    # external execution timeout (e.g. the Airflow task timeout). Documented
+    # here rather than patched so the bound isn't a version-fragile monkeypatch.
     return censusgeocode.CensusGeocode(
         benchmark=vintage.benchmark,
         vintage=vintage.vintage,

@@ -23,6 +23,9 @@ Targeted surfaces:
   - urllib.request.urlopen
   - socket.create_connection
   - sqlite3.connect (param is also 'timeout')
+  - psycopg2.connect (param is 'connect_timeout', not 'timeout')
+  - gpd/pandas read_file/read_csv/... whose first arg is an http literal or
+    http-named variable (no overall timeout via GDAL /vsicurl; download first)
 
 Import aliases are resolved per file: ``import subprocess as sp``,
 ``from subprocess import run, Popen``, ``from urllib.request import
@@ -56,6 +59,20 @@ TARGETS = (
     | {f"httpx.{f}" for f in HTTPX_FUNCS}
     | {"urllib.request.urlopen", "socket.create_connection", "sqlite3.connect"}
 )
+# DB connects whose bounding kwarg is not literally ``timeout``. libpq's
+# psycopg2.connect uses ``connect_timeout`` (seconds); without it a stalled
+# server waits on the OS TCP timeout (#1572).
+CONNECT_TARGETS = {"psycopg2.connect": "connect_timeout"}
+# DataFrame / geospatial readers that must not read a remote URL directly:
+# GDAL's /vsicurl and these readers have no overall timeout, so a stalled
+# server hangs the caller. Flagged only when the first argument is an http
+# string literal or an http-named variable; download with a bounded timeout
+# to a local file first, then read that (#1572).
+READ_FUNCS = {
+    "read_file", "read_csv", "read_json", "read_parquet", "read_table",
+    "read_excel", "read_feather", "read_html", "read_xml", "read_orc",
+    "read_stata", "read_sas", "read_spss",
+}
 POPEN = "subprocess.Popen"
 # Popen method -> number of positional arguments that reach ``timeout``.
 POPEN_METHODS = {"communicate": 2, "wait": 1}
@@ -280,6 +297,17 @@ class _ScopeScanner(ast.NodeVisitor):
             self.visit(expression)
 
 
+def _first_arg_remote(call: ast.Call) -> bool:
+    """True if the call's first positional arg is an http literal or http-named."""
+    if not call.args:
+        return False
+    first = call.args[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+        return "http" in first.value.lower()
+    chain = _attr_chain(first)
+    return bool(chain) and "http" in chain.lower()
+
+
 def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
                 popen_receivers: set[str] | None = None) -> str | None:
     """Return the rule violation label, or None if call is fine."""
@@ -288,6 +316,15 @@ def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,
     canonical = _canonical(func, aliases)
     if canonical in TARGETS:
         return None if _has_timeout(call) else canonical
+
+    if canonical in CONNECT_TARGETS:
+        kwarg = CONNECT_TARGETS[canonical]
+        if any(kw.arg == kwarg for kw in call.keywords):
+            return None
+        return f"{canonical} (needs {kwarg})"
+
+    if isinstance(func, ast.Attribute) and func.attr in READ_FUNCS and _first_arg_remote(call):
+        return f"{func.attr} of a remote URL (download with a timeout first)"
 
     if isinstance(func, ast.Attribute) and func.attr in POPEN_METHODS:
         receiver = func.value
