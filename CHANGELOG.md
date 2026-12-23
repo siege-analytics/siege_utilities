@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of an unpinned `curl … | sh`.
 ### Changed
 
+- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
+  `static guards` job (not the advisory one), after the 3 carried ticketless
+  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
+  uncovered #1148 case). It reds only on a new hollow-work regression; the
+  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
+
 - CI `test` lane now also runs the in-package unit dirs
   (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
   arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +

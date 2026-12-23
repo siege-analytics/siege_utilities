@@ -116,6 +116,18 @@ jobs:
       - name: 'SQL interpolation class guard: Reject unvetted SQL built by f-string/%/concat'
         if: ${{ !cancelled() }}
         run: python scripts/check_sql_fstring.py
+      - name: 'hollow-work scan (writing-code:19): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
+        if: ${{ !cancelled() }}
+        # BLOCKING (#1991/#2282). #2114 first wired this into the advisory job
+        # because develop carried 3 ticketless NotImplementedError refusals
+        # (day-one red). Those refusals are now ticket-ref'd (#1353/#1852/#1360
+        # + #1148), so develop exits 0 and the guard graduates into this hard
+        # `static guards` job alongside the other correctness guards — it reds
+        # only on a NEW hollow-work regression, which should not land. Kept out
+        # of `static guards (advisory)` on purpose so that job's #2214
+        # never-fails-the-run invariant (it gates PyPI publish via `needs: ci`)
+        # stays intact.
+        run: python scripts/check_hollow_work.py --strict
       - name: 'lazy import integrity: Install package (no extras)'
         if: ${{ !cancelled() }}
         run: |
@@ -160,17 +172,6 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python scripts/check_error_path_coverage.py --report
-      - name: 'hollow-work scan (writing-code:19, advisory): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
-        if: ${{ !cancelled() }}
-        # Advisory (#2114): quality/robustness, not a security or correctness
-        # gate. Runs against the PR head so a new hollow-work regression is
-        # caught in CI (the script was previously local-only, so regressions
-        # landed silently). Born carrying 3 known ticketless NotImplementedError
-        # refusals on develop (dataframe_engine.py x2, sample_data.py) tracked
-        # for cleanup; continue-on-error keeps the job green meanwhile, exactly
-        # like the error-path step above.
-        continue-on-error: true
-        run: python scripts/check_hollow_work.py --strict
 
   test-file-hygiene:
     runs-on: ubuntu-24.04
