@@ -902,31 +902,75 @@ def get_package_info() -> Dict[str, Any]:
     )
     return package_info
 
+# Dependencies surfaced by check_dependencies(), mapping the IMPORT name to the
+# PyPI DISTRIBUTION name declared in pyproject.toml. Distribution names are the
+# single source of truth; tests/test_2394_check_dependencies_matches_extras.py
+# asserts every distribution here is declared in pyproject.toml's core or
+# optional dependencies, so this table cannot drift back to phantom entries
+# (the old list carried pymysql / cx_oracle / pyodbc, which the library never
+# depended on, and omitted most real optionals — #2394).
+_CHECKED_DEPENDENCIES: Dict[str, str] = {
+    # core (always installed with the base package)
+    'requests': 'requests',
+    'tqdm': 'tqdm',
+    # [data]
+    'pandas': 'pandas',
+    'numpy': 'numpy',
+    'pyarrow': 'pyarrow',
+    'openpyxl': 'openpyxl',
+    'scipy': 'scipy',
+    'faker': 'faker',
+    # [geo]
+    'geopandas': 'geopandas',
+    'shapely': 'shapely',
+    'pyproj': 'pyproj',
+    'fiona': 'fiona',
+    'geopy': 'geopy',
+    # [h3] / [s2]
+    'h3': 'h3',
+    's2sphere': 's2sphere',
+    # [reporting]
+    'matplotlib': 'matplotlib',
+    'seaborn': 'seaborn',
+    'folium': 'folium',
+    'plotly': 'plotly',
+    'reportlab': 'reportlab',
+    # [analytics] / [crm]
+    'snowflake.connector': 'snowflake-connector-python',
+    'msal': 'msal',
+    # [distributed]
+    'pyspark': 'pyspark',
+    # [database] / [performance]
+    'sqlalchemy': 'sqlalchemy',
+    'psycopg2': 'psycopg2-binary',
+    'duckdb': 'duckdb',
+    # [s3]
+    'boto3': 'boto3',
+    # [geodjango]
+    'django': 'django',
+}
+
+
 def check_dependencies() -> Dict[str, bool]:
     """
-    Check the availability of optional dependencies.
+    Check the availability of the library's optional dependencies.
+
+    The checked set is :data:`_CHECKED_DEPENDENCIES`, keyed by import name and
+    kept reconciled with the distributions declared in ``pyproject.toml`` (see
+    the accompanying test). Returns a mapping of import name -> installed bool.
 
     Returns:
-        Dictionary mapping dependency names to availability status
+        Dictionary mapping dependency import names to availability status
     """
-    dependencies = {
-        'pandas': False, 'numpy': False, 'pyspark': False,
-        'sqlalchemy': False, 'psycopg2': False, 'pymysql': False,
-        'cx_oracle': False, 'pyodbc': False, 'requests': False,
-        'geopy': False, 'shapely': False, 'folium': False,
-        'geopandas': False, 'duckdb': False, 'fiona': False,
-        'pyproj': False, 'faker': False, 'tqdm': False,
-    }
-
-    for dep_name in dependencies:
+    dependencies: Dict[str, bool] = {}
+    for import_name in _CHECKED_DEPENDENCIES:
         try:
-            importlib.import_module(dep_name)
-            dependencies[dep_name] = True
+            importlib.import_module(import_name)
+            dependencies[import_name] = True
         except ImportError:
-            pass
+            dependencies[import_name] = False
 
-    import builtins
-    available_count = builtins.sum(dependencies.values())
+    available_count = sum(dependencies.values())
     total_count = len(dependencies)
     log_info(f"Dependency check complete: {available_count}/{total_count} available")
 
