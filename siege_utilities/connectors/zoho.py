@@ -169,6 +169,48 @@ def _lookup_id(record: dict[str, Any], field: str) -> str | None:
     return str(value) if value is not None else None
 
 
+# Zoho subform identity/control fields that must never be forwarded as a JSON
+# null inside a nested row: a null ``id`` makes Zoho APPEND a subform row
+# instead of updating the existing one, and ``_delete`` is a destructive
+# per-row delete marker. The shared sanitizer now preserves a nested explicit
+# null (rather than dropping it), so such a null would reach the API and
+# silently change update/delete intent (#1816). Ordinary nullable data leaves
+# are unaffected — only these control keys are policed.
+_ZOHO_CONTROL_FIELDS = ("id", "_delete")
+# Literal per-field messages (no interpolation) — a connector raise must not
+# interpolate raw values (R-1846 raise/log redaction contract). The offending
+# field is one of exactly two known keys, so a literal message per key keeps
+# the diagnostic specific without interpolation.
+_ZOHO_CONTROL_NULL_MSG = {
+    "id": (
+        "Zoho subform control field 'id' is null: a null 'id' appends a new "
+        "row instead of updating the existing one. Provide the existing row "
+        "id or omit the field entirely."
+    ),
+    "_delete": (
+        "Zoho subform control field '_delete' is null: a null '_delete' "
+        "deletes the row. Omit it unless you intend to delete the row."
+    ),
+}
+
+
+def _assert_zoho_control_fields_safe(value: Any) -> None:
+    """Raise :class:`ConnectorError` if a Zoho identity/control field is a null
+    in a nested row, where a null would change update/delete intent.
+
+    Walks the already-sanitized payload. Top-level missing fields are dropped
+    by the sanitizer, so in practice this guards nested subform rows.
+    """
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key in _ZOHO_CONTROL_FIELDS and child is None:
+                raise ConnectorError(_ZOHO_CONTROL_NULL_MSG[key])
+            _assert_zoho_control_fields_safe(child)
+    elif isinstance(value, list):
+        for child in value:
+            _assert_zoho_control_fields_safe(child)
+
+
 class ZohoConnector(_SecretRedactionMixin):
     """Zoho CRM connector implementing ConnectorProtocol.
 
@@ -541,7 +583,10 @@ class ZohoConnector(_SecretRedactionMixin):
         use ``update_record(object_type, record_id, {"Field": None})``;
         whether that clears the field depends on the field. Pandas dtype
         coercion can turn a ``None`` into NaN before sanitizing. Inside a
-        nested dict, an explicit ``None`` is sent as JSON null, and a NaN, NaT
+        nested dict, an explicit ``None`` is sent as JSON null for ordinary
+        data fields, but a null subform identity/control field (``id`` or
+        ``_delete``) is rejected with :class:`ConnectorError` because a null
+        there changes update/delete intent (#1816); a NaN, NaT
         or ``pd.NA`` raises :class:`ConnectorError` before any upsert request.
         Missing list items are sent as null in place. Dates and timestamps are
         sent as ISO 8601 strings and numpy scalars as native Python values.
@@ -572,6 +617,11 @@ class ZohoConnector(_SecretRedactionMixin):
             return UpsertResult(success_count=0, failure_count=0, redact=self._redact_field)
 
         record_dicts = [sanitize_record(row) for row in records.to_dict(orient="records")]
+        # Reject a null identity/control field (subform id / _delete) before
+        # any request — a preserved nested null would silently change
+        # update/delete intent (#1816).
+        for record in record_dicts:
+            _assert_zoho_control_fields_safe(record)
         batches = [
             record_dicts[i:i + BATCH_SIZE]
             for i in range(0, len(record_dicts), BATCH_SIZE)
