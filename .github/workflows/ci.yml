@@ -246,23 +246,29 @@ jobs:
       run: |
         uv run pytest -o addopts='' -p no:cacheprovider tests/test_notebooks.py -q -k "pure or test_execution_notebook_has_code_cells or test_schematic_notebook_is_markdown_only" -m "not integration"
 
-    # The 12 governed notebooks that used to run in NO lane (#2390): the 6 geo
+    # Governed notebooks that used to run in NO lane (#2390): the 6 geo
     # notebooks (requires_gdal, excluded only by the pure-lane -k name filter)
-    # and the offline-heavy groups (spark/databricks/reports_integration/
-    # release_acceptance, all marked `integration` so the pure lane's
-    # `-m "not integration"` skipped them). This job already installs the GDAL
-    # runtime + `uv sync --extra all --extra gdal --extra dev --extra notebooks`
-    # + the siege-notebook-ci kernel, and ubuntu-24.04 ships g++, so these
-    # groups execute here with no extra setup. `-o addopts=''` clears pytest.ini's
-    # default `-m "not integration"`, so selection is purely by test-function
-    # name (the markers never auto-skip — no importorskip on these tests, proven
-    # by `--collect-only`). Gated to 3.11 so the heavy execution runs once, not
-    # across the whole python matrix (the pure lane still covers 3.11/3.13/3.14).
-    # Anything needing a LIVE external runtime (a real Spark/Trino cluster, a
-    # databricks workspace, Google Slides creds) is NOT wired here — per
-    # focal-flower's #2389/#2400 map these notebooks run offline/call-shape; if
-    # a future notebook needs a live endpoint, add it behind its own documented
-    # lane rather than faking the endpoint.
+    # and the offline-heavy groups (spark/databricks/reports_integration, all
+    # marked `integration` so the pure lane's `-m "not integration"` skipped
+    # them). This job already installs the GDAL runtime + `uv sync --extra all
+    # --extra gdal --extra dev --extra notebooks` + the siege-notebook-ci kernel,
+    # and ubuntu-24.04 ships g++, so these groups execute here with no extra
+    # setup (all proven green offline/call-shape by focal-flower #2389/#2400).
+    # `-o addopts=''` clears pytest.ini's default `-m "not integration"`, so
+    # selection is purely by test-function name (the markers never auto-skip — no
+    # importorskip on these tests, proven by `--collect-only`). Gated to 3.11 so
+    # the heavy execution runs once, not across the whole python matrix (the pure
+    # lane still covers 3.11/3.13/3.14).
+    #
+    # DOCUMENTED RUNNER GAP — `release_acceptance` (notebooks/acceptance/
+    # release_seams.ipynb) is deliberately NOT wired here. Its test asserts the
+    # SU_RELEASE_ACCEPTANCE_* provenance env (declared repo/sha/wheel/runs/lane
+    # of a BUILT release wheel) and "fails, never skips" when absent, so running
+    # it in a normal PR lane would red CI on missing provenance rather than
+    # testing anything. It belongs to the release pipeline that supplies that
+    # provenance (scripts/run_release_seams.py), not general CI. Per the #2390
+    # policy we document the gap instead of faking the provenance. The guard
+    # tests/test_2390_notebook_execution_lanes.py pins this exclusion.
     - name: Execute geo governed notebooks (GDAL runtime)
       if: matrix.python-version == '3.11'
       env:
@@ -271,13 +277,13 @@ jobs:
       run: |
         uv run pytest -o addopts='' -p no:cacheprovider tests/test_notebooks.py -q -k "test_geo_notebook"
 
-    - name: Execute offline heavy governed notebooks (spark/databricks/reports/release-seams, no live cluster)
+    - name: Execute offline heavy governed notebooks (spark/databricks/reports_integration, no live cluster)
       if: matrix.python-version == '3.11'
       env:
         NOTEBOOK_KERNEL_NAME: siege-notebook-ci
         NOTEBOOK_ARTIFACT_DIR: ${{ runner.temp }}/notebook-artifacts
       run: |
-        uv run pytest -o addopts='' -p no:cacheprovider tests/test_notebooks.py -q -k "test_spark_notebook or test_databricks_notebook or test_reports_integration_notebook or test_release_acceptance_notebook"
+        uv run pytest -o addopts='' -p no:cacheprovider tests/test_notebooks.py -q -k "test_spark_notebook or test_databricks_notebook or test_reports_integration_notebook"
 
     - name: Upload notebook failure artifacts
       if: failure()

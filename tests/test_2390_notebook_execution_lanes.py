@@ -34,9 +34,15 @@ HEAVY_LANE = {
     "test_spark_notebook": "spark",
     "test_databricks_notebook": "databricks",
     "test_reports_integration_notebook": "reports_integration",
-    "test_release_acceptance_notebook": "release_acceptance",
 }
 ALL_WIRED = {**GEO_LANE, **HEAVY_LANE}
+
+# `release_acceptance` is a DOCUMENTED runner gap, not a wired lane: its test
+# asserts SU_RELEASE_ACCEPTANCE_* provenance (a built-wheel repo/sha/wheel/
+# runs/lane) and "fails, never skips" when absent, so wiring it into a general
+# PR lane would red CI on missing provenance. It belongs to the release
+# pipeline (scripts/run_release_seams.py), not general CI (#2390).
+PROVENANCE_GATED_EXCLUDED = "test_release_acceptance_notebook"
 
 
 def _notebook_groups() -> dict:
@@ -81,6 +87,19 @@ def test_wired_groups_are_non_empty() -> None:
             f"NOTEBOOK_GROUPS[{key!r}] is empty, so the {fn} lane executes nothing; either "
             f"populate it or drop the lane — do not leave a green no-op (#2390)"
         )
+
+
+def test_provenance_gated_release_notebook_is_not_wired_into_a_pr_lane() -> None:
+    # Wiring it would red CI on missing SU_RELEASE_ACCEPTANCE_* provenance
+    # (the test fails-never-skips), so it must stay OUT of the general lanes and
+    # be documented as a runner gap instead (#2390). Guards against a naive
+    # "cover all 12" re-add that would break every PR.
+    runs = _governance_run_blobs()
+    assert PROVENANCE_GATED_EXCLUDED not in runs, (
+        f"{PROVENANCE_GATED_EXCLUDED} must NOT be wired into a general CI lane: it asserts "
+        f"SU_RELEASE_ACCEPTANCE_* provenance and fails-never-skips, so a PR run would red on "
+        f"missing provenance. Keep it in the release pipeline; document the gap (#2390)."
+    )
 
 
 def test_execution_steps_clear_default_integration_filter() -> None:
