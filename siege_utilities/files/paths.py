@@ -7,7 +7,7 @@ import os
 import zipfile
 import logging
 from pathlib import Path
-from typing import Union, Optional
+from typing import Union, Optional, BinaryIO
 
 # Get logger for this module
 log = logging.getLogger(__name__)
@@ -71,6 +71,105 @@ def _zip_member_write_path(target_dir: Path, member: str) -> Path:
     arcname = os.path.splitdrive(arcname)[1]
     parts = [p for p in arcname.split(os.path.sep) if p not in ("", os.path.curdir, os.path.pardir)]
     return target_dir.joinpath(*parts)
+
+# ── Bounded, streaming archive extraction (#1583) ─────────────────────────
+# A small compressed archive can declare (or actually hold) a huge uncompressed
+# payload — a "zip bomb" — so extracting or reading a member whole can fill the
+# disk or exhaust RAM. Callers that handle third-party archives (RDH, NCES,
+# QCEW) extract through the helpers below, which bound the total uncompressed
+# size and member count and stream members in bounded chunks instead of
+# materialising them. CPython's ZipFile.extract already strips absolute/".."
+# member paths on write; these helpers add the missing size/count bound.
+_MAX_UNCOMPRESSED_BYTES = 4 * 1024 ** 3   # 4 GiB total, per archive
+_MAX_ARCHIVE_MEMBERS = 50_000
+_STREAM_CHUNK_BYTES = 1024 * 1024         # 1 MiB
+
+
+def _bounded_copy(src: BinaryIO, dst: BinaryIO, limit: int) -> int:
+    """Stream ``src`` into ``dst`` in chunks, raising ``ValueError`` if more
+    than ``limit`` bytes are read. Returns the number of bytes copied.
+
+    The Zip header's declared size can lie, so the real decompressed stream is
+    capped here, not just the declared ``file_size`` (#1583).
+    """
+    copied = 0
+    while True:
+        chunk = src.read(_STREAM_CHUNK_BYTES)
+        if not chunk:
+            return copied
+        copied += len(chunk)
+        if copied > limit:
+            raise ValueError(
+                f"archive member exceeds the {limit} byte uncompressed limit"
+            )
+        dst.write(chunk)
+
+
+def _check_zip_bounds(zip_ref: zipfile.ZipFile, *, max_total_bytes: int,
+                      max_members: int) -> list:
+    """Reject an archive whose declared member count or total uncompressed size
+    exceeds the given bounds, before any member is extracted (#1583)."""
+    infos = zip_ref.infolist()
+    if len(infos) > max_members:
+        raise ValueError(
+            f"archive has {len(infos)} members, exceeding the "
+            f"{max_members} member limit"
+        )
+    total = 0
+    for info in infos:
+        total += info.file_size
+        if total > max_total_bytes:
+            raise ValueError(
+                f"archive declares {total} uncompressed bytes, exceeding the "
+                f"{max_total_bytes} byte limit"
+            )
+    return infos
+
+
+def _safe_extractall(zip_ref: zipfile.ZipFile, dest: FilePath, *,
+                     max_total_bytes: int = _MAX_UNCOMPRESSED_BYTES,
+                     max_members: int = _MAX_ARCHIVE_MEMBERS) -> Path:
+    """Extract every member of ``zip_ref`` into ``dest``, bounding the total
+    uncompressed size and member count first and streaming each member to disk.
+
+    A drop-in replacement for ``zip_ref.extractall(dest)`` that cannot fill the
+    disk from a zip bomb (#1583): each member is streamed in bounded chunks.
+    Member paths are normalised through
+    :func:`_zip_member_write_path` (absolute and ``..`` components dropped, as
+    CPython does), so nothing is written outside ``dest``.
+    """
+    dest = Path(dest)
+    infos = _check_zip_bounds(
+        zip_ref, max_total_bytes=max_total_bytes, max_members=max_members
+    )
+    remaining = max_total_bytes
+    for info in infos:
+        target = _zip_member_write_path(dest, info.filename)
+        if info.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with zip_ref.open(info) as src, open(target, "wb") as dst:
+            remaining -= _bounded_copy(src, dst, remaining)
+    return dest
+
+
+def _stream_zip_member(zip_ref: zipfile.ZipFile, member, dst: BinaryIO, *,
+                       max_bytes: int = _MAX_UNCOMPRESSED_BYTES) -> int:
+    """Stream a single zip ``member`` into the open binary file ``dst`` without
+    reading it whole into memory, enforcing a maximum uncompressed size (#1583).
+
+    ``member`` may be a member name or a ``ZipInfo``. Returns bytes written.
+    """
+    info = zip_ref.getinfo(member) if isinstance(member, str) else member
+    if info.file_size > max_bytes:
+        raise ValueError(
+            f"zip member {info.filename!r} declares {info.file_size} bytes, "
+            f"exceeding the {max_bytes} byte limit"
+        )
+    with zip_ref.open(info) as src:
+        return _bounded_copy(src, dst, max_bytes)
+
 
 def unzip_file_to_directory(zip_file_path: FilePath,
                            extract_to: Optional[FilePath] = None,

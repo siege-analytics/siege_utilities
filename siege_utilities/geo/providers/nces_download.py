@@ -26,6 +26,7 @@ from siege_utilities.config.nces_constants import (
     NCES_DOWNLOAD_ENDPOINTS,
     NCES_FILE_PATTERNS,
 )
+from siege_utilities.files.paths import _safe_extractall
 
 log = logging.getLogger(__name__)
 
@@ -155,7 +156,7 @@ class NCESDownloader:
         staging.mkdir()
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(staging)
+                _safe_extractall(zf, staging)
             try:
                 os.replace(staging, extract_dir)
             except OSError as exc:
