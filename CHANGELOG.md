@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SnowflakeConnector.upload_dataframe` now passes `use_logical_type=True` to
+  `write_pandas` (at both the insert and staging-load call sites) when the
+  installed SDK accepts it, detected from the function signature rather than a
+  version string. Without it `write_pandas` writes `datetime64` columns as raw
+  Parquet integers, so naive and tz-aware timestamps loaded into
+  `TIMESTAMP_NTZ`/`TIMESTAMP_TZ` as out-of-range dates or "Invalid date". On an
+  older SDK that cannot accept the keyword, a frame with datetime columns now
+  logs a warning and continues (no call fails, so this is not breaking).
+  Timedelta columns are unaffected — the auto-create mapping deliberately gives
+  them `VARCHAR` (#1484 item 1) (#1884).
+
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
