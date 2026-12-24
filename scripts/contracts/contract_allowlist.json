@@ -600,6 +600,18 @@
         "runtime": "(gdf: \"'gpd.GeoDataFrame'\", query_date: 'date', valid_from_col: 'str' = 'valid_from', valid_to_col: 'str' = 'valid_to', vintage_year_col: 'str | None' = 'vintage_year', allow_future_vintage: 'bool' = False) -> \"'gpd.GeoDataFrame'\"",
         "static": "(gdf: 'gpd.GeoDataFrame', query_date: date, valid_from_col: str='valid_from', valid_to_col: str='valid_to', vintage_year_col: str | None='vintage_year', allow_future_vintage: bool=False) -> 'gpd.GeoDataFrame'"
       }
+    },
+    {
+      "name": "geo:S2_LEVEL_AREA_KM2",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "constant[Dict]"
+      },
+      "after": {
+        "runtime": null,
+        "static": "constant[DictComp]"
+      }
     }
   ],
   "kind_changes": [
@@ -779,13 +791,6 @@
     }
   ],
   "unverified_symbols": [
-    "geo:ADMIN_LEVEL_AVG_AREA_KM2",
-    "geo:BOUNDARY_TYPE_CATALOG",
-    "geo:GEOID_COMPONENT_LENGTHS",
-    "geo:PL_FILE_TYPES",
-    "geo:PL_TABLES",
-    "geo:SUPPORTED_CROSSWALK_YEARS",
-    "geo:THRESHOLD_PRESETS",
     "geo:normalize_state_identifier"
   ]
 }
