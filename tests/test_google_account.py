@@ -2,6 +2,7 @@
 
 import json
 import pytest
+import pydantic
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -88,11 +89,11 @@ class TestGoogleAccountCreation:
         assert acct.email == "alice@gmail.com"
 
     def test_invalid_email_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="email"):
             _make_oauth_account(email="not-an-email")
 
     def test_blank_account_id_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="google_account_id"):
             _make_oauth_account(google_account_id="   ")
 
 

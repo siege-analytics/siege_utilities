@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("reportlab")
 pd = pytest.importorskip("pandas")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 PILImage = pytest.importorskip("PIL.Image")
 
 from reportlab.pdfgen.canvas import Canvas  # noqa: E402

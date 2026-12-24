@@ -634,6 +634,18 @@ def create_bivariate_crosstab(
             is invalid or an axis has fewer than two bins, unless
             n_classes=1 was requested.
     """
+    # An all-missing variable has zero quantile classes for ANY n_classes.
+    # Detect it up front so n_classes=1 raises the documented zero-class error
+    # instead of an opaque "cannot convert float NaN to integer" from the
+    # classifier (#1928). (A constant, non-missing variable still has one class
+    # and is handled by the per-count check below.)
+    all_missing = [name for name in (var1, var2) if gdf[name].isna().all()]
+    if all_missing:
+        raise ValueError(
+            f"Cannot cross-tabulate bivariate quantiles: '{all_missing[0]}' has zero "
+            "quantile classes (its values are all identical or missing)."
+        )
+
     classified, var1_breaks, var2_breaks = _compute_bivariate_classes(
         gdf, var1, var2, n_classes
     )

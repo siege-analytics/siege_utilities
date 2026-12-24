@@ -5,11 +5,18 @@ Tests hdfs_config.py, spark_utils.py, and hdfs_operations.py
 using mocks to avoid requiring a real Spark/HDFS environment.
 """
 import os
+import builtins
 import tempfile
 import pathlib
 from unittest.mock import Mock, patch
 
 import pytest
+
+try:
+    import pyspark  # noqa: F401
+    _HAS_PYSPARK = True
+except ImportError:
+    _HAS_PYSPARK = False
 
 
 # ================================================================
@@ -685,15 +692,12 @@ class TestAbstractHDFSOperationsInit:
             AbstractHDFSOperations(config)
             assert os.path.isdir(cache_dir)
 
-    def test_sets_up_cache_paths(self):
-        """__init__ sets up cache file paths."""
-        from siege_utilities.distributed.hdfs_config import HDFSConfig
-        from siege_utilities.distributed.hdfs_operations import AbstractHDFSOperations
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config = HDFSConfig(cache_directory=tmpdir)
-            ops = AbstractHDFSOperations(config)
-            assert ops.data_sync_cache == pathlib.Path(tmpdir) / 'data_sync_info.json'
-            assert ops.dependencies_cache == pathlib.Path(tmpdir) / 'dependencies_info.json'
+    # #2392: removed test_sets_up_cache_paths -- it asserted the dead
+    # data_sync_cache / dependencies_cache scaffolding attributes that __init__
+    # no longer sets (the dependency-staging path was never implemented).
+    # hash_func / quick_signature_func are KEPT (public content-addressing API
+    # demonstrated by notebooks/distributed/01_hdfs_operations), so their tests
+    # below are retained.
 
     def test_uses_default_hash_function(self):
         """Uses default hash function when none provided."""
@@ -774,35 +778,47 @@ class TestCreateSparkSession:
         config = HDFSConfig(**defaults)
         return AbstractHDFSOperations(config)
 
-    @patch('siege_utilities.distributed.hdfs_operations.SparkSession', create=True)
+    @pytest.mark.skipif(not _HAS_PYSPARK, reason="patches pyspark.sql.SparkSession, which requires pyspark installed")
+    @patch('pyspark.sql.SparkSession')
     def test_creates_session(self, mock_spark_cls):
-        """Creates a Spark session via the builder pattern."""
-        # We need to patch the import inside the method
+        """create_spark_session runs for real and returns the session the
+        builder produces. Patches pyspark's SparkSession (the collaborator the
+        method imports), not the method itself, so replacing the method body
+        with ``raise`` turns this red (#1567)."""
         mock_builder = Mock()
         mock_builder.appName.return_value = mock_builder
         mock_builder.master.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
         mock_session = Mock()
         mock_builder.getOrCreate.return_value = mock_session
+        mock_spark_cls.builder = mock_builder
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ops = self._make_ops(tmpdir)  # enable_sedona=False
+            result = ops.create_spark_session()
+
+        assert result is mock_session
+        mock_builder.appName.assert_called_once()
+        mock_builder.getOrCreate.assert_called_once()
+        mock_session.sparkContext.setLogLevel.assert_called_once()
+
+    def test_missing_pyspark_raises_actionable_importerror(self):
+        """writing-code:8 / SU-1: an unavailable PySpark raises a clear
+        ImportError naming the install command, not a None return. Block only
+        pyspark imports (delegate the rest to the real importer) so the test
+        exercises the method's own pyspark-missing path, not an unrelated
+        import failure (#1567)."""
+        real_import = builtins.__import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "pyspark" or name.startswith("pyspark."):
+                raise ImportError("No module named 'pyspark'")
+            return real_import(name, *args, **kwargs)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ops = self._make_ops(tmpdir)
-            with patch.dict('sys.modules', {'pyspark': Mock(), 'pyspark.sql': Mock()}):
-                with patch('siege_utilities.distributed.hdfs_operations.AbstractHDFSOperations.create_spark_session') as mock_create:
-                    mock_create.return_value = mock_session
-                    result = ops.create_spark_session()
-                    # The mock replaces the method entirely
-                    assert result is mock_session
-
-    def test_returns_none_without_pyspark(self):
-        """Returns None when pyspark is not importable."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            ops = self._make_ops(tmpdir)
-            # Since pyspark IS available in CI, we mock ImportError
-            with patch('builtins.__import__', side_effect=ImportError("no pyspark")):
-                # writing-code:8 / SU-1: an unavailable PySpark raises a clear
-                # ImportError naming the install command, not a None return.
-                with pytest.raises(ImportError):
+            with patch('builtins.__import__', side_effect=fake_import):
+                with pytest.raises(ImportError, match=r"install with: pip install pyspark"):
                     ops.create_spark_session()
 
 

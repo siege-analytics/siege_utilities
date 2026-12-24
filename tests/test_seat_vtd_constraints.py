@@ -33,11 +33,21 @@ class TestSeatConstraintStructure:
         assert "seat_state_required_unless_president" in constraint_names
 
     def test_constraint_condition_covers_president(self):
+        """The condition must be an OR that exempts PRESIDENT from the
+        state-required rule: state is set OR office is PRESIDENT. Inspect the
+        condition itself, not merely that the constraint exists — deleting the
+        office=PRESIDENT clause (or flipping the connector) must turn this
+        red (#1567)."""
         constraint = next(
             c for c in Seat._meta.constraints
             if c.name == "seat_state_required_unless_president"
         )
-        assert constraint is not None
+        condition = constraint.condition
+        assert condition.connector == "OR", repr(condition)
+        children = set(condition.children)
+        assert ("state__isnull", False) in children, repr(condition)
+        assert ("office", "PRESIDENT") in children, repr(condition)
+        assert condition.negated is False
 
 
 class TestVTDCrossStateValidation:

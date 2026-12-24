@@ -45,7 +45,7 @@ Phase B verification: the PR files are identical to 2b63a9f7, so the independent
 | F3 | P3 | GDAL-dependent tests cannot run in this local environment | disclosed; hosted CI covers them |
 
 ## Test plan / Quantified claims
-Interpreter: ~/.pyenv/versions/default_31111/bin/python (Python 3.11.11), merged tree.
+Interpreter: python (Python 3.11.11), merged tree.
 - `python -m pytest tests/test_1466_place_history_overlays.py tests/test_1817_cross_state_span.py tests/test_demographics_overlay.py tests/test_events_overlay.py tests/test_overlay_registry.py tests/test_place_history.py tests/test_rdh_overlays.py tests/test_redistricting_data_hub.py tests/test_seats_overlay.py tests/test_urbanicity_overlay.py tests/test_release_process.py tests/test_user_config_export_changelog.py --no-cov` -> 360 passed, 5 failed (all GDAL `ImproperlyConfigured`, listed above).
 - `git diff --stat origin/develop` -> the 5 PR files; `git diff 2b63a9f7` on those paths -> empty.
 

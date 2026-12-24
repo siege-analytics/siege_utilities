@@ -194,7 +194,8 @@ class TestEtterParser:
             with pytest.raises(ef.EtterLowConfidenceError, match="Upstream rejected"):
                 p.parse("ambiguous query")
 
-    def test_low_confidence_non_strict_returns_with_warning(self):
+    def test_low_confidence_non_strict_returns_with_warning(self, caplog):
+        import logging
         upstream = MagicMock()
         upstream.parse.return_value = SimpleNamespace(
             spatial_relation="near",
@@ -207,8 +208,16 @@ class TestEtterParser:
             p = ef.EtterParser(
                 llm=MagicMock(), confidence_threshold=0.6, strict_mode=False,
             )
-            result = p.parse("q")
-            assert result.confidence == 0.4
+            with caplog.at_level(logging.WARNING, logger=ef.__name__):
+                result = p.parse("q")
+        assert result.confidence == 0.4
+        # The docstring/name promise a warning on the non-strict path; assert
+        # it, not just the returned confidence. Deleting the log.warning in the
+        # non-strict low-confidence branch turns this red (#1567).
+        assert any(
+            "low confidence" in record.getMessage()
+            for record in caplog.records
+        ), [r.getMessage() for r in caplog.records]
 
 
 # ---------------------------------------------------------------------------

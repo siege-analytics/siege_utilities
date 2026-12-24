@@ -372,6 +372,12 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
         raise ValueError(
             f"Could not infer a JSON schema for column {json_column!r}: {redact_secrets(str(e))}"
         ) from e
+    # Drop Spark's corrupt-record marker from the inferred schema. NOTE: a user
+    # JSON field literally named ``_corrupt_record`` collides with this marker
+    # and is dropped here too (pre-existing, #2187 NIT-1). This is pathological
+    # and harmless for well-formed input — a successful parse leaves the marker
+    # null, so no false "corrupt rows" warning is raised — but the user field is
+    # not surfaced as a flattened column.
     data_fields = [field for field in inferred_schema.fields
         if field.name != corrupt_column]
     if not data_fields:

@@ -344,15 +344,32 @@ snapshots = DemographicSnapshot.objects.filter(
     year=2020,
 )
 
-# Roll up tract data to county level
+# Roll up tract data to county level.
+# Pick an operation valid for the variable: count/total variables are
+# additive, so sum them; a median, rate or percentage is NOT additive and
+# must use a population-weighted average instead of a meaningless sum.
 svc = DemographicRollupService()
-results = svc.rollup(
+
+# Total population (B01003_001E) is a count -> sum.
+population = svc.rollup(
     source_level='tract',
     target_level='county',
     year=2020,
-    variables=['B19013_001E', 'B01003_001E'],
+    variables=['B01003_001E'],
+    operation='sum',
     state_fips='06',
     min_coverage=0.8,  # warn if <80% of child geographies have data
+)
+
+# Median household income (B19013_001E) is not additive -> population-weighted
+# average (summing medians across tracts gives a meaningless number).
+median_income = svc.rollup(
+    source_level='tract',
+    target_level='county',
+    year=2020,
+    variables=['B19013_001E'],
+    operation='weighted_avg',
+    state_fips='06',
 )
 
 # Crosswalk-aware rollup (handles boundary changes)

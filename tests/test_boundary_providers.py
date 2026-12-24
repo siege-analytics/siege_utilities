@@ -74,16 +74,25 @@ class TestCensusTIGERProvider:
         for expected in ('state', 'county', 'tract', 'block_group', 'zcta', 'cd'):
             assert expected in levels
 
-    @patch('siege_utilities.geo.providers.boundary_providers.CensusTIGERProvider.get_boundary')
-    def test_get_boundary_delegates(self, mock_get):
-        """get_boundary forwards to get_census_boundaries."""
-        sentinel = MagicMock(name='gdf')
-        mock_get.return_value = sentinel
+    @patch('siege_utilities.geo.spatial_data.CensusDataSource')
+    def test_get_boundary_delegates(self, MockDS):
+        """get_boundary runs for real and forwards to
+        CensusDataSource.fetch_geographic_boundaries, mapping level ->
+        geographic_level and identifier -> state_fips, and returns the result
+        GeoDataFrame. Patches the collaborator, not the method under test, so a
+        broken get_boundary body is caught (#1567)."""
+        sentinel_gdf = MagicMock(name='gdf')
+        MockDS.return_value.fetch_geographic_boundaries.return_value = MagicMock(
+            success=True, geodataframe=sentinel_gdf
+        )
 
         provider = CensusTIGERProvider()
         result = provider.get_boundary('county', identifier='06')
-        mock_get.assert_called_once_with('county', identifier='06')
-        assert result is sentinel
+
+        MockDS.return_value.fetch_geographic_boundaries.assert_called_once_with(
+            geographic_level='county', state_fips='06'
+        )
+        assert result is sentinel_gdf
 
     @patch('siege_utilities.geo.spatial_data.CensusDataSource')
     def test_get_boundary_passes_kwargs(self, MockDS):

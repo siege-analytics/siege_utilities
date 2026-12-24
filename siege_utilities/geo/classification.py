@@ -263,7 +263,12 @@ _MC_SCHEME_MAP = {
     # (#2010). It also uses a different recursive rule than the numpy
     # implementation, so routing it here would make results depend on whether
     # mapclassify is installed. The numpy backend is the single source of truth.
-    "boxplot": "BoxPlot",
+    # "boxplot" is intentionally NOT routed through mapclassify either (#2010).
+    # mapclassify.BoxPlot emits six fixed classes with low/high outlier bands
+    # (breaks like [-3.375, Q1, Q2, Q3, 11.625]), so a value lands in a
+    # different class index than the numpy whisker-based classifier -- i.e. the
+    # same data gets different bins depending on whether mapclassify is
+    # installed. The numpy backend is the single source of truth here too.
     "max_p": "MaxP",
 }
 
@@ -280,7 +285,7 @@ def _classify_with_mapclassify(
 
     backend = "mapclassify"
     cls = getattr(_mc, mc_name)
-    if scheme in ("percentiles", "boxplot"):
+    if scheme == "percentiles":
         classifier = cls(values)
     else:
         classifier = cls(values, k=k)

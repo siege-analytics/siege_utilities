@@ -143,6 +143,48 @@ def test_degenerate_axes_report_clear_errors(values, count, render_artifact):
     assert set(plt.get_fignums()) <= figs_before
 
 
+@pytest.mark.parametrize(
+    "a, b, offender",
+    [
+        # Second variable has zero classes (constant) -> it is named.
+        pytest.param(list(range(10)), [0] * 10, "b", id="second-var-constant"),
+        # Both have zero classes -> the first empty one (var1='a') is named.
+        pytest.param([0] * 10, [0] * 10, "a", id="both-constant"),
+        # All-missing column: the "or missing" half of the contract.
+        pytest.param([np.nan] * 10, list(range(10)), "a", id="first-var-all-missing"),
+        pytest.param(list(range(10)), [np.nan] * 10, "b", id="second-var-all-missing"),
+    ],
+)
+def test_zero_class_crosstab_names_the_offending_variable(a, b, offender):
+    """#1928: the zero-class ValueError must be pinned for the second variable,
+    both variables, and all-missing data (not only a constant first variable),
+    and it must name the offending variable."""
+    gdf = gpd.GeoDataFrame(
+        {'a': a, 'b': b},
+        geometry=[box(i, 0, i + 1, 1) for i in range(10)],
+        crs='EPSG:3857',
+    )
+    with pytest.raises(
+        ValueError, match=rf"'{offender}' has zero\s+quantile classes"
+    ):
+        create_bivariate_crosstab(gdf, 'a', 'b', n_classes=3)
+
+
+@pytest.mark.parametrize("n_classes", [1, 3])
+def test_all_missing_variable_raises_zero_class_error_for_any_n_classes(n_classes):
+    """#1928 edge case: an all-missing variable has zero classes for any
+    n_classes. Previously n_classes=1 raised an opaque 'cannot convert float
+    NaN to integer'; it now raises the documented zero-class ValueError, the
+    same as n_classes>=2."""
+    gdf = gpd.GeoDataFrame(
+        {'a': [np.nan] * 10, 'b': list(range(10))},
+        geometry=[box(i, 0, i + 1, 1) for i in range(10)],
+        crs='EPSG:3857',
+    )
+    with pytest.raises(ValueError, match=r"'a' has zero\s+quantile classes"):
+        create_bivariate_crosstab(gdf, 'a', 'b', n_classes=n_classes)
+
+
 def test_missing_values_stay_unclassified_with_tied_data():
     tied = [0, 0, 0, 0, 0, 0, 1, 2, 3, 4]
     gdf = gpd.GeoDataFrame(

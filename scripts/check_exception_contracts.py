@@ -9,8 +9,13 @@ DEFAULT: in a data function, pass/continue, success-shaped returns, or
 empty-frame assignments. Data functions declare a non-None return or have
 an unannotated non-None return. Success shapes include tuples, strings,
 Unknown dictionaries, and default/placeholder/fallback/missing factories.
-LOGONLY: handlers consisting only of logging calls, including void functions.
-DEFAULT and LOGONLY do not apply to a handler that raises on any path.
+LOGONLY: handlers whose every reachable statement is a logging call or pass,
+with at least one logging call, including when the logging sits inside an
+if/else, try or with block (#1926), and including void functions.
+DEFAULT and LOGONLY are exempt only when the handler ALWAYS raises: it ends
+in an unconditional raise with no other exit (the BROAD discipline, #1985).
+A handler that raises on only some paths can still swallow on the others,
+so a conditional raise does not exempt it.
 Nested definitions cannot supply a handler's raise. Finally cleanup,
 __del__, and callbacks registered with signal.signal are exempt.
 
@@ -205,17 +210,53 @@ def unconditional_reraise(body):
 
 
 def log_only(handler):
-    """Logging alone cannot communicate failure to a caller, even without data."""
+    """Logging alone cannot communicate failure to a caller, even without data.
+
+    Recurse into if/else, try and with blocks so a handler that only logs,
+    but does so inside a branch, is still recognised (#1926). A handler is
+    log-only when it contains at least one logging call and every reachable
+    statement is a logging call or ``pass`` (a ``pass`` branch alongside
+    logging is tolerated); any raise, value return, assignment or other call
+    disqualifies it. A handler that only passes, with no logging at all, is
+    not log-only and is left to the other rules, exactly as before.
+    """
     levels = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
-    return all(
-        isinstance(stmt, ast.Expr)
-        and isinstance(stmt.value, ast.Call)
-        and any(
-            name in levels or name.startswith("log_")
-            for name in names(stmt.value.func)
+
+    def is_log_call(stmt):
+        return (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Call)
+            and any(
+                name in levels or name.startswith("log_")
+                for name in names(stmt.value.func)
+            )
         )
-        for stmt in handler.body
-    )
+
+    def branches(stmt):
+        if isinstance(stmt, ast.If):
+            return [stmt.body, stmt.orelse]
+        if isinstance(stmt, ast.With):
+            return [stmt.body]
+        if isinstance(stmt, (ast.Try, ast.TryStar)):
+            return [stmt.body, *(h.body for h in stmt.handlers), stmt.orelse, stmt.finalbody]
+        return None
+
+    def stmt_ok(stmt):
+        if isinstance(stmt, ast.Pass) or is_log_call(stmt):
+            return True
+        nested = branches(stmt)
+        return nested is not None and all(all(stmt_ok(s) for s in b) for b in nested)
+
+    def has_log(nodes):
+        for stmt in nodes:
+            if is_log_call(stmt):
+                return True
+            nested = branches(stmt)
+            if nested is not None and any(has_log(b) for b in nested):
+                return True
+        return False
+
+    return all(stmt_ok(stmt) for stmt in handler.body) and has_log(handler.body)
 
 
 def canonical_ast(node):
@@ -300,15 +341,19 @@ def scan(root):
                 function and (function.name == "__del__" or function.name in signals)
             ):
                 continue
-            raises = any(isinstance(node, ast.Raise) for node in walk_body(handler.body))
+            # A handler is exempt from DEFAULT and LOGONLY only when it
+            # ALWAYS raises: ends in an unconditional raise with no other exit
+            # (#1985). A raise reached on only some paths used to exempt the
+            # whole handler, so a conditional `if strict: raise` / else swallow
+            # escaped both rules without a reviewed allow-list entry. This is
+            # the same discipline the BROAD rule already applies (#1971).
+            always_raises = unconditional_reraise(handler.body)
             rules = []
-            if names(handler.type) & {"<bare>", "Exception", "BaseException"} and not (
-                unconditional_reraise(handler.body)
-            ):
+            if names(handler.type) & {"<bare>", "Exception", "BaseException"} and not always_raises:
                 rules.append("BROAD")
-            if not raises and default_handler(handler, function):
+            if not always_raises and default_handler(handler, function):
                 rules.append("DEFAULT")
-            if not raises and log_only(handler):
+            if not always_raises and log_only(handler):
                 rules.append("LOGONLY")
             digest = hashlib.sha256(repr(canonical_ast(handler)).encode()).hexdigest()[
                 :16

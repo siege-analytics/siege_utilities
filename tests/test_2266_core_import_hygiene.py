@@ -48,7 +48,7 @@ OPTIONAL_DEP_IMPORT_NAMES = frozenset({
     "osgeo", "h3", "s2sphere", "wkls", "etter",
     # reporting
     "matplotlib", "seaborn", "folium", "branca", "plotly", "reportlab",
-    "PyPDF2", "PIL", "fonttools", "pptx", "google",
+    "pypdf", "PIL", "fonttools", "pptx", "google",
     # analytics
     "google_auth_oauthlib", "googleapiclient", "facebook_business", "snowflake",
     # crm
