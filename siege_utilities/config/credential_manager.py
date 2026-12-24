@@ -764,8 +764,15 @@ class CredentialManager:
                 capture_output=True, text=True, timeout=60,
             )
             if current.returncode == 1:
-                # Metadata is used only to refuse legacy aliases, never to
-                # select an item for editing or retrieve its secret fields.
+                # `op item get` exits 1 for a genuine miss, but ALSO for an
+                # ambiguous exact title (more than one match) or a transient/
+                # server error -- the CLI gives no reliable signal to tell these
+                # apart. The structured listing does: an item with this exact
+                # title means the lookup should have succeeded, so the exit 1 was
+                # ambiguity or a transient failure, NOT an absence. Creating then
+                # would duplicate the item, so refuse. Metadata is used only to
+                # discriminate absence and refuse aliases, never to select an item
+                # for editing or retrieve its secret fields.
                 listing = subprocess.run(
                     ['op', 'item', 'list', '--format=json'] + op_flags,
                     capture_output=True, text=True, timeout=60,
@@ -774,6 +781,13 @@ class CredentialManager:
                 summaries = json.loads(listing.stdout)
                 if not isinstance(summaries, list) or any(not isinstance(entry, dict) for entry in summaries):
                     raise SiegeConfigError(f"Refusing to create 1Password item {service!r}: invalid item list JSON")
+                if any(entry.get('title') == service for entry in summaries):
+                    raise SiegeConfigError(
+                        f"Refusing to create 1Password item {service!r}: `op item get` exited 1 but an "
+                        "item with this exact title exists, so the lookup was ambiguous or hit a transient "
+                        "error rather than a true miss. Resolve the 1Password state (or pass the item ID) "
+                        "and retry; refusing to avoid creating a duplicate item."
+                    )
                 legacy_titles = {
                     f"{service} API", f"{service} Credentials",
                     f"{service.replace('-', ' ').title()} API",
