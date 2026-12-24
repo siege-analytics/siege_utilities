@@ -81,6 +81,10 @@ class HadoopFileSystem:
         name = posixpath.normpath(posixpath.join(self.working_dir, _split(path.toString())[2]))
         return HadoopPath(f"{self.uri}{name}")
 
+    def getWorkingDirectory(self):
+        # Hadoop qualifies relative paths against this directory, not Python's cwd.
+        return HadoopPath(f"{self.uri}{self.working_dir}")
+
     def local(self, path):
         if isinstance(path, str):
             path = HadoopPath(path)

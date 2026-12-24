@@ -1,5 +1,6 @@
 """Regression coverage for Spark output living outside the driver's disk."""
 
+import errno
 import os
 import threading
 import uuid
@@ -969,6 +970,34 @@ def test_not_empty_detection_is_narrow():
     assert spark_utils._is_not_empty_directory_error(FakePy4JError("An error occurred"))
     assert not spark_utils._is_not_empty_directory_error(PermissionError("Permission denied"))
     assert not spark_utils._is_not_empty_directory_error(OSError("Input/output error"))
+    # From the triage of #2082: a permission failure whose pathname contains
+    # the words 'not empty' must not be read as a benign non-empty refusal,
+    # which would turn a post-publication cleanup error into a silent success.
+    assert not spark_utils._is_not_empty_directory_error(
+        PermissionError("Permission denied: /tmp/not empty/staging"))
+    assert not spark_utils._is_not_empty_directory_error(
+        PermissionError(13, "Permission denied: /tmp/not empty/staging"))
+    # A genuine not-empty refusal is still recognised by errno even when the
+    # directory is literally named to look like a permission denial.
+    assert spark_utils._is_not_empty_directory_error(
+        OSError(errno.ENOTEMPTY, "/srv/permission denied/out"))
+    # A JVM access error whose message carries a 'not empty' pathname is a
+    # permission failure, not a non-empty refusal.
+    class _AccessJavaClass:
+        def getName(self):
+            return "org.apache.hadoop.security.AccessControlException"
+
+    class _AccessJavaException:
+        def getClass(self):
+            return _AccessJavaClass()
+
+        def getMessage(self):
+            return "Permission denied: `/data/not empty/out'"
+
+    class _AccessPy4JError(Exception):
+        java_exception = _AccessJavaException()
+
+    assert not spark_utils._is_not_empty_directory_error(_AccessPy4JError("error"))
 
 
 def test_unique_staging_directory_never_creates_a_local_tree_for_a_uri(tmp_path, monkeypatch):
@@ -1015,3 +1044,75 @@ def test_unique_staging_directory_keeps_single_letter_drive_paths_local(monkeypa
     monkeypatch.setattr(spark_utils.Path, "mkdir", lambda self, **kwargs: made.append(str(self)))
     path = spark_utils.create_unique_staging_directory("C:/staging", "x")
     assert made == [path]
+
+
+# --- #2082 triage: local-FS hardening ----------------------------------------
+
+
+@pytest.mark.parametrize("populated", [False, True])
+def test_remove_dir_if_empty_uses_os_rmdir_on_a_local_path(tmp_path, monkeypatch, populated):
+    """From the triage of #2082: on the local filesystem the empty-directory
+    removal must use ``os.rmdir``, never Hadoop's non-recursive ``fs.delete``.
+    Hadoop's local non-recursive delete lists the directory and, if empty,
+    recurses through ``FileUtil.fullyDelete`` -- removing a child another
+    writer creates between the two steps. ``os.rmdir`` can never recurse."""
+    fs = HadoopFileSystem("file://", root=tmp_path)
+    target = tmp_path / "stg"
+    target.mkdir()
+    if populated:
+        (target / "other_writers_file").write_text("keep me")
+
+    def forbidden_delete(path, recursive):
+        raise AssertionError("fs.delete must not be used to remove a local directory")
+
+    monkeypatch.setattr(fs, "delete", forbidden_delete)
+    removed = spark_utils._hadoop_remove_dir_if_empty(
+        fs, HadoopPath("/stg"), local_path=str(target))
+
+    assert removed is (not populated)
+    if populated:
+        # A child is never recursed into: it and its parent are left in place.
+        assert target.is_dir()
+        assert (target / "other_writers_file").read_text() == "keep me"
+    else:
+        assert not target.exists()
+
+
+def test_refusing_mode_relative_destination_uses_hadoop_working_directory(tmp_path, monkeypatch):
+    """From the triage of #2082: a refusing mode's driver-side existence check
+    for a relative destination must resolve it against Hadoop's working
+    directory (the JVM cwd), not Python's. A stray path under a different
+    Python cwd must neither make 'error' refuse nor 'ignore' skip the write."""
+    jvm_cwd, python_cwd = tmp_path / "jvm", tmp_path / "python"
+    jvm_cwd.mkdir()
+    python_cwd.mkdir()
+    # A stray 'out' under Python's cwd must be ignored; Hadoop's target is absent.
+    (python_cwd / "out").mkdir()
+    monkeypatch.chdir(python_cwd)
+    fs = HadoopFileSystem("file://", working_dir=str(jvm_cwd))
+
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs), "out", "file://" + str(tmp_path / "stg"), mode="error")
+
+    assert (jvm_cwd / "out" / "part-00000.csv").exists()
+    assert list((python_cwd / "out").iterdir()) == []
+
+
+def test_rejects_staging_reached_through_a_local_symlink_into_the_destination(tmp_path):
+    """From the triage of #2082: a directory symlink can route the staging
+    tree inside the destination without a lexical overlap. Resolving aliases
+    must reject it before the backup rename moves the caller's files aside."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "sentinel").write_text("caller data")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real)  # /alias -> /real
+    fs = HadoopFileSystem("file://")
+
+    with pytest.raises(ValueError, match="overlap"):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs), "file://" + str(real), "file://" + str(alias / "stg"))
+
+    # Nothing was moved: the caller's data under the aliased path is intact.
+    assert (real / "sentinel").read_text() == "caller data"
+    assert not list(tmp_path.glob("real_backup_*"))
