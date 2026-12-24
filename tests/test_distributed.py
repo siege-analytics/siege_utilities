@@ -12,6 +12,12 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+try:
+    import pyspark  # noqa: F401
+    _HAS_PYSPARK = True
+except ImportError:
+    _HAS_PYSPARK = False
+
 
 # ================================================================
 # HDFSConfig Tests
@@ -775,6 +781,7 @@ class TestCreateSparkSession:
         config = HDFSConfig(**defaults)
         return AbstractHDFSOperations(config)
 
+    @pytest.mark.skipif(not _HAS_PYSPARK, reason="patches pyspark.sql.SparkSession, which requires pyspark installed")
     @patch('pyspark.sql.SparkSession')
     def test_creates_session(self, mock_spark_cls):
         """create_spark_session runs for real and returns the session the
