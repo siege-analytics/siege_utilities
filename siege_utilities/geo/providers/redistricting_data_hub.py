@@ -244,6 +244,99 @@ def _select_by_geography(
     return matched
 
 
+# ---------------------------------------------------------------------------
+# Chamber matching (enacted-plan selection)
+# ---------------------------------------------------------------------------
+
+# Whole-token keywords per chamber. Multi-word phrases (``"state senate"``)
+# match as adjacent tokens after normalisation.
+_CHAMBER_KEYWORDS = {
+    "congress": ["congressional", "congress", "cd"],
+    "state_senate": ["state senate", "upper", "sldu", "senate"],
+    "state_house": ["state house", "lower", "sldl", "house"],
+}
+
+
+def _normalize_chamber_text(title: str) -> str:
+    """Normalise a dataset title for whole-token chamber matching.
+
+    Splits the seams where RDH catalogue titles glue a keyword to digits or
+    to another word so forms like ``cd118``, ``sldu2021`` and ``StateSenate``
+    resolve to the same tokens as their spaced spellings (#1912):
+
+    - ``StateSenate`` -> ``state senate`` (camel-case boundary)
+    - ``cd118`` -> ``cd 118`` (letter->digit boundary)
+    - ``2021plan`` -> ``2021 plan`` (digit->letter boundary)
+    - ``U.S.`` / ``U. S.`` -> ``us`` so ``US House`` is a single token pair
+
+    Underscores and hyphens become spaces; remaining dots are dropped. The
+    result is lower-cased. This only inserts separators; it never joins
+    letters, so ``household`` stays ``household`` and does not gain a
+    ``house`` token.
+    """
+    s = title.replace("_", " ").replace("-", " ")
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s)      # camelCase -> camel Case
+    s = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", s)       # letter->digit
+    s = re.sub(r"(?<=\d)(?=[A-Za-z])", " ", s)       # digit->letter
+    s = re.sub(r"\bu\.?\s*s\.?\b", "us", s, flags=re.IGNORECASE)  # U.S. -> us
+    s = s.replace(".", " ")
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _chamber_matches(title: str, chamber: str) -> bool:
+    """Whether a dataset title names *chamber* as a whole-token match.
+
+    A congressional ``US House`` title is excluded from ``state_house`` so a
+    chamber lookup cannot cross-contaminate (#1912). Matching is on the
+    normalised title (see :func:`_normalize_chamber_text`).
+    """
+    text = _normalize_chamber_text(title)
+    keywords = _CHAMBER_KEYWORDS.get(chamber.lower(), [chamber.lower()])
+    pattern = re.compile(
+        r"\b(?:" + "|".join(re.escape(kw) for kw in keywords) + r")\b"
+    )
+    if not pattern.search(text):
+        return False
+    # "US House" is the federal lower chamber, not a state house.
+    if chamber.lower() == "state_house" and re.search(r"\bus house\b", text):
+        return False
+    return True
+
+
+def _is_enacted(dataset: "RDHDataset") -> bool:
+    """Whether a dataset is an enacted/adopted/official plan."""
+    title = dataset.title.lower()
+    return "enacted" in title or "adopted" in title or bool(dataset.official)
+
+
+def _match_enacted_plans(datasets: List["RDHDataset"], chamber: str) -> List["RDHDataset"]:
+    """Every enacted plan in *datasets* whose title names *chamber*."""
+    return [
+        ds for ds in datasets
+        if _chamber_matches(ds.title, chamber) and _is_enacted(ds)
+    ]
+
+
+def _require_unique_plan(
+    matches: List["RDHDataset"], descriptor: str,
+) -> Optional["RDHDataset"]:
+    """Return the single match, ``None`` if empty, or raise on ambiguity.
+
+    The shared uniqueness guard for single-plan callers
+    (:meth:`RDHClient.get_enacted_plan`, :func:`fetch_precinct_results`,
+    ``RDHProvider.get_boundary``). Keeping the guard here means the listing
+    paths (:meth:`RDHClient.list_enacted_plans`, :meth:`RDHClient.get_precinct_data`)
+    never raise on multiplicity; only single-selection callers do (#1912).
+    """
+    if len(matches) > 1:
+        raise ValueError(
+            f"Ambiguous {descriptor}: {len(matches)} datasets match: "
+            f"{sorted(ds.title for ds in matches)}. "
+            "Narrow the year filter or use list_datasets() to choose a dataset."
+        )
+    return matches[0] if matches else None
+
+
 def _single_member(directory: Path, pattern: str, kind: str) -> Path:
     """Return the one file in ``directory`` matching ``pattern``; raise otherwise."""
     members = sorted(directory.glob(pattern))
@@ -946,18 +1039,26 @@ class RDHClient:
 
     # -- Convenience functions ------------------------------------------------
 
-    def get_enacted_plans(
+    def list_enacted_plans(
         self,
         state: str,
         chamber: str = "congress",
         year: Optional[str] = None,
         format: str = "shp",
     ) -> List[RDHDataset]:
-        """Find an unambiguous enacted redistricting plan for a state.
+        """List every enacted redistricting plan for a state and chamber.
 
-        Chamber keywords match whole tokens, treating underscores as word
-        separators. SLDU identifies the upper chamber (state senate), and
-        SLDL identifies the lower chamber (state house).
+        This is the listing path: it returns all matches and never raises on
+        multiplicity. A state with plans from more than one redistricting
+        cycle returns one entry per cycle. Use :meth:`get_enacted_plan` when
+        exactly one plan is required (#1912).
+
+        Chamber keywords match whole tokens. Titles are normalised first
+        (see :func:`_normalize_chamber_text`), so glued forms such as
+        ``cd118``, ``sldu2021`` and ``StateSenate`` resolve to the right
+        chamber, while a federal ``US House`` title is excluded from
+        ``state_house``. SLDU identifies the upper chamber (state senate) and
+        SLDL the lower chamber (state house).
 
         Parameters
         ----------
@@ -975,46 +1076,90 @@ class RDHClient:
         Returns
         -------
         List[RDHDataset]
-            An empty list or the single matching dataset.
-
-        Raises
-        ------
-        ValueError
-            More than one dataset matches. This also prevents
-            :func:`fetch_enacted_plan` and ``RDHProvider.get_boundary`` from
-            loading an arbitrary plan. Narrow the year filter or use
-            :meth:`list_datasets` to choose a dataset for loading directly.
+            Every enacted plan matching the chamber (possibly empty).
         """
         datasets = self.list_datasets(
             states=[state],
             format=format,
             year=year,
         )
+        return _match_enacted_plans(datasets, chamber)
 
-        chamber_keywords = {
-            "congress": ["congressional", "congress", "cd"],
-            "state_senate": ["state senate", "upper", "sldu", "senate"],
-            "state_house": ["state house", "lower", "sldl", "house"],
-        }
-        keywords = chamber_keywords.get(chamber.lower(), [chamber.lower()])
-        chamber_pattern = re.compile(
-            r"\b(?:" + "|".join(re.escape(kw.replace("_", " ")) for kw in keywords) + r")\b",
-            re.IGNORECASE,
+    def get_enacted_plan(
+        self,
+        state: str,
+        chamber: str = "congress",
+        year: Optional[str] = None,
+        format: str = "shp",
+    ) -> Optional[RDHDataset]:
+        """Return the single enacted plan for a state and chamber.
+
+        The single-selection counterpart to :meth:`list_enacted_plans`. It
+        applies the uniqueness guard: ``None`` when nothing matches, the one
+        dataset when exactly one matches, and :class:`ValueError` when more
+        than one matches. This prevents :func:`fetch_enacted_plan` and
+        ``RDHProvider.get_boundary`` from loading an arbitrary plan when a
+        state has plans from more than one redistricting cycle (#1912).
+
+        Parameters
+        ----------
+        state : str
+            Two-letter state abbreviation.
+        chamber : str
+            ``"congress"``, ``"state_senate"``, or ``"state_house"``.
+        year : str, optional
+            Filter by year.
+        format : str, default "shp"
+            Dataset format filter. Only ``"shp"`` is loadable via
+            :meth:`load_shapefile`.
+
+        Returns
+        -------
+        Optional[RDHDataset]
+            The single matching dataset, or ``None`` if none match.
+
+        Raises
+        ------
+        ValueError
+            More than one dataset matches. Narrow the year filter or use
+            :meth:`list_enacted_plans` / :meth:`list_datasets` to choose a
+            dataset for loading directly.
+        """
+        matches = self.list_enacted_plans(
+            state, chamber=chamber, year=year, format=format,
         )
+        descriptor = f"enacted {chamber} plan for {state}" + (
+            f" year={year}" if year else ""
+        )
+        return _require_unique_plan(matches, descriptor)
 
-        matches = [
-            ds for ds in datasets
-            if chamber_pattern.search(ds.title.replace("_", " "))
-            and ("enacted" in ds.title.lower() or "adopted" in ds.title.lower() or ds.official)
-        ]
-        if len(matches) > 1:
-            raise ValueError(
-                f"Ambiguous enacted {chamber} plan for {state}"
-                + (f" year={year}" if year else "")
-                + f": {len(matches)} datasets match: {sorted(ds.title for ds in matches)}. "
-                "Narrow the year filter or use list_datasets() to choose a dataset."
-            )
-        return matches
+    def get_enacted_plans(
+        self,
+        state: str,
+        chamber: str = "congress",
+        year: Optional[str] = None,
+        format: str = "shp",
+    ) -> List[RDHDataset]:
+        """Deprecated alias for :meth:`list_enacted_plans` (#1912).
+
+        Before #1912 this name raised on more than one match, mixing a
+        listing name with single-selection semantics. It now forwards to
+        :meth:`list_enacted_plans` (returns every match, never raises on
+        multiplicity). Use :meth:`list_enacted_plans` to list, or
+        :meth:`get_enacted_plan` to select the single plan.
+
+        .. deprecated::
+            Use :meth:`list_enacted_plans` or :meth:`get_enacted_plan`.
+        """
+        warnings.warn(
+            "RDHClient.get_enacted_plans is deprecated; use list_enacted_plans "
+            "to list every match or get_enacted_plan to select the single plan.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.list_enacted_plans(
+            state, chamber=chamber, year=year, format=format,
+        )
 
     def get_precinct_data(
         self,
@@ -1467,13 +1612,14 @@ def fetch_enacted_plan(
             "geopandas is required. Install with: pip install 'siege-utilities[geo]'"
         )
     c = client or RDHClient()
-    datasets = c.get_enacted_plans(state, chamber=chamber, year=year)
-    if not datasets:
+    # Single-selection path: get_enacted_plan raises ValueError on ambiguity.
+    dataset = c.get_enacted_plan(state, chamber=chamber, year=year)
+    if dataset is None:
         raise FileNotFoundError(
             f"No enacted {chamber} plan found for {state}"
             + (f" year={year}" if year else "")
         )
-    return c.load_shapefile(datasets[0])
+    return c.load_shapefile(dataset)
 
 
 def fetch_precinct_results(
@@ -1495,19 +1641,32 @@ def fetch_precinct_results(
     Returns
     -------
     GeoDataFrame with precinct boundaries and vote columns.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no matching precinct dataset is found.
+    ValueError
+        If more than one precinct dataset matches. Precinct selection applies
+        the same ambiguity guard as the enacted-plan selectors (#1912): narrow
+        the year filter or use :meth:`RDHClient.get_precinct_data` /
+        :meth:`RDHClient.list_datasets` and load the chosen dataset directly.
     """
     if not HAS_GEOPANDAS:
         raise ImportError(
             "geopandas is required. Install with: pip install 'siege-utilities[geo]'"
         )
     c = client or RDHClient()
-    datasets = c.get_precinct_data(state, year=year, format="shp")
-    if not datasets:
+    descriptor = f"precinct dataset for {state}" + (f" year={year}" if year else "")
+    dataset = _require_unique_plan(
+        c.get_precinct_data(state, year=year, format="shp"), descriptor,
+    )
+    if dataset is None:
         raise FileNotFoundError(
             f"No precinct data found for {state}"
             + (f" year={year}" if year else "")
         )
-    return c.load_shapefile(datasets[0])
+    return c.load_shapefile(dataset)
 
 
 def fetch_cvap(

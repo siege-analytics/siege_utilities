@@ -502,7 +502,7 @@ class TestLoadShapefile:
 
 class TestConvenienceFunctions:
 
-    def test_get_enacted_plans(self, client, sample_api_response):
+    def test_list_enacted_plans(self, client, sample_api_response):
         # Add an enacted congress dataset
         sample_api_response[1]["title"] = "VA_enacted_congressional_2022"
         mock_resp = MagicMock()
@@ -510,7 +510,7 @@ class TestConvenienceFunctions:
         mock_resp.raise_for_status = MagicMock()
 
         with patch.object(client._session, "get", return_value=mock_resp):
-            plans = client.get_enacted_plans("VA", chamber="congress")
+            plans = client.list_enacted_plans("VA", chamber="congress")
 
         assert len(plans) >= 1
         assert any("enacted" in p.title.lower() or "congressional" in p.title.lower() for p in plans)
@@ -777,14 +777,14 @@ class TestFetchEnactedPlan:
         mock_gdf = MagicMock()
         mock_gdf.__len__ = lambda self: 11
 
-        with patch.object(client, "get_enacted_plans") as mock_get, \
+        with patch.object(client, "get_enacted_plan") as mock_get, \
              patch.object(client, "load_shapefile", return_value=mock_gdf) as mock_load:
-            mock_get.return_value = [RDHDataset(
+            mock_get.return_value = RDHDataset(
                 title="VA_enacted_congress_2022_shp",
                 url="https://example.com/plan.zip",
                 state="VA",
                 format="shp",
-            )]
+            )
 
             result = fetch_enacted_plan("VA", chamber="congress", client=client)
 
@@ -793,7 +793,7 @@ class TestFetchEnactedPlan:
             assert result is mock_gdf
 
     def test_raises_on_no_data(self, client):
-        with patch.object(client, "get_enacted_plans", return_value=[]):
+        with patch.object(client, "get_enacted_plan", return_value=None):
             with pytest.raises(FileNotFoundError, match="No enacted"):
                 fetch_enacted_plan("XX", client=client)
 

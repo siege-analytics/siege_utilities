@@ -91,7 +91,7 @@ depending on which provider it hits.
 | `CensusDataSource.fetch_geographic_boundaries` | `BoundaryFetchResult.ok()` | `BoundaryFetchResult.fail()` | Only on unexpected errors |
 | `load_client_profile` (config/clients.py) | `Dict` | `None` | No |
 | `GADMProvider.get_boundary` | `GeoDataFrame` | — | **Yes** (ImportError, ValueError) |
-| `RDHProvider.get_boundary` | `GeoDataFrame` | `None` or raises | **Mixed** |
+| `RDHProvider.get_boundary` | `GeoDataFrame` | — | **Yes** (`BoundaryFetchError`, `ValueError`, `ImportError`) |
 
 **Consequence:** Callers must know each provider's convention. Generic wrappers
 (batch jobs, retry middleware) cannot distinguish "no data" from "failed" for
@@ -151,6 +151,9 @@ is a design note recording the inconsistency and the agreed target state.
 | `GADMProvider.get_boundary` | geopandas missing | (a) | Raises ImportError with hint |
 | `GADMProvider.get_boundary` | Unknown level / country | (a) | Raises ValueError |
 | `GADMProvider.is_available` | geopandas missing | (a) | Returns False, documented |
+| `RDHProvider.get_boundary` | Dataset lookup fails (OSError/ValueError) | (a) #1797 | Wraps in `BoundaryFetchError` (cause chained) |
+| `RDHProvider.get_boundary` | Ambiguous match (>1 plan or precinct dataset) | (a) #1797/#1912 | Raises `ValueError`, wrapped in `BoundaryFetchError` |
+| `RDHProvider.get_boundary` | No dataset matches | (a) #1797 | Raises `BoundaryFetchError` (no longer returns `None`) |
 | `RDHProvider.get_boundary` | Shapefile load error | (a) #386 | Wraps in `BoundaryFetchError` |
 | `RDHProvider.get_boundary` | Empty credentials | (b) — CC5 | Return `CredentialStatus` or raise `RDHAuthError` |
 | `resolve_boundary_provider` | Unknown country code | (c) | Raise early with list of known codes |

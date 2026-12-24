@@ -353,17 +353,17 @@ class TestRDHProvider:
 
     @patch('siege_utilities.geo.providers.boundary_providers.RDHProvider._get_client')
     def test_get_boundary_congress_delegates(self, mock_get_client):
-        """get_boundary('congress') calls client.get_enacted_plans."""
+        """get_boundary('congress') calls client.get_enacted_plan (singular)."""
         sentinel_gdf = MagicMock(name='gdf')
         mock_client = MagicMock()
-        mock_client.get_enacted_plans.return_value = [MagicMock()]
+        mock_client.get_enacted_plan.return_value = MagicMock()
         mock_client.load_shapefile.return_value = sentinel_gdf
         mock_get_client.return_value = mock_client
 
         provider = RDHProvider(username=TEST_USERNAME, password=TEST_PASSWORD)
         result = provider.get_boundary('congress', state='TX', year='2022')
 
-        mock_client.get_enacted_plans.assert_called_once_with('TX', chamber='congress', year='2022', format='shp')
+        mock_client.get_enacted_plan.assert_called_once_with('TX', chamber='congress', year='2022', format='shp')
         assert result is sentinel_gdf
 
     @patch('siege_utilities.geo.providers.boundary_providers.RDHProvider._get_client')
@@ -448,7 +448,7 @@ class TestRDHProviderPlanRegistryIntegration:
         import datetime as _dt
         sentinel = MagicMock(name='gdf')
         mock_client = MagicMock()
-        mock_client.get_enacted_plans.return_value = [MagicMock()]
+        mock_client.get_enacted_plan.return_value = MagicMock()
         mock_client.load_shapefile.return_value = sentinel
         mock_get_client.return_value = mock_client
 
@@ -460,7 +460,7 @@ class TestRDHProviderPlanRegistryIntegration:
         )
 
         # The enacted plan's effective_from year is 2022.
-        mock_client.get_enacted_plans.assert_called_once_with(
+        mock_client.get_enacted_plan.assert_called_once_with(
             'AL', chamber='congress', year='2022', format='shp',
         )
         assert result is sentinel
@@ -471,7 +471,7 @@ class TestRDHProviderPlanRegistryIntegration:
         import datetime as _dt
         sentinel = MagicMock(name='gdf')
         mock_client = MagicMock()
-        mock_client.get_enacted_plans.return_value = [MagicMock()]
+        mock_client.get_enacted_plan.return_value = MagicMock()
         mock_client.load_shapefile.return_value = sentinel
         mock_get_client.return_value = mock_client
 
@@ -482,7 +482,7 @@ class TestRDHProviderPlanRegistryIntegration:
             plan_registry=self._alabama_registry(),
         )
 
-        mock_client.get_enacted_plans.assert_called_once_with(
+        mock_client.get_enacted_plan.assert_called_once_with(
             'AL', chamber='congress', year='2023', format='shp',
         )
         assert result is sentinel
