@@ -742,6 +742,15 @@ class ReportGenerator:
         """
         from siege_utilities.reporting.table_utils import sort_table_data
 
+        # A bare string is iterable, so without this guard it would be consumed
+        # character by character: the record-header check would name single
+        # letters, and the row-list path would prepend the whole string as one
+        # cell. Reject it explicitly (#1929). ``None`` (no headers) is fine.
+        if headers is not None and isinstance(headers, str):
+            raise ValueError(
+                f"headers must be a list of column names, not a string: {headers!r}"
+            )
+
         # Record dictionaries are used by the reporting notebook and need
         # column-aligned values, rather than iteration over dictionary keys.
         if isinstance(table_data, list) and table_data and isinstance(table_data[0], dict):
