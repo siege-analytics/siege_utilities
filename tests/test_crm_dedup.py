@@ -647,3 +647,212 @@ def test_empty_identifier_and_address_columns_disable_identifier_merging():
     ])
 
     assert _ids(frame, identifier_columns=[], address_columns=[]).nunique() == 2
+
+
+# --- #2033 items 3 & 4: pin the intended ID behaviour for edge cases --------
+
+
+def test_name_only_record_with_null_source_id_uses_a_position_seed(caplog):
+    """A name-only record (no corroborating identifier) is seeded from its
+    source record; when either source column is null the seed falls back to
+    the frame/row position, so its canonical_id differs from the
+    present-source-key form. Intended fallback (#2033 item 3)."""
+    present = crm_dedup_pipeline([pd.DataFrame([_contact("1")])])
+    null_id = crm_dedup_pipeline([pd.DataFrame([_contact(None)])])
+    present_cid = present["canonical_id"].iloc[0]
+    null_cid = null_id["canonical_id"].iloc[0]
+    # Null source_id -> a different, position-based canonical_id.
+    assert present_cid != null_cid
+    assert present_cid == str(uuid5_from_seed(CRM_NAMESPACE,
+                                              json.dumps(["source_record", "crm_a", "1"])))
+    assert null_cid == str(uuid5_from_seed(CRM_NAMESPACE,
+                                           json.dumps(["unidentified_record", 0, 0])))
+
+
+def test_two_null_key_namesakes_stay_distinct_by_position():
+    """Two name-only records with null source keys must not collapse into one
+    entity: the position seed keeps namesakes distinct (#2033 item 3)."""
+    df = pd.DataFrame([_contact(None), _contact(None)])
+    result = crm_dedup_pipeline([df])
+    assert result["canonical_id"].nunique() == 2
+
+
+def test_nan_first_name_is_ignored_not_stringified():
+    """A NaN name part is dropped, not rendered as the literal string 'nan':
+    the normalized name and name_candidate_id come from the present parts only
+    (#2033 item 4; the 6.0.0 ID that stringified NaN is not reproduced)."""
+    nan_first = crm_dedup_pipeline([pd.DataFrame([_contact("1", first_name=float("nan"))])])
+    assert nan_first["normalized_name"].iloc[0] == "garcia"
+    assert "nan" not in nan_first["normalized_name"].iloc[0]
+    assert nan_first["name_candidate_id"].iloc[0] == str(uuid5_from_seed(CRM_NAMESPACE, "garcia"))
+    # Surname-only is a weaker name candidate.
+    assert nan_first["match_confidence"].iloc[0] == 0.25
+
+
+# --- #2033 item 2: bounded first pass is grouping-equivalent to all-pairs ----
+
+from siege_utilities.connectors import _dedup as _D  # noqa: E402
+
+
+def _reference_group_corroborated(records):
+    """All-pairs oracle: the pre-#2033 first pass (compare every pair in a key
+    group), with the unchanged second pass. The production _group_corroborated
+    must produce the same partition and group emails as this (#2033 item 2)."""
+    parent, emails, members_by_key = {}, {}, {}
+    for index, record in enumerate(records):
+        if not record["identifiers"]:
+            continue
+        parent[index] = index
+        emails[index] = dict(record["emails"])
+        for column, value in record["identifiers"].items():
+            members_by_key.setdefault((record["normalized"], column, value), []).append(index)
+    has_email = {index: bool(records[index]["emails"]) for index in parent}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(root, other):
+        parent[other] = root
+        for c, v in emails[other].items():
+            emails[root].setdefault(c, v)
+
+    for key in sorted(members_by_key):
+        members = sorted(members_by_key[key], key=lambda i: records[i]["order_key"])
+        for position, member in enumerate(members[1:], start=1):
+            for earlier in members[:position]:
+                if has_email[earlier] != has_email[member]:
+                    continue
+                root, other = find(earlier), find(member)
+                if root == other or _D._conflicts(emails[root], emails[other]):
+                    continue
+                union(root, other)
+    touched = {}
+    for members in members_by_key.values():
+        we = [i for i in members if has_email[i]]
+        for i in members:
+            if not has_email[i]:
+                touched.setdefault(find(i), set()).update(we)
+    ck = {}
+    for i in parent:
+        if not has_email[i]:
+            root, key = find(i), records[i]["order_key"]
+            ck[root] = min(ck.get(root, key), key)
+    for lr in sorted(touched, key=lambda root: ck[root]):
+        targets = sorted({find(i) for i in touched[lr]}, key=lambda root: records[root]["order_key"])
+        if not targets:
+            continue
+        if any(_D._conflicts(emails[a], emails[b]) for p, a in enumerate(targets) for b in targets[p + 1:]):
+            continue
+        anchor = targets[0]
+        for t in targets[1:]:
+            union(find(anchor), find(t))
+        union(find(anchor), find(lr))
+    ss = {}
+    for i in parent:
+        root, seed = find(i), records[i]["seed"]
+        ss[root] = min(ss.get(root, seed), seed)
+    return ({i: ss[find(i)] for i in parent}, {i: emails[find(i)] for i in parent})
+
+
+def _partition(group_seed):
+    groups = {}
+    for idx, gs in group_seed.items():
+        groups.setdefault(gs, set()).add(idx)
+    return frozenset(frozenset(v) for v in groups.values())
+
+
+def _random_records(n, rng):
+    names, emails_v, phones, addrs = (
+        ["ada", "grace", "lin"], ["", "a@x", "b@x", "c@x"], ["", "p1", "p2"], ["", "d1", "d2"])
+    recs = []
+    for i in range(n):
+        em, ph, ad = rng.choice(emails_v), rng.choice(phones), rng.choice(addrs)
+        idents = {}
+        if em:
+            idents["email"] = em
+        if ph:
+            idents["phone"] = ph
+        if ad:
+            idents["address"] = ad
+        recs.append({
+            "normalized": rng.choice(names), "identifiers": idents,
+            "emails": {"email": em} if em else {},
+            "seed": f"s{i}", "order_key": (f"s{i}",),
+            "source_system": "x", "source_id": str(i), "match_confidence": 1.0,
+        })
+    return recs
+
+
+def test_bounded_first_pass_matches_all_pairs_reference_on_fuzz():
+    """The O(k) bounded first pass must yield the same partition and group emails
+    as the O(k^2) all-pairs oracle (one conflicting member can't block two
+    compatible ones; a member can bridge two components). A regression that
+    breaks the refusal/bridging semantics diverges here -> RED (#2033 item 2)."""
+    import random
+    rng = random.Random(20261224)
+    for _ in range(3000):
+        recs = _random_records(rng.randint(0, 8), rng)
+        gs_prod, ge_prod, _ = _D._group_corroborated([dict(r) for r in recs])
+        gs_ref, ge_ref = _reference_group_corroborated([dict(r) for r in recs])
+        assert _partition(gs_prod) == _partition(gs_ref)
+        assert {k: dict(v) for k, v in ge_prod.items()} == {k: dict(v) for k, v in ge_ref.items()}
+
+
+def _rec(i, name, *, email=None, phone=None, address=None):
+    idents = {}
+    if email:
+        idents["email"] = email
+    if phone:
+        idents["phone"] = phone
+    if address:
+        idents["address"] = address
+    return {
+        "normalized": name, "identifiers": idents,
+        "emails": {"email": email} if email else {},
+        "seed": f"s{i}", "order_key": (f"s{i}",),
+        "source_system": "x", "source_id": str(i), "match_confidence": 1.0,
+    }
+
+
+# The named adversarial shapes from the #2033 item-2 review, asserted EXPLICITLY
+# (not just left to the seeded fuzz) so the equivalence guard covers them by
+# construction. Each must group identically under bounded and all-pairs.
+_ADVERSARIAL_SHAPES = {
+    "singletons": [_rec(0, "ada", email="a@x"), _rec(1, "lin", email="b@x")],
+    "all-compatible": [_rec(0, "ada", email="a@x"), _rec(1, "ada", email="a@x"),
+                       _rec(2, "ada", email="a@x")],
+    "all-conflict": [_rec(0, "ada", phone="p1", email="a@x"),
+                     _rec(1, "ada", phone="p1", email="b@x"),
+                     _rec(2, "ada", phone="p1", email="c@x")],
+    "bridging": [_rec(0, "ada", email="a@x"), _rec(1, "ada", email="a@x", phone="p1"),
+                 _rec(2, "ada", phone="p1")],
+    "one-conflicting-vs-two-compatible": [
+        _rec(0, "ada", phone="p1", email="x@x"), _rec(1, "ada", phone="p1", email="x@x"),
+        _rec(2, "ada", phone="p1", email="y@y")],
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_ADVERSARIAL_SHAPES))
+def test_bounded_matches_reference_on_adversarial_shapes(shape):
+    """The bounded first pass matches the all-pairs oracle on each named #2033
+    item-2 shape, including 'one conflicting member vs two compatible' and a
+    member bridging two groups."""
+    recs = _ADVERSARIAL_SHAPES[shape]
+    gs_prod, ge_prod, _ = _D._group_corroborated([dict(r) for r in recs])
+    gs_ref, ge_ref = _reference_group_corroborated([dict(r) for r in recs])
+    assert _partition(gs_prod) == _partition(gs_ref)
+    assert {k: dict(v) for k, v in ge_prod.items()} == {k: dict(v) for k, v in ge_ref.items()}
+
+
+def test_one_conflicting_member_does_not_block_two_compatible():
+    """Direct assertion of the invariant (not just prod==ref): two compatible
+    members merge and the conflicting third stays separate. Reverting the
+    conflict refusal reds this (the third wrongly joins)."""
+    recs = _ADVERSARIAL_SHAPES["one-conflicting-vs-two-compatible"]
+    gs, _, _ = _D._group_corroborated([dict(r) for r in recs])
+    # indices 0 and 1 (compatible, share email x@x) merge; index 2 (y@y) separate.
+    assert gs[0] == gs[1]
+    assert gs[2] != gs[0]

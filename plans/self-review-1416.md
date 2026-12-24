@@ -5,6 +5,15 @@ ticket_refs:
 
 # Self-review: #1416 / PR #1776, uncorroborated namesakes never share a canonical ID
 
+> **Correction (2026-12-24, #2033 item 5).** This record places the #1416
+> CHANGELOG entry in `[4.1.0]`. That label was correct at review time but is
+> now stale: on develop the entry shipped under **`## [7.0.0]` (2026-12-15)**.
+> The `### BREAKING` placement and `name_candidate_id` join-key guidance are
+> unchanged — only the version heading moved (4.1.0 → 7.0.0 as the release
+> line advanced). References to "differs from 4.0.0" are the migration baseline
+> (the last published release at review time) and are left as the historical
+> record.
+
 Working as: software engineer, data engineer
 
 Goal source: https://github.com/siege-analytics/siege_utilities/issues/1416 (acceptance criteria) and the exact-head review https://github.com/siege-analytics/siege_utilities/issues/1416#issuecomment-6257104805
