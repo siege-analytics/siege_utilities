@@ -377,6 +377,10 @@ def s2_region_cover(
     if max_cells < 1:
         raise ValueError(f"max_cells must be >= 1, got {max_cells}")
 
+    # Reproject a CRS-labelled frame to geographic and range-check, exactly as
+    # s2_index_polygon does -- s2_region_cover (and grids.index_polygon with a
+    # max_cells budget, which delegates here) previously skipped it (#2015).
+    geometry = _geographic_polygon(geometry, "EPSG:4326", "s2_region_cover")
     poly = _coerce_polygon(geometry)
     coverer = _s2.RegionCoverer()
     coverer.min_level = min_level
