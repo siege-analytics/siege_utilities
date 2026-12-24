@@ -5083,6 +5083,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     keep their v4.0.0 types. Arrow-backed timestamp dtypes (for example from
     `convert_dtypes(dtype_backend="pyarrow")`) are not recognised and stay
     `VARCHAR`, as in v4.0.0; no native Arrow loading or round-trip is claimed.
+  - Because the mapping is by `pandas.api.types` predicate, pyarrow-backed
+    **scalar** numeric/boolean dtypes are recognised like their NumPy
+    counterparts: `double[pyarrow]` → `FLOAT` and `bool[pyarrow]` → `BOOLEAN`,
+    where v4.0.0's dtype-name match gave `VARCHAR` (the names contain neither
+    "int" nor "float"); `int64[pyarrow]` stays `NUMBER(38,0)`. Parametrized or
+    nested pyarrow dtypes (timestamp, list, decimal, string) still fall back to
+    `VARCHAR` — notably a list-of-`int64` pyarrow column now maps to `VARCHAR`,
+    where v4.0.0's name match (the name contains "int") gave `NUMBER(38,0)`
+    (#1907, verified on pandas 2.3.3 + pyarrow 27.0.0).
 
   Existing tables are not altered. Logical-type loading in `write_pandas`
   and restoring the session database/schema after a per-call override are
