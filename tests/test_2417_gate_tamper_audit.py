@@ -13,8 +13,44 @@ gate's own real-tree assertion elsewhere).
 
 Gates already covered by a dedicated guard test (atomic_writes,
 exception_contracts/broad_except, credential_urls, new_file_creators,
-secret_literals, secret_repr, secure_writes, unsafe_deserialization) are not
-duplicated here; this file closes the remaining gaps.
+secret_literals, secret_repr, secure_writes, unsafe_deserialization, sql_fstring)
+are not duplicated here; this file closes the remaining gaps.
+
+#2417 AUDIT MATRIX (26 scripts/check_*.py, develop @ 9f8ce70d)
+------------------------------------------------------------
+Already tamper-covered by an existing guard/review test (10): atomic_writes,
+  broad_except, credential_urls, exception_contracts, new_file_creators,
+  secret_literals, secret_repr, secure_writes, unsafe_deserialization,
+  sql_fstring (tests/test_1563_sql_fstring_guard.py).
+Unit tamper-tested here, RED both ways (4): subprocess_safety,
+  test_file_hygiene, hollow_work, unbounded_io.
+Manually tamper-verified fail-capable (3): error_path_coverage (ADVISORY,
+  continue-on-error; planted raise-without-test -> FAIL), no_stub_docstrings
+  (planted "Description needed" -> FAIL, clean -> PASS), test_litter (planted
+  untracked dir -> FAIL via snapshot/compare in a tmp git repo).
+
+FINDINGS (flagged, not silently passed):
+1. check_unbounded_io is ADVISORY and has a known FALSE POSITIVE at
+   siege_utilities/testing/runner.py:129 (communicate() in an
+   `except TimeoutExpired:` kill-drain path). Gate is fail-capable; refinement:
+   skip communicate() reached only after process.kill().
+2. check_symbol_test_coverage is a REPORT, not a gate: it exits 0 even with 18
+   uncovered/undocumented symbols and is NOT invoked in ci.yml. It certifies
+   nothing; either wire it as a gate (exit non-zero over a cap) or label it a
+   report.
+3. check_social_review_fidelity is NOT invoked in ci.yml and CRASHES
+   (ValueError in Path.relative_to at line 45) when an installed
+   siege_utilities copy exists in site-packages (module.__file__ resolves
+   outside ROOT). A crashing, unwired gate certifies nothing — fix the path
+   resolution (use the importlib spec origin under ROOT, or skip non-ROOT
+   modules) and/or wire or retire it.
+
+DEFERRED — need a git-diff / notebook / wheel / targeted-symbol harness (7):
+  imports (checks a curated public-symbol dependency set, not arbitrary files),
+  lazy_imports (PEP-562 registry), lint_ratchet + lint_ratchet_phase1
+  (git base/head diff), notebook_inventory + notebook_capability_coverage
+  (need a notebook fixture set), wheel_contents (needs a built wheel). Tracked
+  for the next audit tranche.
 """
 from __future__ import annotations
 
