@@ -159,7 +159,11 @@ def test_parquet_ignore_mode_does_not_log_a_write(caplog):
         write_df_to_parquet(_fake_df(), "/out/path", mode="ignore")
 
     assert "Dataframe written" not in caplog.text
-    assert "nothing was written if the path already existed" in caplog.text
+    # Full message (#2023): dropping the path or the mode phrasing must be caught.
+    assert (
+        "Parquet write to /out/path finished with mode 'ignore'; "
+        "nothing was written if the path already existed"
+    ) in caplog.text
 
 
 def test_csv_export_ignore_mode_does_not_log_success(export_writer, tmp_path, caplog):
@@ -169,7 +173,12 @@ def test_csv_export_ignore_mode_does_not_log_success(export_writer, tmp_path, ca
         )
 
     assert "successfully exported" not in caplog.text
-    assert "nothing was written if the path already existed" in caplog.text
+    # Full message (#2023): assert the step stem and phrasing, not just the suffix,
+    # so dropping the step name from the 'ignore' log is caught.
+    assert (
+        "Export for step step finished with mode 'ignore'; "
+        "nothing was written if the path already existed"
+    ) in caplog.text
 
 
 @pytest.mark.parametrize("mode", ["overwrite", "errorifexists"])
@@ -178,6 +187,23 @@ def test_non_ignore_modes_keep_the_write_log(mode, caplog):
         write_df_to_parquet(_fake_df(), "/out/path", mode=mode)
 
     assert f"Dataframe written to parquet at /out/path with mode '{mode}'" in caplog.text
+
+
+@pytest.mark.parametrize("mode", ["overwrite", "errorifexists", "append"])
+def test_csv_export_non_ignore_modes_log_the_full_success_message(
+    export_writer, tmp_path, mode, caplog
+):
+    """#2023: the CSV success-log ``else`` arm was untested (the log test was
+    parquet-only). Assert the full success message for a non-``ignore`` mode and
+    that the ``ignore`` phrasing is absent — this reds both if the ``else`` log
+    line is deleted and if the ``ignore`` branch is forced on a real write."""
+    with caplog.at_level("INFO"):
+        export_prepared_df_as_csv_to_path_using_delimiter(
+            Mock(), tmp_path / "step", mode=mode
+        )
+
+    assert f"Data successfully exported for step: {(tmp_path / 'step').stem}" in caplog.text
+    assert "nothing was written if the path already existed" not in caplog.text
 
 
 # --- Real Spark: existing destinations survive a default write ----------------
