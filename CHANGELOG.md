@@ -4653,8 +4653,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (for example, 2 units classified into 3 classes). Rendering raises a clear
   `ValueError` if ties leave fewer than two bins on an axis, unless one class
   was requested, and `create_bivariate_crosstab` raises `ValueError` for a
-  variable with zero classes (all values identical or missing) instead of
-  returning an empty table. In 4.0.0 these functions classified with
+  variable with zero classes (all values identical or missing). In 4.0.0 these functions classified with
   `qcut(..., duplicates="drop")` and labelled the legend with one tick per
   requested class boundary but one label per retained break. When ties
   collapsed a quantile boundary, `create_bivariate_choropleth` and
