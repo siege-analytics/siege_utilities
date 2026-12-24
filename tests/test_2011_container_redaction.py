@@ -7,9 +7,12 @@ exported verbatim. Lists/tuples were already traversed; these now behave the
 same. All secrets are synthetic.
 """
 from collections import deque
+from dataclasses import dataclass as std_dataclass
 from types import MappingProxyType
 
 import pytest
+from pydantic import Field
+from pydantic.dataclasses import dataclass as pyd_dataclass
 
 from siege_utilities.config.models.person import _strip_sensitive_fields
 
@@ -100,3 +103,85 @@ def test_inherited_slots_are_traversed():
     result = _strip_sensitive_fields(Child(KEYED, "public"))
     assert result["password"] == "***REDACTED***"
     assert result["name"] == "public"
+
+
+# ---------------------------------------------------------------------------
+# #2011 item 1: a Pydantic dataclass field whose attribute name is innocuous
+# but whose alias (or explicit sensitive marker) is a credential must be
+# redacted. The dataclass branch previously keyed only by attribute name, so
+# the alias and the marker were dropped and the value leaked verbatim.
+# ---------------------------------------------------------------------------
+
+def test_pydantic_dataclass_credential_alias_is_redacted():
+    @pyd_dataclass
+    class Creds:
+        datum: str = Field(default=KEYED, alias="password")
+
+    result = _strip_sensitive_fields(Creds(password=KEYED))
+    assert result["datum"] == "***REDACTED***"
+
+
+def test_pydantic_dataclass_sensitive_marker_on_innocuous_name_is_redacted():
+    @pyd_dataclass
+    class Creds:
+        datum: str = Field(default=KEYED, json_schema_extra={"sensitive": True})
+
+    result = _strip_sensitive_fields(Creds())
+    assert result["datum"] == "***REDACTED***"
+
+
+def test_pydantic_dataclass_explicit_non_sensitive_marker_is_preserved():
+    # An explicit sensitive=False marker permits a credential-named field.
+    @pyd_dataclass
+    class Public:
+        password: str = Field(default="public-ok", json_schema_extra={"sensitive": False})
+
+    result = _strip_sensitive_fields(Public())
+    assert result["password"] == "public-ok"
+
+
+def test_plain_dataclass_name_floor_still_applies():
+    @std_dataclass
+    class D:
+        password: str = KEYED
+        note: str = "fine"
+
+    result = _strip_sensitive_fields(D())
+    assert result["password"] == "***REDACTED***"
+    assert result["note"] == "fine"
+
+
+# ---------------------------------------------------------------------------
+# #2011 item 2: key classification must not trust a subclass at face value.
+# A bytes subclass could override decode() to hide a secret-naming key, and an
+# int subclass is not a plain numeric key -- both must fail closed.
+# ---------------------------------------------------------------------------
+
+def test_bytes_subclass_cannot_spoof_decode_to_hide_sensitive_key():
+    class SpoofBytes(bytes):
+        def decode(self, *args, **kwargs):  # noqa: D401 - adversarial override
+            return "harmless_label"
+
+    # Real bytes spell a sensitive key; the overridden decode() lies.
+    key = SpoofBytes(b"password")
+    result = _strip_sensitive_fields({key: KEYED, "note": "ok"})
+    # Classified via the base bytes.decode -> "password" -> redacted.
+    assert result[key] == "***REDACTED***"
+    assert result["note"] == "ok"
+
+
+def test_int_subclass_key_fails_closed():
+    from enum import IntEnum
+
+    class Code(IntEnum):
+        ALPHA = 1
+
+    # An int subclass is not a plain numeric key; fail closed (redacted).
+    result = _strip_sensitive_fields({Code.ALPHA: KEYED})
+    assert result[Code.ALPHA] == "***REDACTED***"
+
+
+def test_exact_numeric_and_none_keys_are_not_sensitive():
+    # Plain int/float/None keys still recurse (not redacted).
+    result = _strip_sensitive_fields({1: "a", 2.5: "b", None: "c"})
+    assert result == {1: "a", 2.5: "b", None: "c"}

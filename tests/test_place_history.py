@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 
+import pytest
+
 from siege_utilities.geo.place_history import (
     DictCrosswalkProvider,
     Lineage,
     LineageStep,
+    PlaceHistoryError,
     PlaceHistoryResult,
     _build_lineage,
     _decade_transitions,
@@ -240,8 +243,13 @@ class TestPlaceHistory:
         assert len(result.errors) == 0
 
     def test_no_provider_returns_error(self):
-        result = place_history("A", 2000, 2020, provider=None)
+        # #1708: error collection is now the opt-in (allow_partial) path.
+        result = place_history("A", 2000, 2020, provider=None, allow_partial=True)
         assert len(result.errors) >= 1
+
+    def test_no_provider_raises_by_default(self):
+        with pytest.raises(PlaceHistoryError, match="No crosswalk provider"):
+            place_history("A", 2000, 2020, provider=None)
 
     def test_with_split(self):
         p = DictCrosswalkProvider()
@@ -290,6 +298,7 @@ class TestPlaceHistory:
             overlays=["unknown"],
             provider=p,
             overlay_registry=MockRegistry(),
+            allow_partial=True,
         )
         assert any("Unknown overlay" in e for e in result.errors)
 
@@ -309,8 +318,29 @@ class TestPlaceHistory:
             overlays=["broken"],
             provider=p,
             overlay_registry=MockRegistry(),
+            allow_partial=True,
         )
         assert any("broken" in e for e in result.errors)
+
+    def test_overlay_exception_raises_by_default(self):
+        # #1708: an overlay failure raises unless allow_partial is set.
+        p = DictCrosswalkProvider()
+
+        class FailingOverlay:
+            def fetch(self, geoid, from_year, to_year, state_fips):
+                raise RuntimeError("DB down")
+
+        class MockRegistry:
+            def get(self, name):
+                return FailingOverlay()
+
+        with pytest.raises(PlaceHistoryError, match="DB down"):
+            place_history(
+                "A", 2000, 2020,
+                overlays=["broken"],
+                provider=p,
+                overlay_registry=MockRegistry(),
+            )
 
     def test_same_decade_no_lineage_steps(self):
         p = DictCrosswalkProvider()

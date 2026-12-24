@@ -10,10 +10,16 @@ Two defects in ``classify_series`` backend dispatch:
 
 The fix routes ``headtailbreaks`` to numpy only, and falls back to numpy on a
 mapclassify failure when a numpy implementation exists (else re-raises).
+
+A third defect (same issue): ``boxplot`` routed through ``mapclassify.BoxPlot``
+emits six fixed classes with outlier bands, so a value's class index differed
+from the numpy whisker classifier depending on whether mapclassify was
+installed. ``boxplot`` is now numpy-only too, so bins are install-independent.
 """
 
 import logging
 
+import numpy as np
 import pytest
 
 from siege_utilities.geo import classification as C
@@ -72,3 +78,28 @@ def test_mapclassify_only_scheme_reraises_on_failure(monkeypatch):
 
     with pytest.raises(RuntimeError, match="mapclassify failed for scheme 'max_p'"):
         C.classify_series(VALUES, scheme="max_p", k=3)
+
+
+def test_boxplot_not_routed_through_mapclassify():
+    """#2010 defect 3: boxplot must use the numpy backend only, so its class
+    indices do not depend on whether mapclassify is installed."""
+    assert "boxplot" not in C._MC_SCHEME_MAP
+
+
+@pytest.mark.skipif(not C._MAPCLASSIFY_AVAILABLE, reason="mapclassify not installed")
+def test_boxplot_bins_install_independent(monkeypatch):
+    """With mapclassify installed, boxplot bins must equal the numpy-forced
+    result (same install-independent assignment) across a random sweep."""
+    rng = np.random.default_rng(1455)
+    for _ in range(150):
+        n = int(rng.integers(6, 30))
+        vals = rng.integers(0, 10, size=n)
+        if len(np.unique(vals)) < 2:
+            continue
+        with_mc = C.classify_series(vals, scheme="boxplot", k=3)
+        monkeypatch.setattr(C, "_MAPCLASSIFY_AVAILABLE", False)
+        numpy_forced = C.classify_series(vals, scheme="boxplot", k=3)
+        monkeypatch.setattr(C, "_MAPCLASSIFY_AVAILABLE", True)
+        assert with_mc.backend == "numpy"
+        assert with_mc.bins.tolist() == numpy_forced.bins.tolist()
+        assert with_mc.breaks.tolist() == numpy_forced.breaks.tolist()

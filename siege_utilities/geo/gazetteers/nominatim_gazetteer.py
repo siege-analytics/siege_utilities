@@ -142,6 +142,19 @@ class NominatimGazetteer:
                 + (f" (country={country_hint!r})" if country_hint else "")
             )
         if len(results) > 1:
+            # Prefer a UNIQUE case-insensitive exact name match before
+            # declaring ambiguity (#1521). Nominatim returns up to `limit`
+            # loosely-ranked matches with no exact-match preference, so an
+            # exact name ("York") otherwise loses to partial matches ("New
+            # York", "Yorkshire"). Only a single exact match resolves.
+            query_norm = name.strip().lower()
+            exact = [
+                r for r in results
+                if _short_name_from_address(r).strip().lower() == query_norm
+            ]
+            if len(exact) == 1:
+                return self._raw_to_result(exact[0])
+            ambiguous = exact if len(exact) > 1 else results
             hint_note = ""
             if country_hint or admin_hint:
                 hint_note = (
@@ -149,9 +162,9 @@ class NominatimGazetteer:
                     f"admin_hint={admin_hint!r})"
                 )
             raise GazetteerAmbiguousError(
-                f"Nominatim: {len(results)} matches for {name!r}{hint_note}; "
+                f"Nominatim: {len(ambiguous)} matches for {name!r}{hint_note}; "
                 "pass tighter hints, or use search() and pick a candidate.",
-                candidates=[self._raw_to_candidate(r) for r in results],
+                candidates=[self._raw_to_candidate(r) for r in ambiguous],
             )
         return self._raw_to_result(results[0])
 

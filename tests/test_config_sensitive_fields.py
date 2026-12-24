@@ -1,11 +1,30 @@
-"""Guard the sensitivity declarations on every config model field."""
+"""Guard the sensitivity declarations on every config model field.
+
+Two invariants are enforced over every config model field whose name or alias
+is classified secret-like:
+
+1. Export safety (``test_config_secret_fields_marked``): the field carries a
+   ``{"sensitive": True}`` marker (or is allowlisted as a non-secret
+   reference), so export redaction covers it.
+2. Repr/str/log safety (``test_config_secret_fields_repr_safe``, #1856): the
+   field is also hidden on the ``repr``/``str``/logging surface, which the
+   export marker does NOT cover. A ``{"sensitive": True}`` marker on a plain
+   ``str`` field still prints verbatim in ``repr(model)``; only a
+   ``SecretStr``/``SecretBytes`` type (pydantic masks these in repr) or an
+   explicit ``repr=False`` is repr-safe. Policy: any field storing an actual
+   secret value MUST be typed ``SecretStr``/``SecretBytes`` (or set
+   ``repr=False``); a plain ``str`` field with a secret-shaped name/alias is a
+   bug. Secret-store references, credential containers, and plain settings are
+   not secret values and stay allowlisted in ``_NON_SECRET_FIELDS``.
+"""
 
 import importlib
 import inspect
 import pkgutil
 import re
+import typing
 
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, Field, SecretBytes, SecretStr, create_model
 import pytest
 
 import siege_utilities.config.models as models
@@ -53,6 +72,86 @@ def _assert_config_secret_fields_marked() -> None:
 def test_config_secret_fields_marked() -> None:
     """New modules/classes are discovered automatically, with no model list."""
     _assert_config_secret_fields_marked()
+
+
+def _field_is_repr_safe(field) -> bool:
+    """A field is repr-safe if pydantic masks or omits it from repr/str.
+
+    ``SecretStr``/``SecretBytes`` (including ``Optional[...]``/``Union[...]``
+    wrappers) print as ``'**********'``; ``repr=False`` drops the field from the
+    model repr entirely. A plain ``str`` is neither and prints verbatim.
+    """
+    if field.repr is False:
+        return True
+    annotation = field.annotation
+    candidates = {annotation, *typing.get_args(annotation)}
+    for arg in list(candidates):
+        candidates |= set(typing.get_args(arg))
+    return any(candidate in (SecretStr, SecretBytes) for candidate in candidates)
+
+
+def _assert_config_secret_fields_repr_safe() -> None:
+    """Every secret-named field must be hidden on the repr/str/log surface (#1856)."""
+    leaking = []
+    for module_info in pkgutil.iter_modules(models.__path__):
+        module = importlib.import_module(f"{models.__name__}.{module_info.name}")
+        for _, model in inspect.getmembers(module, inspect.isclass):
+            if not issubclass(model, BaseModel) or model.__module__ != module.__name__:
+                continue
+            for name, field in model.model_fields.items():
+                if not field_has_sensitive_name(name, field):
+                    continue
+                if _field_is_repr_safe(field):
+                    continue
+                metadata = field.json_schema_extra
+                allowlisted = (
+                    isinstance(metadata, dict) and metadata.get("sensitive") is False
+                    and any((base.__name__, name) in _NON_SECRET_FIELDS for base in model.__mro__)
+                )
+                if not allowlisted:
+                    leaking.append(f"{model.__name__}.{name}")
+    assert not leaking, (
+        "Secret-like fields print verbatim in repr/str/log; type them SecretStr/"
+        "SecretBytes or set repr=False: " + ", ".join(sorted(leaking))
+    )
+
+
+def test_config_secret_fields_repr_safe() -> None:
+    """New modules/classes are discovered automatically, with no model list."""
+    _assert_config_secret_fields_repr_safe()
+
+
+def test_repr_guard_raises_for_plain_str_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The #1856 falsifier: a plain-str field aliased to a secret name is flagged."""
+    injected = create_model(
+        "InjectedUser", __base__=actor_types.User, __module__=actor_types.__name__,
+        payload=(str, Field("sentinel-secret", alias="client_secret")),
+    )
+    monkeypatch.setattr(actor_types, "InjectedUser", injected, raising=False)
+    with pytest.raises(AssertionError, match=r"InjectedUser\.payload"):
+        _assert_config_secret_fields_repr_safe()
+
+
+def test_repr_guard_accepts_secretstr_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A SecretStr field with the same secret alias is repr-safe and passes."""
+    injected = create_model(
+        "InjectedUser", __base__=actor_types.User, __module__=actor_types.__name__,
+        payload=(SecretStr, Field(SecretStr("sentinel-secret"), alias="client_secret",
+                                  json_schema_extra={"sensitive": True})),
+    )
+    monkeypatch.setattr(actor_types, "InjectedUser", injected, raising=False)
+    _assert_config_secret_fields_repr_safe()
+
+
+def test_repr_guard_accepts_repr_false_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A plain-str secret field is repr-safe when it opts out of repr."""
+    injected = create_model(
+        "InjectedUser", __base__=actor_types.User, __module__=actor_types.__name__,
+        payload=(str, Field("sentinel-secret", alias="client_secret", repr=False,
+                             json_schema_extra={"sensitive": True})),
+    )
+    monkeypatch.setattr(actor_types, "InjectedUser", injected, raising=False)
+    _assert_config_secret_fields_repr_safe()
 
 
 @pytest.mark.parametrize("name", SECRET_NAMES)

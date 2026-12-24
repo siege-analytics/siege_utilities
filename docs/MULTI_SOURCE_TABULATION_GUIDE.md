@@ -114,18 +114,25 @@ Its centroid lands in one, so the others get zero Fairfax population -- badly wr
 
 **MoE**: The geometric approximation error dominates. MoE from ACS is secondary.
 
-### 2.5 Spatial Overlay -- Area-Weighted Interpolation
+### 2.5 Spatial Overlay -- Whole-Unit Assignment by Interior Point
 
-**When to use**: Assigning area data (tract demographics) to non-nesting areas
-(districts) with population weighting.
+**When to use**: Assigning whole-unit area data (tract/block demographics) to
+non-nesting areas (districts) by which district contains each unit's interior
+point. (For fractional allocation of units that straddle a boundary, use
+area-weighted interpolation instead -- see §5.2.)
 
 ```
 Census tract demographics  ──demographic_profile()──▶  District-level aggregations
 ```
 
 This is the `geo.providers.redistricting_data_hub.demographic_profile` function in `geo/providers/redistricting_data_hub.py`.
-It computes the geometric intersection of each tract with each district, then
-allocates tract population proportionally by intersection area.
+It assigns each whole Census unit to the district containing the unit's
+representative (interior) point and then sums the unit's demographics into
+that district. It does **not** area-weight or split a unit that straddles a
+district boundary across districts: a straddling unit is counted entirely in
+the single district its interior point falls in. (For fractional,
+intersection-area allocation of straddling units, use an areal-interpolation
+path instead.)
 
 **MoE**: Two independent error sources compound:
 1. ACS sampling error (MoE on the tract estimates)
@@ -340,7 +347,12 @@ each tract:
 pop_district_from_tract = pop_tract * (area_intersection / area_tract)
 ```
 
-`geo.providers.redistricting_data_hub.demographic_profile` in `geo/providers/redistricting_data_hub.py` uses this approach.
+Note: `geo.providers.redistricting_data_hub.demographic_profile` in
+`geo/providers/redistricting_data_hub.py` does **not** implement AWI. It
+assigns each whole Census unit to the district containing the unit's interior
+point (see §2.5), so a straddling unit is counted entirely in one district
+rather than split by area. Use a dedicated areal-interpolation routine for the
+fractional, area-weighted allocation shown above.
 
 **When it works well**: Dense urban tracts where population is roughly uniform.
 
@@ -479,10 +491,12 @@ national-level comparisons, not sub-state analysis.
 **Method**:
 1. Fetch tract-level ACS demographics with geometry
 2. Fetch enacted plan boundaries (RDH or Census CD)
-3. Spatial overlay via `demographic_profile()` -- area-weighted interpolation
+3. Spatial overlay via `demographic_profile()` -- whole-unit assignment by
+   interior point (not area-weighted; see §2.5)
 
-**MoE handling**: Propagate ACS MoE through the area-weighted sum. Add a
-caveat about areal interpolation error. Validate against PL 94-171 block-level
+**MoE handling**: Propagate ACS MoE through the whole-unit assignment sum. Add
+a caveat about interior-point assignment error (a straddling unit is counted
+whole in one district). Validate against PL 94-171 block-level
 data when available.
 
 **Scale**: Each district contains ~200 tracts. Aggregated CVs are typically low.

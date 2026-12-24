@@ -148,7 +148,7 @@ def test_sorted_amounts_reach_serialized_consumers(
         assert actual == (["Name"] if with_headers else []) + expected
     else:
         pytest.importorskip("reportlab")
-        PdfReader = pytest.importorskip("PyPDF2").PdfReader
+        PdfReader = pytest.importorskip("pypdf").PdfReader
         output = tmp_path / "amounts.pdf"
         if consumer == "pdf":
             from siege_utilities.reporting.report_generator import ReportGenerator

@@ -1056,6 +1056,16 @@ class DynamicsConnector(_SecretRedactionMixin):
         is ``{"OData-EntityId": <url>}`` when Dynamics sends that header (for
         example after a create or update), otherwise ``{}``.
         """
+        # Guard at the call site, not only in __init__: an instance built
+        # without running __init__ (a subclass that skips super().__init__, or
+        # DynamicsConnector.__new__) would otherwise hit a bare `requests.`
+        # reference below and raise NameError instead of the documented
+        # ImportError (#1886).
+        if not REQUESTS_AVAILABLE:
+            raise ImportError(
+                "DynamicsConnector requires `requests`. "
+                "Install via `pip install 'siege-utilities[crm]'`."
+            )
         snapshot = self._register_request_headers(headers)
         if snapshot is not None:
             headers = snapshot

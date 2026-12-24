@@ -600,11 +600,14 @@ def normalize_state_identifier(state_input: str) -> str:
 # geospatial deps and would break the core-only build), so the small table is
 # mirrored here rather than imported. 2010 is intentionally omitted: it uses a
 # nested per-vintage directory layout this helper does not model.
-TIGER_CD_CONGRESS: Dict[int, int] = {
-    2011: 112, 2012: 112, 2013: 113, 2014: 114, 2015: 114,
-    2016: 115, 2017: 115, 2018: 116, 2019: 116, 2020: 116,
-    2021: 116, 2022: 118, 2023: 118, 2024: 119, 2025: 119, 2026: 120,
-}
+# Single source of truth: the canonical year->congress mapping lives in the
+# core-safe module, so this stays importable without the heavy geo module
+# (the reason #2215 originally kept a local copy). Aliased to the historical
+# name for backward compatibility; the two tables can no longer drift (#2236).
+# The canonical table also carries 2010 -> 111 (the old local copy omitted it),
+# but get_tiger_url rejects year 2010 at an earlier guard, so that extra key is
+# inert here -- this change is a pure de-duplication with no behavior change.
+from siege_utilities.core._congress import YEAR_TO_CONGRESS as TIGER_CD_CONGRESS
 
 # Census dropped the single national CD file and publishes per-state CD files
 # from this year onward (2022 is a transition year that carries both; the

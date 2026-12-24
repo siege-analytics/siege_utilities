@@ -2,6 +2,13 @@
 Chain builder -- converts a respondent/donor-level DataFrame into a Chain.
 
 Delegates chi-square to siege_utilities.data.cross_tabulation (not reimplemented here).
+
+Runtime dependency note (#2360): ``MEAN_SCALE`` tables compute a confidence
+interval. For a small effective sample (``effective_n < 30``) this needs a
+Student's-t critical value from ``scipy.stats.t``; scipy therefore becomes a
+hard runtime dependency for that path. scipy ships in the ``survey`` extra --
+install ``pip install 'siege-utilities[survey]'``. With ``effective_n >= 30``
+the z approximation (1.96) is used and scipy is not required.
 """
 
 from __future__ import annotations
@@ -35,7 +42,9 @@ def _critical_value(n: float, confidence: float = 0.95) -> float:
         if not _SCIPY_T_AVAILABLE:
             from .significance import SignificanceError
             raise SignificanceError(
-                "MEAN_SCALE with effective n < 30 requires scipy for a t critical value"
+                "MEAN_SCALE with effective n < 30 requires scipy for a t "
+                "critical value. Install the survey extra: "
+                "pip install 'siege-utilities[survey]'"
             )
         return float(_scipy_t.ppf((1 + confidence) / 2, df=n - 1))
     return DEFAULT_Z_VALUE

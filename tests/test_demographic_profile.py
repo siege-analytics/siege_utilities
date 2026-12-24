@@ -381,3 +381,31 @@ def test_many_districts_without_units_truncate_the_message_and_log_it(caplog):
     assert result.attrs["districts_without_units"] == ["H", "C", "A", "F", "B", "E", "D"]
     assert result["GEOID"].tolist() == ids
     assert result["TOTPOP"].tolist() == [0, 0, 100, 0, 0, 0, 0, 0]
+
+
+@pytest.mark.geo
+def test_datetime_district_id_without_units_matches_result_column():
+    """#1953 item 1: a datetime64 district ID that receives no unit must appear
+    in attrs['districts_without_units'] as the SAME value the result's district
+    column holds (a Timestamp), not a bare integer nanosecond count."""
+    ids = pd.to_datetime(["2020-01-01", "2021-01-01"])  # datetime64[ns]
+    plan = gpd.GeoDataFrame(
+        {"GEOID": ids},
+        geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10)],
+        crs=5070,
+    )
+    # One unit, inside the first district only -> the 2021 district gets nothing.
+    census = gpd.GeoDataFrame(
+        {"TOTPOP": [100]}, geometry=[box(1, 1, 2, 2)], crs=5070,
+    )
+
+    with pytest.warns(UserWarning, match=r"1 district\(s\) received no census unit"):
+        result = demographic_profile(plan, census)
+
+    without = result.attrs["districts_without_units"]
+    assert without == [pd.Timestamp("2021-01-01")]
+    # The attrs value equals the value in the result's district column, and is
+    # NOT the ns-integer that .item() would have produced.
+    empty_row = result.loc[result["TOTPOP"] == 0, "GEOID"]
+    assert list(empty_row) == without
+    assert not isinstance(without[0], int)
