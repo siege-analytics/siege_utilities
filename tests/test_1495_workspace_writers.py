@@ -297,7 +297,67 @@ def test_anchored_master_without_blank_layout_is_rejected_with_400(workspace):
     with pytest.raises(LayoutNotInCurrentMasterError):
         google_slides.create_report_from_arguments(client, "Report", _arguments(3), theme_presentation_id="template")
 
+    # The 400 still propagates, but the anchor is now best-effort deleted so it
+    # is not left in the copy (#2048 item 1).
+    assert deck == []
+
+
+def test_uncaught_error_best_effort_deletes_the_anchor_and_preserves_the_error(workspace):
+    """#2048 item 1: a Slides API error the slide loop does not catch (here a 400
+    for the anchored master's missing BLANK layout) still propagates, but the
+    anchor is best-effort deleted rather than stranded in the copy."""
+    layouts = [("leftover_blank", "leftover", "BLANK"), ("brand_title", "brand", "TITLE")]
+    client, deck, requests = _strict_template(workspace, ["leftover", "brand"], layouts, "brand")
+
+    with pytest.raises(LayoutNotInCurrentMasterError):
+        google_slides.create_report_from_arguments(client, "Report", _arguments(3), theme_presentation_id="template")
+
+    # The anchor delete was attempted and succeeded -> no anchor remains.
+    deleted = [r["deleteObject"]["objectId"] for r in requests if "deleteObject" in r]
+    assert "sample_0" in deleted
+    assert deck == []
+
+
+def test_uncaught_error_with_failing_anchor_delete_keeps_the_original_error(workspace):
+    """#2048 item 1: if the best-effort anchor delete ALSO fails, the original
+    error is preserved (not replaced by the cleanup failure) and the anchor
+    remains in the copy."""
+    layouts = [("leftover_blank", "leftover", "BLANK"), ("brand_title", "brand", "TITLE")]
+    # delete #1 removes the non-anchor initial slide (sample_1); the best-effort
+    # anchor delete is delete #2 -> force it to fail.
+    client, deck, _ = _strict_template(
+        workspace, ["leftover", "brand"], layouts, "brand", fail_deletes={2},
+    )
+
+    # The ORIGINAL 400 propagates, not the SlidesApiError from the failed cleanup.
+    with pytest.raises(LayoutNotInCurrentMasterError):
+        google_slides.create_report_from_arguments(client, "Report", _arguments(3), theme_presentation_id="template")
+
+    # Cleanup failed, so the anchor is still present (logged, not raised).
     assert [slide["objectId"] for slide in deck] == ["sample_0"]
+
+
+def test_pre_create_failure_on_a_non_anchored_deck_keeps_later_indexes_valid(workspace):
+    """#2048 item 2: on a non-anchored deck using explicit insertion indexes, an
+    argument that fails before its slide exists must not push later slides' index
+    past the end of the deck. The report completes with the surviving slides
+    inserted at contiguous indexes and the failure aggregated."""
+    client, deck, requests = _strict_template(
+        workspace, ["leftover", "brand"], TWO_MASTER_LAYOUTS, "leftover", fail_creates={2},
+    )
+
+    # Without the fix, argument 2's createSlide (index 2 on a 1-slide deck) would
+    # raise InsertionIndexOutOfRangeError and abort the whole report.
+    with pytest.raises(RuntimeError, match="1 of 3 slides failed"):
+        google_slides.create_report_from_arguments(client, "Report", _arguments(3), theme_presentation_id="template")
+
+    # The two slides that built used contiguous indexes 0 and 1, not 0 and 2.
+    created = [r["createSlide"] for r in requests if "createSlide" in r]
+    survived = [c["insertionIndex"] for c in created
+                if c["objectId"] in {s["objectId"] for s in deck}]
+    assert survived == [0, 1]
+    assert len(deck) == 2
+    assert not any(s["objectId"].startswith("sample_") for s in deck)
 
 
 def test_failed_anchor_delete_propagates_with_the_report_slides_in_place(workspace):
