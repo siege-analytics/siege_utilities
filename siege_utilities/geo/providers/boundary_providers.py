@@ -510,19 +510,25 @@ class RDHProvider(BoundaryProvider):
 
         client = self._get_client()
 
-        # Lookup failures, including an ambiguous enacted-plan match, use the
-        # provider's BoundaryFetchError contract like the load failures below.
+        # Single-selection lookup. Both the chamber selector and the precinct
+        # guard raise ValueError on an ambiguous (>1) match; that, like other
+        # lookup failures, uses the provider's BoundaryFetchError contract (the
+        # ValueError is chained as __cause__). The uniqueness check lives in
+        # this single-plan caller, so the client listing paths never raise on
+        # multiplicity (#1912).
         try:
             if level == 'precinct':
-                datasets = client.get_precinct_data(state, year=year, format=fmt)
+                from siege_utilities.geo.providers.redistricting_data_hub import (
+                    _require_unique_plan,
+                )
+                dataset = _require_unique_plan(
+                    client.get_precinct_data(state, year=year, format=fmt),
+                    f"precinct dataset for {state}"
+                    + (f" year={year}" if year else ""),
+                )
             else:
-                chamber_map = {
-                    'congress': 'congress',
-                    'state_senate': 'state_senate',
-                    'state_house': 'state_house',
-                }
-                datasets = client.get_enacted_plans(
-                    state, chamber=chamber_map[level], year=year, format=fmt,
+                dataset = client.get_enacted_plan(
+                    state, chamber=level, year=year, format=fmt,
                 )
         except (OSError, ValueError) as exc:
             raise BoundaryFetchError(
@@ -530,14 +536,14 @@ class RDHProvider(BoundaryProvider):
                 f"state={state}, year={year}, format={fmt}: {exc}"
             ) from exc
 
-        if not datasets:
+        if dataset is None:
             raise BoundaryFetchError(
                 f"RDHProvider: no {level} datasets found for state={state}, "
                 f"year={year}, format={fmt}"
             )
 
         try:
-            gdf = client.load_shapefile(datasets[0], **kwargs)
+            gdf = client.load_shapefile(dataset, **kwargs)
             return self._maybe_convert(gdf, engine)
         except (OSError, ValueError) as exc:
             raise BoundaryFetchError(

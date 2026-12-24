@@ -41,7 +41,7 @@ def test_census_chamber_codes(client, chamber, code):
         _dataset("va_sldu_2021_adopted_plan"),
     ]
 
-    plans = client.get_enacted_plans("VA", chamber=chamber, year="2021")
+    plans = client.list_enacted_plans("VA", chamber=chamber, year="2021")
 
     assert [plan.title for plan in plans] == [f"va_{code}_2021_adopted_plan"]
     client.list_datasets.assert_called_once_with(
@@ -68,7 +68,7 @@ def test_chamber_keywords_match_whole_tokens(client, chamber, keyword, separator
     plan = _dataset(title)
     client.list_datasets.return_value = [plan]
 
-    assert client.get_enacted_plans("VA", chamber=chamber.upper()) == [plan]
+    assert client.list_enacted_plans("VA", chamber=chamber.upper()) == [plan]
 
 
 @pytest.mark.parametrize("chamber, word", [
@@ -84,7 +84,7 @@ def test_chamber_keywords_match_whole_tokens(client, chamber, keyword, separator
 def test_chamber_keywords_do_not_match_substrings(client, chamber, word):
     client.list_datasets.return_value = [_dataset(f"va_{word}_2021_adopted_plan")]
 
-    assert client.get_enacted_plans("VA", chamber=chamber) == []
+    assert client.list_enacted_plans("VA", chamber=chamber) == []
 
 
 def test_chamber_match_still_requires_enacted_adopted_or_official(client):
@@ -92,7 +92,7 @@ def test_chamber_match_still_requires_enacted_adopted_or_official(client):
     official = _dataset("va_house_2021_plan", official=True)
     client.list_datasets.return_value = [proposed, official]
 
-    assert client.get_enacted_plans("VA", chamber="state_house") == [official]
+    assert client.list_enacted_plans("VA", chamber="state_house") == [official]
 
 
 def _load_plan(client, entrypoint, chamber):
@@ -120,7 +120,7 @@ def test_loaders_use_the_requested_chamber(client, entrypoint, chamber, code):
 
 
 @pytest.mark.parametrize("entrypoint", [
-    "get_enacted_plans", "fetch_enacted_plan",
+    "get_enacted_plan", "fetch_enacted_plan",
 ])
 @pytest.mark.parametrize("chamber, keyword", [
     ("state_senate", "senate"),
@@ -138,8 +138,8 @@ def test_ambiguous_chamber_is_refused_before_loading(
     client.list_datasets.return_value = plans[::-1] if reverse else plans
 
     with pytest.raises(ValueError, match="Ambiguous enacted") as exc:
-        if entrypoint == "get_enacted_plans":
-            client.get_enacted_plans("VA", chamber=chamber, year="2021")
+        if entrypoint == "get_enacted_plan":
+            client.get_enacted_plan("VA", chamber=chamber, year="2021")
         else:
             _load_plan(client, entrypoint, chamber)
 
@@ -179,7 +179,7 @@ def test_provider_wraps_ambiguous_plan_in_boundary_fetch_error(client, chamber, 
 def test_provider_wraps_lookup_failures_in_boundary_fetch_error(
     client, monkeypatch, error, level,
 ):
-    lookup = "get_precinct_data" if level == "precinct" else "get_enacted_plans"
+    lookup = "get_precinct_data" if level == "precinct" else "get_enacted_plan"
     monkeypatch.setattr(client, lookup, Mock(side_effect=error))
 
     with pytest.raises(BoundaryFetchError, match=f"failed to look up {level}") as exc:
@@ -189,13 +189,17 @@ def test_provider_wraps_lookup_failures_in_boundary_fetch_error(
     client.load_shapefile.assert_not_called()
 
 
-@pytest.mark.parametrize("level, identifier", [("county", "VA"), ("state_house", None)])
-def test_provider_argument_errors_stay_value_error(client, level, identifier):
-    # Caller misuse is not a fetch failure and must not be wrapped.
+@pytest.mark.parametrize("level, identifier, message", [
+    ("county", "VA", "Unknown RDH level"),
+    ("state_house", None, "requires a state abbreviation"),
+])
+def test_provider_argument_errors_stay_value_error(client, level, identifier, message):
+    # Caller misuse is not a fetch failure and must not be wrapped. Pin the
+    # message so an unrelated ValueError cannot masquerade as the guard (#1912).
     provider = RDHProvider()
     provider._client = client
 
-    with pytest.raises(ValueError) as exc:
+    with pytest.raises(ValueError, match=message) as exc:
         provider.get_boundary(level, identifier)
 
     assert not isinstance(exc.value, BoundaryFetchError)
