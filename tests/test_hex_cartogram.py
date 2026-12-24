@@ -272,11 +272,19 @@ class TestHexTileMap:
 
     def test_no_aligned_values_warns_but_renders(self, small_layout, caplog):
         pytest.importorskip("matplotlib")
+        import logging
         from siege_utilities.reporting.hex_cartogram.renderer import (
             hex_tile_map,
         )
-        fig = hex_tile_map(pd.Series(dtype=float), small_layout)
+        with caplog.at_level(logging.WARNING):
+            fig = hex_tile_map(pd.Series(dtype=float), small_layout)
         assert fig is not None
+        # The whole point of the test: it must both render AND warn. Deleting
+        # the renderer's "no values aligned" warning turns this red (#1567).
+        assert any(
+            "no values aligned with the layout" in record.getMessage()
+            for record in caplog.records
+        ), [r.getMessage() for r in caplog.records]
 
     def test_unknown_sizing_raises(self, small_layout, values):
         pytest.importorskip("matplotlib")
