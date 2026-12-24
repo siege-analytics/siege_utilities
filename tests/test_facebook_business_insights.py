@@ -480,3 +480,76 @@ def test_page_insights_explicit_null_value_is_nan_and_zero_stays_zero(page_insig
 
     assert pd.isna(df.loc[0, "page_impressions"])
     assert df.loc[1, "page_impressions"] == 0
+
+
+# ---------------------------------------------------------------------------
+# #1918 items 2 + 4: error context on a requested metric's unparseable
+# end_time, and warning-level observability for dropped/absent metrics.
+# ---------------------------------------------------------------------------
+
+
+def test_page_insights_unparseable_end_time_on_requested_metric_names_context(
+    page_insights,
+):
+    # #1918 item 2: a bad end_time on a REQUESTED metric must raise a ValueError
+    # that names the page and metric, not a bare datetime message. (The prior
+    # coverage only exercised a bad end_time on an UNREQUESTED metric, whose
+    # values are never read.)
+    with pytest.raises(
+        ValueError,
+        match=r"page page-123.*metric 'page_impressions'.*not-a-date",
+    ):
+        page_insights([
+            {"name": "page_impressions", "values": [
+                {"end_time": "not-a-date", "value": 10},
+            ]},
+        ], ["page_impressions"])
+
+
+def test_page_insights_warns_on_dropped_unrequested_metric(
+    sdk, page_insights, monkeypatch,
+):
+    # #1918 item 4: a returned-but-unrequested metric is dropped silently today;
+    # it must now be logged at warning level, naming the metric.
+    seen = []
+    monkeypatch.setattr(sdk.module, "log_warning", lambda msg: seen.append(msg))
+    page_insights([
+        {"name": "page_impressions", "values": [
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 10},
+        ]},
+        {"name": "page_fans", "values": [
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 99},
+        ]},
+    ], ["page_impressions"])
+    assert any("page_fans" in m and "not requested" in m for m in seen), seen
+
+
+def test_page_insights_warns_on_absent_requested_metric(
+    sdk, page_insights, monkeypatch,
+):
+    # #1918 item 4: a requested metric with no insight in the response is an
+    # all-NaN column; it must now be logged at warning level, naming the metric.
+    seen = []
+    monkeypatch.setattr(sdk.module, "log_warning", lambda msg: seen.append(msg))
+    df = page_insights([
+        {"name": "page_impressions", "values": [
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 10},
+        ]},
+    ], ["page_impressions", "page_fans"])
+    assert df["page_fans"].isna().all()
+    assert any("page_fans" in m and "absent" in m for m in seen), seen
+
+
+def test_page_insights_no_metric_warnings_when_all_present_and_requested(
+    sdk, page_insights, monkeypatch,
+):
+    # Neither warning fires when every requested metric is present and nothing
+    # extra is returned (guards against spurious warnings).
+    seen = []
+    monkeypatch.setattr(sdk.module, "log_warning", lambda msg: seen.append(msg))
+    page_insights([
+        {"name": "page_impressions", "values": [
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 10},
+        ]},
+    ], ["page_impressions"])
+    assert seen == []

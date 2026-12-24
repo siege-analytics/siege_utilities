@@ -221,7 +221,12 @@ class FacebookBusinessConnector:
 
         Raises:
             ValueError: an insight in the response has no metric name, even
-                when its values list is empty.
+                when its values list is empty; or a requested metric carries an
+                unparseable ``end_time`` (the message names the page and metric).
+
+        A requested metric absent from the response, and a returned metric that
+        was not requested, are each logged at warning level (naming the metrics)
+        rather than failing.
         """
         try:
             if not metrics:
@@ -260,19 +265,54 @@ class FacebookBusinessConnector:
                         "insight without a metric name; its values cannot be attributed."
                     )
             requested = set(metrics)
+            seen_metrics = set()
+            dropped_metrics = []
             data_by_date = {}
             for insight in insight_list:
                 metric = insight.get('name')
                 if metric not in requested:
                     # Named but not requested: dropped without creating rows
-                    # or reading its values.
+                    # or reading its values. Logged below so a response that
+                    # silently substitutes metric names is visible (#1918).
+                    dropped_metrics.append(metric)
                     continue
+                seen_metrics.add(metric)
                 for entry in insight.get('values') or []:
-                    date = _page_insight_measured_day(entry.get('end_time', ''))
+                    raw_end_time = entry.get('end_time', '')
+                    try:
+                        date = _page_insight_measured_day(raw_end_time)
+                    except ValueError as exc:
+                        # Name the page and metric so an unparseable end_time on
+                        # a REQUESTED metric is diagnosable, not a bare datetime
+                        # message (#1918 item 2).
+                        raise ValueError(
+                            f"Facebook Page Insights for page {page_id}, metric "
+                            f"{metric!r}: could not parse end_time "
+                            f"{raw_end_time!r}: {exc}"
+                        ) from exc
                     row = data_by_date.setdefault(date, {'date': date})
                     # A missing value is unavailable (NaN); a known 0 stays 0.
                     value = entry.get('value')
                     row[metric] = float('nan') if value is None else value
+
+            # Observability (#1918 item 4): a dropped unrequested metric or an
+            # absent requested metric is otherwise invisible — the only other
+            # log line counts rows — so a misspelled/retired metric name just
+            # yields an all-NaN column silently. Warn, naming the metrics.
+            if dropped_metrics:
+                log_warning(
+                    f"Facebook Page Insights for page {page_id} returned "
+                    f"{len(set(dropped_metrics))} metric(s) that were not "
+                    f"requested; dropped without reading values: "
+                    f"{sorted(set(dropped_metrics))}."
+                )
+            absent_metrics = requested - seen_metrics
+            if absent_metrics:
+                log_warning(
+                    f"Facebook Page Insights for page {page_id}: "
+                    f"{len(absent_metrics)} requested metric(s) absent from the "
+                    f"response (all-NaN column): {sorted(absent_metrics)}."
+                )
 
             # Fixed schema: 'date' plus the requested metrics in requested
             # order; an absent metric is a column of NaN and an empty or
