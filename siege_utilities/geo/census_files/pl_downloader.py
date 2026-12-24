@@ -29,6 +29,7 @@ import logging
 import os
 import tempfile
 import threading
+import warnings
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -97,16 +98,19 @@ def __getattr__(name: str) -> Path:
 def __dir__() -> list[str]:
     return sorted(set(globals()) | set(__all__))
 
-# Parsed caches from earlier schemas contain incorrect STATE/table columns (v1)
-# or were decoded as Latin-1 and could hold NaN-padded short records (v2).
-_PL_CACHE_SCHEMA_VERSION = 3
+# Parsed caches from earlier schemas contain incorrect STATE/table columns (v1),
+# were decoded as Latin-1 and could hold NaN-padded short records (v2), or named
+# geo-header fields with the misspellings CHAESSION/AIESSION/AESSION (v3, #1944).
+_PL_CACHE_SCHEMA_VERSION = 4
 
 # The Census 2020 PL 94-171 files are UTF-8 text (2020 PL readme, p. 2).
 _PL_TEXT_ENCODING = 'utf-8'
 
 # The five linking fields that open every data-segment record; the fields after
-# them are table counts. (The CHAESSION spelling is tracked in #1944.)
-_PL_LINKING_COLUMNS = ['FILEID', 'STUSAB', 'CHAESSION', 'CIFSN', 'LOGRECNO']
+# them are table counts. Field names verified against the Census 2020 PL 94-171
+# States Technical Documentation, Ch. 2 "Geographic Header Record, Figure 2-4"
+# (#1944: CHARITER = characteristic iteration, 3 A/N).
+_PL_LINKING_COLUMNS = ['FILEID', 'STUSAB', 'CHARITER', 'CIFSN', 'LOGRECNO']
 
 # Request timeout
 PL_REQUEST_TIMEOUT = 300  # 5 minutes - files can be large
@@ -433,14 +437,58 @@ PL_TABLES = {
 
 # 2020 PL File column specifications (simplified - actual specs are more complex)
 # These are the key columns we need from the geographic header file
+# Field names verified against the Census 2020 PL 94-171 States Technical
+# Documentation, Ch. 2 "Geographic Header Record, Figure 2-4" (#1944):
+# CHARITER (characteristic iteration, 3 A/N), AIANHH (American Indian Area/
+# Alaska Native Area/Hawaiian Home Land (Census), 4 A/N) and AIHHTLI (American
+# Indian Trust Land/Hawaiian Home Land Indicator, 1 A/N).
 GEO_COLUMNS_2020 = [
-    'FILEID', 'STUSAB', 'SUMLEV', 'GEOVAR', 'GEOCOMP', 'CHAESSION', 'CIFSN',
+    'FILEID', 'STUSAB', 'SUMLEV', 'GEOVAR', 'GEOCOMP', 'CHARITER', 'CIFSN',
     'LOGRECNO', 'GEOID', 'GEOCODE', 'REGION', 'DIVISION', 'STATE', 'STATENS',
     'COUNTY', 'COUNTYCC', 'COUNTYNS', 'COUSUB', 'COUSUBCC', 'COUSUBNS',
     'SUBMCD', 'SUBMCDCC', 'SUBMCDNS', 'ESTATE', 'ESTATECC', 'ESTATENS',
     'CONCIT', 'CONCITCC', 'CONCITNS', 'PLACE', 'PLACECC', 'PLACENS',
-    'TRACT', 'BLKGRP', 'BLOCK', 'AIESSION', 'AESSION'
+    'TRACT', 'BLKGRP', 'BLOCK', 'AIANHH', 'AIHHTLI'
 ]
+
+# #1944: the geo-header fields were renamed from the misspellings on the left to
+# the verified Census 2020 PL names on the right. For one release, callers that
+# still reference the old output-column names get them back as a deprecated copy
+# (DeprecationWarning) unless they opt out; the aliases will be removed in the
+# release after 9.0.0.
+_PL_DEPRECATED_COLUMN_ALIASES = {
+    'CHAESSION': 'CHARITER',
+    'AIESSION': 'AIANHH',
+    'AESSION': 'AIHHTLI',
+}
+
+
+def _apply_deprecated_column_aliases(df: pd.DataFrame) -> pd.DataFrame:
+    """Re-add the pre-#1944 misspelled column names as deprecated copies.
+
+    Only adds an old name when its renamed column is present and the old name is
+    not already a column. Emits a single DeprecationWarning naming the renames.
+    """
+    added = {
+        old: new
+        for old, new in _PL_DEPRECATED_COLUMN_ALIASES.items()
+        if new in df.columns and old not in df.columns
+    }
+    if not added:
+        return df
+    for old, new in added.items():
+        df[old] = df[new]
+    warnings.warn(
+        "PL output columns were renamed to the verified Census 2020 PL names "
+        "(#1944): "
+        + ", ".join(f"{old!r}->{new!r}" for old, new in sorted(added.items()))
+        + ". The old names are emitted as deprecated aliases for one release; "
+        "pass include_deprecated_aliases=False to drop them now, and migrate "
+        "before the next release.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+    return df
 
 
 # =============================================================================
@@ -487,7 +535,8 @@ class PLFileDownloader:
         year: int = 2020,
         geography: str = 'tract',
         county: Optional[str] = None,
-        tables: Optional[List[str]] = None
+        tables: Optional[List[str]] = None,
+        include_deprecated_aliases: bool = True,
     ) -> pd.DataFrame:
         """
         Get PL 94-171 data for a state.
@@ -553,6 +602,10 @@ class PLFileDownloader:
 
         # Construct proper GEOID
         merged = self._construct_geoid(merged, geo_lower)
+
+        # One-release soft landing for the #1944 geo-header field renames.
+        if include_deprecated_aliases:
+            merged = _apply_deprecated_column_aliases(merged)
 
         log.info(f"Retrieved {len(merged)} {geography} records")
         return merged
@@ -653,7 +706,7 @@ class PLFileDownloader:
 
             # Geographic metadata comes from the geo header. Repeated segment
             # linking fields otherwise collide when all three files are merged.
-            df = df.drop(columns=['FILEID', 'STUSAB', 'CHAESSION', 'CIFSN'], errors='ignore')
+            df = df.drop(columns=['FILEID', 'STUSAB', 'CHARITER', 'CIFSN'], errors='ignore')
 
             if all_data is None:
                 all_data = df
@@ -911,7 +964,8 @@ def get_pl_data(
     year: int = 2020,
     geography: str = 'tract',
     county: Optional[str] = None,
-    tables: Optional[List[str]] = None
+    tables: Optional[List[str]] = None,
+    include_deprecated_aliases: bool = True,
 ) -> pd.DataFrame:
     """
     Get PL 94-171 redistricting data.
@@ -922,6 +976,11 @@ def get_pl_data(
         geography: Geographic level
         county: Optional county FIPS filter
         tables: Tables to include (default: all)
+        include_deprecated_aliases: when True (default, one-release soft
+            landing for #1944), also emit the pre-rename misspelled geo-header
+            column names (CHAESSION/AIESSION/AESSION) as deprecated copies of
+            CHARITER/AIANHH/AIHHTLI with a DeprecationWarning. Set False to
+            receive only the verified Census 2020 PL names.
 
     Returns:
         DataFrame with PL data
@@ -944,7 +1003,8 @@ def get_pl_data(
         year=year,
         geography=geography,
         county=county,
-        tables=tables
+        tables=tables,
+        include_deprecated_aliases=include_deprecated_aliases,
     )
 
 
