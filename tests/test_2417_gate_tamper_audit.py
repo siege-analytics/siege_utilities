@@ -122,3 +122,65 @@ def test_test_file_hygiene_passes_canonical_layout(tmp_path):
     result = _run_hygiene(tmp_path)
     assert result.returncode == 0, result.stdout
     assert "PASS" in result.stdout, result.stdout
+
+
+# ---------------------------------------------------------------------------
+# check_hollow_work.py  (scan_file import; TODO-without-ticket, tautology, etc.)
+# ---------------------------------------------------------------------------
+
+_hollow = _load("check_hollow_work.py")
+
+
+def test_hollow_work_flags_todo_without_ticket(tmp_path):
+    bad = tmp_path / "mod.py"  # non-test path -> treated as production
+    bad.write_text("def f():\n    # TODO: refactor this later\n    return 1\n", encoding="utf-8")
+    assert _hollow.scan_file(bad), "TODO-without-ticket not flagged (vacuous gate)"
+
+
+def test_hollow_work_passes_todo_with_ticket_ref(tmp_path):
+    # Guarded-thing CORRECT: a TODO carrying a ticket ref is sanctioned.
+    ok = tmp_path / "mod.py"
+    ok.write_text("def f():\n    # TODO(#1234): refactor this later\n    return 1\n", encoding="utf-8")
+    assert _hollow.scan_file(ok) == [], "TODO with ticket-ref wrongly flagged"
+
+
+def test_hollow_work_passes_clean_file(tmp_path):
+    ok = tmp_path / "mod.py"
+    ok.write_text('"""Real module."""\n\n\ndef f(x):\n    return x + 1\n', encoding="utf-8")
+    assert _hollow.scan_file(ok) == [], "clean production file wrongly flagged"
+
+
+# ---------------------------------------------------------------------------
+# check_unbounded_io.py  (scan_file import; no-timeout network / unbounded read)
+# ---------------------------------------------------------------------------
+
+_ubio = _load("check_unbounded_io.py")
+
+UNBOUNDED_SOURCES = [
+    pytest.param("import requests\ndef f(u):\n    return requests.get(u).text\n", id="requests-no-timeout"),
+    pytest.param("from urllib.request import urlopen\ndef f(u):\n    return urlopen(u).read()\n", id="urlopen"),
+]
+
+
+@pytest.mark.parametrize("source", UNBOUNDED_SOURCES)
+def test_unbounded_io_flags_unbounded_sinks(tmp_path, source):
+    bad = tmp_path / "mod.py"
+    bad.write_text(source, encoding="utf-8")
+    assert list(_ubio.scan_file(bad)), "unbounded IO sink not flagged (vacuous gate)"
+
+
+def test_unbounded_io_passes_clean_file(tmp_path):
+    ok = tmp_path / "mod.py"
+    ok.write_text("def f(x):\n    return x + 1\n", encoding="utf-8")
+    assert list(_ubio.scan_file(ok)) == [], "clean file wrongly flagged"
+
+
+# NOTE (#2417 audit finding): check_unbounded_io is ADVISORY in CI
+# (continue-on-error), so a non-zero exit does not block. The real tree is NOT
+# clean under it -- it reports one KNOWN FALSE POSITIVE at
+# siege_utilities/testing/runner.py:129, where `process.communicate()` is
+# called inside `except subprocess.TimeoutExpired:` to drain pipes after the
+# process has already been killed (a no-timeout communicate is correct there).
+# The gate is still fail-capable (tamper proofs above), so this is documented,
+# not asserted as a clean real tree. See the PR body for the recommended
+# refinement (skip communicate() in a TimeoutExpired handler).
