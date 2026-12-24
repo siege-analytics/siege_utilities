@@ -1,4 +1,5 @@
 from typing import Any, Optional, Union, Tuple, Dict, TYPE_CHECKING
+import errno
 import os
 import pathlib
 from pathlib import Path
@@ -1131,32 +1132,87 @@ def _hadoop_data_files(fs, directory):
 # filesystems (PathIsNotEmptyDirectoryException, or an IOException whose
 # message says so) instead of returning False.
 _NOT_EMPTY_DIRECTORY_MARKERS = ('pathisnotemptydirectory', 'not empty', 'non-empty', 'non empty')
+# A non-empty-directory refusal carries one of these errno values when it
+# surfaces as a Python OSError (ENOTEMPTY is 39 on Linux, 66 on BSD/macOS, so
+# the symbolic names cover both without a hard-coded number).
+_NOT_EMPTY_DIRECTORY_ERRNOS = (errno.ENOTEMPTY, errno.EEXIST)
+# A permission/access failure is never a non-empty refusal.
+_PERMISSION_DENIED_ERRNOS = (errno.EACCES, errno.EPERM)
+# When no errno is available (JVM exceptions, bare messages), these words in
+# the class name or message mark a permission failure. Its pathname can
+# contain 'not empty' (e.g. a directory literally named that), so it must be
+# excluded before the non-empty word search runs.
+_PERMISSION_DENIED_MARKERS = (
+    'accesscontrolexception', 'accessdeniedexception', 'permission denied')
 
 
 def _is_not_empty_directory_error(error) -> bool:
-    """True only for the 'directory is not empty' refusal of a non-recursive delete."""
+    """True only for the 'directory is not empty' refusal of a non-recursive delete.
+
+    Decide by ``errno`` first, so a permission failure whose pathname happens
+    to contain words like 'not empty' is never read as a benign refusal
+    (which would turn a cleanup error into a silent success). The word search
+    is a fallback for JVM exceptions and bare OSErrors that reach Python
+    without a recognised ``errno``.
+    """
+    error_errno = getattr(error, 'errno', None)
+    if error_errno in _NOT_EMPTY_DIRECTORY_ERRNOS:
+        return True
+    if error_errno in _PERMISSION_DENIED_ERRNOS:
+        return False
     texts = [type(error).__name__, str(error)]
     java_exception = getattr(error, 'java_exception', None)
     if java_exception is not None:
         texts += [str(java_exception.getClass().getName()), str(java_exception.getMessage())]
     text = ' '.join(texts).lower()
+    if any(marker in text for marker in _PERMISSION_DENIED_MARKERS):
+        return False
     return any(marker in text for marker in _NOT_EMPTY_DIRECTORY_MARKERS)
 
 
-def _hadoop_remove_dir_if_empty(fs, directory, description: str = 'staging directory') -> bool:
+def _hadoop_remove_dir_if_empty(fs, directory, description: str = 'staging directory',
+        local_path: Optional[str] = None) -> bool:
     """Hadoop's ``os.rmdir``: remove ``directory`` only if it is empty.
 
     ``fs.delete(directory, False)`` refuses a non-empty directory, by
     returning False or by raising a 'not empty' error depending on the
     filesystem. Either way the directory holds someone else's content and is
     left in place. Any other error propagates. Returns True if removed.
+
+    When ``local_path`` is given (the directory is on the driver's local
+    disk), remove it with ``os.rmdir`` instead. Hadoop's non-recursive delete
+    of a local directory lists it first and, if the listing is empty, calls
+    ``FileUtil.fullyDelete``, which recurses: a child another writer creates
+    between the list and the delete is removed too, breaking the guarantee
+    that another writer's content stays. ``os.rmdir`` removes only an empty
+    directory in one step and never recurses; its ``ENOTEMPTY``/``EEXIST``
+    refusal is treated as the non-empty case, and a missing directory (already
+    removed) as not-removed, exactly as before.
     """
-    try:
-        removed = fs.delete(directory, False)
-    except (OSError, _Py4JError) as error:
-        if not _is_not_empty_directory_error(error):
-            raise
-        removed = False
+    if local_path is not None:
+        if os.path.islink(local_path):
+            # A symlink is never an empty directory to remove here. The caller
+            # has already rejected every symlink destination except one to a
+            # non-empty directory, which must be moved aside as a backup, not
+            # deleted; leave it in place for that rename.
+            removed = False
+        else:
+            try:
+                os.rmdir(local_path)
+                removed = True
+            except FileNotFoundError:
+                removed = False
+            except OSError as error:
+                if error.errno not in _NOT_EMPTY_DIRECTORY_ERRNOS:
+                    raise
+                removed = False
+    else:
+        try:
+            removed = fs.delete(directory, False)
+        except (OSError, _Py4JError) as error:
+            if not _is_not_empty_directory_error(error):
+                raise
+            removed = False
     if not removed:
         log_warning(f'Left {description} {directory.toString()} in place: '
             'it is not empty or was already removed')
@@ -1234,11 +1290,11 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         staging child. Paths are compared fully qualified, so a trailing
         slash or a ``..`` spelling does not hide an overlap. A destination
         inside ``staging_directory`` (beside the child) is allowed. The
-        overlap check compares path spellings and does not resolve symbolic
-        links. On a local filesystem, a staging directory reached through a
-        link into the destination is not detected: the write succeeds and the
-        staging directory's contents move into the backup with the rest of
-        the previous data.
+        overlap check compares path spellings; on the local filesystem it
+        additionally resolves directory symlinks and rechecks containment, so
+        a staging directory reached through a link into the destination is
+        rejected before anything is moved. On other filesystems only the
+        spellings are compared.
     staging_directory : str
         Parent directory for the staging write, on the same Hadoop filesystem
         and with the same URI rules as ``df.write.save``. Each call writes
@@ -1396,6 +1452,15 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         exists = fs.exists(final)
         if is_local_fs and not exists:
             local_final = _driver_local_path(final_destination)
+            if not os.path.isabs(local_final):
+                # A relative destination resolves against Hadoop's working
+                # directory (the JVM's cwd), not Python's. Anchor the raw
+                # spelling there before the lexical checks so a stray path
+                # under a different Python cwd can neither make a refusing
+                # mode skip the write nor reject it. Keep the raw spelling so
+                # the '..' and symlink checks below still apply to it.
+                working = _driver_local_path(fs.getWorkingDirectory().toUri().getPath())
+                local_final = os.path.join(working, local_final)
             exists = (
                 os.path.lexists(local_final)
                 # '<missing>/../x' is absent to the OS until this call creates
@@ -1427,6 +1492,20 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
             if ancestor.equals(current):
                 raise ValueError('Staging and destination must not overlap')
             current = current.getParent()
+    if is_local_fs:
+        # The lexical check above compares path spellings; a local directory
+        # symlink can still route the staging tree inside the destination
+        # without any lexical overlap (e.g. '/alias' -> '/real', staging at
+        # '/alias/stg', publishing to '/real'). The backup rename would then
+        # move the caller's files out of the aliased staging path. Resolve
+        # directory aliases and re-check the same containment, still allowing
+        # a destination beside the generated child (#2082).
+        real_final = os.path.realpath(_driver_local_path(final.toString()))
+        real_staging = os.path.realpath(_driver_local_path(staging_root.toString()))
+        real_work = os.path.realpath(_driver_local_path(work.toString()))
+        for ancestor, descendant in ((real_final, real_staging), (real_work, real_final)):
+            if descendant == ancestor or descendant.startswith(ancestor.rstrip('/') + '/'):
+                raise ValueError('Staging and destination must not overlap')
 
     # Never delete caller-owned contents (#1840): write into a unique child
     # path this call owns, and remove the parent only if this call made it.
@@ -1513,7 +1592,7 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                 if is_local_fs:
                     empty_destination_mode = os.stat(local_final).st_mode & 0o7777
                 removed_empty_destination = _hadoop_remove_dir_if_empty(
-                    fs, final, 'destination')
+                    fs, final, 'destination', local_path=local_final)
                 if not removed_empty_destination:
                     backup = hadoop_path(
                         f"{final.getParent().toString().rstrip('/')}/"
@@ -1597,7 +1676,9 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                     f'{cleanup_error}')
         if created_staging_root:
             try:
-                _hadoop_remove_dir_if_empty(fs, staging_root)
+                _hadoop_remove_dir_if_empty(
+                    fs, staging_root,
+                    local_path=staging_root.toUri().getPath() if is_local_fs else None)
             except (OSError, _Py4JError) as cleanup_error:
                 if not primary_failed:
                     raise
