@@ -28,14 +28,24 @@ Example:
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
+import logging
 import os
 import platform
 from pathlib import Path
+from typing import Optional
+
+log = logging.getLogger(__name__)
 
 # Check for Django availability
 _django_available = importlib.util.find_spec("django") is not None
 _gis_available = False
+# The exception (if any) that made GeoDjango unavailable, kept so
+# _check_dependencies can name the real cause -- a missing GDAL C library
+# (ImproperlyConfigured) otherwise surfaces as a misleading "configure a
+# spatial database" message (#1905).
+_gis_unavailable_reason: Optional[BaseException] = None
 
 # Auto-detect GDAL library on macOS if not already set.
 # Django's libgdal.py reads GDAL_LIBRARY_PATH from django.conf.settings,
@@ -59,19 +69,35 @@ if "GEOS_LIBRARY_PATH" not in os.environ and platform.system() == "Darwin":
             os.environ["GEOS_LIBRARY_PATH"] = _candidate
             break
 
-if _django_available:
+
+def _probe_gis_available() -> tuple[bool, Optional[BaseException]]:
+    """Probe whether GeoDjango can be imported.
+
+    Returns ``(available, reason)``: ``reason`` is the caught exception when
+    GeoDjango is unavailable (``None`` on success or when Django is absent).
+    The cause is logged at WARNING so a missing GDAL library is observable,
+    without raising -- Django and GeoDjango stay optional (#1905).
+    """
+    if not _django_available:
+        return False, None
     # Imported here so that Django stays an optional dependency.
     from django.core.exceptions import ImproperlyConfigured
 
     try:
-        import django.contrib.gis.db.models  # noqa: F401
-        _gis_available = True
-    except (ImportError, RuntimeError, ImproperlyConfigured):
+        # importlib.import_module (not a bare import) so the probe is
+        # patchable in tests without a real broken GDAL install.
+        importlib.import_module("django.contrib.gis.db.models")
+        return True, None
+    except (ImportError, RuntimeError, ImproperlyConfigured) as exc:
         # ImportError: django.contrib.gis cannot be imported.
         # RuntimeError: kept from the earlier handler.
         # ImproperlyConfigured: Django could not load the GDAL C library
         # (for example, GDAL is not installed on the system).
-        _gis_available = False
+        log.warning("GeoDjango unavailable: %s: %s", type(exc).__name__, exc)
+        return False, exc
+
+
+_gis_available, _gis_unavailable_reason = _probe_gis_available()
 
 
 def _check_dependencies():
@@ -81,10 +107,18 @@ def _check_dependencies():
             "Django is not installed. Install it with: pip install django>=4.2"
         )
     if not _gis_available:
-        raise ImportError(
+        message = (
             "GeoDjango is not available. Ensure you have a spatial database "
             "(PostGIS, SpatiaLite) configured and django.contrib.gis installed."
         )
+        if _gis_unavailable_reason is not None:
+            # Name the real cause (e.g. a missing GDAL C library) and chain it,
+            # instead of pointing every failure at the database (#1905).
+            raise ImportError(
+                f"{message} Original cause: "
+                f"{type(_gis_unavailable_reason).__name__}: {_gis_unavailable_reason}"
+            ) from _gis_unavailable_reason
+        raise ImportError(message)
 
 
 def get_model(model_name: str):
