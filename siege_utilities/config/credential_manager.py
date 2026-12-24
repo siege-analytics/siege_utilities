@@ -42,21 +42,21 @@ from siege_utilities.files.secure_write import secure_write_text
 _logger = logging.getLogger(__name__)
 
 __all__ = [
-    'CredentialNotFoundError',
-    'CredentialManager',
-    'get_credential',
-    'store_credential',
-    'store_ga_credentials_from_file',
-    'get_ga_credentials',
-    'credential_status',
-    'store_ga_service_account_from_file',
-    'get_ga_service_account_credentials',
-    'get_google_service_account_from_1password',
-    'get_google_oauth_from_1password',
-    'get_google_oauth_document_from_1password',
-    'create_temporary_service_account_file',
     'GA_OAUTH_ITEM_TITLE',
     'GA_SERVICE_ACCOUNT_ITEM_TITLE',
+    'CredentialManager',
+    'CredentialNotFoundError',
+    'create_temporary_service_account_file',
+    'credential_status',
+    'get_credential',
+    'get_ga_credentials',
+    'get_ga_service_account_credentials',
+    'get_google_oauth_document_from_1password',
+    'get_google_oauth_from_1password',
+    'get_google_service_account_from_1password',
+    'store_credential',
+    'store_ga_credentials_from_file',
+    'store_ga_service_account_from_file',
 ]
 
 # 1Password reads and writes target the exact item title. A store helper and

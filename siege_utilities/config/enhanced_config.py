@@ -25,16 +25,16 @@ except ImportError:
 __all__ = [
     'ConfigurationMigrator',
     'SiegeConfig',
-    'migrate_configurations',
     'backup_and_migrate',
-    'load_user_profile',
-    'save_user_profile',
-    'get_download_directory',
-    'load_client_profile',
-    'save_client_profile',
-    'list_client_profiles',
     'export_config_yaml',
+    'get_download_directory',
     'import_config_yaml',
+    'list_client_profiles',
+    'load_client_profile',
+    'load_user_profile',
+    'migrate_configurations',
+    'save_client_profile',
+    'save_user_profile',
 ]
 
 logger = logging.getLogger(__name__)

@@ -28,8 +28,8 @@ if TYPE_CHECKING:  # pragma: no cover - annotations only (PEP 563 strings at run
 
 __all__ = [
     "ConnectorProtocol",
-    "UpsertResult",
     "UpsertError",
+    "UpsertResult",
 ]
 
 

@@ -48,7 +48,7 @@ try:
 except ImportError:  # pragma: no cover
     SHAPELY_AVAILABLE = False
 
-__all__ = ["CensusGazetteer", "REQUESTS_AVAILABLE", "SHAPELY_AVAILABLE"]
+__all__ = ["REQUESTS_AVAILABLE", "SHAPELY_AVAILABLE", "CensusGazetteer"]
 
 
 _GEOCODER_BASE = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress"

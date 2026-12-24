@@ -25,18 +25,18 @@ from siege_utilities.git.validation import (
 from ._utils import run_git_command
 
 __all__ = [
-    'create_feature_branch',
-    'switch_branch',
-    'merge_branch',
-    'rebase_branch',
-    'stash_changes',
     'apply_stash',
-    'clean_working_directory',
-    'reset_to_commit',
     'cherry_pick_commit',
+    'clean_working_directory',
+    'create_feature_branch',
     'create_tag',
-    'push_branch',
+    'merge_branch',
     'pull_branch',
+    'push_branch',
+    'rebase_branch',
+    'reset_to_commit',
+    'stash_changes',
+    'switch_branch',
 ]
 
 def create_feature_branch(

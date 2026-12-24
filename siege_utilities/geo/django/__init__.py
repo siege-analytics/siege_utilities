@@ -179,12 +179,9 @@ except (ImportError, ValueError, ModuleNotFoundError):
     __version__ = "9.0.0"  # fallback for editable installs without metadata
 
 __all__ = [
-    # Models (lazy)
-    "get_model",
-    "get_service",
-    # Version
     "__version__",
-    # Availability checks
     "_django_available",
     "_gis_available",
+    "get_model",
+    "get_service",
 ]

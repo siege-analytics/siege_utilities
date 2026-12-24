@@ -1041,7 +1041,7 @@ def list_files_recursive(
         return list(validated.rglob(pattern))
 
 
-__all__ = [
+__all__ = [  # noqa: RUF022 -- '# Backward compatibility' groups compat-shim exports
     'FilePath',
     'sanitize_filename',
     'atomic_write_path',

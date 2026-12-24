@@ -13,15 +13,15 @@ import uuid
 from siege_utilities.files.secure_write import secure_write_text
 
 __all__ = [
+    'cleanup_old_connections',
     'create_connection_profile',
-    'save_connection_profile',
-    'load_connection_profile',
     'find_connection_by_name',
+    'get_connection_status',
     'list_connection_profiles',
+    'load_connection_profile',
+    'save_connection_profile',
     'update_connection_profile',
     'verify_connection_profile',
-    'get_connection_status',
-    'cleanup_old_connections',
 ]
 
 logger = logging.getLogger(__name__)

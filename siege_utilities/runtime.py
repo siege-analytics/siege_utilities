@@ -26,11 +26,11 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 __all__ = [
-    "ensure_compatible",
-    "diagnose_environment",
-    "purge_stale_modules",
-    "is_databricks_runtime",
     "RuntimeGuardError",
+    "diagnose_environment",
+    "ensure_compatible",
+    "is_databricks_runtime",
+    "purge_stale_modules",
 ]
 
 log = logging.getLogger(__name__)

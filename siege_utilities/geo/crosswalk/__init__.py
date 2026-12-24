@@ -104,32 +104,26 @@ def __dir__():
 
 
 __all__ = [
-    # Enums
+    'CROSSWALK_BASE_URL',
+    'CROSSWALK_CACHE_TIMEOUT_DAYS',
+    'CROSSWALK_FILE_PATTERNS',
+    'SUPPORTED_CROSSWALK_YEARS',
+    'CrosswalkClient',
+    'CrosswalkMetadata',
+    'CrosswalkProcessor',
+    'CrosswalkRelationship',
+    'CrosswalkUnavailable',
+    'GeographyChange',
     'RelationshipType',
     'WeightMethod',
-    # Data classes
-    'CrosswalkRelationship',
-    'CrosswalkMetadata',
-    'GeographyChange',
-    # Client
-    'CrosswalkClient',
-    'CrosswalkUnavailable',
+    'apply_crosswalk',
+    'apply_crosswalk_chain',
     'get_crosswalk',
     'get_crosswalk_client',
     'get_crosswalk_metadata',
-    'list_available_crosswalks',
-    # Processor
-    'CrosswalkProcessor',
-    'apply_crosswalk',
-    'apply_crosswalk_chain',
-    'normalize_to_year',
-    # Analysis
-    'identify_boundary_changes',
-    'get_split_tracts',
     'get_merged_tracts',
-    # Constants
-    'SUPPORTED_CROSSWALK_YEARS',
-    'CROSSWALK_BASE_URL',
-    'CROSSWALK_FILE_PATTERNS',
-    'CROSSWALK_CACHE_TIMEOUT_DAYS',
+    'get_split_tracts',
+    'identify_boundary_changes',
+    'list_available_crosswalks',
+    'normalize_to_year',
 ]

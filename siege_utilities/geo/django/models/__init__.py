@@ -139,7 +139,7 @@ from .crosswalks import (
     CrosswalkDataset,
 )
 
-__all__ = [
+__all__ = [  # noqa: RUF022 -- inline '# deprecated alias' notes mark specific legacy names
     # Base abstracts
     "TemporalGeographicFeature",
     "TemporalBoundary",

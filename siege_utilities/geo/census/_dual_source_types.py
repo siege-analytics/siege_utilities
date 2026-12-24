@@ -25,10 +25,10 @@ if TYPE_CHECKING:  # pragma: no cover - annotations only (PEP 563 strings at run
     import pandas as pd
 
 __all__ = [
-    "Provenance",
-    "CensusSourceProtocol",
-    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
     "AlternationPolicy",
+    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
+    "CensusSourceProtocol",
+    "Provenance",
 ]
 
 

@@ -54,10 +54,10 @@ from siege_utilities.core._http import redact_secrets
 
 __all__ = [
     'ArealInterpolationResult',
+    'compute_area_weights',
     'interpolate_areal',
     'interpolate_extensive',
     'interpolate_intensive',
-    'compute_area_weights',
 ]
 
 log = logging.getLogger(__name__)

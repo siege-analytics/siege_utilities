@@ -7,8 +7,8 @@ polygons you actually have are systematically larger or smaller.
 """
 
 __all__ = [
-    'ADMIN_LEVEL_AVG_AREA_KM2',
     'ADMIN_LEVEL_ALIASES',
+    'ADMIN_LEVEL_AVG_AREA_KM2',
 ]
 
 ADMIN_LEVEL_AVG_AREA_KM2 = {

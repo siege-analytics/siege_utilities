@@ -35,23 +35,23 @@ def _reliability_rank(value: str) -> int:
 
 
 __all__ = [
-    'SurveyType',
-    'GeographyLevel',
-    'DataReliability',
     'CensusDataset',
-    'DatasetRelationship',
     'CensusDatasetMapper',
-    'get_census_dataset_mapper',
-    'get_best_dataset_for_analysis',
-    'get_dataset_info',
-    'list_datasets_by_type',
-    'list_datasets_by_geography',
-    'get_dataset_relationships',
-    'get_best_dataset_for_use_case',
-    'export_dataset_catalog',
-    'get_data_selection_guide',
-    'compare_datasets',
+    'DataReliability',
+    'DatasetRelationship',
+    'GeographyLevel',
+    'SurveyType',
     'compare_census_datasets',
+    'compare_datasets',
+    'export_dataset_catalog',
+    'get_best_dataset_for_analysis',
+    'get_best_dataset_for_use_case',
+    'get_census_dataset_mapper',
+    'get_data_selection_guide',
+    'get_dataset_info',
+    'get_dataset_relationships',
+    'list_datasets_by_geography',
+    'list_datasets_by_type',
 ]
 
 @dataclass

@@ -52,12 +52,12 @@ except ImportError:
 
 
 __all__ = [
-    'run_command',
-    'quick_smoke_test',
     'build_pytest_command',
-    'run_test_suite',
     'get_test_report',
+    'quick_smoke_test',
+    'run_command',
     'run_comprehensive_test',
+    'run_test_suite',
 ]
 
 

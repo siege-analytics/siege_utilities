@@ -24,19 +24,19 @@ except ImportError:
     CongressionalDistrict = DemographicSnapshot = BoundaryCrosswalk = None
 
 __all__ = [
-    'TemporalBoundarySerializer',
-    'CensusTIGERSerializer',
-    'CensusBoundarySerializer',
-    'StateSerializer',
-    'CountySerializer',
-    'TractSerializer',
     'BlockGroupSerializer',
-    'PlaceSerializer',
-    'ZCTASerializer',
-    'CongressionalDistrictSerializer',
-    'DemographicSnapshotSerializer',
-    'BoundaryWithDemographicsSerializer',
     'BoundaryCrosswalkSerializer',
+    'BoundaryWithDemographicsSerializer',
+    'CensusBoundarySerializer',
+    'CensusTIGERSerializer',
+    'CongressionalDistrictSerializer',
+    'CountySerializer',
+    'DemographicSnapshotSerializer',
+    'PlaceSerializer',
+    'StateSerializer',
+    'TemporalBoundarySerializer',
+    'TractSerializer',
+    'ZCTASerializer',
     'get_boundary_serializer',
 ]
 

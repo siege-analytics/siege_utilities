@@ -34,9 +34,9 @@ from siege_utilities.schema.migration_runner import (
 )
 
 __all__ = [
-    "MigrationRunner",
-    "MigrationFile",
-    "MigrationStatus",
     "AppliedMigration",
+    "MigrationFile",
+    "MigrationRunner",
+    "MigrationStatus",
     "PendingMigration",
 ]

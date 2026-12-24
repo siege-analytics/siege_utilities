@@ -535,7 +535,7 @@ def normalize_path(path: FilePath) -> Path:
 # Backward compatibility aliases
 unzip_file_to_its_own_directory = unzip_file_to_directory
 
-__all__ = [
+__all__ = [  # noqa: RUF022 -- '# Backward compatibility' groups compat-shim exports
     'ensure_path_exists',
     'unzip_file_to_directory',
     'get_file_extension',

@@ -7,10 +7,10 @@ but don't carry their own geometry.
 from django.db import models
 
 __all__ = [
-    'NLRBCase',
-    'ElectionResult',
-    'ULPCharge',
     'BargainingUnit',
+    'ElectionResult',
+    'NLRBCase',
+    'ULPCharge',
 ]
 
 

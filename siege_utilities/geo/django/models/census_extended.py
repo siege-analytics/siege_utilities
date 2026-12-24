@@ -13,10 +13,10 @@ from .boundaries import County, State
 
 __all__ = [
     'CBSA',
-    'UrbanArea',
     'PUMA',
-    'TribalArea',
     'CountySubdivision',
+    'TribalArea',
+    'UrbanArea',
 ]
 
 

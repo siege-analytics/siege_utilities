@@ -50,15 +50,15 @@ except ImportError:
     GEO_AVAILABLE = False
 
 __all__ = [
-    'STATE_FIPS',
     'MAJOR_CITIES',
-    'geocode_ga_cities',
+    'STATE_FIPS',
     'aggregate_by_state',
-    'create_state_choropleth',
-    'create_city_heatmap',
-    'create_traffic_demographics_comparison',
     'create_bivariate_traffic_income_map',
+    'create_city_heatmap',
+    'create_state_choropleth',
+    'create_traffic_demographics_comparison',
     'generate_geographic_insights',
+    'geocode_ga_cities',
     'main',
 ]
 

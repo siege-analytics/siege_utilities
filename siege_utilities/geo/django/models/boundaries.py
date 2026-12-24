@@ -13,7 +13,7 @@ from django.db import models
 
 from .base import CensusTIGERBoundary
 
-__all__ = ["Block", "BlockGroup", "CongressionalDistrict", "County", "Place", "State", "Tract", "ZCTA"]
+__all__ = ["ZCTA", "Block", "BlockGroup", "CongressionalDistrict", "County", "Place", "State", "Tract"]
 
 
 class State(CensusTIGERBoundary):

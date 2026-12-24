@@ -22,9 +22,9 @@ from ..schemas.demographics import (
 )
 
 __all__ = [
-    'TimeseriesBuildResult',
-    'TemporalTimeseriesBuilder',
     'TemporalDemographicService',
+    'TemporalTimeseriesBuilder',
+    'TimeseriesBuildResult',
 ]
 
 log = logging.getLogger(__name__)

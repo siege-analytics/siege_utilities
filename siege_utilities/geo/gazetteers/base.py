@@ -24,12 +24,12 @@ from typing import Any, Mapping, Optional, Protocol, runtime_checkable
 
 __all__ = [
     "Gazetteer",
-    "GazetteerResult",
+    "GazetteerAmbiguousError",
+    "GazetteerBackendError",
     "GazetteerCandidate",
     "GazetteerError",
     "GazetteerNotFoundError",
-    "GazetteerAmbiguousError",
-    "GazetteerBackendError",
+    "GazetteerResult",
 ]
 
 

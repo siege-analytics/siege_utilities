@@ -16,8 +16,8 @@ from .models import UserProfile, ClientProfile
 
 __all__ = [
     'ConfigurationMigrator',
-    'migrate_configurations',
     'backup_and_migrate',
+    'migrate_configurations',
 ]
 
 logger = logging.getLogger(__name__)

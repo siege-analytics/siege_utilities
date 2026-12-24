@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from .models import Chain
 
 
-__all__ = ["SignificanceError", "column_proportion_test", "chi_square_flag"]
+__all__ = ["SignificanceError", "chi_square_flag", "column_proportion_test"]
 
 from siege_utilities.survey._errors import SignificanceError  # noqa: F401  (re-export)
 

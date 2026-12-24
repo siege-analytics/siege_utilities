@@ -16,11 +16,11 @@ from .base import CensusTIGERBoundary, TemporalBoundary, TemporalPointFeature
 from .boundaries import State
 
 __all__ = [
+    'NCESLocaleBoundary',
     'SchoolDistrictBase',
     'SchoolDistrictElementary',
     'SchoolDistrictSecondary',
     'SchoolDistrictUnified',
-    'NCESLocaleBoundary',
     'SchoolLocation',
 ]
 

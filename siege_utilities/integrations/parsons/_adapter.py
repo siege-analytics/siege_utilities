@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from parsons import Table
 
 __all__ = [
-    "parsons_table_to_dataframe",
     "dataframe_to_parsons_table",
+    "parsons_table_to_dataframe",
 ]
 
 

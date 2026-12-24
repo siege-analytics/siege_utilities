@@ -14,8 +14,8 @@ from typing import Optional
 
 __all__ = [
     'BlockDemographics',
-    'DemographicSignature',
     'BlockDemographicsProvider',
+    'DemographicSignature',
     'DictBlockDemographicsProvider',
     'compute_demographic_signature',
 ]

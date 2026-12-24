@@ -17,7 +17,7 @@ from .branding_config import BrandingConfig
 from .report_preferences import ReportPreferences
 from ._expiry import as_utc, utc_now
 
-__all__ = ["User", "Client", "Collaborator", "Organization", "Collaboration"]
+__all__ = ["Client", "Collaboration", "Collaborator", "Organization", "User"]
 
 
 class User(Person):

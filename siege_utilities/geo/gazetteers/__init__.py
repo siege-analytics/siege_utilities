@@ -34,12 +34,12 @@ log = logging.getLogger(__name__)
 
 __all__ = [
     "Gazetteer",
-    "GazetteerCandidate",
-    "GazetteerResult",
-    "GazetteerError",
-    "GazetteerNotFoundError",
     "GazetteerAmbiguousError",
     "GazetteerBackendError",
+    "GazetteerCandidate",
+    "GazetteerError",
+    "GazetteerNotFoundError",
+    "GazetteerResult",
     "resolve_gazetteer",
 ]
 

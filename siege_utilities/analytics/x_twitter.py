@@ -71,8 +71,8 @@ _POST_COLUMNS = [
 __all__ = [
     "XTwitterConnector",
     "create_x_account_profile",
-    "save_x_account_profile",
     "load_x_account_profile",
+    "save_x_account_profile",
 ]
 
 

@@ -15,7 +15,7 @@ from ``sample_data`` unchanged, so they can be named on a core install while
 
 from __future__ import annotations
 
-__all__ = ["SAMPLE_DATASETS", "CENSUS_SAMPLES", "SYNTHETIC_SAMPLES"]
+__all__ = ["CENSUS_SAMPLES", "SAMPLE_DATASETS", "SYNTHETIC_SAMPLES"]
 
 # Dataset definitions
 SAMPLE_DATASETS = {

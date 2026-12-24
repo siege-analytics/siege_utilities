@@ -54,8 +54,8 @@ except ImportError:
     _GOOGLE_AVAILABLE = False
 
 __all__ = [
-    "GoogleWorkspaceClient",
     "WORKSPACE_SCOPES",
+    "GoogleWorkspaceClient",
 ]
 
 # Scopes needed for read/write on Docs, Sheets, Slides

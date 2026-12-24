@@ -23,12 +23,12 @@ if TYPE_CHECKING:  # pragma: no cover - annotations only
     import pandas as pd
 
 __all__ = [
-    "SocialMediaProtocol",
-    "SocialPost",
-    "SocialMetric",
-    "SocialMediaError",
     "SocialMediaAuthError",
+    "SocialMediaError",
+    "SocialMediaProtocol",
     "SocialMediaRateLimitError",
+    "SocialMetric",
+    "SocialPost",
 ]
 
 

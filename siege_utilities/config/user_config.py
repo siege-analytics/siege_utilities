@@ -21,10 +21,10 @@ from ._home import _fallback_home_directory, _home_directory
 # Import enhanced config for validation
 
 __all__ = [
-    'UserProfile',
     'UserConfigManager',
-    'get_user_config',
+    'UserProfile',
     'get_download_directory',
+    'get_user_config',
 ]
 
 log = logging.getLogger(__name__)

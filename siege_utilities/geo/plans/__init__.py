@@ -22,9 +22,9 @@ from .registry import (
 __all__ = [
     "PlanAuthority",
     "PlanDistrict",
-    "RedistrictingPlan",
+    "PlanOverlapError",
     "PlanRegistry",
     "PlanResolutionError",
-    "PlanOverlapError",
+    "RedistrictingPlan",
     "get_default_plan_registry",
 ]

@@ -1738,17 +1738,17 @@ def execute_duckdb_query(query: str, db_path: Optional[str] = None, **kwargs) ->
 
 
 __all__ = [
-    'SpatialQueryError',
-    'SpatialDataTransformer',
-    'PostGISConnector',
+    'DUCKDB_AVAILABLE',
     'DuckDBConnector',
+    'PostGISConnector',
+    'SpatialDataTransformer',
+    'SpatialQueryError',
     'convert_spatial_format',
-    'read_wkb_geoparquet',
-    'upload_to_postgis',
-    'download_from_postgis',
-    'execute_postgis_query',
-    'upload_to_duckdb',
     'download_from_duckdb',
+    'download_from_postgis',
     'execute_duckdb_query',
-    'DUCKDB_AVAILABLE'
+    'execute_postgis_query',
+    'read_wkb_geoparquet',
+    'upload_to_duckdb',
+    'upload_to_postgis'
 ]

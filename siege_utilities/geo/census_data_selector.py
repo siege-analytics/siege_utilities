@@ -26,11 +26,11 @@ def _reliability_rank(value: str) -> int:
 
 __all__ = [
     'CensusDataSelector',
+    'get_analysis_approach',
     'get_census_data_selector',
+    'get_dataset_compatibility_matrix',
     'select_census_datasets',
     'select_datasets_for_analysis',
-    'get_dataset_compatibility_matrix',
-    'get_analysis_approach',
     'suggest_analysis_approach',
 ]
 

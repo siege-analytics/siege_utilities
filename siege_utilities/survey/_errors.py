@@ -11,10 +11,10 @@ re-exported from their origin modules unchanged. See the ``geo.geocoding_errors`
 from __future__ import annotations
 
 __all__ = [
+    "CrosstabInputError",
     "SignificanceError",
     "WavesError",
     "WeightingConvergenceError",
-    "CrosstabInputError",
 ]
 
 

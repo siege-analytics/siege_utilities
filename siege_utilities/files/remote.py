@@ -460,8 +460,8 @@ def is_downloadable(url: str, timeout: int = 10) -> bool:
 
 __all__ = [
     'download_file',
-    'generate_local_path_from_url',
     'download_file_with_retry',
+    'generate_local_path_from_url',
     'get_file_info',
     'is_downloadable'
 ]

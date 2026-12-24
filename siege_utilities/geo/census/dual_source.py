@@ -34,15 +34,15 @@ from .variable_registry import (
 )
 
 __all__ = [
-    "Provenance",
-    "CensusSourceProtocol",
-    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
+    "AlternationPolicy",
     "ApiSource",
     "BulkFileSource",
+    "CensusDataSource",  # deprecated alias of CensusSourceProtocol (#1423)
+    "CensusSourceProtocol",
+    "DualSourceCensusClient",
+    "Provenance",
     "api_to_summary_variable",
     "summary_to_api_variable",
-    "AlternationPolicy",
-    "DualSourceCensusClient",
 ]
 
 log = logging.getLogger(__name__)

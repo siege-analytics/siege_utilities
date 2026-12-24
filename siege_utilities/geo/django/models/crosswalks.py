@@ -12,9 +12,9 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 
 __all__ = [
-    'TemporalCrosswalk',
     'BoundaryCrosswalk',
     'CrosswalkDataset',
+    'TemporalCrosswalk',
 ]
 
 

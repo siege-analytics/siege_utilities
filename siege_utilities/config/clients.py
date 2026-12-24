@@ -14,14 +14,14 @@ from datetime import datetime
 import uuid
 
 __all__ = [
-    'create_client_profile',
-    'save_client_profile',
-    'load_client_profile',
-    'update_client_profile',
-    'list_client_profiles',
-    'search_client_profiles',
     'associate_client_with_project',
+    'create_client_profile',
     'get_client_project_associations',
+    'list_client_profiles',
+    'load_client_profile',
+    'save_client_profile',
+    'search_client_profiles',
+    'update_client_profile',
     'validate_client_profile',
 ]
 

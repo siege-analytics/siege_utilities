@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 log = logging.getLogger(__name__)
 
-__all__ = ["render_html_report", "figure_to_data_uri", "DEFAULT_HTML_BRANDING"]
+__all__ = ["DEFAULT_HTML_BRANDING", "figure_to_data_uri", "render_html_report"]
 
 # Schemes allowed on a rendered anchor; anything else (javascript:, data:, ...)
 # is neutralized to a non-link so a ReportLink URL cannot execute script.

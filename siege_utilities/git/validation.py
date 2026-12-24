@@ -359,12 +359,12 @@ def validate_repo_path(repo_path: str) -> Path:
 
 __all__ = [
     'GitSecurityError',
+    'has_dangerous_characters',
     'validate_branch_name',
-    'validate_tag_name',
-    'validate_commit_message',
     'validate_commit_hash',
+    'validate_commit_message',
+    'validate_git_ref_name',
     'validate_remote_name',
     'validate_repo_path',
-    'validate_git_ref_name',
-    'has_dangerous_characters',
+    'validate_tag_name',
 ]

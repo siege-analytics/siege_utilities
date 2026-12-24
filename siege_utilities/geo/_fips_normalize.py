@@ -17,10 +17,10 @@ from __future__ import annotations
 from typing import Union
 
 __all__ = [
+    "normalize_fips_code",
+    "normalize_state_abbreviation",
     "normalize_state_input",
     "normalize_state_name",
-    "normalize_state_abbreviation",
-    "normalize_fips_code",
 ]
 
 

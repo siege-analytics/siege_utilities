@@ -301,8 +301,8 @@ def run_subprocess(command_list: Union[str, List[str]],
 
 
 __all__ = [
-    'run_subprocess',
-    'validate_command_safety',
+    'ALLOWED_COMMANDS',
     'SecurityError',
-    'ALLOWED_COMMANDS'
+    'run_subprocess',
+    'validate_command_safety'
 ]

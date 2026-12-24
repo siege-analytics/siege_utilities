@@ -43,7 +43,7 @@ try:
 except ImportError:  # pragma: no cover
     SHAPELY_AVAILABLE = False
 
-__all__ = ["WikidataGazetteer", "REQUESTS_AVAILABLE", "SHAPELY_AVAILABLE"]
+__all__ = ["REQUESTS_AVAILABLE", "SHAPELY_AVAILABLE", "WikidataGazetteer"]
 
 
 _WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"

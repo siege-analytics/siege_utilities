@@ -572,7 +572,7 @@ def __dir__():
 # `.distributed` block below preserves that surface so `from siege_utilities
 # import *` behaviour is unchanged for existing consumers.
 
-__all__ = [
+__all__ = [  # noqa: RUF022 -- grouped; inline NOTEs document symbol inclusion/exclusion (#1176/#1208)
     # Eagerly-imported core (available without hitting __getattr__)
     'settings',
     'log_info', 'log_warning', 'log_error', 'log_debug', 'log_critical',

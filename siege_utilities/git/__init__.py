@@ -47,43 +47,34 @@ from .git_workflow import (
 )
 
 __all__ = [
-    # Exceptions
     'GitError',
-
-    # Branch Analysis
     'analyze_branch_status',
-    'generate_branch_report', 
-    'get_commit_history',
-    'categorize_commits',
-    'get_file_changes',
-    
-    # Git Operations
-    'create_feature_branch',
-    'switch_branch',
-    'merge_branch',
-    'rebase_branch',
-    'stash_changes',
     'apply_stash',
-    'clean_working_directory',
-    'reset_to_commit',
+    'categorize_commits',
     'cherry_pick_commit',
+    'clean_working_directory',
+    'complete_feature_workflow',
+    'create_feature_branch',
     'create_tag',
-    'push_branch',
-    'pull_branch',
-    
-    # Git Status
-    'get_repository_status',
+    'enforce_commit_conventions',
+    'generate_branch_report',
     'get_branch_info',
+    'get_commit_history',
+    'get_file_changes',
+    'get_log_summary',
     'get_remote_info',
+    'get_repository_status',
     'get_stash_list',
     'get_tag_list',
-    'get_log_summary',
-    
-    # Git Workflow
-    'start_feature_workflow',
-    'complete_feature_workflow',
     'hotfix_workflow',
+    'merge_branch',
+    'pull_branch',
+    'push_branch',
+    'rebase_branch',
     'release_workflow',
-    'validate_branch_naming',
-    'enforce_commit_conventions'
+    'reset_to_commit',
+    'start_feature_workflow',
+    'stash_changes',
+    'switch_branch',
+    'validate_branch_naming'
 ]

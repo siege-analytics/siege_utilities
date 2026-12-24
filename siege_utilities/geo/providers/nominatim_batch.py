@@ -42,10 +42,10 @@ def _default_user_agent() -> str:
     )
 
 __all__ = [
-    'NominatimBatchGeocoder',
-    'PUBLIC_NOMINATIM_URL',
     'DEFAULT_RATE_LIMIT',
+    'PUBLIC_NOMINATIM_URL',
     'SELF_HOSTED_RATE_LIMIT',
+    'NominatimBatchGeocoder',
 ]
 
 PUBLIC_NOMINATIM_URL = "https://nominatim.openstreetmap.org"

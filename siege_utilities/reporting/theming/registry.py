@@ -14,7 +14,7 @@ from typing import List
 
 from .theme import Theme
 
-__all__ = ["get_theme", "list_themes", "TOKENS_DIR"]
+__all__ = ["TOKENS_DIR", "get_theme", "list_themes"]
 
 #: Directory holding the bundled ``<name>.theme.json`` token artifacts.
 TOKENS_DIR = Path(__file__).parent / "tokens"

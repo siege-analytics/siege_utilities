@@ -11,14 +11,14 @@ from .._markup import _escape_paragraph
 
 
 __all__ = [
-    'TableType',
-    'ReportLink',
     'HONESTY_TAGS',
     'Argument',
-    'Page',
-    'TitlePage',
-    'TableOfContentsPage',
     'ContentPage',
+    'Page',
+    'ReportLink',
+    'TableOfContentsPage',
+    'TableType',
+    'TitlePage',
 ]
 
 # Provenance labels an Argument may carry (``Argument.honesty_tag``), rendered as

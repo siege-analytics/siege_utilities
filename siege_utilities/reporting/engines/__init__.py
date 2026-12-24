@@ -15,11 +15,11 @@ from .schematic_engine import SchematicChartMixin
 from .design_geoms_engine import DesignGeomsMixin
 
 __all__ = [
-    "BaseChartEngine",
     "BarChartMixin",
-    "MapChartMixin",
-    "StatsChartMixin",
+    "BaseChartEngine",
     "CompositeChartMixin",
-    "SchematicChartMixin",
     "DesignGeomsMixin",
+    "MapChartMixin",
+    "SchematicChartMixin",
+    "StatsChartMixin",
 ]

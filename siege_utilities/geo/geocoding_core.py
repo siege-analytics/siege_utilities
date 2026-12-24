@@ -6,14 +6,14 @@ from numbers import Number
 from typing import Optional
 
 __all__ = [
-    "GeocodingError",
     "COUNTRY_CODES",
     "DEFAULT_COUNTRY_CODE",
     "NOMINATIM_INTERNAL_URL",
-    "get_country_name",
-    "get_country_code",
-    "list_countries",
+    "GeocodingError",
     "concatenate_addresses",
+    "get_country_code",
+    "get_country_name",
+    "list_countries",
 ]
 
 

@@ -5,4 +5,4 @@ Tools for understanding package structure, generating documentation, and develop
 
 from .architecture import generate_architecture_diagram, analyze_package_structure
 
-__all__ = ['generate_architecture_diagram', 'analyze_package_structure']
+__all__ = ['analyze_package_structure', 'generate_architecture_diagram']

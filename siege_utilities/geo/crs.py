@@ -42,15 +42,15 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "AXIS_ORDER_TRAD_GIS",
     "AXIS_ORDER_AUTH_COMPLIANT",
-    "get_default_crs",
-    "set_default_crs",
-    "reproject_if_needed",
-    "reproject_to_epsg",
+    "AXIS_ORDER_TRAD_GIS",
     "detect_crs",
     "distance_to_decimal_degrees",
+    "get_default_crs",
     "reproject_geom",
+    "reproject_if_needed",
+    "reproject_to_epsg",
+    "set_default_crs",
 ]
 
 _DEFAULT_CRS: str = "EPSG:4326"

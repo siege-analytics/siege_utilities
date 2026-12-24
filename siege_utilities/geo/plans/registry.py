@@ -26,9 +26,9 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from .models import PlanDistrict, RedistrictingPlan, normalize_district_id
 
 __all__ = [
+    "PlanOverlapError",
     "PlanRegistry",
     "PlanResolutionError",
-    "PlanOverlapError",
     "get_default_plan_registry",
 ]
 

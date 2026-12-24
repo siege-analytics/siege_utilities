@@ -42,10 +42,10 @@ __all__ = [
     'CrosswalkProcessor',
     'apply_crosswalk',
     'apply_crosswalk_chain',
-    'normalize_to_year',
-    'identify_boundary_changes',
-    'get_split_tracts',
     'get_merged_tracts',
+    'get_split_tracts',
+    'identify_boundary_changes',
+    'normalize_to_year',
 ]
 
 log = logging.getLogger(__name__)

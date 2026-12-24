@@ -24,9 +24,9 @@ from typing import Optional
 from siege_utilities.files.operations import atomic_write_path
 
 __all__ = [
+    'check_for_updates',
     'get_last_fetched_vintage',
     'set_last_fetched_vintage',
-    'check_for_updates',
 ]
 
 logger = logging.getLogger(__name__)

@@ -15,14 +15,14 @@ import warnings
 from typing import Literal, Optional, TypeVar
 
 __all__ = [
+    'GitError',
     'OnErrorStrategy',
-    'SiegeError',
-    'SiegeDataError',
-    'SiegeGeoError',
-    'SiegeSpatialError',
     'SiegeAPIError',
     'SiegeConfigError',
-    'GitError',
+    'SiegeDataError',
+    'SiegeError',
+    'SiegeGeoError',
+    'SiegeSpatialError',
     'handle_error',
 ]
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from typing import Iterable, List, Optional
 
-__all__ = ["DEFAULT_FAMILIES", "register_report_fonts", "find_font_file"]
+__all__ = ["DEFAULT_FAMILIES", "find_font_file", "register_report_fonts"]
 
 #: Brand display/body families registered by default when present in ``font_dir``.
 DEFAULT_FAMILIES = ("Alexandria", "Sora")

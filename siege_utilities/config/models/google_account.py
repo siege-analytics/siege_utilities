@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import Enum
 import re
 
-__all__ = ["GoogleAccountType", "GoogleAccountStatus", "GoogleAccount"]
+__all__ = ["GoogleAccount", "GoogleAccountStatus", "GoogleAccountType"]
 
 
 class GoogleAccountType(str, Enum):
