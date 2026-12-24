@@ -207,27 +207,101 @@ class UserConfigManager:
         )
 
     @staticmethod
+    def _reject_untrusted_temp_parent(config_dir: Path) -> None:
+        """Fail closed if a fallback dir sits under an untrusted temp parent.
+
+        #1659: TMPDIR is treated as untrusted. Standard ``/tmp`` is world-
+        writable but sticky (``S_ISVTX``), so another uid cannot delete or
+        replace a directory we own inside it. A world- or group-writable parent
+        *without* the sticky bit gives an attacker a window to swap our config
+        directory entry between validation and use, so we refuse to place a
+        private, credential-bearing directory there.
+        """
+        if os.name != "posix":
+            return
+        try:
+            pmeta = os.lstat(config_dir.parent)
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot stat parent of fallback config directory "
+                f"{config_dir}: {exc}"
+            ) from exc
+        if (pmeta.st_mode & 0o022) and not (pmeta.st_mode & stat.S_ISVTX):
+            raise ValueError(
+                f"Refusing fallback config directory {config_dir}: its parent "
+                "is group/other-writable without the sticky bit (untrusted "
+                "temp). Set SIEGE_USER_CONFIG_DIR to a private directory."
+            )
+
+    @staticmethod
     def _prepare_config_dir(config_dir: Path, *, fallback: bool) -> None:
-        """Prepare a config directory; validate fallback paths before reading."""
+        """Prepare a config directory; validate fallback paths before reading.
+
+        #1659: a fallback directory is validated and its mode fixed through a
+        single file descriptor opened ``O_DIRECTORY | O_NOFOLLOW``, so the
+        check (``fstat``) and the change (``fchmod``) act on the same inode.
+        A separate ``lstat`` then ``chmod``/open on the pathname left a
+        time-of-check/time-of-use window where the entry could be swapped on an
+        untrusted temp mount; operating on the fd closes it, and ``O_NOFOLLOW``
+        refuses a symlink planted in place of the directory.
+        """
         try:
             config_dir.mkdir(mode=0o700, parents=True)
         except FileExistsError:
             # A pre-existing fallback must be validated before chmod or reads.
             if not fallback and not config_dir.is_dir():
                 raise
+
+        if fallback and os.name == "posix" and hasattr(os, "getuid"):
+            # Bind to the inode via a no-follow directory fd; validate and
+            # fix the mode on that fd, never on the replaceable pathname.
+            flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(config_dir, flags)
+            except OSError as exc:
+                # ELOOP (symlink under O_NOFOLLOW) or ENOTDIR -> fail closed.
+                raise ValueError(
+                    f"Unsafe fallback config directory {config_dir}: not a real "
+                    f"directory ({exc}). Set SIEGE_USER_CONFIG_DIR to a private "
+                    "directory."
+                ) from exc
+            try:
+                metadata = os.fstat(fd)
+                if not stat.S_ISDIR(metadata.st_mode):
+                    raise ValueError(
+                        f"Unsafe fallback config directory {config_dir}: not a "
+                        "real directory"
+                    )
+                if metadata.st_uid != os.getuid() or metadata.st_mode & 0o022:
+                    raise ValueError(
+                        f"Unsafe fallback config directory {config_dir}: must be "
+                        f"owned by uid {os.getuid()} and not group/other-writable. "
+                        "Set SIEGE_USER_CONFIG_DIR to a private directory."
+                    )
+                # The directory itself is private and ours; now refuse to keep
+                # it under an untrusted (non-sticky world/group-writable) temp
+                # parent where it could still be swapped out from under us.
+                UserConfigManager._reject_untrusted_temp_parent(config_dir)
+                os.fchmod(fd, 0o700)
+            finally:
+                os.close(fd)
+            return
+
         if fallback:
+            # Non-POSIX fallback (no uid/O_NOFOLLOW/fchmod): AppData inherits
+            # the user's ACL. There is no fd-based no-follow open guaranteed
+            # here, so validate with a no-follow lstat and fail closed on a
+            # symlink or non-directory (a substituted leaf must not be read).
             metadata = config_dir.lstat()
             if not stat.S_ISDIR(metadata.st_mode):
-                raise ValueError(f"Unsafe fallback config directory {config_dir}: not a real directory")
-            if hasattr(os, "getuid") and (
-                metadata.st_uid != os.getuid() or metadata.st_mode & 0o022
-            ):
                 raise ValueError(
-                    f"Unsafe fallback config directory {config_dir}: must be owned "
-                    f"by uid {os.getuid()} and not group/other-writable. "
-                    "Set SIEGE_USER_CONFIG_DIR to a private directory."
+                    f"Unsafe fallback config directory {config_dir}: not a "
+                    "real directory"
                 )
-        # chmod is not an ACL guarantee on Windows; AppData inherits the user's ACL.
+
+        # Non-fallback POSIX path: chmod is safe (we just created it, or it is a
+        # caller-supplied trusted path). chmod is not an ACL guarantee on
+        # Windows; AppData inherits the user's ACL.
         if os.name == "posix":
             config_dir.chmod(0o700)
 

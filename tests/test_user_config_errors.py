@@ -59,6 +59,8 @@ def test_line_117_permission_error_on_primary_mkdir_falls_back_to_tmpdir(
     """L117: PermissionError on primary mkdir → warning logged + TMPDIR fallback."""
     tmpdir = tmp_path / "tmp"
     tmpdir.mkdir()
+    if os.name == "posix":
+        os.chmod(tmpdir, 0o1777)  # sticky, like real /tmp (#1659)
     monkeypatch.setenv("TMPDIR", str(tmpdir))
 
     original_mkdir = Path.mkdir
@@ -497,6 +499,10 @@ def fallback_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
     """Both fallback layouts let the same refusal tests expose v4.0.0."""
     temp_root = tmp_path / "temp"
     temp_root.mkdir()
+    # Mirror a real /tmp: world-writable but sticky, so the per-uid fallback is
+    # trusted (#1659 refuses only a non-sticky world/group-writable parent).
+    if os.name == "posix":
+        os.chmod(temp_root, 0o1777)
     monkeypatch.setenv("TMPDIR", str(temp_root))
     monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
     blocked = tmp_path / "not-a-directory"
@@ -649,17 +655,17 @@ def test_explicit_predictable_fallback_still_rejects_plant(
         if attack == "loose_mode":
             fallback.chmod(0o777)
         else:
-            original_lstat = Path.lstat
+            # #1659: owner is now validated via os.fstat on the directory fd
+            # (not Path.lstat on the pathname). Spoof a foreign uid there.
+            original_fstat = os.fstat
 
-            def foreign_owner(path: Path) -> os.stat_result:
-                metadata = original_lstat(path)
-                if path == fallback:
-                    fields = list(metadata)
-                    fields[4] = os.getuid() + 1
-                    return os.stat_result(fields)
-                return metadata
+            def foreign_owner(fd: int) -> os.stat_result:
+                metadata = original_fstat(fd)
+                fields = list(metadata)
+                fields[4] = os.getuid() + 1
+                return os.stat_result(fields)
 
-            monkeypatch.setattr(Path, "lstat", foreign_owner)
+            monkeypatch.setattr(os, "fstat", foreign_owner)
 
     with pytest.raises(ValueError, match="Unsafe fallback config directory"):
         UserConfigManager(config_dir=fallback)
@@ -770,17 +776,18 @@ def test_fallback_wrong_owner_raises(
     primary, legacy, fallback = fallback_paths
     for directory in (legacy, fallback):
         directory.mkdir(mode=0o700, parents=True)
-    original_lstat = Path.lstat
+    # #1659: owner is validated via os.fstat on the directory fd. Spoof a
+    # foreign uid on every fstat during this call; the fallback-dir check
+    # raises before any other file op runs.
+    original_fstat = os.fstat
 
-    def foreign_owner(path: Path) -> os.stat_result:
-        metadata = original_lstat(path)
-        if path == fallback:
-            fields = list(metadata)
-            fields[4] = os.getuid() + 1
-            return os.stat_result(fields)
-        return metadata
+    def foreign_owner(fd: int) -> os.stat_result:
+        metadata = original_fstat(fd)
+        fields = list(metadata)
+        fields[4] = os.getuid() + 1
+        return os.stat_result(fields)
 
-    monkeypatch.setattr(Path, "lstat", foreign_owner)
+    monkeypatch.setattr(os, "fstat", foreign_owner)
     with pytest.raises(ValueError, match=f"Unsafe fallback config directory.*owned by uid {os.getuid()}"):
         UserConfigManager(config_dir=primary)
 
