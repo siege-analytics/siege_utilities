@@ -64,11 +64,15 @@ class UpsertResult:
     Callers must check ``errors`` when ``failure_count > 0`` (SU-1).
 
     ``copy.copy`` and ``copy.deepcopy`` keep the connector's value-aware
-    redactor. ``dataclasses.replace`` cannot: it passes the ``redact`` default
-    (``None``), so the copy's repr falls back to key-based redaction, which
-    does not mask a configured credential value that appears in an id. To change
-    a field and keep the redactor, copy with ``copy.copy`` and assign the
-    field, or pass the redactor again with ``redact=`` (#1920).
+    redactor. ``dataclasses.replace`` cannot — and neither can Python 3.13's
+    ``copy.replace`` — because both reconstruct through ``__init__``, so the
+    ``redact`` init-only argument falls back to its ``None`` default and the
+    copy's repr reverts to key-based redaction, which does not mask a configured
+    credential value that appears in an id. The redactor has no public attribute
+    to re-supply (it is held as the private ``_redact``), so the public recipe
+    is ``copy.copy`` then assign the changed field. If you must use
+    ``dataclasses.replace``, re-pass the private ``redact=result._redact``
+    (#1920, #2003 S3-2/S4-3).
     """
 
     success_count: int

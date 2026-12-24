@@ -161,6 +161,18 @@ def test_replace_drops_the_redactor_unless_it_is_passed_again() -> None:
     assert copy.copy(result)._redact == redactor
 
 
+@pytest.mark.skipif(not hasattr(copy, "replace"), reason="copy.replace is Python 3.13+")
+def test_copy_replace_also_drops_the_redactor() -> None:
+    # #2003 S4-3: Python 3.13's copy.replace reconstructs through __init__ too,
+    # so it drops the redactor exactly like dataclasses.replace. The public
+    # keep-the-redactor recipe is copy.copy + assign.
+    redactor = connector("hubspot")._redact_field
+    result = UpsertResult(success_count=1, failure_count=0, created_ids=["a"], redact=redactor)
+
+    assert copy.replace(result, success_count=2)._redact is None
+    assert copy.copy(result)._redact == redactor
+
+
 def test_replaced_copy_repr_uses_key_based_redaction_only() -> None:
     c = connector("hubspot")
     secret_id = c._access_token

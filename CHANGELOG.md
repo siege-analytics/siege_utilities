@@ -3984,9 +3984,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DynamicsConnector.request()` documents that a 204 response returns
   `{"OData-EntityId": <url>}` when that header is present, otherwise `{}`.
   The behavior is unchanged (#1920).
-- `UpsertResult` documents that `dataclasses.replace` drops the connector's
-  value-aware redactor, so the copy's repr uses key-based redaction; use
-  `copy.copy` and assign the field, or pass `redact=` again, to keep it.
+- `UpsertResult` documents that `dataclasses.replace` (and Python 3.13's
+  `copy.replace`) drops the connector's value-aware redactor, so the copy's repr
+  uses key-based redaction; use `copy.copy` and assign the field to keep it. The
+  redactor has no public attribute to re-supply — it is the private `_redact`
+  (#1920; clarified in #2003 S3-2/S4-3).
   The behavior is unchanged (#1920).
 - Correction (2026-11-23) to the 5.0.0 Migration note for #1436, which says
   Salesforce `is_connected()` "stays True until a request is rejected". A
