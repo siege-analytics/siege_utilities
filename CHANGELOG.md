@@ -20,6 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Choropleth legends now make class-boundary inclusivity explicit (#1950).
+  Adjacent classes printed shared endpoints as plain text (`0.0 – 2.0`,
+  `2.0 – 32.0`), so a reader could not tell which class a value equal to the
+  shared boundary belonged to. Every classification backend (`pd.qcut`,
+  `pd.cut`, and Fisher–Jenks via numpy or mapclassify) is upper-inclusive, so
+  the legend now uses interval notation: the first class is lower-inclusive
+  `[lo – hi]` and every later class is lower-exclusive `(lo – hi]`. A value on a
+  shared boundary belongs to the range that closes it (the lower class), which
+  the notation now states. **Note:** anything parsing choropleth legend label
+  text must strip the leading `[`/`(` and trailing `]` before reading the
+  bounds. The heatmap legend is a continuous colour-gradient key (no discrete
+  class assignment), so it is unchanged.
 - A broken PROJ install no longer surfaces as a bogus `spatial_join` CRS
   mismatch (#1921). When PROJ's data directory is missing or unreadable,
   pyproj can report even a known-good value such as `EPSG:4326` as a
