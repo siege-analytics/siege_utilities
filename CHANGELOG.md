@@ -29,6 +29,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (an existing empty destination is removed and replaced without a backup, so a
   reader can see it absent until publish completes) and pins that an unwritable
   destination parent surfaces as a `PermissionError` (an `OSError` subclass).
+- `atomic_write_with_staging` re-checks the destination immediately before
+  publication under the refusing modes, not only before the Spark job (#2037,
+  follow-up to #1840). A concurrent writer that creates the destination during
+  the job is now refused — `mode='error'`/`'errorifexists'` raise
+  `FileExistsError`, `mode='ignore'` discards the staged output and returns —
+  instead of the previous behaviour, which backed up and replaced it. The
+  re-check narrows the race window to the final rename; it is not an atomic
+  compare-and-swap, so a creator between the re-check and that rename is still
+  not caught. Also documented, without a behaviour change: two concurrent
+  calls sharing one freshly created `staging_directory` can leave the (now
+  empty) staging root in place — only the call that created it removes it, and
+  only if empty at that moment (the #1840 contract) — and the cleanup warning
+  names the root so the caller can remove it; and the decision to raise
+  `FileExistsError` here rather than leak Spark's `AnalysisException` like the
+  sibling writers is recorded in the docstring.
 - DuckDB 2.0 compatibility restored and the `<2.0` stop-gap pin (#1861) lifted
   to `<3.0` (#1862). The split-out DuckDB Python client changed two internals
   the `DuckDBEngine` relied on: it now (a) enforces a stricter per-connection
