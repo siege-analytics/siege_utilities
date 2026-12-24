@@ -3,12 +3,43 @@ Test runner utilities for siege_utilities.
 Provides functions for running different test suites with proper environment setup.
 """
 
+import glob
 import os
+import re
 import sys
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Dict, Any
+
+# Wall-clock bound for a single run_command subprocess. Test commands can be
+# slow, but an unbounded wait cascades into a CI hang, so both branches of
+# run_command enforce this and convert a timeout into a logged False (#1603).
+_RUN_COMMAND_TIMEOUT = 600
+
+# Modes build_pytest_command understands. An unrecognised mode used to fall
+# through silently and run the whole suite (#1603); it now raises ValueError.
+_VALID_MODES = ("smoke", "fast", "unit", "integration", "coverage", "all")
+
+# Repo root, anchored to this file's location rather than the process cwd, so
+# module globbing is robust against test fixtures that chdir elsewhere (#1603).
+# runner.py lives at <root>/siege_utilities/testing/runner.py.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Logical module name -> glob pattern of test files, relative to the repo root
+# (run_test_suite requires running from there). The patterns are expanded with
+# glob.glob in build_pytest_command: the command is handed to subprocess with
+# no shell, so an unexpanded glob reaches pytest as a literal path and pytest
+# exits 4 with "file or directory not found" (#1603). The historical
+# tests/test_package_discovery.py was removed in #113; the package-discovery
+# contract now lives in tests/test_package_metadata_contract.py.
+_MODULE_PATTERNS: Dict[str, str] = {
+    "core": "tests/test_core_*.py",
+    "files": "tests/test_*file*.py",
+    "distributed": "tests/test_*spark*.py",
+    "geo": "tests/test_*geo*.py",
+    "discovery": "tests/test_package_metadata_contract.py",
+}
 
 # Import logging functions from main package
 try:
@@ -86,21 +117,44 @@ def run_command(cmd: List[str], description: str, log_file: Optional[str] = None
                 stderr=subprocess.PIPE,
                 text=True
             )
-            for line in process.stdout:
+            # communicate() drains stdout AND stderr concurrently, so a child
+            # that fills the stderr pipe (>~64 KiB) while we are still reading
+            # stdout cannot deadlock the way the previous "read stdout to EOF,
+            # then communicate() for stderr" sequence could (#1603). The
+            # timeout bounds the wait: without it a hung child blocks forever
+            # and cascades into a CI hang.
+            try:
+                stdout, stderr = process.communicate(timeout=_RUN_COMMAND_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                stdout, stderr = process.communicate()
+                message = (
+                    f"{description} timed out after {_RUN_COMMAND_TIMEOUT}s "
+                    f"and was killed"
+                )
+                log_error(message)
+                f.write((stdout or "") + (stderr or "") + message + "\n")
+                return False
+            for line in (stdout or "").splitlines(keepends=True):
                 log_info(line.rstrip())
                 f.write(line)
-            _, stderr = process.communicate()  # unbounded-io: ok -- known gap, bounded by #1603
             if stderr:
                 log_error(stderr)
                 f.write(stderr)
             returncode = process.returncode
     else:
         # 600s default per writing-code:15: test commands can be slow but unbounded
-        # waits cascade into CI hangs. The Popen branch above does not
-        # use timeout because it streams output and the caller can
-        # observe progress; this branch has no observability and so
-        # needs the explicit bound.
-        process = subprocess.run(cmd, timeout=600)
+        # waits cascade into CI hangs. This branch has no observability, so the
+        # explicit bound is required. A timeout is converted to a logged False
+        # rather than propagating TimeoutExpired, because run_command is
+        # documented to return bool (#1603).
+        try:
+            process = subprocess.run(cmd, timeout=_RUN_COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            log_error(
+                f"{description} timed out after {_RUN_COMMAND_TIMEOUT}s"
+            )
+            return False
         returncode = process.returncode
 
     if returncode == 0:
@@ -167,23 +221,37 @@ def build_pytest_command(
     Build pytest command based on parameters.
 
     Args:
-        mode: Test mode (smoke, unit, integration, all, coverage, fast)
-        module: Specific module to test (core, files, distributed, geo, discovery)
+        mode: Test mode. One of smoke, fast, unit, integration, coverage, all.
+            An unknown mode raises ValueError rather than silently running the
+            whole suite.
+        module: Specific module to test (core, files, distributed, geo,
+            discovery). The pattern is glob-expanded against the current
+            working directory (the repo root); a module whose pattern matches
+            no test file raises ValueError.
         parallel: Whether to run tests in parallel
         verbose: Whether to use verbose output
 
     Returns:
         List of command arguments for pytest
 
+    Raises:
+        ValueError: if ``mode`` is not a recognised mode, or if ``module`` is
+            unknown or its glob pattern matches no test files.
+
     Example:
         >>> import siege_utilities
         >>> cmd = siege_utilities.build_pytest_command(
         >>>     mode="smoke",
-        >>>     module="distributed",
+        >>>     module="geo",
         >>>     verbose=True
         >>> )
         >>> print(cmd)
     """
+    if mode not in _VALID_MODES:
+        raise ValueError(
+            f"Unknown test mode {mode!r}; valid modes: {list(_VALID_MODES)}"
+        )
+
     cmd = [sys.executable, "-m", "pytest"]
 
     # Add verbosity
@@ -198,6 +266,7 @@ def build_pytest_command(
     if mode == "smoke":
         log_info("Running SMOKE TESTS - Quick tests to find broken functions")
         cmd.extend([
+            "-m", "smoke",  # Select the smoke marker, not the whole suite
             "--maxfail=10",  # Stop after 10 failures
             "--tb=short",
             "-x"  # Stop on first failure for quick feedback
@@ -214,6 +283,10 @@ def build_pytest_command(
         log_info("Running UNIT TESTS")
         cmd.extend(["-m", "unit or not integration"])
 
+    elif mode == "integration":
+        log_info("Running INTEGRATION TESTS")
+        cmd.extend(["-m", "integration"])
+
     elif mode == "coverage":
         log_info("Running COVERAGE ANALYSIS")
         cmd.extend([
@@ -228,19 +301,27 @@ def build_pytest_command(
         log_info("Running ALL TESTS")
         # No additional filters
 
-    # Filter by module if specified
+    # Filter by module if specified. The pattern is glob-expanded here because
+    # subprocess runs with no shell, so an unexpanded glob would reach pytest
+    # as a literal path and pytest would exit 4 (#1603). A module that matches
+    # nothing fails loudly rather than exiting 4 at run time.
     if module:
         log_info(f"Filtering tests for module: {module}")
-        if module == "core":
-            cmd.append("tests/test_core_*.py")
-        elif module == "files":
-            cmd.append("tests/test_*file*.py")
-        elif module == "distributed":
-            cmd.append("tests/test_*spark*.py")
-        elif module == "geo":
-            cmd.append("tests/test_*geo*.py")
-        elif module == "discovery":
-            cmd.append("tests/test_package_discovery.py")
+        pattern = _MODULE_PATTERNS.get(module)
+        if pattern is None:
+            raise ValueError(
+                f"Unknown test module {module!r}; "
+                f"valid modules: {sorted(_MODULE_PATTERNS)}"
+            )
+        matches = sorted(glob.glob(str(_REPO_ROOT / pattern)))
+        if not matches:
+            raise ValueError(
+                f"Module {module!r} pattern {pattern!r} matched no test files "
+                f"under {_REPO_ROOT}."
+            )
+        # Emit repo-root-relative paths: run_test_suite runs pytest from the
+        # repo root, and keeping them relative matches that documented contract.
+        cmd.extend(str(Path(m).relative_to(_REPO_ROOT)) for m in matches)
 
     return cmd
 
@@ -317,7 +398,9 @@ def run_test_suite(
         log_info("\nTests completed successfully!")
 
         # Show coverage report location if generated
-        if mode == "coverage" or "cov" in cmd:
+        # `"cov" in cmd` was always False: cmd holds flags like
+        # "--cov=siege_utilities", never the bare token "cov" (#1603).
+        if mode == "coverage":
             if Path("htmlcov").exists():
                 log_info(f"Coverage report: file://{Path('htmlcov/index.html').absolute()}")
 

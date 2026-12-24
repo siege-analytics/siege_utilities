@@ -4,10 +4,21 @@ Handles environment variable setup, Java/Spark environment detection, etc.
 """
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+
+# Java major versions each Spark major supports (#1603). Spark 3.3-3.5 run on
+# Java 8/11/17; Spark 4.x drops 8/11 and adds 21. When the installed pyspark
+# major is unknown, fall back to the Java versions every supported Spark
+# accepts (17 is the only one common to both 3.x and 4.x).
+_SPARK_JAVA_SUPPORT: Dict[int, frozenset] = {
+    3: frozenset({8, 11, 17}),
+    4: frozenset({17, 21}),
+}
+_SPARK_JAVA_SUPPORT_DEFAULT = frozenset({17})
 
 # Import logging functions from main package
 try:
@@ -226,9 +237,49 @@ def ensure_env_vars(required_vars: List[str]) -> Dict[str, Optional[str]]:
     return resolved
 
 
+def _parse_java_major(version_string: str) -> Optional[int]:
+    """Return the Java *major* version from a ``java -version`` string.
+
+    Handles the legacy ``1.8.0_x`` scheme (major 8), the modern ``17``,
+    ``17.0.2`` and ``21.0.2`` schemes, and a bare ``"17"``. Returns ``None``
+    when no version can be parsed.
+    """
+    if not version_string:
+        return None
+    parts = version_string.split(".")
+    try:
+        first = int(parts[0])
+    except (ValueError, IndexError):
+        return None
+    if first == 1:
+        # Legacy "1.8.0_x" -> major is the second component.
+        try:
+            return int(parts[1])
+        except (ValueError, IndexError):
+            return None
+    return first
+
+
+def _installed_pyspark_major() -> Optional[int]:
+    """Major version of the installed pyspark, or ``None`` if not importable."""
+    try:
+        import pyspark  # noqa: WPS433 (optional dependency, checked at call time)
+    except Exception:  # pragma: no cover - environment without pyspark
+        return None
+    match = re.match(r"(\d+)", getattr(pyspark, "__version__", "") or "")
+    return int(match.group(1)) if match else None
+
+
 def check_java_version() -> Tuple[Optional[str], bool]:
     """
     Check Java version and compatibility.
+
+    The installed Java major version is extracted numerically and checked
+    against the Java versions the installed pyspark major actually supports
+    (#1603). This accepts Java 17 GA (reported as ``version "17"``) and Java
+    21 for Spark 4.x, and no longer reports Java 8 or 11 as compatible when
+    pyspark is a 4.x build. If pyspark is not importable, only the versions
+    every supported Spark accepts are treated as compatible.
 
     Returns:
         Tuple of (version_string, is_compatible)
@@ -250,18 +301,15 @@ def check_java_version() -> Tuple[Optional[str], bool]:
                                 timeout=10)
         java_output = result.stderr
 
-        if 'version "17.' in java_output:
-            return "17", True
-        elif 'version "11.' in java_output:
-            return "11", True
-        elif 'version "8.' in java_output:
-            return "8", True
-        else:
-            # Extract version number
-            import re
-            version_match = re.search(r'version "([^"]+)"', java_output)
-            version = version_match.group(1) if version_match else "unknown"
+        version_match = re.search(r'version "([^"]+)"', java_output)
+        version = version_match.group(1) if version_match else "unknown"
+        major = _parse_java_major(version) if version_match else None
+        if major is None:
             return version, False
+
+        spark_major = _installed_pyspark_major()
+        allowed = _SPARK_JAVA_SUPPORT.get(spark_major, _SPARK_JAVA_SUPPORT_DEFAULT)
+        return version, major in allowed
 
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         log_error(f"Could not check Java version: {e}")

@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `siege_utilities.testing` runner and environment helpers now behave as their
+  docstrings describe (#1603). `build_pytest_command(module=...)` expands the
+  module glob (anchored to the repo root) and appends real test files instead
+  of handing an unexpanded `tests/test_core_*.py` to a shell-less subprocess
+  (which made pytest exit 4); a module that matches nothing, an unknown module,
+  and an unknown `mode` now raise `ValueError` instead of silently running the
+  whole suite. `mode="smoke"` selects `-m smoke`, `mode="integration"` is
+  supported, and the dead `"cov" in cmd` check in `run_test_suite` is replaced
+  by `mode == "coverage"`. The historical `discovery` module (whose
+  `tests/test_package_discovery.py` was removed in #113) now maps to
+  `tests/test_package_metadata_contract.py`. `run_command` drains stdout and
+  stderr via `communicate()` so a child filling the stderr pipe can no longer
+  deadlock the log-file branch, and a timeout in either branch is converted to
+  a logged `False` rather than raising `TimeoutExpired`. `check_java_version`
+  parses the Java major version numerically and checks it against the installed
+  pyspark major, so Java 17 GA (`version "17"`) and Java 21 are accepted for
+  Spark 4.x while Java 8/11 are no longer reported as compatible there.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
