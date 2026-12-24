@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A broken PROJ install no longer surfaces as a bogus `spatial_join` CRS
+  mismatch (#1921). When PROJ's data directory is missing or unreadable,
+  pyproj can report even a known-good value such as `EPSG:4326` as a
+  `CRSError`; `_same_crs` used to swallow that as "not the same CRS", so the
+  caller saw `CRS mismatch in spatial_join ... Reproject one input` with advice
+  that could not help. `_same_crs` now probes the known-good `EPSG:4326` on the
+  error path: if that also fails, PROJ itself is misconfigured and an
+  actionable `RuntimeError` naming the PROJ data directory is raised; a
+  genuinely unparseable value (with PROJ healthy) still reports a mismatch as
+  before.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
