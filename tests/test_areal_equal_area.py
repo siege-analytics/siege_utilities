@@ -359,6 +359,55 @@ def test_touch_only_pair_contributes_nothing_when_the_target_overlaps_another_so
     )
 
 
+@pytest.mark.parametrize("allocate_total", [True, False])
+def test_companion_south_overlap_and_east_touch_exact_values(
+    area_backend, latitude_split, allocate_total,
+):
+    """#1952 item 2: the exact companion case from the #1767 review, pinned.
+
+    Sources A (population 1000, rate 100) and B (population 0, rate 0); targets
+    south ``box(-1, 30, 1, 37.5)`` -- overlapped only by A -- and east
+    ``box(1, 30, 2, 45)`` -- overlapped by B, only touched by A along x=1.
+
+    On every backend and in both allocate_total modes:
+    - south's rate is exactly 100 (A is its only supported source);
+    - east is [0, 0] (B contributes nothing; A only touches it), in both
+      allocate_total modes -- the touch-only sliver never leaks mass;
+    - with tobler allocate_total=True, A's whole 1000 lands on south (tobler
+      divides each source by its supported row-sum, and south is A's only
+      supported target). The shapely/duckdb backends area-weight instead, so
+      A's northern half -- which overlaps no target -- is simply not allocated.
+    """
+    source = _west_east_sources(latitude_split, east_population=0.0, east_rate=0.0)
+    south = box(-1, 30, 1, 37.5)
+    east = box(1, 30, 2, 45)
+    target = _touching_frame(["south", "east"], [south, east])
+    # Support preconditions: A overlaps south and only touches east; B overlaps east.
+    a_geom, b_geom = source.geometry.iloc[0], source.geometry.iloc[1]
+    assert south.intersection(a_geom).area > 0.0
+    assert east.intersection(a_geom).area == 0.0
+    assert east.intersection(b_geom).area > 0.0
+
+    result = area_backend.interpolate_areal(
+        source, target, extensive_variables=["population"],
+        intensive_variables=["rate"], allocate_total=allocate_total,
+    )
+    by_name = result.data.set_index("name")
+
+    # south: A is its only supported source, so the intensive rate is exactly 100.
+    assert by_name.loc["south", "rate"] == pytest.approx(100.0, rel=_rtol(result))
+    # east: B (0, 0) is its only supported source; A merely touches it -> [0, 0].
+    np.testing.assert_allclose(
+        by_name.loc["east", ["population", "rate"]].to_numpy(dtype=float),
+        [0.0, 0.0], atol=_BOUNDARY_ATOL, rtol=0,
+    )
+    assert by_name.loc["south", "population"] > 0.0
+    if allocate_total and result.backend == "tobler":
+        # tobler divides each source by its supported row-sum, so all of A's
+        # 1000 lands on south (its only supported target); nothing leaks east.
+        assert by_name.loc["south", "population"] == pytest.approx(1000.0, rel=_rtol(result))
+
+
 def _pair_oracle(source, target, allocate_total, backend):
     """Per-pair expectation: working-CRS support, Mollweide areas of the projected pieces.
 
