@@ -489,7 +489,7 @@
         "static": "class[Enum]{}"
       },
       "after": {
-        "runtime": "(*values)",
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
         "static": "class[Enum]{}"
       }
     },
@@ -501,7 +501,7 @@
         "static": "class[Enum]{}"
       },
       "after": {
-        "runtime": "(*values)",
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
         "static": "class[Enum]{}"
       }
     },
@@ -525,7 +525,7 @@
         "static": "class[Enum]{}"
       },
       "after": {
-        "runtime": "(*values)",
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
         "static": "class[Enum]{}"
       }
     },
