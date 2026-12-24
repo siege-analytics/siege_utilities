@@ -149,3 +149,39 @@ def test_plain_dataclass_name_floor_still_applies():
     result = _strip_sensitive_fields(D())
     assert result["password"] == "***REDACTED***"
     assert result["note"] == "fine"
+
+
+# ---------------------------------------------------------------------------
+# #2011 item 2: key classification must not trust a subclass at face value.
+# A bytes subclass could override decode() to hide a secret-naming key, and an
+# int subclass is not a plain numeric key -- both must fail closed.
+# ---------------------------------------------------------------------------
+
+def test_bytes_subclass_cannot_spoof_decode_to_hide_sensitive_key():
+    class SpoofBytes(bytes):
+        def decode(self, *args, **kwargs):  # noqa: D401 - adversarial override
+            return "harmless_label"
+
+    # Real bytes spell a sensitive key; the overridden decode() lies.
+    key = SpoofBytes(b"password")
+    result = _strip_sensitive_fields({key: KEYED, "note": "ok"})
+    # Classified via the base bytes.decode -> "password" -> redacted.
+    assert result[key] == "***REDACTED***"
+    assert result["note"] == "ok"
+
+
+def test_int_subclass_key_fails_closed():
+    from enum import IntEnum
+
+    class Code(IntEnum):
+        ALPHA = 1
+
+    # An int subclass is not a plain numeric key; fail closed (redacted).
+    result = _strip_sensitive_fields({Code.ALPHA: KEYED})
+    assert result[Code.ALPHA] == "***REDACTED***"
+
+
+def test_exact_numeric_and_none_keys_are_not_sensitive():
+    # Plain int/float/None keys still recurse (not redacted).
+    result = _strip_sensitive_fields({1: "a", 2.5: "b", None: "c"})
+    assert result == {1: "a", 2.5: "b", None: "c"}
