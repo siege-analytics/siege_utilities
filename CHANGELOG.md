@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The analytics Spark writers `FacebookBusinessConnector.save_as_spark` and
+  `GoogleAnalyticsConnector.save_as_spark` no longer overwrite an existing path
+  by default (#2008). They now take the same contract as the distributed Spark
+  writers (#1838/#1839): the default `mode` is `'errorifexists'`, an explicit
+  `mode` is validated before any write, and an unknown mode raises `ValueError`.
+  **Migration:** pass `mode='overwrite'` to restore the previous replace-on-write
+  behaviour; otherwise writing to an existing path now raises instead of
+  silently replacing its contents.
+
 ### Fixed
 
 - Database config hardening follow-ups (#2018). `get_spark_database_options` no
