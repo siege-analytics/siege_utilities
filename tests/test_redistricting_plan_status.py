@@ -8,6 +8,7 @@ manager queryset filtering) are skipped when Django is not installed.
 from __future__ import annotations
 
 import datetime
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -169,20 +170,6 @@ class TestAlabamaScenario:
             ),
         ]
 
-    def _simulate_for_date(self, plans, state_fips, chamber, query_date):
-        """Replicate for_date() logic in pure Python."""
-        candidates = [
-            p for p in plans
-            if p.state_fips == state_fips
-            and p.chamber == chamber
-            and p.plan_status in ACTIVE_STATUSES
-            and p.effective_from is not None
-            and p.effective_from <= query_date
-            and (p.effective_to is None or p.effective_to >= query_date)
-        ]
-        candidates.sort(key=lambda p: p.effective_from, reverse=True)
-        return candidates[0] if candidates else None
-
     def test_all_four_plans_have_valid_statuses(self, alabama_plans):
         valid = {k for k, _ in PLAN_STATUS_CHOICES}
         for p in alabama_plans:
@@ -203,15 +190,6 @@ class TestAlabamaScenario:
         assert "AL-Congress-2020-enacted" in excluded_names
         assert "AL-Congress-2020-enacted-challenged" in excluded_names
 
-    def test_for_date_2024_returns_court_plan(self, alabama_plans):
-        result = self._simulate_for_date(alabama_plans, "01", "congress", datetime.date(2024, 6, 1))
-        assert result is not None
-        assert result.plan_name == "AL-Congress-2023-court-VRA"
-
-    def test_for_date_pre_redistricting_returns_none(self, alabama_plans):
-        result = self._simulate_for_date(alabama_plans, "01", "congress", datetime.date(2021, 1, 1))
-        assert result is None
-
     def test_rejected_plan_never_has_effective_dates(self, alabama_plans):
         rejected = [p for p in alabama_plans if p.plan_status == "rejected"]
         assert len(rejected) == 1
@@ -227,3 +205,63 @@ class TestAlabamaScenario:
         superseded = [p for p in alabama_plans if p.plan_status == "superseded"]
         assert len(superseded) == 1
         assert superseded[0].effective_to is not None
+
+
+@pytest.mark.postgis
+@pytest.mark.skipif(
+    os.environ.get("SIEGE_TEST_POSTGIS") != "1",
+    reason=(
+        "Set SIEGE_TEST_POSTGIS=1 and SIEGE_TEST_DB_* for a PostGIS test "
+        "database; see docs/testing/postgis.md."
+    ),
+)
+class TestForDateAgainstTheRealManager:
+    """#1628/#1599: call RedistrictingPlanManager.for_date against the database
+    instead of a pure-Python re-implementation of its logic."""
+
+    @pytest.fixture
+    def saved_alabama_plans(self, db):
+        from siege_utilities.geo.django.models.redistricting import RedistrictingPlan
+
+        specs = [
+            ("AL-Congress-2020-enacted", "enacted", "superseded",
+             datetime.date(2022, 1, 1), datetime.date(2023, 10, 5)),
+            ("AL-Congress-2020-enacted-challenged", "enacted", "invalidated",
+             datetime.date(2022, 1, 1), datetime.date(2023, 10, 5)),
+            ("AL-Congress-2023-legislature-remedy", "proposed", "rejected", None, None),
+            ("AL-Congress-2023-court-VRA", "court_ordered", "enacted",
+             datetime.date(2023, 10, 5), None),
+        ]
+        for name, plan_type, status, eff_from, eff_to in specs:
+            RedistrictingPlan.objects.create(
+                plan_name=name, state_fips="01", chamber="congress", cycle_year=2020,
+                plan_type=plan_type, plan_status=status, num_districts=7,
+                effective_from=eff_from, effective_to=eff_to,
+            )
+
+    def test_for_date_2024_returns_the_active_court_plan(self, saved_alabama_plans):
+        from siege_utilities.geo.django.models.redistricting import RedistrictingPlan
+
+        plan = RedistrictingPlan.objects.for_date("01", "congress", datetime.date(2024, 6, 1))
+        assert plan is not None
+        assert plan.plan_name == "AL-Congress-2023-court-VRA"
+
+    def test_for_date_pre_redistricting_returns_none(self, saved_alabama_plans):
+        from siege_utilities.geo.django.models.redistricting import RedistrictingPlan
+
+        # The only plan covering 2021 is "superseded" (not an active status), so
+        # no active plan is in effect on that date.
+        assert RedistrictingPlan.objects.for_date("01", "congress", datetime.date(2021, 1, 1)) is None
+
+    def test_plan_without_effective_from_is_never_returned(self, db):
+        """#1599: a plan whose effective_from is unknown (None) cannot be placed
+        on a date, so for_date must never return it — even as the only active
+        plan for that state/chamber. This pins the effective_from date filter."""
+        from siege_utilities.geo.django.models.redistricting import RedistrictingPlan
+
+        RedistrictingPlan.objects.create(
+            plan_name="AK-no-effective-from", state_fips="02", chamber="congress",
+            cycle_year=2020, plan_type="enacted", plan_status="enacted",
+            num_districts=1, effective_from=None, effective_to=None,
+        )
+        assert RedistrictingPlan.objects.for_date("02", "congress", datetime.date(2024, 1, 1)) is None
