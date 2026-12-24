@@ -28,6 +28,13 @@ try:
     from facebook_business.adobjects.adaccount import AdAccount
     from facebook_business.adobjects.page import Page
     from facebook_business.adobjects.business import Business
+    # Bind the adobjects.user submodule so the fully-qualified reference in
+    # get_ad_accounts (facebook_business.adobjects.user.User) resolves. The SDK
+    # does not import it transitively via adaccount/page/business (those import
+    # User only inside methods), so without this get_ad_accounts raised
+    # AttributeError: module 'facebook_business.adobjects' has no attribute
+    # 'user' (#1918 item 5).
+    import facebook_business.adobjects.user  # noqa: F401
     from facebook_business.exceptions import FacebookRequestError
     FACEBOOK_BUSINESS_AVAILABLE = True
     _FB_API_ERRORS = (FacebookRequestError, KeyError, ValueError)
@@ -226,7 +233,9 @@ class FacebookBusinessConnector:
 
         A requested metric absent from the response, and a returned metric that
         was not requested, are each logged at warning level (naming the metrics)
-        rather than failing.
+        rather than failing. A value entry with no ``end_time`` has no measured
+        day and is dropped with a warning (naming the page and metric) rather
+        than collapsed into a single ``''``-keyed row.
         """
         try:
             if not metrics:
@@ -279,6 +288,18 @@ class FacebookBusinessConnector:
                 seen_metrics.add(metric)
                 for entry in insight.get('values') or []:
                     raw_end_time = entry.get('end_time', '')
+                    if not raw_end_time:
+                        # #1918 item 6: an entry with no end_time has no measured
+                        # day. Keying it by '' collapsed every such entry for the
+                        # metric into a single row, with later values silently
+                        # overwriting earlier ones. Drop it and warn instead of
+                        # fabricating a row under an empty date.
+                        log_warning(
+                            f"Facebook Page Insights for page {page_id}, metric "
+                            f"{metric!r}: dropping a value with no end_time "
+                            f"(cannot assign it a measured day)."
+                        )
+                        continue
                     try:
                         date = _page_insight_measured_day(raw_end_time)
                     except ValueError as exc:

@@ -182,3 +182,24 @@ def test_get_page_insights_rejects_insight_without_metric_name(_patch_fb, monkey
         mod.FacebookBusinessConnector(access_token="tok").get_page_insights(
             "page-1", "2026-01-01", "2026-01-01", metrics=["page_follows"],
         )
+
+
+def test_adobjects_user_submodule_imported_so_get_ad_accounts_resolves():
+    # #1918 item 5: get_ad_accounts references facebook_business.adobjects.user.User,
+    # a submodule the SDK does NOT bind transitively (adaccount/page/business
+    # import User only inside methods). Importing the connector module must bind
+    # it, or the call raises AttributeError. Verified in a clean subprocess (no
+    # network): importing ONLY our module must leave adobjects.user in sys.modules
+    # and the User attribute resolvable.
+    pytest.importorskip("facebook_business")
+    import subprocess
+    import sys
+    code = (
+        "import siege_utilities.analytics.facebook_business as m\n"
+        "import sys\n"
+        "assert 'facebook_business.adobjects.user' in sys.modules, "
+        "'connector did not import adobjects.user'\n"
+        "assert m.facebook_business.adobjects.user.User is not None\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
