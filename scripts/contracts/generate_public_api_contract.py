@@ -197,6 +197,36 @@ def static_signature(package_dir: Path, package_name: str, module: str, attr: st
                 resolved = static_signature(package_dir, package_name, source, alias.name, depth + 1)
                 if resolved is not None:
                     found.append(resolved)
+        elif isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Dict):
+            # A subpackage's dict-literal lazy registry, e.g.
+            #   _LAZY_IMPORTS = {'apply_crosswalk': '.crosswalk_processor', ...}
+            # maps a name to a module-path string (attr == the key) or to a
+            # (module, attr, ...) tuple. Follow the entry whose key is `attr`
+            # so re-exports through a nested lazy registry still resolve (#2072).
+            for key, val in zip(statement.value.keys, statement.value.values):
+                if not (isinstance(key, ast.Constant) and key.value == attr):
+                    continue
+                if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                    mod_str, target_attr = val.value, attr
+                elif (isinstance(val, (ast.Tuple, ast.List)) and val.elts
+                      and isinstance(val.elts[0], ast.Constant)
+                      and isinstance(val.elts[0].value, str)):
+                    mod_str = val.elts[0].value
+                    target_attr = (
+                        val.elts[1].value
+                        if len(val.elts) > 1 and isinstance(val.elts[1], ast.Constant)
+                        and isinstance(val.elts[1].value, str)
+                        else attr
+                    )
+                else:
+                    continue
+                level = len(mod_str) - len(mod_str.lstrip("."))
+                source = _resolve_import(current, level, mod_str.lstrip(".") or None, package_name)
+                if source is None:
+                    continue
+                resolved = static_signature(package_dir, package_name, source, target_attr, depth + 1)
+                if resolved is not None:
+                    found.append(resolved)
         elif isinstance(statement, (ast.Assign, ast.AnnAssign)):
             targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
             if not any(isinstance(t, ast.Name) and t.id == attr for t in targets) or statement.value is None:
