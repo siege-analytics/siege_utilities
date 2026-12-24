@@ -4704,7 +4704,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later), not executed. **Migration:** `verify_bivariate_classification` now
   returns `valid: False` for a reduced or unpopulated class count where 4.0.0
   returned `valid: True`; treat those results as errors. Callers that caught
-  the 4.0.0 matplotlib error on such data now get a figure (#1462).
+  the 4.0.0 matplotlib error on such data now get a figure (#1462). To render a
+  single-class grid, pass both `n_classes=1` **and** a `color_scheme` of
+  exactly one color -- the palette resolver needs `n_classes * n_classes`
+  colors, so the default nine-color scheme cannot satisfy a one-class grid:
+  `create_bivariate_choropleth(gdf, 'a', 'b', n_classes=1, color_scheme=['#3b4994'])`.
+  Note that `nunique()` is only a coarse precheck, not a guarantee of retained
+  quantile bins: a variable with two distinct values (for example `[0] * 9 +
+  [1]`) can still collapse to a single bin when three classes were requested,
+  so a renderable reduced grid is not the same as passing strict
+  `verify_bivariate_classification` (#1888).
 - `generate_pdf_report` now raises `ValueError` for a section `type` outside
   the supported set (`text`, `executive_summary`, `methodology`,
   `data_summary`, `appendix`, `insights`, `recommendations`, `title_page`,
@@ -4886,9 +4895,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and in nearest on the Pandas, DuckDB and PostGIS engines; v4.0.0 imposed no
   CRS requirement and measured in the EPSG:4326 frame that `to_geodataframe`
   returned (on Spark, the stored coordinates labelled EPSG:4326), so a v4.0.0
-  call with geographic input now raises. `SparkEngine.nearest` is unchanged
-  from v4.0.0: it measures in the stored coordinates' units with no CRS check,
-  and its new `crs` keyword raises `NotImplementedError`. Plain geometry with
+  call with geographic input now raises. `SparkEngine.nearest` keeps its
+  v4.0.0 CRS handling: it measures in the stored coordinates' units with no
+  CRS check, and its new `crs` keyword raises `NotImplementedError`. (Its
+  ranking, result columns and error behaviour did change in 5.0.0 -- see the
+  #1463 entry above.) Plain geometry with
   no CRS metadata is read in the default CRS (EPSG:4326 unless changed with
   `set_default_crs`) on the Pandas, DuckDB and PostGIS engines: WKT text,
   Shapely objects such as `load_points` output, and all-null columns.
