@@ -1155,15 +1155,18 @@ def _duckdb_table_metadata(connection, table_name):
     table = parts[-1]
     schema = parts[-2] if len(parts) > 1 else None
     database = parts[-3] if len(parts) > 2 else None
-    row = connection.execute(
+    # fetchall() fully drains the result on the shared connection; DuckDB 2.0
+    # raises ResourceInUseException if a prior execute() result is left
+    # unfinished when the connection next runs DDL/DML (#1862).
+    rows = connection.execute(
         "SELECT comment FROM duckdb_tables() "
         "WHERE lower(table_name) = lower(?) "
         "AND lower(schema_name) = lower(coalesce(?, current_schema())) "
         "AND (lower(database_name) = lower(coalesce(?, current_database())) "
         "OR (? IS NULL AND temporary)) ORDER BY temporary DESC LIMIT 1",
         [table, schema, database, database],
-    ).fetchone()
-    comment = row[0] if row else None
+    ).fetchall()
+    comment = rows[0][0] if rows else None
     if comment and _DUCKDB_CRS_COMMENT in comment:
         return comment, json.loads(comment.rsplit(_DUCKDB_CRS_COMMENT, 1)[1])
     return comment, None
@@ -1347,9 +1350,12 @@ class DuckDBConnector(_RedactionFunnel):
                             "SELECT * FROM siege_upload_df WHERE FALSE"
                         )
                         if stored is None:
+                            # fetchall() drains the result so the INSERT below
+                            # does not hit DuckDB 2.0's ResourceInUseException
+                            # (#1862).
                             has_rows = self.connection.execute(
                                 f"SELECT EXISTS (SELECT 1 FROM {table_name})"
-                            ).fetchone()[0]
+                            ).fetchall()[0][0]
                             stored = [None] if has_rows else []
                         from pyproj import CRS
 

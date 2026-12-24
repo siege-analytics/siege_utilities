@@ -1578,14 +1578,29 @@ class DuckDBEngine(DataFrameEngine):
             import re
 
             tokens = duckdb.tokenize(statement.query)
-            if len(tokens) < 2:
+            # The prepared name is the first non-comment token after the EXECUTE
+            # keyword. DuckDB 2.0 emits comment tokens that 1.x did not, so the
+            # name is no longer reliably tokens[1] -- a leading or interior
+            # comment (e.g. "EXECUTE /* before */ p") would otherwise shift it
+            # onto the comment and the regex below would match nothing (#1862).
+            comment_kind = getattr(duckdb.token_type, "comment", None)
+            position = None
+            seen_keyword = False
+            for token_position, token_kind in tokens:
+                if not seen_keyword:
+                    if token_kind == duckdb.token_type.keyword:
+                        seen_keyword = True
+                    continue
+                if token_kind != comment_kind:
+                    position = token_position
+                    break
+            if position is None:
                 raise ValueError("Cannot extract prepared statement name from EXECUTE")
-            position = tokens[1][0]
-            # The tokenizer skips leading comments and reports byte offsets.
-            # Match DuckDB's identifier bytes: ASCII letters/underscore or
-            # high-bit bytes, followed also by digits/$ (not Python's \s).
-            # DuckDB has already normalized its Unicode space separators in
-            # statement.query; other non-ASCII characters belong to the name.
+            # Token positions are byte offsets. Match DuckDB's identifier bytes:
+            # ASCII letters/underscore or high-bit bytes, followed also by
+            # digits/$ (not Python's \s); a Unicode space separator such as
+            # U+0085/U+2028 inside an unquoted name is part of the identifier,
+            # not whitespace, so the high-bit range keeps it.
             match = re.match(
                 rb'"(?:[^"]|"")*"|[A-Za-z_\x80-\xff][A-Za-z_0-9$\x80-\xff]*',
                 statement.query.encode("utf-8")[position:],
@@ -1595,10 +1610,15 @@ class DuckDBEngine(DataFrameEngine):
             identifier = match.group().decode("utf-8")
             name = identifier[1:-1].replace('""', '"') if identifier.startswith('"') else identifier
             # Session collations must not merge distinct catalog identifiers.
+            # fetchall() (not fetchone()) fully drains each probe's result on the
+            # shared connection: DuckDB 2.0 raises ResourceInUseException if a
+            # prior execute() result is left unfinished when the connection next
+            # runs sql()/execute(). A separate cursor() cannot be used -- it is a
+            # distinct session that does not see this connection's prepared
+            # statements (#1862).
             lookup = 'SELECT statement FROM duckdb_prepared_statements() WHERE name = ? COLLATE "binary"'
-            prepared = self._connection.execute(
-                lookup, [name],
-            ).fetchone()
+            matches = self._connection.execute(lookup, [name]).fetchall()
+            prepared = matches[0] if matches else None
             if prepared is None:
                 # DuckDB identifiers ignore ASCII case only. Resolve an ASCII
                 # alias to the stored spelling, then bind that exact name.
@@ -1607,7 +1627,8 @@ class DuckDBEngine(DataFrameEngine):
                 names = self._connection.execute("SELECT name FROM duckdb_prepared_statements()").fetchall()
                 for (stored_name,) in names:
                     if stored_name.translate(ascii_fold) == name.translate(ascii_fold):
-                        prepared = self._connection.execute(lookup, [stored_name]).fetchone()
+                        rows = self._connection.execute(lookup, [stored_name]).fetchall()
+                        prepared = rows[0] if rows else None
                         break
             if prepared is None:
                 # Let execute() raise the normal missing-prepared-statement error.
