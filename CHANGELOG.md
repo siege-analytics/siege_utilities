@@ -2490,7 +2490,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mount, Hadoop's local rename falls back to copying file by file, and that
   copy lands only in the hidden sibling. The destination is then replaced by
   a rename within its own directory, so a reader never sees it partly
-  published and a copy failure leaves it untouched. Object stores such as
+  published and a copy failure leaves it untouched. For a non-empty
+  destination the backup rename and the publishing rename are two separate
+  steps, so a reader can briefly see the destination absent between them: the
+  rename prevents partial content but does not guarantee continuous
+  availability. Object stores such as
   S3A, GCS and Azure Blob implement a directory rename as a copy of every
   object followed by a delete, so promotion there is not atomic and a
   failure part-way can leave partial output until recovery removes it. On
@@ -2518,7 +2522,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `<name>_backup_<uuid>`, which is kept; an empty destination directory
     is removed and replaced without a backup; and a file at the destination
     raises `NotADirectoryError` before anything is published, leaving the
-    file untouched (6.0.0 also raised there, when its rename failed). The
+    file untouched (6.0.0 also raised there, when its rename failed).
+    `'append'` does not merge into the destination: after promotion the
+    destination holds only the newly staged output, and any previous data
+    remains only in `<name>_backup_<uuid>`. The
     promoted files are verified against the staged ones (names and sizes).
     If promotion fails, the previous destination is restored, including an
     empty destination directory (on the local filesystem with its previous
@@ -2539,7 +2546,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     link. The refusing modes still treat either reading as existing.
   - After a successful publish, an error removing a staging directory that
     the call created now propagates instead of only being logged. A refusal
-    because the directory is not empty still only logs and leaves it.
+    because the directory is not empty still only logs and leaves it. Because
+    the destination is already published when this is raised, a retry with
+    `mode='error'` then fails (the destination now exists) and a retry with
+    `mode='overwrite'` makes another backup; inspect the destination before
+    retrying.
   - When Hadoop's local copy into the hidden sibling fails part-way (for
     example on an unreadable part file), the JVM's exception propagates as
     `py4j.protocol.Py4JJavaError`, which is not an `OSError`; 6.0.0 raised
