@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import replace
@@ -50,6 +52,28 @@ _MATCH_QUALITY_MAP = {
 }
 
 _GEOID_LENGTHS = {"tract": 11, "block": 15}
+
+
+def _classify_tamu_error(exc: BaseException) -> str:
+    """Return a reason prefix that tells apart the common TAMU failure modes.
+
+    An invalid API key (HTTP 401), rate limiting (HTTP 429) and a network
+    timeout otherwise all surface as the same generic "request failed", so a
+    caller cannot tell a bad key from throttling or a flaky network (#2039).
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code == 401:
+            return "TAMU authentication failed (HTTP 401); check the API key"
+        if exc.code == 429:
+            return "TAMU rate limited (HTTP 429); slow the request rate or retry later"
+        return f"TAMU HTTP error {exc.code}"
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return "TAMU request timed out"
+    if isinstance(exc, urllib.error.URLError) and isinstance(
+        getattr(exc, "reason", None), (socket.timeout, TimeoutError)
+    ):
+        return "TAMU request timed out"
+    return "TAMU request failed"
 
 
 def _checked_geoid(
@@ -221,7 +245,12 @@ class TAMUBatchGeocoder(BatchGeocoder):
             except Exception as exc:
                 # Preserve the failure message without retaining URL-bearing
                 # urllib errors, including HTTPError.url and URLError.reason.
-                error = RuntimeError(redact_url_secrets(f"TAMU request failed: {exc}"))
+                # The reason prefix distinguishes an invalid key (HTTP 401)
+                # from rate limiting (HTTP 429) and a network timeout, which
+                # otherwise all read as the same "request failed" (#2039).
+                error = RuntimeError(
+                    redact_url_secrets(f"{_classify_tamu_error(exc)}: {exc}")
+                )
                 if attempt == self._max_retries:
                     break
                 time.sleep(self._rate_limit)
