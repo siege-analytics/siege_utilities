@@ -27,6 +27,11 @@ def spark_to_pandas(dataframe: Any, limit: Optional[int] = None) -> pd.DataFrame
     """Convert a Spark DataFrame to a Pandas DataFrame, with optional limit."""
     if limit is not None:
         dataframe = dataframe.limit(int(limit))
+    # #2323 engine-bypass exemption: duck-typed .toPandas() materialisation.
+    # Routing through SparkEngine().to_pandas() would add a hard pyspark import
+    # (SparkEngine.__init__ imports pyspark) while calling the identical
+    # .toPandas() underneath — a dependency regression, no backend branch to
+    # remove. See docs/engines/INVARIANTS.md "Engine-bypass exemptions".
     return dataframe.toPandas()
 
 

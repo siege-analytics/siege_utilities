@@ -89,6 +89,32 @@ The granularity is operation-level, not backend-level. If an engine can't meet a
   - **`index_points`**: one cell ID per row. Deterministic across backends.
   - **`index_polygon`**: zero, one, or many cell IDs per row (the polygon may overlap multiple cells). Output is a new row per `(input_row, cell_id)` pair. Number of cells per input row must match across backends within a `±1` tolerance at cell boundaries (this is the H3/S2 library's edge-case difference; pin the tolerance, don't try to eliminate it).
 
+## Engine-bypass exemptions (#2323)
+
+`#2297` established the `DataFrameEngine.query()` return-type contract and the engine-agnostic `query_to_pandas()` path. `#2323` then reviewed the call sites that reach a backend *without* going through `engine.query()` — raw DB-API cursors and native Spark `.toPandas()`/`.collect()` — to either route them through the engine or consciously exempt them. The premise under review is the universal one at the top of this doc: *consumer code should not branch on backend.*
+
+A site is a **genuine consumer** (route it) only if it is backend-agnostic logic that would otherwise branch on, or hard-code, a specific backend. A site is a **legitimate exemption** (document it here, do not route) when routing through `DataFrameEngine` would be *circular* or a *regression*. Every site `#2323` listed was traced and resolved to an exemption; each rationale is below. (Sites are named by symbol, not line number, deliberately — line references rot.)
+
+**The key finding of this trace: none of the listed sites was actually a violation.** A duck-typed `.toPandas()` utility accepts *any* object exposing `.toPandas()`, which is *more* backend-agnostic than requiring a concrete `DataFrameEngine`, not less — so it already satisfies "don't branch on backend" better than routing would. Backend-internal cursors *are* the backends. `#2323` mis-identified compliant code as bypass violations; forcing an engine onto these sites would *remove* flexibility (a full engine instead of any `.toPandas()`-capable object) and *add* coupling to thin utilities — a net regression. The exemptions below are the correct end state, not a deferral.
+
+### Backend-internal cursors — the connector *is* the backend
+
+- **`geo/geocoding.py::GeocodeCache` (SQLite + `mod_spatialite`).** The cache is its own storage backend (`sqlite3.connect(db_path)` + `load_extension("mod_spatialite")`). Its reads are scalar/point lookups returning domain objects, not DataFrames: `get_geocode` → `SELECT … WHERE address_hash = ?` → `fetchone()` → `dict | None`; `get_geocodes_in_bbox` → `fetchall()` → `List[Dict]`; `stats` → `SELECT COUNT(*)`. There is **no SQLite/SpatiaLite engine** in the hierarchy (only Pandas/DuckDB/Spark/PostGIS). Routing a SpatiaLite point-lookup through `DuckDBEngine.query_to_pandas()` would be the wrong backend *and* a semantic mismatch — materialising a one-row DataFrame to read a scalar and losing the clean `None`-on-miss. The `#2196` DuckDB-2.0 `fetchone`-removal concern does **not** apply here: this is `sqlite3`, whose `fetchone` is stable.
+
+- **`geo/spatial_transformations.py::PostGISConnector` / `::DuckDBConnector` raw cursors.** These classes *are* the PostGIS and DuckDB backends; their `.cursor().fetchone()/.fetchall()` calls are the backend's own driver access. Routing a backend's own cursor through the `DataFrameEngine` abstraction — which is implemented *on top of* these very drivers — is circular.
+
+### Duck-typed `.toPandas()` materialisation utilities
+
+- **`distributed/spark_utils.py::export_pyspark_df_to_excel`**, **`::print_debug_table`**, and **`databricks/dataframe_bridge.py::spark_to_pandas`.** Each calls `.toPandas()` on a passed-in object and is **duck-typed**: it works on anything exposing `.toPandas()` and requires no `pyspark` import. (Verified: `export_pyspark_df_to_excel(FakeSparkDF())` runs with pyspark absent, and `test_1707` exercises exactly this in the pyspark-free CI legs.) Routing them through `SparkEngine().to_pandas(df)` would add a **hard `pyspark` import** — `SparkEngine.__init__` imports pyspark and raises `ImportError` when absent — while calling the identical `df.toPandas()` underneath: a dependency regression and a narrower contract for zero decoupling benefit, since there is no backend branch to remove. `tests/test_2323_bypass_exemptions.py` pins this contract, so a future attempt to route them reds that test.
+
+### Spark-API-coupled transforms
+
+- **`distributed/spark_utils.py::pivot_summary_table_for_bools` / `::pivot_summary_with_metrics`.** These build Spark aggregation/pivot logic inline — `F.sum`/`F.when`, `DataFrame.pivot()`, null-safe (`eqNullSafe`) joins — then `.collect()`. Those Spark-specific pivot and null-safe-join semantics have no engine-agnostic equivalent in `DataFrameEngine`; routing would require reimplementing them and would change behaviour. They operate only on Spark DataFrames by contract.
+
+### Rule for future call sites
+
+Before adding a raw `.fetchone()`/`.fetchall()`/`.toPandas()`/`.collect()` call, ask: *is this backend-agnostic consumer logic, or is it the backend's own internals / a duck-typed utility?* Route the former through `engine.query()`/`query_to_pandas()`/`to_pandas()`; add the latter here with its rationale. A routing layer that merely re-wraps a backend's own driver call, or that hard-couples a duck-typed helper to one backend's import, is a regression — not convergence.
+
 ## Out of scope
 
 - **Performance invariants.** Hot-path perf lives in `tests/perf/`; this doc is about correctness only.

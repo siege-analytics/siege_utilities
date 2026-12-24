@@ -789,6 +789,10 @@ def export_pyspark_df_to_excel(df, file_name='output.xlsx', sheet_name='Sheet1'
         sheet_name (str): The sheet name in the Excel file.
     """
     from siege_utilities.files.operations import atomic_write_path
+    # #2323 engine-bypass exemption: duck-typed .toPandas() materialisation
+    # (works on any .toPandas()-capable object, no pyspark import required).
+    # Routing through SparkEngine().to_pandas() would hard-couple this to a
+    # pyspark import for zero behavioural gain. See INVARIANTS.md exemptions.
     pandas_df = df.toPandas()
     # Write to a temp sibling and atomically replace, so an interrupted export
     # (crash, kill, serialization error) cannot leave a truncated .xlsx at the
@@ -820,6 +824,10 @@ def pivot_summary_table_for_bools(df, columns, spark):
     total_records_float = float(total_records)
     agg_exprs = [F.sum(F.when(F.col(col_name), 1).otherwise(0)).alias(
         col_name) for col_name in columns]
+    # #2323 engine-bypass exemption: Spark-API-coupled transform. The F.sum/
+    # F.when aggregation has no engine-agnostic equivalent; routing the
+    # .collect() through DataFrameEngine would require reimplementing Spark
+    # semantics and change behaviour. Spark-only by contract. See INVARIANTS.md.
     agg_results = df.agg(*agg_exprs).collect()[0]
     # SUM over zero rows is NULL, so an empty frame yields None here;
     # float(None) used to raise TypeError (#1591). Treat a missing count as 0.
@@ -878,6 +886,10 @@ def pivot_summary_with_metrics(df, group_col, pivot_col, spark):
     pivot_categories = [c for c in agg_df.columns if c not in group_cols +
         ['Total']]
     rows = []
+    # #2323 engine-bypass exemption: Spark-API-coupled transform. The pivot()
+    # and null-safe (eqNullSafe) join above have no engine-agnostic equivalent;
+    # routing this .collect() through DataFrameEngine would reimplement Spark
+    # semantics and change behaviour. Spark-only by contract. See INVARIANTS.md.
     for row in agg_df.collect():
         group_vals = {col: row[col] for col in group_cols}
         total_val = row['Total']
@@ -965,6 +977,9 @@ def print_debug_table(spark_df, title):
     """
     if tabulate is None:
         raise ImportError("tabulate is required for print_debug_table: pip install tabulate")
+    # #2323 engine-bypass exemption: duck-typed .toPandas() materialisation
+    # (no pyspark import required). Routing through SparkEngine().to_pandas()
+    # would hard-couple this to pyspark for zero gain. See INVARIANTS.md.
     pdf = spark_df.toPandas()
     table_str = tabulate(pdf, headers='keys', tablefmt='psql', showindex=False)
     log_info(title)
