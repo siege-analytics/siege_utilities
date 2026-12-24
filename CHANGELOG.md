@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logged at warning level, naming the metrics — previously both were silent, so
   a misspelled or retired metric name produced an all-NaN column with nothing in
   the logs. No change to the returned DataFrame's shape or values.
+- `FacebookBusinessConnector.get_ad_insights` takes an optional `time_increment`
+  (default `1` = daily, unchanged) so callers can request coarser granularity
+  (an int number of days, or `'all_days'`/`'monthly'`) (#1918). The docstring
+  now warns that `reach`, `frequency`, `cpm`, `cpc` and `ctr` are **not additive
+  across days** — summing/averaging daily rows does not give the range-level
+  figure; request a coarser `time_increment` so the API aggregates server-side.
 - `FacebookBusinessConnector` correctness follow-ups (#1918, cont.). (1)
   `get_ad_accounts` referenced `facebook_business.adobjects.user.User` while
   that submodule was never imported, so the SDK did not bind it transitively and
@@ -5491,7 +5497,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were not requested are dropped. Missing per-day values and metric/day pairs
   are NaN, not zero; a reported 0 stays 0. An insight without a metric name
   raises `ValueError`, even when it has no values. Each connector uses its own
-  API session for page, ad, business, and account calls, preventing token sharing while preserving any existing SDK default API.
+  API session for page, ad, business, and account calls, preventing token
+  sharing while preserving any existing SDK default API. Because the connector
+  builds its own `FacebookAdsApi(FacebookSession(...))` and no longer calls
+  `FacebookAdsApi.init`, it does not install itself as the SDK's process-wide
+  default API and does not enable the SDK crash reporter; and an `app_secret`
+  supplied without an `app_id` now signs requests with an appsecret proof (the
+  proof is added whenever `app_secret` is set).
   Facebook ad insights now request daily rows (`time_increment=1`) and include
   `ad_id`, `ad_name`, `date_start`, and `date_stop`, including when callers
   supply custom fields; missing ad and business metrics are NaN instead of
@@ -5505,7 +5517,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   handle `ValueError` for a response with an unnamed insight; treat NaN as "no
   value" and fill it explicitly if zero was intended; expect one row per day
   from ad insights and the added `ad_id`, `ad_name`, `date_start` and
-  `date_stop` columns (#1435).
+  `date_stop` columns; and if you built SDK objects without `api=` and relied
+  on the connector installing the default API, pass `connector.api` explicitly
+  or call `FacebookAdsApi.init(...)` yourself (#1435).
 - `CrosswalkPopulationService.populate` (and `populate_crosswalks`) now loads
   crosswalks: it calls `get_crosswalk(geography_level=...)` instead of the
   nonexistent `geography_type=` keyword, which raised `TypeError` on every

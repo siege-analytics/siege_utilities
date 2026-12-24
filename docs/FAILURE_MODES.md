@@ -85,8 +85,8 @@ depending on which provider it hits.
 |---|---|---|---|
 | `GoogleAnalyticsConnector.authenticate` | `True` | `False` | No |
 | `GoogleAnalyticsConnector.get_ga4_data` | `pd.DataFrame` | `pd.DataFrame()` (empty) | No |
-| `FacebookBusinessConnector.get_ad_accounts` | `List[Dict]` | `[]` | No |
-| `FacebookBusinessConnector.get_ad_insights` | `pd.DataFrame` | `pd.DataFrame()` (empty) | No |
+| `FacebookBusinessConnector.get_ad_accounts` | `List[Dict]` | logs and re-raises | Yes |
+| `FacebookBusinessConnector.get_ad_insights` | `pd.DataFrame` | logs and re-raises | Yes |
 | `CensusDataSource.get_geographic_boundaries` | `GeoDataFrame` | `None` | No |
 | `CensusDataSource.fetch_geographic_boundaries` | `BoundaryFetchResult.ok()` | `BoundaryFetchResult.fail()` | Only on unexpected errors |
 | `load_client_profile` (config/clients.py) | `Dict` | `None` | No |
