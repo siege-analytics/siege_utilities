@@ -352,3 +352,23 @@ def test_bar_chart_closes_its_figure_when_it_fails():
         ChartGenerator().create_bar_chart(empty, x_column='name', y_column='value',
                                           group_by='group')
     assert set(plt.get_fignums()) == before
+
+
+@pytest.mark.parametrize("kind,call", [
+    ("bar", lambda c: c.create_bar_chart({'name': ['A', 'B'], 'value': [10, 20]},
+                                         'name', 'value')),
+    ("line", lambda c: c.create_line_chart({'name': ['A', 'B'], 'value': [10, 20]},
+                                           'name', ['value'])),
+])
+def test_single_series_chart_draws_no_empty_legend(charts, kind, call):
+    """#2044 item 6: a single unlabeled series must NOT draw an (empty) legend box
+    -- the source of ``UserWarning: No artists with labels found``.
+
+    bar_engine guards every legend call on ``group_by is not None or
+    len(y_values/y_columns) > 1`` (added by #2140). This pins that behaviour so
+    the empty legend cannot silently regress; reverting the guard draws a legend
+    here and reds this test.
+    """
+    fig = call(charts)
+    ax = fig.axes[0]
+    assert ax.get_legend() is None, f"single-series {kind} chart drew an empty legend"
