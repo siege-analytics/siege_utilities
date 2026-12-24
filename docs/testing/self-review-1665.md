@@ -54,3 +54,13 @@ Governing ticket: #1665 (the #1398 epic is context only and is not a governing t
 ## Lead review
 
 The change is additive and reverts with one commit. No library behavior change. No claim in this artifact exceeds what was observed.
+
+## Addendum (#2029 item 2): release-heading reconciliation
+
+This document states the #1665 CHANGELOG entry sits under `[4.1.0]`, which was its
+placement when the process commit above was written. The release line has since
+advanced and the entry now lives under **`[7.0.0]` → `### Fixed`** (verified
+2026-12-24 against `CHANGELOG.md` on develop). The point-in-time `[4.1.0]`
+references above are kept as the record of that commit; the current section is
+`[7.0.0]`. (The #2029 issue text's "under `[Unreleased]`" was itself stale by the
+time of this fix — the entry had already been cut into a released version.)
