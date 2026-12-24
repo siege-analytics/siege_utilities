@@ -38,9 +38,9 @@ FINDINGS (flagged, not silently passed):
    a pre-existing subprocess.run without timeout in a connector test — left as a
    real advisory finding, out of this gate-hardening scope.)
 2. check_symbol_test_coverage is a REPORT, not a gate: it exits 0 even with 18
-   uncovered/undocumented symbols and is NOT invoked in ci.yml. It certifies
-   nothing; either wire it as a gate (exit non-zero over a cap) or label it a
-   report.
+   uncovered/undocumented symbols and is NOT invoked in ci.yml. Relabeled
+   honestly in its docstring here; covering the 18 + promoting it to a gate is
+   tracked in #2520 (do not hard-wire before the 18 are covered).
 3. check_social_review_fidelity was NOT invoked in ci.yml and CRASHED
    (ValueError in Path.relative_to at line 45) when an installed
    siege_utilities copy exists in site-packages. FIXED here: the path label
@@ -53,12 +53,13 @@ FINDINGS (flagged, not silently passed):
    package + frozen baselines, so it is driven as a real-tree gate, not a tmp
    fixture.)
 
-DEFERRED — need a git-diff / notebook / wheel / targeted-symbol harness (7):
-  imports (checks a curated public-symbol dependency set, not arbitrary files),
-  lazy_imports (PEP-562 registry), lint_ratchet + lint_ratchet_phase1
-  (git base/head diff), notebook_inventory + notebook_capability_coverage
-  (need a notebook fixture set), wheel_contents (needs a built wheel). Tracked
-  for the next audit tranche.
+DEFERRED to #2519 — need a git-diff / notebook / wheel / targeted-symbol
+harness, not cheaply unit-driven (7): imports (curated public-symbol
+dependency set), lazy_imports (PEP-562 registry), lint_ratchet +
+lint_ratchet_phase1 (git base/head diff + flake8 + lint_baselines),
+notebook_inventory + notebook_capability_coverage (notebook fixture set,
+CI-only tier), wheel_contents (needs a built wheel). No silent cap: 19/26
+tamper-proven or verified here, 7 explicitly tracked in #2519.
 """
 from __future__ import annotations
 
