@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 
 import pytest
+import dataclasses
 
 from siege_utilities.geo.plans import (
     PlanAuthority,
@@ -136,7 +137,7 @@ class TestPlanDistrict:
             plan_name="P", authority=PlanAuthority.LEGISLATURE,
             effective_from=_dt.date(2022, 1, 28),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(dataclasses.FrozenInstanceError, match="district_id"):
             d.district_id = "8"  # frozen=True
 
 
