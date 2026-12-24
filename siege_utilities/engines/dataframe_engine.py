@@ -2625,35 +2625,25 @@ class SparkEngine(DataFrameEngine):
             )
         if how.lower() not in ("inner", "left", "right", "outer", "full"):
             raise ValueError(f"unsupported join type {how!r}")
-        import uuid as _uuid
-        tag = _uuid.uuid4().hex[:8]
-        lv = f"_sjoin_left_{tag}"
-        rv = f"_sjoin_right_{tag}"
         st_func = f"ST_{predicate.capitalize()}"
-        # Compute the projection -- which rejects a suffix collision with a
-        # ValueError -- BEFORE registering any temp view, so a rejected join
-        # leaves nothing behind in the session catalog (#1479 B2). Every view
-        # registration happens INSIDE the cleanup scope and is tracked, so a
-        # failure at any registration or at SQL analysis drops every view
-        # registered so far (#1852 R2); the success path keeps the views for the
-        # returned lazy frame.
+        # The projection rejects a suffix/duplicate collision with a ValueError
+        # (#1479 B2) and never touches Spark. Build the result with the
+        # DataFrame API (aliased join + selectExpr) instead of named temp views:
+        # the returned lazy frame then carries no dependency on any session
+        # catalog view, so no view is registered on any path and nothing can be
+        # retained after a successful call (#1854; the failure-path cleanup of
+        # #1852 R2 is now moot -- there are no views to drop).
+        # _spatial_join_projection rejects right/outer/full (and collisions)
+        # before this point, so keep the pyspark import BELOW it -- the reject
+        # path must not require pyspark (test_spatial_join_rejects_before_
+        # registering_views runs in the no-pyspark "geo without GDAL" env).
         projection = self._spatial_join_projection(left, right, left_geom, right_geom, "l", "r", how)
-        registered: list = []
-        try:
-            left.createOrReplaceTempView(lv)
-            registered.append(lv)
-            right.createOrReplaceTempView(rv)
-            registered.append(rv)
-            sql = (
-                f"SELECT {projection} "
-                f"FROM {lv} l {how.upper()} JOIN {rv} r "
-                f"ON {st_func}(ST_GeomFromText(l.{left_geom}), ST_GeomFromText(r.{right_geom}))"
-            )
-            return self._session.sql(sql)
-        except Exception:
-            for view in registered:
-                self._session.catalog.dropTempView(view)
-            raise
+        from pyspark.sql.functions import expr
+        join_condition = expr(
+            f"{st_func}(ST_GeomFromText(l.{left_geom}), ST_GeomFromText(r.{right_geom}))"
+        )
+        joined = left.alias("l").join(right.alias("r"), join_condition, how.lower())
+        return joined.selectExpr(*projection)
 
     def _spatial_join_projection(
         self,
@@ -2664,10 +2654,12 @@ class SparkEngine(DataFrameEngine):
         left_alias: str,
         right_alias: str,
         how: str,
-    ) -> str:
+    ) -> list[str]:
         """Keep the left geometry and apply the invariant's attribute suffixes.
 
-        Only ``inner`` and ``left`` joins are supported: the projection keeps the
+        Returns one ``alias.`column` AS `name``` expression per output column,
+        ready for ``DataFrame.selectExpr(*...)`` on the aliased join. Only
+        ``inner`` and ``left`` joins are supported: the projection keeps the
         left geometry only, so a right or outer join would return right-only
         rows with a null geometry and lose the right geometry entirely.
         """
@@ -2697,7 +2689,7 @@ class SparkEngine(DataFrameEngine):
         def quote(name):
             return "`" + name.replace("`", "``") + "`"
 
-        return ", ".join(f"{alias}.{quote(column)} AS {quote(name)}" for alias, column, name in output)
+        return [f"{alias}.{quote(column)} AS {quote(name)}" for alias, column, name in output]
 
     def buffer(self, df, distance, geometry_col="geometry", *, crs=None):
         self._ensure_sedona()
@@ -2971,32 +2963,21 @@ class SparkEngine(DataFrameEngine):
         validate_identifier_in(polygon_geom, polygons.columns, label="polygon geometry column")
         if how.lower() not in ("inner", "left", "right", "outer", "full"):
             raise ValueError(f"unsupported join type {how!r}")
-        import uuid as _uuid
-        tag = _uuid.uuid4().hex[:8]
-        pv = f"_assign_pts_{tag}"
-        poly_v = f"_assign_poly_{tag}"
-        # Reject a suffix collision before registering any temp view (#1479 B2).
-        # Every view registration happens INSIDE the cleanup scope and is tracked,
-        # so a failure at any registration or at SQL analysis drops every view
-        # registered so far (#1852 R2); the success path keeps the views for the
-        # returned lazy frame.
+        from pyspark.sql.functions import expr
+        # The projection rejects a suffix/duplicate collision (#1479 B2) with no
+        # Spark action. Build the result with the DataFrame API (aliased join +
+        # broadcast hint + selectExpr) instead of named temp views, so the
+        # returned lazy frame depends on no session catalog view and nothing is
+        # retained after a successful call (#1854).
         projection = self._spatial_join_projection(points, polygons, point_geom, polygon_geom, "p", "poly", how)
-        registered: list = []
-        try:
-            points.createOrReplaceTempView(pv)
-            registered.append(pv)
-            broadcast(polygons).createOrReplaceTempView(poly_v)
-            registered.append(poly_v)
-            return self._session.sql(
-                f"SELECT {projection} "
-                f"FROM {pv} p {how.upper()} JOIN {poly_v} poly "
-                f"ON ST_Contains(ST_GeomFromText(poly.{polygon_geom}), "
-                f"ST_GeomFromText(p.{point_geom}))"
-            )
-        except Exception:
-            for view in registered:
-                self._session.catalog.dropTempView(view)
-            raise
+        join_condition = expr(
+            f"ST_Contains(ST_GeomFromText(poly.{polygon_geom}), "
+            f"ST_GeomFromText(p.{point_geom}))"
+        )
+        joined = points.alias("p").join(
+            broadcast(polygons).alias("poly"), join_condition, how.lower()
+        )
+        return joined.selectExpr(*projection)
 
     def multi_assign(self, points, boundary_layers, *, point_geom="geometry"):
         """Assign all layers lazily without collecting a Spark frame."""

@@ -76,7 +76,9 @@ def test_projection_still_builds_inner_and_left_joins(how: str) -> None:
 
     projection = _engine()._spatial_join_projection(left, right, "geometry", "geometry", "l", "r", how)
 
-    assert projection == "l.`pid` AS `pid`, l.`geometry` AS `geometry`, r.`tid` AS `tid`"
+    # One selectExpr expression per output column (#1854: the join is built with
+    # DataFrame.selectExpr, not a single SQL SELECT string).
+    assert projection == ["l.`pid` AS `pid`", "l.`geometry` AS `geometry`", "r.`tid` AS `tid`"]
 
 
 @pytest.mark.parametrize("how", ["right", "outer", "full"])
