@@ -332,7 +332,17 @@ def build_contract(package_name: str, distribution: Optional[str] = None) -> Dic
                 entry["missing_dependencies"] = sorted(getattr(obj, "__siege_missing_dependencies__", ()) or ())
 
         if name in registry:
-            module_path, attr_name = registry[name][0], registry[name][1]
+            # Two lazy-registry schemas are in use: the top-level package maps a
+            # name to a ``(module_path, attr, ...)`` tuple, while subpackages
+            # such as ``siege_utilities.geo`` map a name straight to a module
+            # path string (the attribute is the name itself). Handle both so a
+            # subpackage's lazy names still get a static signature instead of
+            # falling through as unverified (#2072).
+            spec = registry[name]
+            if isinstance(spec, str):
+                module_path, attr_name = spec, name
+            else:
+                module_path, attr_name = spec[0], spec[1]
             relative = _relative_module(module_path, package_name)
             entry["lazy"] = True
             entry["static_source"] = f"{module_path}:{attr_name}"
