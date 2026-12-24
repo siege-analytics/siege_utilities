@@ -23,7 +23,7 @@ import pytest
 pytest.importorskip("reportlab")
 pd = pytest.importorskip("pandas")
 np = pytest.importorskip("numpy")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 
 from siege_utilities.reporting._facade_content import _chart_images
 from siege_utilities.reporting.analytics_reports import AnalyticsReportGenerator
