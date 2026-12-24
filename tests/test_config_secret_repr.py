@@ -1,6 +1,7 @@
 """Secret representation, validation and consumer regressions for #1552."""
 
 from dataclasses import asdict
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -113,19 +114,33 @@ def test_parent_aggregator_repr(render):
     assert OAUTH["client_secret"] not in render(person)
 
 
-@pytest.mark.parametrize("field,child", [
-    # The stored password is valid (#1490); the invalid host triggers the error.
-    ("database_connections", dict(DB, password="Short7!", host="bad host!")),
-    ("credentials", dict(CREDENTIAL, password="Short7!")),
-    ("oauth_integrations", dict(OAUTH, client_secret="Short7!")),
+@pytest.mark.parametrize("field,child,check_error_renderings", [
+    # A nested connection with an invalid port (a server requirement): the
+    # rejection carries the connection's own value, which includes the stored
+    # password, so this genuinely guards against a nested password leak. Unlike
+    # the previous host="bad host!" case — whose error input was only the host
+    # string — DatabaseConnection must keep the password out of every rendering
+    # (#1911), so the structured renderings are asserted too.
+    ("database_connections", dict(DB, password="Short7!", port=0), True),
+    # Credential/OAuth secret-field rejections are only asserted for str()/repr()
+    # here; their structured-rendering hardening is tracked under #1552.
+    ("credentials", dict(CREDENTIAL, password="Short7!"), False),
+    ("oauth_integrations", dict(OAUTH, client_secret="Short7!"), False),
 ])
-def test_aggregator_person_yaml_validation_hides_nested_secrets(field, child):
+def test_aggregator_person_yaml_validation_hides_nested_secrets(field, child, check_error_renderings):
     document = yaml.safe_dump(dict(PERSON, **{field: [child]}))
     with pytest.raises(ValidationError) as caught:
         Person.from_yaml(document)
-    assert field in str(caught.value)
-    assert "Short7!" not in str(caught.value)
-    assert "Short7!" not in repr(caught.value)
+    error = caught.value
+    assert field in str(error)
+    assert "Short7!" not in str(error)
+    assert "Short7!" not in repr(error)
+    if check_error_renderings:
+        # .errors() and .json() expose each error's `input`; a model-level
+        # DatabaseConnection check would echo the whole connection mapping
+        # (with the password) there, even though str()/repr() hide it.
+        assert "Short7!" not in json.dumps(error.errors(), default=str)
+        assert "Short7!" not in error.json()
 
 
 @pytest.mark.parametrize("missing_field", [False, True])
@@ -137,18 +152,28 @@ def test_aggregator_client_profile_validation_hides_nested_secrets(missing_field
                              accent_color="#222222", text_color="#333333",
                              background_color="#FFFFFF", primary_font="Arial",
                              secondary_font="Arial"),
-        # The stored password is valid (#1490); the invalid host triggers the error.
-        database_connections=[dict(DB, password="Short7!", host="bad host!")],
+        # A nested connection with an invalid port (a server requirement); the
+        # rejection carries the connection's own value, including the stored
+        # password (#1490 stores it as given).
+        database_connections=[dict(DB, password="Short7!", port=0)],
     )
     if missing_field:
         del payload["client_name"]
-        payload["database_connections"][0].update(password=PASSWORD, host=DB["host"])
+        payload["database_connections"][0].update(password=PASSWORD, port=DB["port"])
     sentinel = PASSWORD if missing_field else "Short7!"
     with pytest.raises(ValidationError) as caught:
         ClientProfile(**payload)
-    assert ("client_name" if missing_field else "database_connections.0.host") in str(caught.value)
-    assert sentinel not in str(caught.value)
-    assert sentinel not in repr(caught.value)
+    error = caught.value
+    assert ("client_name" if missing_field else "database_connections.0.port") in str(error)
+    assert sentinel not in str(error)
+    assert sentinel not in repr(error)
+    if not missing_field:
+        # The nested DatabaseConnection rejection must keep the password out of
+        # the structured renderings, not only str()/repr() (#1911). (The
+        # missing-field case raises a ClientProfile-level required error whose
+        # input is the whole payload; that broader exposure is out of scope.)
+        assert sentinel not in json.dumps(error.errors(), default=str)
+        assert sentinel not in error.json()
 
 
 @pytest.mark.parametrize("model,kwargs", [

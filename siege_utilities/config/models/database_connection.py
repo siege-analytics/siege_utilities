@@ -6,12 +6,16 @@ from typing import Self
 from urllib.parse import quote_plus
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator, model_validator,
+    BaseModel, ConfigDict, Field, SecretStr, ValidationError, ValidationInfo,
+    field_validator, model_validator,
 )
 
 __all__ = ["DatabaseConnection"]
 
 _UNSET = object()
+# Connection types that require server settings (host, port, credentials). The
+# other types (sqlite, duckdb) are file connections with no server identity.
+_SERVER_TYPES = ('postgresql', 'mysql')
 
 
 class DatabaseConnection(BaseModel):
@@ -77,11 +81,28 @@ class DatabaseConnection(BaseModel):
         description="Maximum number of connections"
     )
 
+    # Server requirements are enforced as per-field validators so a rejection
+    # reports against the offending field, and its error input is only that
+    # field's value. A model-level validator captures the whole input mapping
+    # (including the stored password) in ValidationError.errors()/.json(), even
+    # with hide_input_in_errors — so field-level checks keep the password out of
+    # error output (#1911). Each reads the already-validated connection_type
+    # from ValidationInfo.data; the thin model validator below re-checks the
+    # same requirements after assignment, where single-field validators do not
+    # re-run (for example reassigning connection_type).
+
     @field_validator('host')
     @classmethod
-    def validate_host(cls, v: str) -> str:
-        """Allow empty file hosts, hostnames, and bare or bracketed IPv6."""
-        if not v or v.lower() in ('localhost', '127.0.0.1', '::1'):
+    def validate_host(cls, v: str, info: ValidationInfo) -> str:
+        """Allow empty file hosts, hostnames, and bare or bracketed IPv6.
+
+        A server connection must name a non-empty host.
+        """
+        if not v:
+            if info.data.get('connection_type') in _SERVER_TYPES:
+                raise ValueError('Server host must not be empty')
+            return v
+        if v.lower() in ('localhost', '127.0.0.1', '::1'):
             return v.lower()
         if ':' in v or '[' in v or ']' in v:
             address = v[1:-1] if v.startswith('[') and v.endswith(']') else v
@@ -96,10 +117,58 @@ class DatabaseConnection(BaseModel):
             )
         return v
 
+    @field_validator('port')
+    @classmethod
+    def validate_port(cls, v: int, info: ValidationInfo) -> int:
+        """A server connection requires a port of at least 1."""
+        if info.data.get('connection_type') in _SERVER_TYPES and v < 1:
+            raise ValueError('Server port must be greater than or equal to 1')
+        return v
+
+    @field_validator('username')
+    @classmethod
+    def validate_username(cls, v: str, info: ValidationInfo) -> str:
+        """A server connection requires a non-empty username."""
+        if info.data.get('connection_type') in _SERVER_TYPES and not v:
+            raise ValueError('String should have at least 1 character for server username')
+        return v
+
+    @field_validator('password')
+    @classmethod
+    def validate_password(cls, v: SecretStr, info: ValidationInfo) -> SecretStr:
+        """A server connection requires a non-empty stored password.
+
+        There is no strength policy (#1490); only emptiness is rejected.
+        """
+        if info.data.get('connection_type') in _SERVER_TYPES and not v.get_secret_value():
+            raise ValueError('Server password must not be empty')
+        return v
+
+    @field_validator('database')
+    @classmethod
+    def validate_database(cls, v: str, info: ValidationInfo) -> str:
+        """A server database name is bounded and well-formed."""
+        if info.data.get('connection_type') in _SERVER_TYPES:
+            if len(v) > 50:
+                raise ValueError('Server database name must have at most 50 characters')
+            if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]*', v):
+                raise ValueError(
+                    'Database name must start with a letter and contain only '
+                    'alphanumeric characters, underscores, and hyphens'
+                )
+        return v
+
     @model_validator(mode='after')
     def validate_connection_requirements(self) -> Self:
-        """Require server settings without imposing a stored-password policy."""
-        if self.connection_type in ('sqlite', 'duckdb'):
+        """Re-check server requirements after construction and assignment.
+
+        The per-field validators above enforce these on construction (a failed
+        field short-circuits before this runs, so the whole-input error never
+        reaches error output). This re-check catches assignment paths — such as
+        reassigning ``connection_type`` — where single-field validators keyed on
+        ``connection_type`` do not re-run. It imposes no stored-password policy.
+        """
+        if self.connection_type not in _SERVER_TYPES:
             return self
 
         if not self.host:

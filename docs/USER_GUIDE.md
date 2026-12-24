@@ -153,7 +153,7 @@ db_conn = DatabaseConnection(
     port=5432,
     database="production",
     username="admin",
-    password="SecurePassword123",  # Must meet strength requirements
+    password="SecurePassword123",  # Stored as given; no strength policy (#1490)
     ssl_enabled=True,
     connection_timeout=30,
     max_connections=20
@@ -269,19 +269,20 @@ try:
 except ValueError as e:
     print(f"Validation error: {e}")
 
-# Test password strength validation
+# Stored passwords load as given — there is no strength policy (#1490).
+# Validation still rejects a malformed database name.
 try:
     db_conn = DatabaseConnection(
         name="test",
         connection_type="postgresql",
         host="localhost",
         port=5432,
-        database="test",
+        database="1warehouse",  # Must start with a letter
         username="user",
-        password="weak"  # Too weak
+        password="weak"  # Accepted as-is; stored wrapped in SecretStr
     )
 except ValueError as e:
-    print(f"Password validation: {e}")
+    print(f"Database name validation: {e}")
 
 # Test color format validation
 try:
@@ -385,11 +386,9 @@ with HydraConfigManager() as manager:
 The system provides detailed error messages for validation failures:
 
 ```
-ValidationError: 3 validation errors for UserProfile
+ValidationError: 1 validation error for UserProfile
 email
   String should match pattern '^[^@]+@[^@]+\.[^@]+$' [type=string_pattern_mismatch, input_value='invalid-email', input_type=str]
-password
-  String should have at least 8 characters [type=string_too_short, input_value='123', input_type=str]
 ```
 
 ## 📚 Additional Resources
