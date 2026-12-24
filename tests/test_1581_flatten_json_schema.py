@@ -77,6 +77,38 @@ def test_all_corrupt_values_raise(real_spark_session):
         _flatten(df)
 
 
+def test_nested_object_union_keeps_keys_from_every_row(real_spark_session):
+    # #2187 NIT-2: a nested object whose keys differ per row must union — the
+    # struct keeps every key seen anywhere, null where a row lacks it. #1581's
+    # suite only pinned flat cases, so a future regression in the nested-object
+    # union would go uncaught.
+    df = real_spark_session.createDataFrame(
+        [(1, '{"n": {"x": 1}}'), (2, '{"n": {"y": 2}}')], ["id", "j"],
+    )
+
+    result = _flatten(df)
+
+    assert sorted(result.columns) == ["id", "json_column_n"]
+    rows = {r["id"]: r["json_column_n"] for r in result.orderBy("id").collect()}
+    assert (rows[1]["x"], rows[1]["y"]) == (1, None)
+    assert (rows[2]["x"], rows[2]["y"]) == (None, 2)
+
+
+def test_array_of_objects_union_keeps_keys_from_every_row(real_spark_session):
+    # #2187 NIT-2: when an array of objects is exploded, the element struct must
+    # union keys across rows (verified live on pyspark), not only within one row.
+    df = real_spark_session.createDataFrame(
+        [(1, '{"items": [{"a": 1}]}'), (2, '{"items": [{"b": 2}]}')], ["id", "j"],
+    )
+
+    result = _flatten(df, explode_arrays=True)
+
+    assert "json_column_items" in result.columns
+    rows = {r["id"]: r["json_column_items"] for r in result.orderBy("id").collect()}
+    assert (rows[1]["a"], rows[1]["b"]) == (1, None)
+    assert (rows[2]["a"], rows[2]["b"]) == (None, 2)
+
+
 def test_no_global_temp_view_is_created_or_replaced(real_spark_session):
     caller = real_spark_session.createDataFrame([("mine",)], ["owner"])
     caller.createOrReplaceTempView("json_data_view")
