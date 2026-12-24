@@ -41,17 +41,18 @@ FINDINGS (flagged, not silently passed):
    uncovered/undocumented symbols and is NOT invoked in ci.yml. Relabeled
    honestly in its docstring here; covering the 18 + promoting it to a gate is
    tracked in #2520 (do not hard-wire before the 18 are covered).
-3. check_social_review_fidelity was NOT invoked in ci.yml and CRASHED
-   (ValueError in Path.relative_to at line 45) when an installed
-   siege_utilities copy exists in site-packages. FIXED here: the path label
-   falls back to the dotted module name when __file__ is outside ROOT; it now
-   runs clean on develop and is WIRED ADVISORY (continue-on-error, 3.11) in the
-   test job for first observation (promote to required in a follow-up per the
-   never-hard-fail-wire-a-new-gate lesson). Manually tamper-verified
-   fail-capable: changing the "unavailable" sentinel in social_media_reports.py
-   turns it RED (AssertionError), reverting -> GREEN. (It imports the real
-   package + frozen baselines, so it is driven as a real-tree gate, not a tmp
-   fixture.)
+3. check_social_review_fidelity CRASHED (ValueError in Path.relative_to at
+   line 45) when an installed siege_utilities copy exists in site-packages
+   (standalone-run edge). FIXED here (dotted-name path fallback when __file__
+   is outside ROOT) -- a defensive robustness fix. NOT wired into ci.yml: its
+   audit() behaviour is ALREADY enforced in CI by
+   tests/test_1812_fidelity_oracle.py::test_unmutated_audit_is_green (loads the
+   script by path and runs the real audit against the current modules), so it
+   is correctly local-only per #1986 and tests/test_1986_ci_audit.py enforces
+   that. (Earlier "certifies nothing" was wrong -- the pytest oracle enforces
+   it; wiring the script too would be a redundant, meta-gate-forbidden step.)
+   Fail-capability confirmed: mutating the social_media_reports "unavailable"
+   sentinel turns the audit RED, reverting -> GREEN.
 
 DEFERRED to #2519 — need a git-diff / notebook / wheel / targeted-symbol
 harness, not cheaply unit-driven (7): imports (curated public-symbol
@@ -271,10 +272,12 @@ def test_unbounded_io_still_flags_communicate_in_other_except(tmp_path):
     assert list(_ubio.scan_file(bad)), "communicate in a non-TimeoutExpired handler must still flag"
 
 
-def test_unbounded_io_real_tree_clean_excluding_tests():
-    # After the finding #3 fix, the `.` --exclude-tests leg is clean.
+def test_unbounded_io_real_tree_clean_source_root():
+    # After the finding #3 fix, the source tree is clean. Scan siege_utilities/
+    # (the published library) rather than `.` -- scanning the repo root would
+    # also rglob .venv/build and blow the timeout on CI.
     proc = subprocess.run(
-        [sys.executable, "-I", str(SCRIPTS / "check_unbounded_io.py"), ".", "--exclude-tests"],
-        cwd=str(ROOT), capture_output=True, text=True, timeout=120,
+        [sys.executable, "-I", str(SCRIPTS / "check_unbounded_io.py"), "siege_utilities", "--exclude-tests"],
+        cwd=str(ROOT), capture_output=True, text=True, timeout=300,
     )
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
