@@ -59,6 +59,13 @@ class TemporalDataStore:
             raise ValueError(
                 f"Unsupported format {format!r}; choose from {self.SUPPORTED_FORMATS}"
             )
+        if format == "parquet":
+            # Fail fast with a named error if the parquet backend has no engine
+            # (the [geo] extra installs none), rather than deep in a later
+            # read/write. Store I/O must not silently lose data (#2006).
+            from .._parquet_engine import ensure_parquet_engine
+
+            ensure_parquet_engine()
         self.format = format
 
     # ------------------------------------------------------------------

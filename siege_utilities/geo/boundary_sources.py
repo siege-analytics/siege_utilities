@@ -294,6 +294,11 @@ def stage_census_boundaries(
         # Durable local staging at the path load_census_boundaries reads.
         from siege_utilities.files.operations import atomic_write_path
 
+        from ._parquet_engine import ensure_parquet_engine
+
+        # Staging persists data; a missing parquet engine must fail loudly with
+        # a named error, not deep inside to_parquet (#2006).
+        ensure_parquet_engine()
         local_path = Path(target)
         if overwrite:
             with atomic_write_path(local_path) as temporary:
@@ -317,6 +322,9 @@ def stage_census_boundaries(
                     ) from exc
         output_path = str(local_path)
     else:
+        from ._parquet_engine import ensure_parquet_engine
+
+        ensure_parquet_engine()  # named error on a missing engine (#2006)
         local_dir = Path(tempfile.mkdtemp(prefix="siege_boundaries_"))
         local_path = local_dir / "data.parquet"
         try:

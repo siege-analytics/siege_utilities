@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 
 import pandas as pd
+
+from .._parquet_engine import parquet_engine_available, read_cache_or_miss
 import requests
 
 from ...config._home import _home_directory
@@ -564,7 +566,12 @@ class PLFileDownloader:
 
         if self._is_cache_valid(cache_file):
             log.debug(f"Loading geo file from cache: {cache_file.name}")
-            return pd.read_parquet(cache_file)
+            cached = read_cache_or_miss(
+                pd.read_parquet, cache_file,
+                what=f"geo cache {cache_file.name}",
+            )
+            if cached is not None:
+                return cached
 
         owned = archive is None
         if owned:
@@ -575,9 +582,15 @@ class PLFileDownloader:
             if owned:
                 archive.cleanup()
 
-        # Cache
-        with atomic_write_path(cache_file) as tmp:
-            df.to_parquet(tmp, index=False)
+        # Cache (skip persisting if no parquet engine is installed, #2006)
+        if parquet_engine_available():
+            with atomic_write_path(cache_file) as tmp:
+                df.to_parquet(tmp, index=False)
+        else:
+            log.warning(
+                "no parquet engine installed; skipping geo cache write for %s "
+                "(install pyarrow or fastparquet to persist)", cache_file.name,
+            )
         return df
 
     def _get_data_files(
@@ -620,13 +633,23 @@ class PLFileDownloader:
         for file_type in file_types:
             cache_file = self.cache_dir / f"data_v{_PL_CACHE_SCHEMA_VERSION}_{file_type}_{state_abbr}_{year}.parquet"
 
+            df = None
             if self._is_cache_valid(cache_file):
                 log.debug(f"Loading {file_type} from cache")
-                df = pd.read_parquet(cache_file)
-            else:
+                df = read_cache_or_miss(
+                    pd.read_parquet, cache_file,
+                    what=f"{file_type} cache {cache_file.name}",
+                )
+            if df is None:
                 df = self._parse_data_archive(archive.path(), year, file_type, archive.url)
-                with atomic_write_path(cache_file) as tmp:
-                    df.to_parquet(tmp, index=False)
+                if parquet_engine_available():
+                    with atomic_write_path(cache_file) as tmp:
+                        df.to_parquet(tmp, index=False)
+                else:
+                    log.warning(
+                        "no parquet engine installed; skipping %s cache write "
+                        "for %s", file_type, cache_file.name,
+                    )
 
             # Geographic metadata comes from the geo header. Repeated segment
             # linking fields otherwise collide when all three files are merged.
