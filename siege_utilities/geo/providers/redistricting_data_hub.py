@@ -1114,6 +1114,38 @@ class RDHClient:
 _EQUAL_AREA_CRS = "ESRI:54009"
 
 
+def _antimeridian_safe_centre(geographic_geom):
+    """Return the (lon, lat) centroid of a lon/lat geometry, robust to the
+    antimeridian.
+
+    A planar centroid of a ring in EPSG:4326 lands near longitude 0 when the
+    shape straddles +/-180 (e.g. parts at 179 and -179 average to ~0), which
+    would place the local AEQD projection on the opposite side of the globe and
+    corrupt every shape-based compactness metric (#1954). A geometry spanning
+    more than 180 degrees of longitude can only do so by crossing the
+    antimeridian (no real district covers over half the globe), so in that case
+    unwrap negative longitudes by +360 before taking the centroid, then
+    normalise the result back to [-180, 180]. Ordinary districts keep the plain
+    centroid, so their centre -- and their scores -- are unchanged.
+    """
+    import numpy as np
+    from shapely.ops import transform
+
+    minx, _, maxx, _ = geographic_geom.bounds
+    if maxx - minx <= 180.0:
+        centre = geographic_geom.centroid
+        return centre.x, centre.y
+
+    def _unwrap(x, y, z=None):
+        x = np.asarray(x, dtype=float)
+        x = np.where(x < 0.0, x + 360.0, x)
+        return (x, y) if z is None else (x, y, z)
+
+    centre = transform(_unwrap, geographic_geom).centroid
+    lon = ((centre.x + 180.0) % 360.0) - 180.0
+    return lon, centre.y
+
+
 def _reproject_geometry(geom, source_crs, target_crs=None):
     """Project to a centroid-centred local AEQD unless a target CRS is given.
 
@@ -1142,9 +1174,10 @@ def _reproject_geometry(geom, source_crs, target_crs=None):
             # Geographic, geocentric and any other non-projected source: the
             # source XY is not a plane (geocentric XY drops the Z axis, which
             # carries the latitude), so convert the whole ring to
-            # longitude/latitude and take its centroid there.
-            centre = transform(to_geographic.transform, geom).centroid
-            lon, lat = centre.x, centre.y
+            # longitude/latitude and take an antimeridian-safe centroid there --
+            # a wrapped planar centroid would sit near longitude 0 for a
+            # district straddling +/-180 and project it on the wrong side (#1954).
+            lon, lat = _antimeridian_safe_centre(transform(to_geographic.transform, geom))
         target_crs = (
             f"+proj=aeqd +lat_0={lat} +lon_0={lon} "
             "+datum=WGS84 +units=m"
