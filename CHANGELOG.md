@@ -2500,11 +2500,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     do a destination that is, or contains, the staging directory, or that
     lies inside this call's staging child. Paths are compared fully
     qualified. A destination inside the staging directory, beside the
-    child, is allowed. The overlap check compares path spellings and does
-    not resolve symbolic links. On a local filesystem, a staging directory
-    reached through a link into the destination is not detected: the write
-    succeeds and the staging directory's contents move into the backup with
-    the rest of the previous data.
+    child, is allowed. The overlap check compares path spellings; on the
+    local filesystem it additionally resolves directory symlinks and
+    rechecks containment, so a staging directory reached through a link into
+    the destination is rejected before anything is moved (#2082). On other
+    filesystems only the spellings are compared.
   - Replacing a destination with `mode='overwrite'` or `'append'` keeps
     6.0.0's rules: a non-empty destination is renamed to
     `<name>_backup_<uuid>`, which is kept; an empty destination directory
