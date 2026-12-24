@@ -1,0 +1,286 @@
+"""#1795: the full Connecticut 2020->2022 planning-region crosswalk.
+
+Connecticut replaced its eight legacy counties with nine planning regions as
+county-equivalents for the 2022+ vintage. These tests exercise the authoritative
+transition (derived from real Census Bureau files; see
+``siege_utilities/geo/crosswalk/data/ct_planning_region_2022/`` and its
+PROVENANCE.md) through both integration points -- ``place_history`` and
+``longitudinal_data._normalize_boundaries_multi_year`` -- covering 1:1 renames,
+forward/reverse lineage, composition with a decennial transition, the gated
+many-to-many county apportionment, allocation conservation, and unsupported
+coverage.
+
+All GEOIDs here are real Connecticut identifiers taken from the vendored tables.
+"""
+
+import csv
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import siege_utilities.geo.crosswalk.ct_planning_region as ct
+from siege_utilities.geo.crosswalk.ct_planning_region import (
+    CTCrosswalkUnavailable,
+    ct_map_geoid,
+    recode_geoid_values,
+)
+from siege_utilities.geo.place_history import DictCrosswalkProvider, place_history
+from siege_utilities.geo.timeseries.longitudinal_data import (
+    _normalize_boundaries_multi_year,
+)
+
+DATA_DIR = (
+    Path(ct.__file__).resolve().parent / "data" / "ct_planning_region_2022"
+)
+
+CT_CROSSWALK_ERROR = r"Connecticut.*2020->2022 crosswalk"
+
+# Real 1:1 RENAMED land GEOIDs (old <-> new), from the vendored tables.
+TRACT_FWD = ("09001010101", "09190010101")        # Fairfield -> Western CT
+TRACT_MERGED_COUNTY = ("09007541100", "09130541100")  # Middlesex -> Lower CT River
+COUSUB_FWD = ("0900108070", "0912008070")          # Bridgeport town
+BG_FWD = ("090010101011", "091900101011")          # tract 09001010101 + BG 1
+BLOCK_FWD = ("090010101011000", "091900101011000")  # + block 000
+WATER_TRACT = "09001990000"                         # all-water, unsupported
+
+
+# ---------------------------------------------------------------------------
+# Vendored data integrity (authoritative, policy-agnostic)
+# ---------------------------------------------------------------------------
+
+
+def _rows(name):
+    with (DATA_DIR / name).open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_county_area_weights_conserve_forward_and_reverse():
+    """Allocation conservation: county->region shares sum to 1.0 each way."""
+    fwd, rev = {}, {}
+    for r in _rows("county.csv"):
+        fwd[r["source_geoid"]] = fwd.get(r["source_geoid"], 0.0) + float(r["area_weight"])
+        rev[r["target_geoid"]] = rev.get(r["target_geoid"], 0.0) + float(r["area_reverse_weight"])
+    assert fwd and rev
+    for county, total in fwd.items():
+        assert total == pytest.approx(1.0), f"forward {county} sums to {total}"
+    for region, total in rev.items():
+        assert total == pytest.approx(1.0), f"reverse {region} sums to {total}"
+
+
+def test_tract_rows_preserve_suffix_and_recode_prefix():
+    rows = _rows("tract.csv")
+    assert rows
+    for r in rows:
+        assert r["relationship"] == "RENAMED"
+        assert r["source_geoid"][5:] == r["target_geoid"][5:]  # suffix preserved
+        assert r["source_geoid"][:5] != r["target_geoid"][:5]  # prefix recoded
+        assert r["source_geoid"][:5] in _OLD_COUNTIES
+        assert r["target_geoid"][:5] in _NEW_REGIONS
+
+
+def test_cousub_rows_are_one_to_one_renames():
+    rows = _rows("cousub.csv")
+    assert rows
+    sources = {r["source_geoid"] for r in rows}
+    targets = {r["target_geoid"] for r in rows}
+    assert len(sources) == len(rows)  # unique sources
+    assert len(targets) == len(rows)  # unique targets (bijection)
+    for r in rows:
+        assert r["source_geoid"][5:] == r["target_geoid"][5:]
+
+
+def test_water_tracts_recorded_unsupported():
+    rows = _rows("unsupported_tract.csv")
+    assert rows
+    assert all(r["source_geoid"][5:] in ("990000", "990100") for r in rows)
+
+
+_OLD_COUNTIES = {"09001", "09003", "09005", "09007", "09009", "09011", "09013", "09015"}
+_NEW_REGIONS = {"09110", "09120", "09130", "09140", "09150", "09160", "09170", "09180", "09190"}
+
+
+# ---------------------------------------------------------------------------
+# Mechanism: ct_map_geoid / recode_geoid_values
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("old,new", [TRACT_FWD, TRACT_MERGED_COUNTY, COUSUB_FWD, BG_FWD, BLOCK_FWD])
+def test_map_geoid_round_trips_one_to_one(old, new):
+    level = {11: "tract", 10: "cousub", 12: "block_group", 15: "block"}[len(old)]
+    fwd = ct_map_geoid(old, level, "forward")
+    assert [m.target_geoid for m in fwd] == [new]
+    assert fwd[0].weight == 1.0 and fwd[0].reverse_weight == 1.0
+    rev = ct_map_geoid(new, level, "reverse")
+    assert [m.target_geoid for m in rev] == [old]
+
+
+def test_map_geoid_water_tract_unsupported():
+    with pytest.raises(CTCrosswalkUnavailable, match=CT_CROSSWALK_ERROR):
+        ct_map_geoid(WATER_TRACT, "tract", "forward")
+
+
+def test_map_geoid_county_gated_by_default():
+    # The many-to-many county level is gated until the #1795 ruling.
+    assert ct.CT_COUNTY_DEFAULT_WEIGHT_TYPE is None
+    with pytest.raises(CTCrosswalkUnavailable, match=CT_CROSSWALK_ERROR):
+        ct_map_geoid("09001", "county", "forward")
+
+
+def test_recode_values_passes_through_non_ct_and_relabels_ct():
+    out = recode_geoid_values(["17031010100", TRACT_FWD[0]], "tract", "forward")
+    assert out == ["17031010100", TRACT_FWD[1]]
+
+
+def test_recode_values_none_when_no_ct_present():
+    assert recode_geoid_values(["17031010100"], "tract", "forward") is None
+
+
+# ---------------------------------------------------------------------------
+# place_history: supported crossings crosswalk
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("old,new,level", [
+    (*TRACT_FWD, "tract"), (*COUSUB_FWD, "cousub"),
+    (*BG_FWD, "bg"), (*BLOCK_FWD, "block"),
+])
+def test_place_history_forward_crosswalks_one_to_one(old, new, level):
+    result = place_history(old, 2021, 2023, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert result.lineage.terminal_geoids == [new]
+    assert result.lineage.terminal_weights == {new: pytest.approx(1.0)}
+    assert not result.lineage.is_unchanged
+    assert any(s.relationship == "RENAMED" for s in result.lineage.steps)
+
+
+def test_place_history_reverse_crosswalks_one_to_one():
+    old, new = TRACT_FWD
+    result = place_history(new, 2023, 2021, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert result.lineage.terminal_geoids == [old]
+    assert result.lineage.direction == "reverse"
+
+
+def test_place_history_composes_decennial_then_ct():
+    # 2010 tract renamed by a decennial crosswalk, then recoded by the CT step.
+    provider = DictCrosswalkProvider()
+    provider.add(2010, 2020, "09001010100", "09001010101",
+                 weight=1.0, relationship="RENAMED", reverse_weight=1.0)
+    result = place_history("09001010100", 2010, 2023, provider=provider)
+    assert not result.errors
+    assert result.lineage.terminal_geoids == ["09190010101"]
+    # Both the decennial and the CT recode step are present.
+    years = {(s.source_year, s.target_year) for s in result.lineage.steps}
+    assert (2010, 2020) in years and (2020, 2022) in years
+
+
+def test_place_history_reverse_composes_ct_then_decennial():
+    provider = DictCrosswalkProvider()
+    provider.add(2010, 2020, "09001010100", "09001010101",
+                 weight=1.0, relationship="RENAMED", reverse_weight=1.0)
+    result = place_history("09190010101", 2023, 2010, provider=provider)
+    assert not result.errors
+    assert result.lineage.terminal_geoids == ["09001010100"]
+
+
+def test_place_history_water_tract_raises():
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        place_history(WATER_TRACT, 2021, 2023, provider=DictCrosswalkProvider())
+
+
+def test_place_history_county_gated_raises():
+    for county in ("09001", "09007", "09190"):
+        with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+            place_history(county, 2021, 2023, provider=DictCrosswalkProvider())
+
+
+# ---------------------------------------------------------------------------
+# place_history: county split/merge + conservation once a weight type is set.
+# The production default stays None (gated); these exercise the apportionment
+# MECHANISM under an explicit land-area setting, proving conservation holds.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def county_weighting_enabled(monkeypatch):
+    monkeypatch.setattr(ct, "CT_COUNTY_DEFAULT_WEIGHT_TYPE", "land_area")
+
+
+def test_place_history_county_split_conserves(county_weighting_enabled):
+    result = place_history("09001", 2021, 2023, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert set(result.lineage.terminal_geoids) == {"09120", "09140", "09190"}
+    assert sum(result.lineage.terminal_weights.values()) == pytest.approx(1.0)
+    assert all(s.relationship == "SPLIT" for s in result.lineage.steps)
+
+
+def test_place_history_county_reverse_merge_conserves(county_weighting_enabled):
+    result = place_history("09190", 2023, 2021, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert set(result.lineage.terminal_geoids) == {"09001", "09005"}
+    assert sum(result.lineage.terminal_weights.values()) == pytest.approx(1.0)
+
+
+# ---------------------------------------------------------------------------
+# longitudinal_data: normalize onto a common vintage before the wide merge
+# ---------------------------------------------------------------------------
+
+
+def _frame(geoids):
+    return pd.DataFrame({"GEOID": geoids, "B01001_001E": list(range(len(geoids)))})
+
+
+def test_longitudinal_forward_relabels_to_target_vintage():
+    old, new = TRACT_FWD
+    yearly = {2021: _frame([old]), 2023: _frame([new])}
+    out = _normalize_boundaries_multi_year(yearly, 2023, "tract", "09")
+    # The 2021 frame is relabeled onto the 2022+ vintage; values preserved.
+    assert list(out[2021]["GEOID"]) == [new]
+    assert list(out[2021]["B01001_001E"]) == list(yearly[2021]["B01001_001E"])
+    assert list(out[2023]["GEOID"]) == [new]  # target year untouched
+
+
+def test_longitudinal_reverse_relabels_to_old_vintage():
+    old, new = COUSUB_FWD
+    yearly = {2021: _frame([old]), 2023: _frame([new])}
+    out = _normalize_boundaries_multi_year(yearly, 2021, "cousub", "09")
+    assert list(out[2023]["GEOID"]) == [old]
+
+
+def test_longitudinal_no_duplicate_old_new_rows_after_merge():
+    # The same place in both vintages normalizes to one identifier, so a wide
+    # merge on GEOID yields a single row, not separate old/new rows.
+    old, new = TRACT_FWD
+    yearly = {2021: _frame([old]), 2023: _frame([new])}
+    out = _normalize_boundaries_multi_year(yearly, 2023, "tract", "09")
+    merged = out[2021].merge(out[2023], on="GEOID", how="outer", suffixes=("_21", "_23"))
+    assert len(merged) == 1
+    assert merged.iloc[0]["GEOID"] == new
+
+
+def test_longitudinal_county_gated_raises():
+    yearly = {2021: _frame(["09001"]), 2023: _frame(["09190"])}
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        _normalize_boundaries_multi_year(yearly, 2023, "county", "09")
+
+
+def test_longitudinal_water_tract_raises():
+    yearly = {2021: _frame([WATER_TRACT]), 2023: _frame([WATER_TRACT])}
+    with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
+        _normalize_boundaries_multi_year(yearly, 2023, "tract", "09")
+
+
+def test_longitudinal_non_ct_unchanged():
+    yearly = {2021: _frame(["17031010100"]), 2023: _frame(["17031010100"])}
+    out = _normalize_boundaries_multi_year(yearly, 2023, "tract", "17")
+    for year in yearly:
+        pd.testing.assert_frame_equal(out[year], yearly[year])
+
+
+def test_longitudinal_single_ct_vintage_unchanged():
+    # Both years within the 2022+ vintage: no recode, frames untouched.
+    yearly = {2022: _frame(["09190010101"]), 2023: _frame(["09190010101"])}
+    out = _normalize_boundaries_multi_year(yearly, 2023, "tract", "09")
+    for year in yearly:
+        pd.testing.assert_frame_equal(out[year], yearly[year])
