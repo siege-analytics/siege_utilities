@@ -223,6 +223,8 @@ class DataSourceRegistry:
     def save_to_yaml(self, path: Path) -> None:
         """Save all sources and credentials to a YAML file."""
         path = Path(path)
+        from siege_utilities.files.validation import reject_unsafe_new_file_path
+        reject_unsafe_new_file_path(path)  # #1763: caller-supplied path + its new parents
         path.parent.mkdir(parents=True, exist_ok=True)
 
         data = {
