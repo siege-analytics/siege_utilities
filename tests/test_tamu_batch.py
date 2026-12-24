@@ -347,3 +347,59 @@ class TestTAMURequest:
         with pytest.raises(Exception, match="persistent failure"):
             g._tamu_request(addr)
         assert mock_urlopen.call_count == 2
+
+
+class TestTAMUErrorClassification:
+    """#2039: distinct messages for auth (401), rate limiting (429) and timeouts."""
+
+    def _geocoder(self):
+        return TAMUBatchGeocoder(api_key="test-key", rate_limit=0.0, max_retries=0)
+
+    def _addr(self):
+        from siege_utilities.geo.providers.batch_geocoder import AddressInput
+        return AddressInput(street="123 Main St", city="Chicago", state="IL",
+                            zipcode="60601", input_id="0")
+
+    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
+    def test_http_401_reports_authentication(self, mock_urlopen, _sleep):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "https://tamu/x", 401, "Unauthorized", {}, None)
+        with pytest.raises(RuntimeError, match="authentication failed .HTTP 401."):
+            self._geocoder()._tamu_request(self._addr())
+
+    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
+    def test_http_429_reports_rate_limit(self, mock_urlopen, _sleep):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "https://tamu/x", 429, "Too Many Requests", {}, None)
+        with pytest.raises(RuntimeError, match="rate limited .HTTP 429."):
+            self._geocoder()._tamu_request(self._addr())
+
+    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
+    def test_socket_timeout_reports_timeout(self, mock_urlopen, _sleep):
+        import socket
+        # Message deliberately does NOT contain "timed out", so the assertion
+        # pins the classifier's prefix, not the echoed exception text.
+        mock_urlopen.side_effect = socket.timeout("_s_")
+        with pytest.raises(RuntimeError, match="TAMU request timed out"):
+            self._geocoder()._tamu_request(self._addr())
+
+    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
+    def test_urlerror_timeout_reason_reports_timeout(self, mock_urlopen, _sleep):
+        import socket
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError(socket.timeout("_s_"))
+        with pytest.raises(RuntimeError, match="TAMU request timed out"):
+            self._geocoder()._tamu_request(self._addr())
+
+    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
+    def test_generic_failure_distinct_from_the_above(self, mock_urlopen, _sleep):
+        mock_urlopen.side_effect = ValueError("boom")
+        with pytest.raises(RuntimeError, match="TAMU request failed: boom"):
+            self._geocoder()._tamu_request(self._addr())

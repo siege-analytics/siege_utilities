@@ -40,6 +40,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parses identically either way; the alpha forms and matplotlib-only names are
   documented as matplotlib-dependent rather than forcing a hard matplotlib
   dependency.
+- Batch geocoder follow-ups from the #1526 review (#2039). A numeric
+  `street`/`city`/`state` on a directly-constructed `AddressInput`
+  (e.g. `AddressInput(street=123)`) is now coerced to its text form instead of
+  being dropped silently by `one_line`'s string filter; an integral float such
+  as `2134.0` renders as `2134`, and non-numeric non-string values (None, NaN,
+  pandas NA, lists) are still omitted rather than turned into a `str()` of
+  themselves. The TAMU backend now distinguishes its failure modes: an invalid
+  API key (HTTP 401), rate limiting (HTTP 429) and a network timeout each get a
+  distinct reason prefix instead of the same generic "TAMU request failed", so
+  a caller can tell them apart (the underlying message and URL redaction are
+  preserved).
 - `siege_utilities.testing` runner and environment helpers now behave as their
   docstrings describe (#1603). `build_pytest_command(module=...)` expands the
   module glob (anchored to the repo root) and appends real test files instead
