@@ -198,9 +198,17 @@ def static_signature(package_dir: Path, package_name: str, module: str, attr: st
                 if resolved is not None:
                     found.append(resolved)
         elif isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Dict):
-            # A subpackage's dict-literal lazy registry, e.g.
+            # If this dict IS the attribute (e.g. ``SAMPLE_DATASETS = {...}``),
+            # it is a module-level constant, not a lazy registry; record its
+            # kind like any other constant and do not scan its keys (#2072 —
+            # without this, a dict constant whose name matches `attr` lost its
+            # ``constant[Dict]`` static signature and read as unverified).
+            if any(isinstance(t, ast.Name) and t.id == attr for t in statement.targets):
+                found.append(f"constant[{type(statement.value).__name__}]")
+                continue
+            # Otherwise it is a subpackage's dict-literal lazy registry, e.g.
             #   _LAZY_IMPORTS = {'apply_crosswalk': '.crosswalk_processor', ...}
-            # maps a name to a module-path string (attr == the key) or to a
+            # mapping a name to a module-path string (attr == the key) or to a
             # (module, attr, ...) tuple. Follow the entry whose key is `attr`
             # so re-exports through a nested lazy registry still resolve (#2072).
             for key, val in zip(statement.value.keys, statement.value.values):
