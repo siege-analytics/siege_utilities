@@ -49,7 +49,15 @@ def configured_packages(builder):
     return values[0].split(",") if values else []
 
 
-def test_default_drivers_are_patched(spark_builder, load_config):
+def test_default_jdbc_drivers_meet_security_version_floors(spark_builder, load_config):
+    """Every default JDBC driver meets its security version FLOOR (#1483/#2035 item 2).
+
+    The floors differ in kind: pgjdbc >= 42.7.15 is a documented patched version
+    for the 2026-11-23 advisory batch; mysql-connector-j >= 26.10.0 is the next
+    release after 26.7.0 (named affected by CVE-2026-101768), not a release that
+    itself names the CVE; ojdbc8 >= 23.0 is develop-parity. The test asserts the
+    floors, not a per-CVE patch claim.
+    """
     spark = databases.create_spark_session_with_databases(
         "jdbc-regression", ["postgres", "mysql", "oracle"], "db-configs"
     )
