@@ -111,7 +111,7 @@ def test_fixture_ignores_credentials_and_labels_fixed_comparison(
 
 def test_pure_offline_cells_generate_a_labelled_pdf(monkeypatch):
     """Run every code cell in normal CI, without credentials or an API service."""
-    PdfReader = pytest.importorskip("PyPDF2").PdfReader
+    PdfReader = pytest.importorskip("pypdf").PdfReader
     monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
     monkeypatch.delenv("GA_PROPERTY_ID", raising=False)
     indices = [i for i, cell in enumerate(_notebook().cells) if cell.cell_type == "code"]

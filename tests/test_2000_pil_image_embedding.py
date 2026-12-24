@@ -20,7 +20,7 @@ import pytest
 pytest.importorskip("reportlab")
 PIL_Image = pytest.importorskip("PIL.Image")
 np = pytest.importorskip("numpy")
-PyPDF2 = pytest.importorskip("PyPDF2")
+pypdf = pytest.importorskip("pypdf")
 
 from siege_utilities import ReportGenerator
 
@@ -61,7 +61,7 @@ def _render(tmp_path, images):
 
 def _image_xobjects(pdf_path):
     """Yield (filter, width, height, has_smask) for every image in the PDF."""
-    reader = PyPDF2.PdfReader(str(pdf_path))
+    reader = pypdf.PdfReader(str(pdf_path))
     found = []
     for page in reader.pages:
         resources = page.get("/Resources") or {}
@@ -154,7 +154,7 @@ def test_other_modes_embed(tmp_path, mode):
 
 def _embedded_pixels(pdf_path):
     """[(filters, PIL image)] for every image XObject, decoded from the PDF."""
-    reader = PyPDF2.PdfReader(str(pdf_path))
+    reader = pypdf.PdfReader(str(pdf_path))
     found = []
     for page in reader.pages:
         xobjects = (page.get("/Resources") or {}).get("/XObject") or {}

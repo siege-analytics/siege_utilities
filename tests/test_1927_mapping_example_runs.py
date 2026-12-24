@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("reportlab")
 pytest.importorskip("pandas")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 PILImage = pytest.importorskip("PIL.Image")
 
 from siege_utilities.reporting.examples import comprehensive_mapping_example as example
