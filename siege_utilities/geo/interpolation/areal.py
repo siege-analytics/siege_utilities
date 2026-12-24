@@ -419,6 +419,21 @@ def _supported_pairs(
     and a sliver must not contribute mass, a rate weight, or (for tobler's
     ``allocate_total``) a share of a source's denominator. Pairs are listed
     target by target, in spatial-index candidate order.
+
+    Performance (#1952 item 3). Building this support table adds working-CRS
+    intersections per call, profiled at ~8% of a DuckDB interpolation and ~19%
+    of a pure-Shapely one on a representative 400-source x 400-target workload
+    (1521 supported pairs, best of 3 runs) -- a non-dominant share on a non-hot
+    path. Two tempting optimisations were therefore profiled and deliberately
+    NOT adopted, recorded here so they are not re-litigated: (1) reusing the
+    pair list across calls -- the common repeated pattern (``multi_assign``)
+    uses a different target per layer, so a cross-call cache rarely hits, and a
+    geometry-keyed cache carries identity/mutation invalidation risk for a
+    situational gain; (2) parallel support-table construction -- unjustified by
+    a non-dominant share (and with a precomputed table tobler's ``n_jobs`` has
+    no effect, see ``_interpolate_tobler``). If a concrete
+    repeated-identical-call hotspot later surfaces with real evidence, add a
+    narrowly-scoped opt-in cache for that path then, not speculatively here.
     """
     src_pos: list[int] = []
     tgt_pos: list[int] = []
