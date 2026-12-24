@@ -294,3 +294,34 @@ def test_op_store_invalid_listing_shape_refuses_create(manager, isolated_backend
     with pytest.raises(cm.SiegeConfigError, match="invalid item list JSON"):
         manager.store_credential("svc", "user", "new-value", backend="1password")
     assert [call.args[0][2] for call in isolated_backends.call_args_list] == ["get", "list"]
+
+
+@pytest.mark.parametrize("titles", [["svc"], ["svc", "svc"]],
+                         ids=["transient-existing", "ambiguous-duplicate"])
+def test_op_store_exit1_with_existing_exact_title_refuses_create(
+    manager, isolated_backends, titles,
+):
+    """Exit 1 from `op item get` while an exact-title item exists is ambiguity or a
+    transient error, not a miss (#2229): refuse rather than create a duplicate."""
+    listing = json.dumps([{"id": f"id{i}", "title": title}
+                          for i, title in enumerate(titles)])
+    isolated_backends.side_effect = [
+        subprocess.CompletedProcess([], 1, "", "item not found"),  # get
+        subprocess.CompletedProcess([], 0, listing, ""),           # list
+    ]
+    with pytest.raises(cm.SiegeConfigError, match="exact title exists"):
+        manager.store_credential("svc", "user", "new-value", backend="1password")
+    # Stopped after get + list; no create issued, so no duplicate.
+    assert [call.args[0][2] for call in isolated_backends.call_args_list] == ["get", "list"]
+
+
+def test_op_store_exit1_unrelated_titles_still_creates(manager, isolated_backends):
+    """A true miss -- no item with this exact title -- still creates (#2229)."""
+    listing = json.dumps([{"id": "other", "title": "something-else"}])
+    isolated_backends.side_effect = [
+        subprocess.CompletedProcess([], 1, "", "item not found"),              # get
+        subprocess.CompletedProcess([], 0, listing, ""),                       # list
+        subprocess.CompletedProcess([], 0, json.dumps({"id": "new", "title": "svc"}), ""),  # create
+    ]
+    assert manager.store_credential("svc", "user", "new-value", backend="1password") is True
+    assert [call.args[0][2] for call in isolated_backends.call_args_list] == ["get", "list", "create"]
