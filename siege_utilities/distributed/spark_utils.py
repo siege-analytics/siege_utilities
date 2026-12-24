@@ -1229,6 +1229,15 @@ def _driver_local_path(path: str) -> str:
     return text
 
 
+# POSIX NAME_MAX on the common filesystems (ext4, xfs, tmpfs, HDFS). Staging
+# derives the hidden sibling ``.<name>_staging_<32hex>`` and backup
+# ``<name>_backup_<32hex>`` from the destination's final path component, which
+# adds up to 42 characters; a destination name near this limit would make those
+# auxiliary names exceed it and fail the write mid-flight (#2076 item 2).
+_MAX_STAGED_NAME_COMPONENT = 255
+_STAGED_NAME_OVERHEAD = len('.') + len('_staging_') + 32  # the longest suffix (the sibling)
+
+
 def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     staging_directory: str, file_format: str='csv', delimiter: str=',',
     header: bool=True, mode: str='overwrite', keep_backup: bool=True) -> None:
@@ -1248,9 +1257,11 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
     incomplete output and restore the previous destination. Existing
     contents of ``staging_directory`` are never deleted or published (#1840).
 
-    This is not a transaction: readers may see a brief absence between the
-    backup rename and the publishing rename. How much of it is atomic depends
-    on the filesystem class:
+    This is not a transaction: readers may see a brief absence of the
+    destination between the backup rename and the publishing rename, and, when
+    an existing EMPTY destination is being replaced, between its removal and the
+    publishing rename (an empty destination is removed and replaced without a
+    backup). How much of it is atomic depends on the filesystem class:
 
     * HDFS publishes by renaming the staged directory to the destination,
       which is atomic within one HDFS namespace.
@@ -1373,7 +1384,11 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         (case-insensitive), for example ``'default'``, ``None`` or ``''``;
         raised before anything is checked or written. Also raised, before
         anything is written, when staging and destination are on different
-        filesystems or overlap as described under ``final_destination``.
+        filesystems or overlap as described under ``final_destination``, or
+        when the destination's final path component is long enough that the
+        derived ``.<name>_staging_<uuid>`` / ``<name>_backup_<uuid>`` names
+        would exceed the 255-character filesystem component limit (NAME_MAX);
+        the message names the limit. Shorten the final path component.
     FileExistsError
         ``final_destination`` exists and ``mode`` is ``'error'`` or
         ``'errorifexists'``; or ``staging_directory`` exists but is not a
@@ -1392,7 +1407,10 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         reports success but is incomplete; or promoted data differs from the
         staged file names and sizes. On object stores a failure part-way
         through the copy-based rename can leave partial output before
-        recovery runs.
+        recovery runs. A destination parent that cannot be written also
+        surfaces here: the publish into it fails with ``PermissionError`` (an
+        ``OSError`` subclass, so ``except OSError`` catches it) and the
+        destination is left uncreated.
     py4j.protocol.Py4JJavaError
         A Hadoop call raises in the JVM, for example when the local copy
         into the hidden sibling fails part-way (an unreadable part file);
@@ -1506,6 +1524,19 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         for ancestor, descendant in ((real_final, real_staging), (real_work, real_final)):
             if descendant == ancestor or descendant.startswith(ancestor.rstrip('/') + '/'):
                 raise ValueError('Staging and destination must not overlap')
+
+    # Fail early, before writing anything, if the destination's final path
+    # component is so long that the derived sibling/backup names would exceed
+    # the filesystem component limit: otherwise the write runs and only the
+    # later sibling rename fails with a raw 'File name too long' (#2076 item 2).
+    destination_name = final.getName()
+    if len(destination_name) + _STAGED_NAME_OVERHEAD > _MAX_STAGED_NAME_COMPONENT:
+        raise ValueError(
+            'Destination name is too long to stage safely: its final path '
+            'component, plus the staging/backup suffix staging derives from it, '
+            f'would exceed the {_MAX_STAGED_NAME_COMPONENT}-character filesystem '
+            'component limit (NAME_MAX). Shorten the final path component.'
+        )
 
     # Never delete caller-owned contents (#1840): write into a unique child
     # path this call owns, and remove the parent only if this call made it.
