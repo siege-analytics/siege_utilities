@@ -35,12 +35,14 @@ Typical usage::
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shutil
 import sqlite3
 import tempfile
 import zipfile
+from pathlib import Path
 from typing import Iterator
 
 log = logging.getLogger(__name__)
@@ -77,16 +79,32 @@ def _is_safe_member(name: str) -> bool:
     norm = os.path.normpath(name)
     return not (os.path.isabs(norm) or norm == ".." or norm.startswith(".." + os.sep))
 
+
+def _sqlite_ro_uri(path: str) -> str:
+    """Build a safe read-only SQLite URI for *path*.
+
+    ``sqlite3.connect(f"file:{path}?mode=ro", uri=True)`` interpolates the raw
+    path into a URI, so a path containing ``#``, ``?`` or ``%`` is parsed as a
+    URI fragment, query or percent-escape and a different file (or none) is
+    opened (#1576). ``Path.as_uri`` percent-encodes those characters; the
+    ``?mode=ro`` query is appended afterwards so it stays a real query param.
+    """
+    return Path(path).resolve().as_uri() + "?mode=ro"
+
+
 # Default join query — SWMaps schema verified against the salvage source
-# (DataUtils.py:687-692).
+# (DataUtils.py:687-692). LEFT JOINs (not INNER) so a feature with no
+# coordinate rows, or whose feature_layers row is missing, still surfaces as a
+# single null-coordinate row rather than vanishing before the loop; the
+# documented "no coordinate rows -> WARNING and skip" branch then runs (#1576).
 _FEATURE_QUERY = (
     "SELECT f.uuid AS feature_id, f.name AS feature_name, "
     "       p.seq AS seq, p.lat AS lat, p.lon AS lon, p.elv AS elv, "
     "       fl.name AS feature_type, fl.group_name AS feature_group, "
     "       fl.geom_type AS geom_type, fl.uuid AS layer_id "
     "FROM features f "
-    "INNER JOIN points p ON p.fid = f.uuid "
-    "INNER JOIN feature_layers fl ON fl.uuid = f.layer_id "
+    "LEFT JOIN points p ON p.fid = f.uuid "
+    "LEFT JOIN feature_layers fl ON fl.uuid = f.layer_id "
     "ORDER BY f.uuid, p.seq"
 )
 
@@ -272,7 +290,13 @@ def read_features(
         ) from exc
 
     db_path = archive.db_path
-    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0) as conn:
+    # contextlib.closing: a bare ``with sqlite3.connect(...) as conn`` only
+    # commits/rolls back the transaction, it never closes the connection, so
+    # each call leaked a handle (on Windows that also blocked the temp-dir
+    # cleanup) (#1576).
+    with contextlib.closing(
+        sqlite3.connect(_sqlite_ro_uri(db_path), uri=True, timeout=5.0)
+    ) as conn:
         conn.row_factory = sqlite3.Row
 
         # Group coordinate rows by feature_id; sqlite3 cursor already
@@ -310,16 +334,23 @@ def read_features(
             raise sqlite3.DatabaseError("SWMaps attribute join failed") from exc
 
     for fid, rows in feature_rows.items():
-        if not rows:
+        # With the LEFT JOIN, a feature with no coordinate rows (or whose
+        # points all lack lat/lon) arrives as one or more null-coordinate
+        # rows. Drop those so the documented empty-feature path is reachable
+        # instead of emitting POINT(nan nan) (#1576).
+        coord_rows = [
+            r for r in rows if r["lat"] is not None and r["lon"] is not None
+        ]
+        if not coord_rows:
             log.warning("SWMaps feature %s has no coordinate rows; skipping", fid)
             continue
 
         # Build geometry. Z included only when every coord carries a
         # non-null elv (the salvage source always emits 3D; we degrade
         # to 2D when elv is missing rather than embed sentinel zeros).
-        coords_have_z = all(r["elv"] is not None for r in rows)
+        coords_have_z = all(r["elv"] is not None for r in coord_rows)
         coords: list[tuple] = []
-        for r in rows:
+        for r in coord_rows:
             lon = float(r["lon"])
             lat = float(r["lat"])
             if coords_have_z:
@@ -331,7 +362,7 @@ def read_features(
         # (area) layer must become a Polygon, not an open LineString. When
         # geom_type is absent or unrecognised, fall back to the legacy
         # point-count rule (1 -> Point, 2+ -> LineString).
-        geom_type = (rows[0]["geom_type"] or "").strip().lower()
+        geom_type = (coord_rows[0]["geom_type"] or "").strip().lower()
         if "polygon" in geom_type or geom_type in ("area", "poly"):
             if len(coords) < 3:
                 # Too few vertices to close a ring; degrade rather than raise
