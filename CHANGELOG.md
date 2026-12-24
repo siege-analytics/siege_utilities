@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report branding: headings now resolve to the correct bold face for every
+  built-in ReportLab family (#2020 item 1). The heading font was built as
+  `f"{family}-Bold"`, which is `Times-Roman-Bold` for `Times-Roman` (the real
+  face is `Times-Bold`) and `Symbol-Bold`/`ZapfDingbats-Bold` (no such fonts),
+  so headings silently fell back to the plain weight; a lookup table now maps
+  the standard-14 families to their real bold face (or the plain font where
+  none exists) and keeps the `<family>-Bold` convention for registered custom
+  fonts.
+- Report branding: body text and the table grid now get the same contrast
+  floor/warning as the header row (#2020 item 2). A body `text_color` that
+  fails the WCAG AA text floor on the table body (e.g. `'#FFFFFF'` on the white
+  body) is warned about rather than drawn silently near-invisible, and the grid
+  falls back to black — which always shows on the white body — when a light
+  primary and a light text colour would otherwise leave the rules at ~1.0
+  contrast.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
