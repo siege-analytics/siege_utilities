@@ -396,6 +396,222 @@
         "runtime": "(name: 'str') -> 'str'",
         "static": "(name: str) -> str"
       }
+    },
+    {
+      "name": "geo:AllocationEfficiencyMetrics",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{mean_weight: float = 0.0; median_weight: float = 0.0; std_weight: float = 0.0; pct_above_90: float = 0.0; pct_above_50: float = 0.0; pct_below_10: float = 0.0; n_relationships: int = 0}"
+      },
+      "after": {
+        "runtime": "(mean_weight: 'float' = 0.0, median_weight: 'float' = 0.0, std_weight: 'float' = 0.0, pct_above_90: 'float' = 0.0, pct_above_50: 'float' = 0.0, pct_below_10: 'float' = 0.0, n_relationships: 'int' = 0) -> None",
+        "static": "class[]{mean_weight: float = 0.0; median_weight: float = 0.0; std_weight: float = 0.0; pct_above_90: float = 0.0; pct_above_50: float = 0.0; pct_below_10: float = 0.0; n_relationships: int = 0}"
+      }
+    },
+    {
+      "name": "geo:BoundaryStabilityMetrics",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{source_year: int; target_year: int; geography_type: str; total_source: int = 0; total_target: int = 0; unchanged: int = 0; split: int = 0; merged: int = 0; net_change: int = 0; pct_unchanged: float = 0.0; churn_rate: float = 0.0}"
+      },
+      "after": {
+        "runtime": "(source_year: 'int', target_year: 'int', geography_type: 'str', total_source: 'int' = 0, total_target: 'int' = 0, unchanged: 'int' = 0, split: 'int' = 0, merged: 'int' = 0, net_change: 'int' = 0, pct_unchanged: 'float' = 0.0, churn_rate: 'float' = 0.0) -> None",
+        "static": "class[]{source_year: int; target_year: int; geography_type: str; total_source: int = 0; total_target: int = 0; unchanged: int = 0; split: int = 0; merged: int = 0; net_change: int = 0; pct_unchanged: float = 0.0; churn_rate: float = 0.0}"
+      }
+    },
+    {
+      "name": "geo:ChainLink",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{source_geoid: str; target_geoid: str; source_year: int; target_year: int; weight: float; relationship: str}"
+      },
+      "after": {
+        "runtime": "(source_geoid: 'str', target_geoid: 'str', source_year: 'int', target_year: 'int', weight: 'float', relationship: 'str') -> None",
+        "static": "class[]{source_geoid: str; target_geoid: str; source_year: int; target_year: int; weight: float; relationship: str}"
+      }
+    },
+    {
+      "name": "geo:CrosswalkMetadata",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{source_year: int; target_year: int; geography_level: str; state_fips: Optional[str] = None; total_source_units: int = 0; total_target_units: int = 0; one_to_one_count: int = 0; split_count: int = 0; merged_count: int = 0; source_url: Optional[str] = None; download_date: Optional[str] = None}"
+      },
+      "after": {
+        "runtime": "(source_year: int, target_year: int, geography_level: str, state_fips: Optional[str] = None, total_source_units: int = 0, total_target_units: int = 0, one_to_one_count: int = 0, split_count: int = 0, merged_count: int = 0, partial_overlap_count: int = 0, source_url: Optional[str] = None, download_date: Optional[str] = None) -> None",
+        "static": "class[]{source_year: int; target_year: int; geography_level: str; state_fips: Optional[str] = None; total_source_units: int = 0; total_target_units: int = 0; one_to_one_count: int = 0; split_count: int = 0; merged_count: int = 0; partial_overlap_count: int = 0; source_url: Optional[str] = None; download_date: Optional[str] = None}"
+      }
+    },
+    {
+      "name": "geo:CrosswalkRelationship",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{source_geoid: str; target_geoid: str; relationship_type: RelationshipType = RelationshipType.ONE_TO_ONE; area_weight: float = 1.0; population_weight: Optional[float] = None; housing_weight: Optional[float] = None; source_area: Optional[float] = None; target_area: Optional[float] = None; overlap_area: Optional[float] = None}"
+      },
+      "after": {
+        "runtime": "(source_geoid: str, target_geoid: str, relationship_type: siege_utilities.geo.crosswalk.relationship_types.RelationshipType = <RelationshipType.ONE_TO_ONE: 'one_to_one'>, area_weight: float = 1.0, population_weight: Optional[float] = None, housing_weight: Optional[float] = None, source_area: Optional[float] = None, target_area: Optional[float] = None, overlap_area: Optional[float] = None) -> None",
+        "static": "class[]{source_geoid: str; target_geoid: str; relationship_type: RelationshipType = RelationshipType.ONE_TO_ONE; area_weight: float = 1.0; population_weight: Optional[float] = None; housing_weight: Optional[float] = None; source_area: Optional[float] = None; target_area: Optional[float] = None; overlap_area: Optional[float] = None}"
+      }
+    },
+    {
+      "name": "geo:GeographyChange",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{source_geoid: str; relationship_type: RelationshipType; target_geoids: List[str] = field(default_factory=list); weights: Dict[str, float] = field(default_factory=dict); population_2010: Optional[int] = None; population_2020: Optional[int] = None}"
+      },
+      "after": {
+        "runtime": "(source_geoid: str, relationship_type: siege_utilities.geo.crosswalk.relationship_types.RelationshipType, target_geoids: List[str] = <factory>, weights: Dict[str, float] = <factory>, population_2010: Optional[int] = None, population_2020: Optional[int] = None) -> None",
+        "static": "class[]{source_geoid: str; relationship_type: RelationshipType; target_geoids: List[str] = field(default_factory=list); weights: Dict[str, float] = field(default_factory=dict); population_2010: Optional[int] = None; population_2020: Optional[int] = None}"
+      }
+    },
+    {
+      "name": "geo:ReallocationChain",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{origin_geoid: str; origin_year: int; links: list[ChainLink] = field(default_factory=list); terminal_geoids: list[str] = field(default_factory=list); cumulative_weight: float = 1.0}"
+      },
+      "after": {
+        "runtime": "(origin_geoid: 'str', origin_year: 'int', links: 'list[ChainLink]' = <factory>, terminal_geoids: 'list[str]' = <factory>, cumulative_weight: 'float' = 1.0) -> None",
+        "static": "class[]{origin_geoid: str; origin_year: int; links: list[ChainLink] = field(default_factory=list); terminal_geoids: list[str] = field(default_factory=list); cumulative_weight: float = 1.0}"
+      }
+    },
+    {
+      "name": "geo:RelationshipType",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Enum]{}"
+      },
+      "after": {
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
+        "static": "class[Enum]{}"
+      }
+    },
+    {
+      "name": "geo:TrendCategory",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Enum]{}"
+      },
+      "after": {
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
+        "static": "class[Enum]{}"
+      }
+    },
+    {
+      "name": "geo:TrendThresholds",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[]{rapid_growth: float = 20.0; moderate_growth: float = 5.0; stable_lower: float = -5.0; moderate_decline: float = -20.0}"
+      },
+      "after": {
+        "runtime": "(rapid_growth: 'float' = 20.0, moderate_growth: 'float' = 5.0, stable_lower: 'float' = -5.0, moderate_decline: 'float' = -20.0) -> None",
+        "static": "class[]{rapid_growth: float = 20.0; moderate_growth: float = 5.0; stable_lower: float = -5.0; moderate_decline: float = -20.0}"
+      }
+    },
+    {
+      "name": "geo:WeightMethod",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Enum]{}"
+      },
+      "after": {
+        "runtime": "(value, names=None, *, module=None, qualname=None, type=None, start=1, boundary=None)",
+        "static": "class[Enum]{}"
+      }
+    },
+    {
+      "name": "geo:compute_area_weights",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, *, crs: str | None=None) -> gpd.GeoDataFrame"
+      },
+      "after": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, *, crs: str | None=None, densify_degrees: float=_DEFAULT_DENSIFY_DEGREES) -> gpd.GeoDataFrame"
+      }
+    },
+    {
+      "name": "geo:get_best_dataset_for_use_case",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(use_case: str, geography_level: str = 'county', time_sensitivity: str = 'medium') -> Dict[str, Any]",
+        "static": "(use_case: str, geography_level: str='county', time_sensitivity: str='medium') -> Dict[str, Any]"
+      },
+      "after": {
+        "runtime": "(use_case: str, geography_level: str = 'county', time_period: Optional[str] = None) -> List[siege_utilities.geo.census_dataset_mapper.CensusDataset]",
+        "static": "(use_case: str, geography_level: str='county', time_period: Optional[str]=None) -> List[CensusDataset]"
+      }
+    },
+    {
+      "name": "geo:interpolate_areal",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, extensive_variables: Optional[list[str]]=None, intensive_variables: Optional[list[str]]=None, allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS) -> ArealInterpolationResult"
+      },
+      "after": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, extensive_variables: Optional[list[str]]=None, intensive_variables: Optional[list[str]]=None, allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS, densify_degrees: float=_DEFAULT_DENSIFY_DEGREES) -> ArealInterpolationResult"
+      }
+    },
+    {
+      "name": "geo:interpolate_extensive",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, variables: list[str], allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS) -> ArealInterpolationResult"
+      },
+      "after": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, variables: list[str], allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS, densify_degrees: float=_DEFAULT_DENSIFY_DEGREES) -> ArealInterpolationResult"
+      }
+    },
+    {
+      "name": "geo:interpolate_intensive",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, variables: list[str], allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS) -> ArealInterpolationResult"
+      },
+      "after": {
+        "runtime": null,
+        "static": "(source_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame, variables: list[str], allocate_total: bool=True, n_jobs: int=1, *, crs: str | None=None, area_crs: str=_DEFAULT_AREA_CRS, densify_degrees: float=_DEFAULT_DENSIFY_DEGREES) -> ArealInterpolationResult"
+      }
+    },
+    {
+      "name": "geo:temporal_filter",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(gdf: \"'gpd.GeoDataFrame'\", query_date: 'date', valid_from_col: 'str' = 'valid_from', valid_to_col: 'str' = 'valid_to', vintage_year_col: 'str | None' = 'vintage_year') -> \"'gpd.GeoDataFrame'\"",
+        "static": "(gdf: 'gpd.GeoDataFrame', query_date: date, valid_from_col: str='valid_from', valid_to_col: str='valid_to', vintage_year_col: str | None='vintage_year') -> 'gpd.GeoDataFrame'"
+      },
+      "after": {
+        "runtime": "(gdf: \"'gpd.GeoDataFrame'\", query_date: 'date', valid_from_col: 'str' = 'valid_from', valid_to_col: 'str' = 'valid_to', vintage_year_col: 'str | None' = 'vintage_year', allow_future_vintage: 'bool' = False) -> \"'gpd.GeoDataFrame'\"",
+        "static": "(gdf: 'gpd.GeoDataFrame', query_date: date, valid_from_col: str='valid_from', valid_to_col: str='valid_to', vintage_year_col: str | None='vintage_year', allow_future_vintage: bool=False) -> 'gpd.GeoDataFrame'"
+      }
+    },
+    {
+      "name": "geo:S2_LEVEL_AREA_KM2",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "constant[Dict]"
+      },
+      "after": {
+        "runtime": null,
+        "static": "constant[DictComp]"
+      }
     }
   ],
   "kind_changes": [
@@ -458,6 +674,123 @@
       "baseline": "8.0.0",
       "before": "function",
       "after": "list"
+    },
+    {
+      "name": "geo:AllocationEfficiencyMetrics",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:BoundaryStabilityMetrics",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusAPIError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusAPIKeyError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusGeographyError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusRateLimitError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusServerError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CensusVariableError",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:ChainLink",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CrosswalkMetadata",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CrosswalkRelationship",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:CrosswalkUnavailable",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:GeographyChange",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:ReallocationChain",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:RelationshipType",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:SUPPORTED_CROSSWALK_YEARS",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "dict"
+    },
+    {
+      "name": "geo:TrendCategory",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:TrendThresholds",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
+    },
+    {
+      "name": "geo:WeightMethod",
+      "baseline": "8.0.0",
+      "before": "unresolved",
+      "after": "class"
     }
+  ],
+  "unverified_symbols": [
+    "geo:normalize_state_identifier"
   ]
 }
