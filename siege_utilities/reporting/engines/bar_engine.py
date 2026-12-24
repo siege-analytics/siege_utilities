@@ -337,18 +337,23 @@ class BarChartMixin:
                             va='bottom' if value >= 0 else 'top')
 
             # Add legend with better positioning. Only grouped bars carry
-            # labels. The handles are passed explicitly so a single-series
-            # chart keeps its existing look (no entry is added for it) without
-            # matplotlib's "No artists with labels" warning.
+            # labels. Draw the legend only when there are actually labeled
+            # artists: a single (unlabeled) series must not produce an empty
+            # legend box (#2044 item 6). The outer condition is a cheap
+            # pre-filter -- `len(y_values)` counts data points, not series, so
+            # it can be true for a single series -- and `if labels` is the real
+            # guard against an empty legend / matplotlib's "No artists with
+            # labels" warning.
             if (show_legend and not direct_labels
                     and (group_by is not None or len(y_values) > 1)):
                 handles, labels = ax.get_legend_handles_labels()
-                if legend_position == "outside":
-                    ax.legend(handles, labels, bbox_to_anchor=(1.05, 1), loc='upper left')
-                elif legend_position == "bottom":
-                    ax.legend(handles, labels, bbox_to_anchor=(0.5, -0.15), loc='upper center', ncol=min(3, len(y_values) if len(y_values) > 1 else 1))
-                else:  # "best" or default
-                    ax.legend(handles, labels, loc='best')
+                if labels:
+                    if legend_position == "outside":
+                        ax.legend(handles, labels, bbox_to_anchor=(1.05, 1), loc='upper left')
+                    elif legend_position == "bottom":
+                        ax.legend(handles, labels, bbox_to_anchor=(0.5, -0.15), loc='upper center', ncol=min(3, len(y_values) if len(y_values) > 1 else 1))
+                    else:  # "best" or default
+                        ax.legend(handles, labels, loc='best')
 
             # Convert to ReportLab Image
             return self._matplotlib_to_reportlab_image(fig, width, height)
