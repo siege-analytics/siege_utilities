@@ -8,6 +8,7 @@ DemographicTimeSeries records.
 
 import logging
 import math
+import numbers
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -135,113 +136,155 @@ class TimeseriesService:
         geoid_query = qs.values_list("geoid", flat=True).distinct()
         geoids = list(geoid_query)
 
+        # One snapshot read for the whole level, fanned out to every requested
+        # variable (#1923 e). Each row's values JSON already holds all
+        # variables, so we keep only the requested variables' resolved scalars
+        # -- never the full payload -- which costs far less memory than caching
+        # whole snapshots and avoids reading every row once per variable.
+        # The DB sort was dropped (#1923 d): each series is sorted from its
+        # by-year dict below, so an ORDER BY here is unused work.
+        observations = {variable: {} for variable in variables}
+        jam_values = {variable: 0 for variable in variables}
+        non_numeric = {variable: 0 for variable in variables}
+        moe_keys = {variable: self._moe_key(variable) for variable in variables}
+        snapshots = DemographicSnapshot.objects.filter(
+            content_type=content_type,
+            object_id__in=geoid_query,
+            dataset=self.dataset,
+            year__in=years_sorted,
+        )
+        for snap in snapshots.iterator():
+            for variable in variables:
+                raw = snap.values.get(variable)
+                if raw is None:
+                    continue
+                # ACS stores a margin under the sibling 'M' column
+                # (B01001_001E -> B01001_001M), not the estimate code (#1923 a).
+                # Fall back to the estimate code for snapshots that store the
+                # margin there (e.g. the #1752 test path).
+                moe_raw = snap.moe_values.get(moe_keys[variable])
+                if moe_raw is None:
+                    moe_raw = snap.moe_values.get(variable)
+                observation = _resolve_observation(raw, moe_raw)
+                if observation is None:
+                    jam_values[variable] += 1
+                    continue
+                if (not isinstance(observation[0], numbers.Real)
+                        or isinstance(observation[0], bool)):
+                    # A value the loader could not parse as a number (#1923 g):
+                    # skip it -- naming the GEOID and variable -- instead of
+                    # letting a later sum() raise TypeError and stop the run.
+                    non_numeric[variable] += 1
+                    log.warning(
+                        "Snapshot value for variable %s at GEOID %s year %s is "
+                        "not numeric (%r); skipping it as a missing observation.",
+                        variable, snap.object_id, snap.year, observation[0],
+                    )
+                    continue
+                observations[variable].setdefault(
+                    snap.object_id, {})[snap.year] = observation
+
         for variable in variables:
             result = TimeseriesResult(
                 variable_code=variable,
                 geography_level=geography_level,
             )
-
-            # One snapshot read per variable/level. Retain only this variable's
-            # values instead of caching every snapshot's full JSON payload.
-            snapshots = DemographicSnapshot.objects.filter(
-                content_type=content_type,
-                object_id__in=geoid_query,
-                dataset=self.dataset,
-                year__in=years_sorted,
-            ).order_by("year")
-            observations = {}
-            jam_values = 0
-            for snap in snapshots.iterator():
-                raw = snap.values.get(variable)
-                if raw is None:
-                    continue
-                observation = _resolve_observation(raw, snap.moe_values.get(variable))
-                if observation is None:
-                    jam_values += 1
-                    continue
-                observations.setdefault(snap.object_id, {})[snap.year] = observation
-            if jam_values:
+            if jam_values[variable]:
                 log.warning(
                     "%d snapshot value(s) of %s are ACS jam values (suppressed or "
                     "not available); they are skipped as missing observations.",
-                    jam_values, variable,
+                    jam_values[variable], variable,
+                )
+            if non_numeric[variable]:
+                log.warning(
+                    "%d snapshot value(s) of %s are non-numeric; they are skipped "
+                    "as missing observations.",
+                    non_numeric[variable], variable,
                 )
 
-            # Match the complete interval key: different variables/GEOIDs can
-            # have different available endpoints within the requested years.
-            existing_by_key = {
-                (series.object_id, series.start_year, series.end_year): series
-                for series in DemographicTimeSeries.objects.filter(
-                    content_type=content_type,
-                    object_id__in=geoid_query,
-                    variable_code=variable,
-                    dataset=self.dataset,
-                    start_year__in=years_sorted,
-                    end_year__in=years_sorted,
-                ).iterator()
-            }
+            var_observations = observations[variable]
             to_create = []
             cagr_undefined = 0
 
-            for geoid in geoids:
-                by_year = observations.get(geoid, {})
-                if len(by_year) < 2:
-                    result.records_skipped += 1
-                    continue
-
-                series_years = sorted(by_year)
-                series_values = [by_year[y][0] for y in series_years]
-                series_moe = [by_year[y][1] for y in series_years]
-
-                # Compute statistics
-                mean_val = sum(series_values) / len(series_values)
-                std_dev = self._std_dev(series_values, mean_val)
-                try:
-                    cagr = self._cagr(
-                        series_values[0], series_values[-1], series_years[-1] - series_years[0],
-                    )
-                except ValueError:
-                    # Non-positive start or negative end (e.g. a Census
-                    # sentinel): CAGR is undefined and stored as None.
-                    cagr = None
-                    cagr_undefined += 1
-                trend = self._trend_direction(series_values)
-
-                existing = existing_by_key.get((geoid, series_years[0], series_years[-1]))
-
-                if existing and not update_existing:
-                    result.records_skipped += 1
-                    continue
-
-                if existing and update_existing:
-                    existing.years = series_years
-                    existing.values = series_values
-                    existing.moe_values = series_moe
-                    existing.mean_value = mean_val
-                    existing.std_dev = std_dev
-                    existing.cagr = cagr
-                    existing.trend_direction = trend
-                    existing.save()
-                    result.records_updated += 1
-                    continue
-
-                to_create.append(
-                    DemographicTimeSeries(
+            # Bound the existing-series lookup to a GEOID batch rather than
+            # loading every stored series for the whole level at once (#1923 c).
+            for start in range(0, len(geoids), batch_size):
+                batch_geoids = geoids[start: start + batch_size]
+                # Match the complete interval key: different variables/GEOIDs
+                # can have different available endpoints within the years.
+                existing_by_key = {
+                    (series.object_id, series.start_year, series.end_year): series
+                    for series in DemographicTimeSeries.objects.filter(
                         content_type=content_type,
-                        object_id=geoid,
+                        object_id__in=batch_geoids,
                         variable_code=variable,
                         dataset=self.dataset,
-                        start_year=series_years[0],
-                        end_year=series_years[-1],
-                        years=series_years,
-                        values=series_values,
-                        moe_values=series_moe,
-                        mean_value=mean_val,
-                        std_dev=std_dev,
-                        cagr=cagr,
-                        trend_direction=trend,
+                        start_year__in=years_sorted,
+                        end_year__in=years_sorted,
+                    ).iterator()
+                }
+
+                for geoid in batch_geoids:
+                    by_year = var_observations.get(geoid, {})
+                    if len(by_year) < 2:
+                        result.records_skipped += 1
+                        continue
+
+                    series_years = sorted(by_year)
+                    series_values = [by_year[y][0] for y in series_years]
+                    series_moe = [by_year[y][1] for y in series_years]
+
+                    # Compute statistics
+                    mean_val = sum(series_values) / len(series_values)
+                    std_dev = self._std_dev(series_values, mean_val)
+                    try:
+                        cagr = self._cagr(
+                            series_values[0], series_values[-1],
+                            series_years[-1] - series_years[0],
+                        )
+                    except ValueError:
+                        # Non-positive start or negative end (e.g. a Census
+                        # sentinel): CAGR is undefined and stored as None.
+                        cagr = None
+                        cagr_undefined += 1
+                    trend = self._trend_direction(series_values)
+
+                    existing = existing_by_key.get(
+                        (geoid, series_years[0], series_years[-1]))
+
+                    if existing and not update_existing:
+                        result.records_skipped += 1
+                        continue
+
+                    if existing and update_existing:
+                        existing.years = series_years
+                        existing.values = series_values
+                        existing.moe_values = series_moe
+                        existing.mean_value = mean_val
+                        existing.std_dev = std_dev
+                        existing.cagr = cagr
+                        existing.trend_direction = trend
+                        existing.save()
+                        result.records_updated += 1
+                        continue
+
+                    to_create.append(
+                        DemographicTimeSeries(
+                            content_type=content_type,
+                            object_id=geoid,
+                            variable_code=variable,
+                            dataset=self.dataset,
+                            start_year=series_years[0],
+                            end_year=series_years[-1],
+                            years=series_years,
+                            values=series_values,
+                            moe_values=series_moe,
+                            mean_value=mean_val,
+                            std_dev=std_dev,
+                            cagr=cagr,
+                            trend_direction=trend,
+                        )
                     )
-                )
 
             # Bulk create, counting rows inserted rather than rows offered (#1539)
             if to_create:
@@ -297,6 +340,17 @@ class TimeseriesService:
                 f"Django model 'siege_geo.{model_name}' for geography "
                 f"level {geography_level!r} is not installed"
             ) from exc
+
+    @staticmethod
+    def _moe_key(variable: str) -> str:
+        """The margin-of-error key for an estimate code.
+
+        The demographic loader stores an ACS margin under its sibling ``M``
+        column (``B01001_001E`` -> ``B01001_001M``), not under the estimate
+        code (#1923 a). Non-``E`` codes are returned unchanged so the caller's
+        estimate-code fallback still applies.
+        """
+        return (variable[:-1] + "M") if variable.endswith("E") else variable
 
     @staticmethod
     def _std_dev(values: list, mean: float) -> float:
