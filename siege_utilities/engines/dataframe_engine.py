@@ -33,6 +33,7 @@ PySpark, or SQLAlchemy/psycopg2 to be installed.
 from __future__ import annotations
 
 import enum
+import functools
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
@@ -2139,6 +2140,89 @@ class DuckDBEngine(DataFrameEngine):
 
 
 # ---------------------------------------------------------------------------
+# GeoParquet -> Spark-native WKT helpers (#1559)
+# ---------------------------------------------------------------------------
+
+def _geoparquet_source_crs(path: str, geometry_col: str) -> Optional[str]:
+    """Return the CRS a GeoParquet file stores its geometry in, or None.
+
+    Reads only the parquet schema metadata (the file-level ``geo`` key), not
+    the data, so it is cheap. The returned value is a pyproj-parseable string:
+    the column's PROJJSON serialized back to JSON, or ``"OGC:CRS84"`` when the
+    GeoParquet spec default applies (``crs`` absent or null == lon/lat). Any
+    failure (plain parquet, unreadable metadata, a directory/remote path we
+    cannot stat for schema) returns None so the caller falls back to a
+    no-reprojection assumption rather than raising.
+    """
+    import json
+    try:
+        import pyarrow.parquet as pq
+        metadata = pq.read_schema(path).metadata or {}
+    except Exception:
+        return None
+    geo = metadata.get(b"geo")
+    if not geo:
+        return None
+    try:
+        info = json.loads(geo)
+    except (ValueError, TypeError):
+        return None
+    columns = info.get("columns") or {}
+    col_meta = columns.get(geometry_col) or columns.get(info.get("primary_column", ""))
+    if not isinstance(col_meta, dict):
+        return None
+    crs = col_meta.get("crs", "__absent__")
+    if crs is None or crs == "__absent__":
+        # GeoParquet spec: absent/null crs means OGC:CRS84 (lon/lat WGS84).
+        return "OGC:CRS84"
+    if isinstance(crs, str):
+        return crs
+    # PROJJSON object -> serialize for pyproj.CRS.from_user_input.
+    try:
+        return json.dumps(crs)
+    except (ValueError, TypeError):
+        return None
+
+
+@functools.lru_cache(maxsize=32)
+def _crs_transformer(source_crs: str, target_crs: str):
+    """Cache pyproj Transformers (expensive to build) keyed by CRS strings."""
+    from pyproj import Transformer
+    return Transformer.from_crs(source_crs, target_crs, always_xy=True)
+
+
+def _spark_geom_to_wkt(
+    value: Any, source_crs: Optional[str], target_crs: Optional[str]
+) -> Optional[str]:
+    """Convert a stored geometry (WKB bytes, hex-WKB, or WKT) to engine WKT.
+
+    Every ``SparkEngine`` spatial method wraps the geometry column in
+    ``ST_GeomFromText`` (WKT), and ``to_geodataframe`` only parses ``str``
+    values -- so GeoParquet's binary WKB must become a WKT string here, or the
+    frame is unusable (#1559). When ``source_crs`` and ``target_crs`` differ,
+    the geometry is reprojected so the stored WKT is actually in ``target_crs``
+    (matching the GeoJSON/shapefile branch, which reprojects via read_spatial).
+    """
+    if value is None:
+        return None
+    from shapely import wkb as _wkb, wkt as _wkt
+    if isinstance(value, (bytes, bytearray)):
+        geom = _wkb.loads(bytes(value))
+    elif isinstance(value, str):
+        # Could be WKT already, or hex-encoded WKB. Try WKT first.
+        try:
+            geom = _wkt.loads(value)
+        except Exception:
+            geom = _wkb.loads(value, hex=True)
+    else:
+        return None
+    if source_crs and target_crs and source_crs != target_crs:
+        from shapely.ops import transform as _shp_transform
+        geom = _shp_transform(_crs_transformer(source_crs, target_crs).transform, geom)
+    return geom.wkt
+
+
+# ---------------------------------------------------------------------------
 # Spark engine (lazy import)
 # ---------------------------------------------------------------------------
 
@@ -2619,16 +2703,95 @@ class SparkEngine(DataFrameEngine):
     # -- Spatial overrides (Spark/Sedona native) ---------------------------
 
     def load_polygons(self, path, *, geometry_col="geometry", format="auto", crs=None):
-        """Load polygons -- Spark-native parquet/json reader."""
-        if format == "auto":
-            format = "parquet" if "parquet" in path.lower() or "/" == path[-1:] else "geojson"
-        if format in ("parquet", "geoparquet"):
-            df = self._session.read.parquet(path)
-            if geometry_col not in df.columns and "geom" in df.columns:
-                df = df.withColumnRenamed("geom", geometry_col)
-            return df
-        # Fallback to GeoPandas for GeoJSON/Shapefile
-        return self.read_spatial(path, crs=crs)
+        """Load polygons into an engine-native Spark DataFrame (#1559).
+
+        The returned frame carries ``geometry_col`` as **WKT strings** (the
+        representation every ``SparkEngine`` spatial method and
+        ``to_geodataframe`` expect), honours ``crs`` (reprojecting so the
+        stored coordinates are actually in the requested CRS), and honours
+        ``geometry_col``. Unsupported ``format`` values raise ``ValueError``
+        with the same message as the base engine.
+
+        Parameters mirror :meth:`DataFrameEngine.load_polygons`.
+        """
+        fmt = (format or "auto").lower().strip()
+        if fmt == "auto":
+            # Infer parquet from the path, else delegate to the GeoPandas
+            # reader which auto-detects the driver (GeoJSON, Shapefile, ...).
+            if "parquet" in path.lower() or path.endswith("/"):
+                return self._load_parquet_spatial(path, geometry_col=geometry_col, crs=crs)
+            return self._read_spatial_as(path, geometry_col=geometry_col, crs=crs)
+        if fmt in self._PARQUET_FORMATS:
+            return self._load_parquet_spatial(path, geometry_col=geometry_col, crs=crs)
+        if fmt in self._FORMAT_DRIVERS:
+            return self._read_spatial_as(
+                path, geometry_col=geometry_col, crs=crs,
+                driver=self._FORMAT_DRIVERS[fmt],
+            )
+        supported = sorted(
+            list(self._FORMAT_DRIVERS.keys())
+            + list(self._PARQUET_FORMATS)
+            + ["auto"]
+        )
+        raise ValueError(
+            f"Unsupported format {format!r}. "
+            f"Supported formats: {supported}."
+        )
+
+    def _read_spatial_as(self, path, *, geometry_col, crs, driver=None):
+        """read_spatial (reprojects + WKT), renaming to geometry_col (#1559).
+
+        ``read_spatial`` always names the geometry column ``geometry``; rename
+        it so the non-parquet branch honours ``geometry_col`` too.
+        """
+        kwargs = {"driver": driver} if driver else {}
+        df = self.read_spatial(path, crs=crs, **kwargs)
+        if geometry_col != "geometry":
+            if "geometry" not in df.columns:
+                raise ValueError(
+                    f"load_polygons: read frame has no 'geometry' column to "
+                    f"rename to {geometry_col!r}"
+                )
+            df = df.withColumnRenamed("geometry", geometry_col)
+        return df
+
+    def _load_parquet_spatial(self, path, *, geometry_col, crs):
+        """Spark-native GeoParquet reader: WKB -> WKT, honouring crs/geometry_col.
+
+        GeoParquet stores geometry as binary WKB, which every Spark spatial
+        method (ST_GeomFromText) and ``to_geodataframe`` reject. Read the
+        parquet Spark-natively, then convert the geometry column to WKT (and
+        reproject to ``crs``) with a UDF so the work stays distributed (#1559).
+        """
+        from pyspark.sql.functions import col, udf
+        from pyspark.sql.types import StringType
+        from siege_utilities.geo.crs import get_default_crs
+
+        df = self._session.read.parquet(path)
+        # Pick the source geometry column: the requested name if present, else
+        # the GeoParquet-conventional 'geometry'/'geom'.
+        if geometry_col in df.columns:
+            src = geometry_col
+        elif "geometry" in df.columns:
+            src = "geometry"
+        elif "geom" in df.columns:
+            src = "geom"
+        else:
+            raise ValueError(
+                f"load_polygons: parquet at {path!r} has no geometry column "
+                f"(looked for {geometry_col!r}, 'geometry', 'geom'); "
+                f"columns={df.columns}"
+            )
+
+        source_crs = _geoparquet_source_crs(path, src) or get_default_crs()
+        target_crs = crs or get_default_crs()
+        to_wkt = udf(
+            lambda v: _spark_geom_to_wkt(v, source_crs, target_crs), StringType()
+        )
+        df = df.withColumn(geometry_col, to_wkt(col(src)))
+        if src != geometry_col:
+            df = df.drop(src)
+        return df
 
     def load_points(self, df, lat_col="lat", lon_col="lon", geometry_col="geometry"):
         """Create point geometries -- Spark-native WKT string construction."""
