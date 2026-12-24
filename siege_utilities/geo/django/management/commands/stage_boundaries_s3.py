@@ -13,6 +13,15 @@ space for the complete output files in the system temporary directory.
 Layout:
     s3://{bucket}/boundaries/tiger/{type}/{year}/data.parquet
     s3://{bucket}/boundaries/tiger/{type}/{year}/data.geojson
+    s3://{bucket}/boundaries/tiger/{type}/{year}/_manifest.json
+
+The two stable data.* keys cannot be overwritten atomically. Each publish
+stages its payloads under a per-publish prefix, promotes them onto the stable
+keys with server-side copies, and writes _manifest.json LAST as a single-PUT
+commit marker. Readers that honor the manifest treat a publish as current only
+when the manifest names its token and both stable objects carry that token, so
+an interrupted publish is detectable instead of silently mixed. See
+Command._publish for the full protocol.
 
 Usage:
     python manage.py stage_boundaries_s3 --year 2020 --type county
@@ -22,6 +31,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -257,16 +267,118 @@ class Command(BaseCommand):
                 if output_format in ("geojson", "both") else None
             )
             self._write_exports(qs, parquet_path, geojson_path)
+            exports = []
             for path in (parquet_path, geojson_path):
                 if path is None:
                     continue
-                key = f"{prefix}/{path.name}"
-                extra_args = (
-                    {"ContentType": "application/geo+json"}
-                    if path == geojson_path else {}
+                content_type = (
+                    "application/geo+json" if path == geojson_path else None
                 )
-                s3.upload_file(str(path), bucket, key, ExtraArgs=extra_args)
-                self.stdout.write(self.style.SUCCESS(f"    Uploaded s3://{bucket}/{key}"))
+                exports.append((path, path.name, content_type))
+            self._publish(s3, bucket, prefix, exports)
+
+    def _publish(self, s3, bucket, prefix, exports):
+        """Commit multi-format exports without a partial-overwrite window (#1657).
+
+        Two stable S3 keys cannot be overwritten atomically, so a failed second
+        upload must never leave consumers reading a half-updated Parquet/GeoJSON
+        pair. The commit protocol:
+
+          1. Upload every payload under a per-publish staging prefix. The slow,
+             failure-prone uploads land here, so a mid-staging failure (expired
+             credentials, network loss, service error) leaves the stable keys --
+             and therefore the previous complete publish -- untouched.
+          2. Promote the staged objects onto the stable keys with fast
+             server-side copies, stamping each with the shared publish token.
+          3. Write _manifest.json LAST: a single PUT is the atomic commit point.
+             A reader that honors the manifest treats a publish as current only
+             when the manifest names this token and both stable objects carry
+             it, so an interruption during promotion is detectable rather than a
+             silently mixed version.
+          4. Delete the staging objects (best effort; orphans are inert).
+
+        The stable data.parquet/data.geojson keys are preserved for existing
+        readers; _manifest.json is the migration path to fully atomic reads. We
+        deliberately do NOT roll back a promoted key on failure -- it may have
+        replaced a valid prior version -- and rely on the unwritten manifest to
+        mark the publish incomplete. ``exports`` is an iterable of
+        ``(local_path, object_name, content_type_or_None)``.
+        """
+        exports = list(exports)
+        token = self._publish_token(path for path, _, _ in exports)
+        staging_prefix = f"{prefix}/_staging/{token}"
+
+        # Phase 1: stage every payload before any stable key is touched.
+        staged = []
+        try:
+            for path, name, content_type in exports:
+                staging_key = f"{staging_prefix}/{name}"
+                extra_args = {"ContentType": content_type} if content_type else {}
+                s3.upload_file(str(path), bucket, staging_key, ExtraArgs=extra_args)
+                staged.append((staging_key, name, content_type))
+        except Exception:
+            # The stable keys are still the previous complete publish; drop the
+            # partial staging payload and propagate.
+            self._delete_staging(s3, bucket, [key for key, _, _ in staged])
+            raise
+
+        # Phase 2: promote staged objects onto the stable keys.
+        promoted = []
+        for staging_key, name, content_type in staged:
+            stable_key = f"{prefix}/{name}"
+            copy_kwargs = {
+                "Bucket": bucket,
+                "Key": stable_key,
+                "CopySource": {"Bucket": bucket, "Key": staging_key},
+                "MetadataDirective": "REPLACE",
+                "Metadata": {"siege-publish-token": token},
+            }
+            if content_type:
+                copy_kwargs["ContentType"] = content_type
+            s3.copy_object(**copy_kwargs)
+            promoted.append((stable_key, name, content_type))
+
+        # Phase 3: the manifest PUT is the atomic commit marker, written last.
+        manifest = {
+            "schema": "siege.boundaries.publish-manifest/v1",
+            "prefix": prefix,
+            "publish_token": token,
+            "complete": True,
+            "formats": {
+                name: {"key": stable_key, "content_type": content_type}
+                for stable_key, name, content_type in promoted
+            },
+        }
+        s3.put_object(
+            Bucket=bucket,
+            Key=f"{prefix}/_manifest.json",
+            Body=json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8"),
+            ContentType="application/json",
+        )
+
+        # Only now, with the publish committed, report success.
+        for stable_key, _, _ in promoted:
+            self.stdout.write(self.style.SUCCESS(f"    Uploaded s3://{bucket}/{stable_key}"))
+
+        # Phase 4: best-effort staging cleanup; never fail a committed publish.
+        self._delete_staging(s3, bucket, [key for key, _, _ in staged])
+
+    @staticmethod
+    def _publish_token(paths):
+        """A deterministic content hash so re-publishing identical data is idempotent."""
+        digest = hashlib.sha256()
+        for path in paths:
+            digest.update(Path(path).read_bytes())
+        return digest.hexdigest()[:16]
+
+    def _delete_staging(self, s3, bucket, keys):
+        for key in keys:
+            try:
+                s3.delete_object(Bucket=bucket, Key=key)
+            except ClientError:
+                # Staging orphans are inert and a stable key is never deleted
+                # here; a committed publish must not fail on cleanup.
+                pass
 
     def _iter_gdf_chunks(self, qs):
         """Yield EPSG:4326 frames without retaining the full queryset or export."""
