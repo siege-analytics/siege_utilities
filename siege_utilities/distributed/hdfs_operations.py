@@ -330,11 +330,11 @@ def setup_distributed_environment(config, data_path: Optional[str]=None,
     Returns
     -------
     tuple
-        ``(spark_session, staged_data_url, dependency_zip_url)`` —
-        matching the tuple returned by
+        ``(spark_session, staged_data_url, None)`` — matching the tuple
+        returned by
         :meth:`AbstractHDFSOperations.setup_distributed_environment`.
         ``staged_data_url`` is the HDFS path when HDFS is available, or a
-        ``file://`` URL for the local fallback. ``dependency_zip_url`` is
+        ``file://`` URL for the local fallback. The third element is
         **always ``None``** because dependency staging is not implemented
         (see ``dependency_paths``).
     """
