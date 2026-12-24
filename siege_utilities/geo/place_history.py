@@ -31,9 +31,20 @@ __all__ = [
     "DictCrosswalkProvider",
     "Lineage",
     "LineageStep",
+    "PlaceHistoryError",
     "PlaceHistoryResult",
     "place_history",
 ]
+
+
+class PlaceHistoryError(RuntimeError):
+    """Lineage or overlay resolution failed during a place-history query and
+    partial results were not opted into (#1708). Raised by
+    :func:`place_history` when ``allow_partial`` is false and any error was
+    recorded, so a caller cannot silently consume a partial history as
+    complete.
+    """
+
 
 CENSUS_DECADE_YEARS = [1990, 2000, 2010, 2020, 2030]
 
@@ -505,11 +516,21 @@ def place_history(
     state_fips: Optional[str] = None,
     provider: Optional[CrosswalkProvider] = None,
     overlay_registry: Optional[Any] = None,
+    *,
+    allow_partial: bool = False,
 ) -> PlaceHistoryResult:
     """Query the history of a geographic place over time.
 
     Composes crosswalk chains and optional overlays into a unified
     response showing how a place has evolved.
+
+    Partial-result contract (#1708): a missing provider, a lineage-build
+    failure, or an overlay failure is collected into
+    ``PlaceHistoryResult.errors``. By default (``allow_partial=False``) any
+    such error makes this function raise :class:`PlaceHistoryError` rather than
+    return a partial history a caller might treat as complete. Pass
+    ``allow_partial=True`` to opt into the degraded result (errors are returned
+    on the result for inspection).
 
     Args:
         geoid: Census GEOID to query (tract, block group, county, etc.).
@@ -548,6 +569,8 @@ def place_history(
         result.errors.append(
             "No crosswalk provider available (Django not configured?)"
         )
+        if not allow_partial:
+            raise PlaceHistoryError(result.errors[-1])
         return result
 
     try:
@@ -571,6 +594,15 @@ def place_history(
             except Exception as exc:
                 result.errors.append(f"Overlay '{name}' failed: {exc}")
                 log.warning("Overlay %s failed for %s: %s", name, geoid, exc)
+
+    # #1708: fail closed on any collected error unless partial results were
+    # opted into. The broad overlay catch above is unchanged (it still records
+    # each failure); this only refuses to return a partial history as complete.
+    if result.errors and not allow_partial:
+        raise PlaceHistoryError(
+            "place_history had errors and allow_partial=False: "
+            + "; ".join(result.errors)
+        )
 
     return result
 

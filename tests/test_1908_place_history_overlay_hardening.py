@@ -158,6 +158,7 @@ def test_place_history_records_redistricting_failure_and_omits_overlay():
         "48201", 2023, 2023, state_fips="48",
         overlays=["election_results", "redistricting"], overlay_registry=registry,
         provider=DictCrosswalkProvider(),
+        allow_partial=True,  # #1708: inspect the collected overlay error
     )
 
     assert any("redistricting" in e and "failed" in e for e in result.errors), result.errors
