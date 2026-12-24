@@ -172,6 +172,23 @@ def _group_corroborated(
     # otherwise-separate components, and one conflicting component still cannot
     # keep a member from a compatible one. The equivalence is guarded by a
     # fuzz test against an all-pairs reference oracle (test_crm_dedup).
+    #
+    # ⚠️ LOAD-BEARING KEY-ORDERING INVARIANT (do not break): this O(k) fast path
+    # is only equivalent to all-pairs because two COMPATIBLE email-holders never
+    # coexist as distinct components within one key group. That holds because the
+    # email keys sort before phone/address keys ('email' < 'phone'/'address' in
+    # ``sorted(members_by_key)``), so any two members sharing an email value are
+    # already unioned via their email key group before any phone/address group is
+    # processed; combined with the has_email cross-skip below, the only distinct
+    # components a member meets in a later key group either conflict with it or
+    # are no-email (handled in the second pass). The all-pairs "try every earlier
+    # member" cross-check the original guarded with was therefore defensive, not
+    # load-bearing — the "one conflicting member blocks two compatible" case is
+    # unreachable here. If the key SORT ORDER ever changes (e.g. email no longer
+    # sorts first) or the has_email cross-skip is removed, that case becomes
+    # reachable and this fast path would silently mis-group — revert to the
+    # all-pairs cross-check (fuzz oracle in test_crm_dedup still catches it) and
+    # re-derive the invariant. #2033 item 2.
     root_has_email = {index: has_email[index] for index in parent}
     for key in sorted(members_by_key):
         members = sorted(members_by_key[key], key=lambda i: records[i]["order_key"])
