@@ -476,6 +476,9 @@ siege_utilities = [
     "reporting/theming/assets/*.assets.yaml",
     # reference.naics_soc_crosswalk loads the bundled NAICS concordance CSVs
     "reference/data/*.csv",
+    # geo.crosswalk.ct_planning_region loads the vendored Connecticut
+    # 2020->2022 planning-region crosswalk tables (#1795)
+    "geo/crosswalk/data/ct_planning_region_2022/*.csv",
 ]
 
 [tool.pytest.ini_options]
