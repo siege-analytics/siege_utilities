@@ -1049,14 +1049,46 @@ class SalesforceConnector(_SecretRedactionMixin):
         # The upload is a PUT, but resending it after a timeout or 5xx could
         # repeat data the job already accepted, so those failures are not
         # resent (#1920). A 401 refresh or a 429 proves nothing was processed.
-        resp = request_raw(
-            self, "PUT", send, self.refresh_access_token if self._refresh_token else None,
-            retry_uncertain=False,
-        )
+        #
+        # Name the open job in every upload-failure path (#2003 S3-1): the
+        # CHANGELOG tells callers to check or close the open job after a failed
+        # upload, but the generic transfer error carried no job id (it was only
+        # logged at INFO at job creation). Surface it in the error and at
+        # WARNING. ``_redact_field`` only scrubs configured credential values,
+        # so a job id passes through unchanged while staying credential-safe.
+        try:
+            resp = request_raw(
+                self, "PUT", send, self.refresh_access_token if self._refresh_token else None,
+                retry_uncertain=False,
+            )
+        except ConnectorError as exc:
+            # Only the GENERIC "bulk transfer failed" ConnectorError is wrapped
+            # to name the open job. Typed subclasses MUST propagate unchanged so
+            # callers keep their type and attributes: ConnectorAuthError (401/
+            # 403) and ConnectorRateLimitError (the 429 Retry-After cap, which
+            # carries retry_after). A blanket wrap would erase those.
+            if type(exc) is not ConnectorError:
+                raise
+            self._log.warning(
+                "Bulk API job %s: CSV upload failed: %s",
+                self._redact_field(job_id), exc,
+            )
+            # Redact the interpolated exception text per the R-1846 raise-
+            # redaction contract; _redact_field passes non-credential text
+            # through, so the job id and the diagnostic survive.
+            raise ConnectorError(
+                f"Bulk API CSV upload failed for job {self._redact_field(job_id)}: "
+                f"{self._redact_field(str(exc))}"
+            ) from exc
         if resp.status_code not in (200, 201):
             detail = self._safe_upstream_detail(resp.text)
+            self._log.warning(
+                "Bulk API job %s: CSV upload failed (HTTP %s)",
+                self._redact_field(job_id), resp.status_code,
+            )
             raise ConnectorError(
-                f"Bulk API upload failed ({resp.status_code})"
+                f"Bulk API upload failed for job {self._redact_field(job_id)} "
+                f"({resp.status_code})"
                 + (f": {detail}" if detail else "")
             )
 

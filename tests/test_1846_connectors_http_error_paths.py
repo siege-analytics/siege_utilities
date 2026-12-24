@@ -47,7 +47,7 @@ def test_request_raw_raises_connector_auth_error_on_403() -> None:
 def test_request_raw_raises_connector_error_after_persistent_5xx() -> None:
     with pytest.raises(ConnectorError) as exc:
         request_raw(_connector(attempts=3), "GET", lambda: _Response(500), None)
-    assert "after 3 attempts" in str(exc.value)
+    assert "after 3 transfer passes" in str(exc.value)
 
 
 def test_request_raw_raises_on_rate_limit_that_never_clears() -> None:
