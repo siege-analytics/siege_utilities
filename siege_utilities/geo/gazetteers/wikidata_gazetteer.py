@@ -118,15 +118,20 @@ def _stitch_segments_into_rings(
 
 
 # Find entities matching `?name` (English label, exact or alias), pull
-# the OSM relation ID and coordinate location if either exists.
-# Optional country filter pushed into the WHERE clause so it runs
-# before LIMIT, preventing valid country-specific matches from being
-# dropped outside the first page for common names.
+# the OSM relation ID, coordinate location, and the P131 "located in the
+# administrative territorial entity" region label if any exist (#1521: the
+# region is what admin_hint filters on). Optional country filter pushed into
+# the WHERE clause so it runs before LIMIT, preventing valid country-specific
+# matches from being dropped outside the first page for common names.
+# Several OPTIONALs (P17, P131, P402, P625) can each multiply the binding rows
+# for one ?item, so callers MUST aggregate bindings by ?item (see
+# _uncached_lookup) rather than treat each binding as a distinct entity.
 _SPARQL_TEMPLATE = """
-SELECT ?item ?itemLabel ?countryLabel ?osmRel ?coord WHERE {
+SELECT ?item ?itemLabel ?countryLabel ?regionLabel ?osmRel ?coord WHERE {
   ?item rdfs:label|skos:altLabel "%s"@en .
   OPTIONAL { ?item wdt:P17 ?country . }
   %s
+  OPTIONAL { ?item wdt:P131 ?region . }
   OPTIONAL { ?item wdt:P402 ?osmRel . }
   OPTIONAL { ?item wdt:P625 ?coord . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
@@ -225,11 +230,24 @@ class WikidataGazetteer:
         rows = self._cached_lookup(name.strip(), (country_hint or "").strip().upper() or None, 10)
         if admin_hint:
             admin_lower = admin_hint.strip().lower()
-            rows = tuple(
-                r for r in rows
-                if admin_lower in (r.get("name") or "").lower()
-                or admin_lower in (r.get("country") or "").lower()
-            )
+
+            def _matches_admin(r: Mapping[str, Any]) -> bool:
+                # The P131 administrative region is the field admin_hint is
+                # meant to select on (#1521); name/country stay as fallbacks.
+                if admin_lower in (r.get("name") or "").lower():
+                    return True
+                for region in r.get("regions") or ():
+                    if admin_lower in region.lower():
+                        return True
+                countries = r.get("countries") or (
+                    {r["country"]} if r.get("country") else set()
+                )
+                for country in countries:
+                    if admin_lower in country.lower():
+                        return True
+                return False
+
+            rows = tuple(r for r in rows if _matches_admin(r))
         if not rows:
             raise GazetteerNotFoundError(
                 f"Wikidata: no match for {name!r}"
@@ -307,16 +325,48 @@ class WikidataGazetteer:
                 f"Wikidata SPARQL returned non-JSON for {name!r}"
             ) from exc
         bindings = data.get("results", {}).get("bindings", [])
-        rows: list[Mapping[str, Any]] = []
-        for b in bindings:
-            rows.append({
-                "item": b.get("item", {}).get("value"),
-                "name": b.get("itemLabel", {}).get("value") or name,
-                "country": b.get("countryLabel", {}).get("value"),
-                "osm_rel": b.get("osmRel", {}).get("value"),
-                "coord": b.get("coord", {}).get("value"),  # "Point(lon lat)"
-            })
-        return tuple(rows)
+        # Aggregate bindings by ?item QID (#1521). The OPTIONAL clauses above
+        # each multiply the binding rows for a single entity (several P625
+        # coordinates, several P402 relations, several P17 countries, several
+        # P131 regions, or a label+alias both matching), so without this a
+        # single entity produced multiple rows and lookup() raised
+        # GazetteerAmbiguousError for ONE place. Scalar fields keep the first
+        # non-null; countries/regions accumulate into sets for admin_hint.
+        by_item: dict[Any, dict[str, Any]] = {}
+        order: list[Any] = []
+        for i, b in enumerate(bindings):
+            qid = b.get("item", {}).get("value")
+            # Bindings with no QID cannot be proven to be the same entity, so
+            # keep them distinct (keyed by position) rather than merging blindly.
+            key = qid if qid else ("__noqid__", i)
+            row = by_item.get(key)
+            if row is None:
+                row = {
+                    "item": qid,
+                    "name": b.get("itemLabel", {}).get("value") or name,
+                    "country": b.get("countryLabel", {}).get("value"),
+                    "countries": set(),
+                    "regions": set(),
+                    "osm_rel": b.get("osmRel", {}).get("value"),
+                    "coord": b.get("coord", {}).get("value"),  # "Point(lon lat)"
+                }
+                by_item[key] = row
+                order.append(key)
+            else:
+                # Prefer the first non-null for scalar fields.
+                if not row["country"]:
+                    row["country"] = b.get("countryLabel", {}).get("value")
+                if not row["osm_rel"]:
+                    row["osm_rel"] = b.get("osmRel", {}).get("value")
+                if not row["coord"]:
+                    row["coord"] = b.get("coord", {}).get("value")
+            country_label = b.get("countryLabel", {}).get("value")
+            if country_label:
+                row["countries"].add(country_label)
+            region_label = b.get("regionLabel", {}).get("value")
+            if region_label:
+                row["regions"].add(region_label)
+        return tuple(by_item[k] for k in order)
 
     def _fetch_osm_relation_geometry(self, osm_rel_id: str) -> Any:
         """Pull an OSM relation polygon via Overpass."""
