@@ -81,25 +81,10 @@ GeoDataFrame = gpd.GeoDataFrame if gpd is not None else None
 # cd117 (117th Congress) is entirely absent from TIGER — Census held on
 # the pre-redistricting 116th boundaries for 2020 and 2021, then jumped
 # directly to cd118 when per-state files appeared for 2022.
-YEAR_TO_CONGRESS: Dict[int, int] = {
-    2010: 111,
-    2011: 112,
-    2012: 112,  # 113th elected Nov 2012 but TIGER 2012 still uses seated 112th
-    2013: 113,  # 113th seated Jan 2013; direct URL confirmed 200
-    2014: 114,
-    2015: 114,
-    2016: 115,
-    2017: 115,
-    2018: 116,
-    2019: 116,
-    2020: 116,  # pre-redistricting hold; 117th elected but old districts kept
-    2021: 116,  # still pre-redistricting; cd117 entirely absent from TIGER
-    2022: 118,  # post-redistricting; per-state files only (national = 404)
-    2023: 118,
-    2024: 119,
-    2025: 119,
-    2026: 120,  # TIGER2026/CD/tl_2026_<state>_cd120.zip
-}
+# Single source of truth lives in the core-safe module so config/census_registry
+# can share it without importing this heavy geo module (#2236). Re-exported here
+# for backward compatibility with callers of geo.spatial_data.YEAR_TO_CONGRESS.
+from siege_utilities.core._congress import YEAR_TO_CONGRESS
 
 # ---------------------------------------------------------------------------
 # Boundary Type Catalog

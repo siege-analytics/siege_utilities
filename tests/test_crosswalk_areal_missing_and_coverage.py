@@ -94,8 +94,18 @@ def test_areal_fallback_averages_carried_coverage_instead_of_splitting_it(monkey
     assert result.method == "areal"
     assert sorted(out.columns) == ["pop", "pop_coverage"]
     assert out.loc["P", "pop"] == pytest.approx(10.0)
-    assert out.loc["Q1", "pop"] == pytest.approx(6.0)
-    assert out.loc["Q2", "pop"] == pytest.approx(6.0)
+    # Y's pop (12) splits across Q1/Q2 by their projected sub-area. The exact
+    # halves depend on the PROJ version's EPSG:5070 area computation (e.g. PROJ
+    # 9.5.1 yields 5.99985, newer PROJ yields 6.0) — a ~2.5e-5 relative wobble.
+    # Use a 1e-3 relative tolerance: ~40x the observed projection-version drift,
+    # yet far tighter than any mis-weighting, which moves these by whole units
+    # (a non-normalised or wrong-denominator split would give 12 or 3, not ~6).
+    assert out.loc["Q1", "pop"] == pytest.approx(6.0, rel=1e-3)
+    assert out.loc["Q2", "pop"] == pytest.approx(6.0, rel=1e-3)
+    # Conservation + symmetry keep the weighting honest independent of the
+    # tolerance: the two halves must sum to Y's full 12 and be equal.
+    assert out.loc[["Q1", "Q2"], "pop"].sum() == pytest.approx(12.0, rel=1e-3)
+    assert out.loc["Q1", "pop"] == pytest.approx(out.loc["Q2", "pop"], rel=1e-3)
     assert out["pop_coverage"].to_numpy() == pytest.approx([1.0, 1.0, 1.0])
 
 

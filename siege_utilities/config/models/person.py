@@ -761,8 +761,34 @@ def _strip_sensitive_fields(data: Any) -> Any:
             result.update(_strip_sensitive_fields(data.model_extra))
         return result
     if is_dataclass(data) and not isinstance(data, type):
-        return _strip_sensitive_fields({field.name: getattr(data, field.name)
-                                        for field in fields(data)})
+        # A Pydantic dataclass carries each field's marker and alias in
+        # __pydantic_fields__ (FieldInfo), but dataclasses.fields() exposes only
+        # the Python attribute name. Flattening to a plain {attr: value} dict and
+        # classifying by attr name alone dropped the sensitive marker and the
+        # alias, so a credential-aliased field with an innocuous attr name (and a
+        # field explicitly marked sensitive on an innocuous name) leaked verbatim
+        # (#2011 item 1). Classify each field with the same marker/name-floor/
+        # alias rules as the BaseModel branch; plain dataclasses have no alias or
+        # marker, so they fall back to the key-name floor (unchanged behaviour).
+        pyd_fields = getattr(type(data), '__pydantic_fields__', {})
+        result = {}
+        for field in fields(data):
+            value = getattr(data, field.name)
+            info = pyd_fields.get(field.name)
+            if info is not None:
+                extra = info.json_schema_extra
+                policy = extra.get('sensitive') if isinstance(extra, dict) else None
+                sensitive = policy is True or (
+                    policy is not False
+                    and field_has_sensitive_name(field.name, info)
+                )
+            else:
+                sensitive = _sensitive_name(field.name)
+            result[field.name] = (
+                _redact_sensitive_value(value) if sensitive
+                else _strip_sensitive_fields(value)
+            )
+        return result
     if isinstance(data, (dict, MappingProxyType)):
         # MappingProxyType (a read-only dict view) is not a dict subclass, so it
         # was not traversed and leaked its values verbatim (#2011 item 3).

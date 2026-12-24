@@ -15,8 +15,9 @@ def test_create_hdfs_operations_root_import_returns_configured_ops(
 
     assert isinstance(ops, AbstractHDFSOperations)
     assert ops.config is config
-    assert ops.data_sync_cache == tmp_path / "data_sync_info.json"
-    assert ops.dependencies_cache == tmp_path / "dependencies_info.json"
+    # #2392: the data_sync_cache / dependencies_cache attributes were dead
+    # scaffolding (nothing read them); __init__ no longer sets them, so the
+    # root-import contract asserts only the live wiring (config attachment).
 
 
 def test_setup_distributed_environment_root_import_delegates(

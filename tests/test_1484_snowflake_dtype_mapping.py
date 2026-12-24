@@ -108,3 +108,52 @@ def test_auto_create_uses_the_mapped_types(connector):
     create = connector.cursor.execute.call_args_list[-1].args[0]
     assert '"votes" NUMBER(38,0)' in create
     assert '"at" TIMESTAMP_TZ' in create
+
+
+# --- #1907 (d): pyarrow-backed dtypes, verified by execution ----------------
+# The mapper uses pandas.api.types predicates, so SCALAR pyarrow numerics/bools
+# are recognised like their NumPy counterparts, while parametrized/nested pyarrow
+# dtypes (timestamp, list, decimal, string) fall back to VARCHAR. This differs
+# from v4.0.0's dtype-NAME matching for three cases below.
+PYARROW_CHANGED_FROM_V400 = [
+    # name "double[pyarrow]" had neither "int" nor "float" -> v4.0.0 VARCHAR.
+    ("double[pyarrow]", "FLOAT"),
+    # name "bool[pyarrow]" had neither -> v4.0.0 VARCHAR.
+    ("bool[pyarrow]", "BOOLEAN"),
+    # name "list<item: int64>[pyarrow]" contains "int" -> v4.0.0 NUMBER(38,0).
+    ("list[int64][pyarrow]", VARCHAR),
+]
+PYARROW_UNCHANGED_FROM_V400 = [
+    ("int64[pyarrow]", "NUMBER(38,0)"),      # name contains "int" either way
+    ("string[pyarrow]", VARCHAR),
+    ("timestamp[us][pyarrow]", VARCHAR),     # Arrow timestamps unsupported, as in v4.0.0
+    ("timestamp[us,UTC][pyarrow]", VARCHAR),
+    ("decimal128[pyarrow]", VARCHAR),
+]
+
+
+def _arrow_dtype(kind):
+    pa = pytest.importorskip("pyarrow")
+    builders = {
+        "double[pyarrow]": lambda: pd.ArrowDtype(pa.float64()),
+        "bool[pyarrow]": lambda: pd.ArrowDtype(pa.bool_()),
+        "int64[pyarrow]": lambda: pd.ArrowDtype(pa.int64()),
+        "string[pyarrow]": lambda: pd.ArrowDtype(pa.string()),
+        "list[int64][pyarrow]": lambda: pd.ArrowDtype(pa.list_(pa.int64())),
+        "timestamp[us][pyarrow]": lambda: pd.ArrowDtype(pa.timestamp("us")),
+        "timestamp[us,UTC][pyarrow]": lambda: pd.ArrowDtype(pa.timestamp("us", tz="UTC")),
+        "decimal128[pyarrow]": lambda: pd.ArrowDtype(pa.decimal128(10, 2)),
+    }
+    return builders[kind]()
+
+
+@pytest.mark.parametrize("kind, expected", PYARROW_CHANGED_FROM_V400)
+def test_pyarrow_scalar_numerics_now_mapped_not_name_matched(connector, kind, expected):
+    pytest.importorskip("pyarrow")
+    assert connector._map_pandas_to_snowflake_type(_arrow_dtype(kind)) == expected
+
+
+@pytest.mark.parametrize("kind, expected", PYARROW_UNCHANGED_FROM_V400)
+def test_pyarrow_other_dtypes_unchanged(connector, kind, expected):
+    pytest.importorskip("pyarrow")
+    assert connector._map_pandas_to_snowflake_type(_arrow_dtype(kind)) == expected

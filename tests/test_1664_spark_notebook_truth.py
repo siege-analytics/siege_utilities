@@ -148,3 +148,43 @@ def test_spark_notebook_smoke_runs_without_a_cluster(
     output = "\n".join(_run_and_get_outputs(NOTEBOOK, timeout=60))
     assert re.search(r"SparkEngine available\s*:\s*SparkEngine", output)
     assert "'spark'" in output
+
+
+def test_intro_does_not_overstate_a_fixed_viability_cutoff(
+    notebook: nbformat.NotebookNode,
+) -> None:
+    """#1955: the intro must not assert a fixed row count past which pandas and
+    DuckDB "stop being viable" — no benchmark supports it (a 40,000,001-row
+    DuckDB ranking completed under a 64 MB limit). It must frame any threshold
+    as an unbenchmarked, workload-dependent rule of thumb."""
+    title = next(cell.source for cell in notebook.cells if cell.id == "title")
+    lowered = title.lower()
+    # Overclaim must not return: a hard "40M+ ... stop being viable" cutoff.
+    assert "40m+" not in lowered
+    assert not re.search(r"stop being viable", lowered) or (
+        "no fixed row count" in lowered
+    )
+    # Truthful framing must be present.
+    assert "rule of thumb" in lowered
+    assert "depends on" in lowered
+
+
+def test_section2_names_backend_specific_finalization(
+    notebook: nbformat.NotebookNode,
+) -> None:
+    """#1955: Section 2 must not call the analysis code identical across
+    backends. It must say the two notebooks run the same aggregate operation
+    with backend-specific finalization and name the finalization calls."""
+    s2 = next(cell.source for cell in notebook.cells if cell.id == "s2")
+    lowered = s2.lower()
+    # Overclaims must not return.
+    assert "is identical to `engines/01`" not in s2
+    assert "only the constructor and the dataframe type change" not in lowered
+    # Truthful claim present: same aggregate operation, different finalization.
+    assert "same aggregate operation" in lowered
+    assert "finalize differently" in lowered
+    # The finalization calls on each side must be named.
+    for pandas_call in ("rename", "sort_values", "head"):
+        assert pandas_call in s2
+    for spark_call in ("withColumnRenamed", "orderBy", "limit", "toPandas"):
+        assert spark_call in s2

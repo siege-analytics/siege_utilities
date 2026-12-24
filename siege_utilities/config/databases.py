@@ -221,6 +221,29 @@ def save_database_config(config: Dict[str, Any], config_directory: str = "config
     password = safe_config.get('password', '')
     if password and not _is_env_ref(str(password)):
         env_name = f"DB_{re.sub(r'[^A-Za-z0-9_]', '_', db_name).upper()}_PASSWORD"
+        # Two distinct config names can normalize to the same password variable
+        # (e.g. "analytics-db" and "analytics_db" both -> DB_ANALYTICS_DB_PASSWORD).
+        # Saving one whose variable collides with an already-saved config would
+        # make them silently share a single secret, so refuse it (#2018 item 2).
+        if config_dir.is_dir():
+            for existing in sorted(config_dir.glob("database_*.json")):
+                try:
+                    other = json.loads(existing.read_text(encoding='utf-8'))
+                except (OSError, ValueError):
+                    continue
+                other_name = other.get('name')
+                if not other_name or other_name == db_name:
+                    continue
+                other_env = (
+                    f"DB_{re.sub(r'[^A-Za-z0-9_]', '_', str(other_name)).upper()}_PASSWORD"
+                )
+                if other_env == env_name:
+                    raise ValueError(
+                        f"Config name {db_name!r} maps to password variable "
+                        f"{env_name}, which already backs config {other_name!r}; "
+                        "the two would share one secret. Rename one, or supply an "
+                        "explicit ${VAR} reference to distinguish them."
+                    )
         log_warning(
             f"Plaintext password replaced with env var reference ${{{env_name}}}. "
             f"Set this variable in your environment before loading the config."
@@ -266,7 +289,23 @@ def load_database_config(db_name: str, config_directory: str = "config") -> Dict
     for key in ('username', 'password'):
         val = config.get(key, '')
         if isinstance(val, str) and _is_env_ref(val):
-            config[key] = _resolve_env_var(val)
+            if key == 'password' and not val.startswith('${'):
+                # An UNBRACED reference like `$ecretX` is indistinguishable from a
+                # literal password a user typed. _resolve_env_var names the missing
+                # variable, which here equals the password-shaped value, so an
+                # unset one would leak it. Suppress the name; braced `${VAR}` refs
+                # (the managed convention) still name the variable below so an
+                # operator can set it (#2018 item 3).
+                try:
+                    config[key] = _resolve_env_var(val)
+                except EnvironmentError:
+                    raise ValueError(
+                        f"Password for config {db_name!r} is an unset "
+                        "environment-variable reference; set the variable, or use "
+                        "an explicit ${VAR} reference (the value is not echoed)."
+                    ) from None
+            else:
+                config[key] = _resolve_env_var(val)
         elif key == 'password' and isinstance(val, str) and val.startswith('${') and val.endswith('}'):
             # Do not echo the rejected value: a hand-written legacy file may put
             # a plaintext secret in a ${...}-shaped password, and the exception
@@ -362,8 +401,17 @@ def get_spark_database_options(db_name: str, config_directory: str = "config") -
             # A null alias carries no request, so it must not erase a mode
             # already read from another spelling earlier in the section.
             spark_options.setdefault(key, value)
+    # timeout/pool_size are create_database_config defaults kept as config
+    # metadata, but none of the supported JDBC drivers (PostgreSQL, MySQL,
+    # mssql-jdbc, Oracle thin) define options by those names, so forwarding them
+    # as JDBC options is inert and misleading. Drop them; a driver-specific
+    # timeout belongs in spark_options under the driver's own option name
+    # (#2018 item 1).
+    _NON_JDBC_PARAMS = {"timeout", "pool_size"}
     for key, value in connection_params.items():
         if value is None:
+            continue
+        if key in _NON_JDBC_PARAMS:
             continue
         if _is_tls_alias(key):
             if not is_postgres:

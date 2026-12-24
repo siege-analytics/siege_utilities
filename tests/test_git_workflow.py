@@ -41,10 +41,16 @@ class TestValidateBranchNaming:
         assert result["is_valid"] is False
         assert len(result["issues"]) > 0
 
-    def test_main_branch_warning(self):
+    def test_main_branch_is_not_a_recognised_pattern(self):
+        # "main" has no slash and matches none of the feature/bugfix/.../
+        # developer patterns, so validate_branch_naming flags it as invalid
+        # with the "no standard pattern" issue and offers a feature/ suggestion.
+        # Asserts the real contract, not merely that a dict came back (#1567).
         result = validate_branch_naming("main")
-        # main is valid but may have a warning
-        assert isinstance(result, dict)
+        assert result["is_valid"] is False
+        assert result["matched_pattern"] is None
+        assert any("standard pattern" in issue for issue in result["issues"])
+        assert "feature/main" in result["suggestions"]
 
     def test_has_suggestions(self):
         result = validate_branch_naming("bad name with spaces")

@@ -2,6 +2,8 @@
 Tests for TimezoneGeometry model and TimezonePopulationService.
 """
 
+import os
+
 import pytest
 
 try:
@@ -90,25 +92,6 @@ class TestTimezonePopulationService:
 
         assert TimezonePopulationService is not None
 
-    def test_service_instantiation(self):
-        from siege_utilities.geo.django.services.timezone_service import (
-            TimezonePopulationService,
-        )
-
-        svc = TimezonePopulationService()
-        assert hasattr(svc, "populate_from_geojson")
-
-    def test_populate_method_signature(self):
-        import inspect
-        from siege_utilities.geo.django.services.timezone_service import (
-            TimezonePopulationService,
-        )
-
-        sig = inspect.signature(TimezonePopulationService.populate_from_geojson)
-        assert "geojson_path" in sig.parameters
-        assert "vintage_year" in sig.parameters
-        assert "update_existing" in sig.parameters
-
     def test_population_result(self):
         from siege_utilities.geo.django.services.timezone_service import (
             TimezonePopulationResult,
@@ -196,3 +179,50 @@ class TestTimezoneManagementCommand:
         cmd = Command()
         assert cmd.help is not None
         assert len(cmd.help) > 0
+
+
+@pytest.mark.postgis
+@pytest.mark.skipif(
+    not _DJANGO_AVAILABLE or os.environ.get("SIEGE_TEST_POSTGIS") != "1",
+    reason=(
+        "Set SIEGE_TEST_POSTGIS=1 and SIEGE_TEST_DB_* for a PostGIS test "
+        "database; see docs/testing/postgis.md."
+    ),
+)
+class TestTimezonePopulationServicePostGIS:
+    """#1628/#1624: run populate_from_geojson end to end against PostGIS and
+    assert the persisted offsets, instead of only checking the signature."""
+
+    def test_populate_from_geojson_persists_correct_std_and_dst_offsets(self, db, tmp_path):
+        import json
+
+        from siege_utilities.geo.django.models import TimezoneGeometry
+        from siege_utilities.geo.django.services.timezone_service import (
+            TimezonePopulationService,
+        )
+
+        geojson = {
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "properties": {"tzid": "America/New_York"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[-75, 40], [-74, 40], [-74, 41], [-75, 41], [-75, 40]]],
+                },
+            }],
+        }
+        path = tmp_path / "timezones.geojson"
+        path.write_text(json.dumps(geojson))
+
+        result = TimezonePopulationService().populate_from_geojson(str(path), vintage_year=2024)
+
+        assert result.records_created == 1
+        tz = TimezoneGeometry.objects.get(timezone_id="America/New_York", vintage_year=2024)
+        # #1624: standard time is EST (UTC-5) and DST is EDT (UTC-4). The old
+        # Jan=std / Jul=dst heuristic swapped them (std would be -4). Pin the
+        # correct, un-swapped orientation.
+        assert float(tz.utc_offset_std) == -5.0
+        assert float(tz.utc_offset_dst) == -4.0
+        assert tz.observes_dst is True
+        assert tz.geometry is not None

@@ -186,12 +186,33 @@ def translate_errors(connector: str) -> Callable[[F], F]:
         @functools.wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             try:
-                return fn(*args, **kwargs)
+                result = fn(*args, **kwargs)
             except ConnectorError:
                 # already in our hierarchy — don't double-wrap
                 raise
             except Exception as exc:  # noqa: BLE001
                 raise map_parsons_exception(exc, connector=connector) from exc
+
+            # Defense-in-depth beyond the decoration-time
+            # iscoroutinefunction() guard: a *plain* function (not declared
+            # ``async def``) can still RETURN a coroutine — e.g.
+            # ``def f(): return some_async()`` — which slips past the
+            # decoration-time check. The sync wrapper cannot await it, so
+            # any exception raised inside that coroutine would never reach
+            # this try/except and would escape untranslated (surfacing
+            # instead as a "coroutine was never awaited" RuntimeWarning).
+            # Fail loud, and close the orphan coroutine so the warning does
+            # not fire. (#1168 item E.)
+            if inspect.iscoroutine(result):
+                result.close()
+                raise TypeError(
+                    f"translate_errors({connector!r}) wrapped a function that "
+                    f"returned a coroutine ({fn.__qualname__!r}); the sync "
+                    f"wrapper cannot await it, so exceptions inside it would "
+                    f"escape untranslated. Make the wrapped body synchronous, "
+                    f"or add native async translation before decorating."
+                )
+            return result
 
         return wrapper  # type: ignore[return-value]
 

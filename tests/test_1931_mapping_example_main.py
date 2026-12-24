@@ -12,7 +12,7 @@ pytest.importorskip("matplotlib")
 pytest.importorskip("folium")
 pytest.importorskip("reportlab")
 PILImage = pytest.importorskip("PIL.Image")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 pptx = pytest.importorskip("pptx")
 
 from pptx.enum.shapes import MSO_SHAPE_TYPE
@@ -96,7 +96,7 @@ def test_interactive_maps_are_written_under_the_working_directory(demo):
 
 def _placed_image_count(reader):
     # Images in each page's resources (as in test_report_generator_renders_sections);
-    # PyPDF2's page.images omits some ReportLab filters, and transparency masks
+    # pypdf's page.images omits some ReportLab filters, and transparency masks
     # are separate image objects that no page places directly.
     return sum(
         image.get_object().get("/Subtype") == "/Image"

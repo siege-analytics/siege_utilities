@@ -79,6 +79,23 @@ uv sync --extra all --extra dev
 uv run pytest tests/ -v
 ```
 
+#### Lockfile (`uv.lock`) — relock on any dependency change (#1848)
+
+`uv.lock` is committed for reproducible resolution, and CI installs with
+`uv sync --locked`. **Any change to `pyproject.toml` dependencies/extras must be
+followed by a relock, or every `--locked` sync leg in CI goes red**
+("The lockfile at `uv.lock` needs to be updated"):
+
+```bash
+uv lock          # regenerate uv.lock after editing dependencies
+```
+
+Use the **CI-pinned uv version (0.14.0)** to regenerate — a lock written by a
+different uv version can red CI's `--locked` even when your deps are correct.
+The GDAL CI legs are the one exception: they pin `gdal` to the runner's
+`libgdal` at runtime, which invalidates the lock by design, so those legs
+fresh-resolve (no `--locked`); do not add `--locked` to a `--extra gdal` leg.
+
 ## Development Workflow
 
 ### Branch Strategy (Gitflow)

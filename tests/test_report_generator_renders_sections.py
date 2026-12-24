@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("reportlab")
 pytest.importorskip("pandas")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 PILImage = pytest.importorskip("PIL.Image")
 
 from reportlab.lib.styles import getSampleStyleSheet
@@ -18,7 +18,7 @@ from siege_utilities.reporting.templates.content_page_template import ContentPag
 
 
 def image_count(reader):
-    # Inspect embedded image objects; PyPDF2.images omits some ReportLab filters.
+    # Inspect embedded image objects; pypdf.images omits some ReportLab filters.
     return sum(
         image.get_object().get("/Subtype") == "/Image"
         for page in reader.pages if "/XObject" in page["/Resources"]

@@ -17,7 +17,7 @@ import pytest
 pytest.importorskip("reportlab")
 import requests
 from matplotlib import colors as mcolors
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Flowable, Paragraph, Table
@@ -762,7 +762,7 @@ def test_words_still_wrap_in_a_crowded_table(tmp_path):
 _TALL_CELL_SCRIPT = """
 import sys
 from pathlib import Path
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 from siege_utilities import ReportGenerator
 lines, out = int(sys.argv[1]), Path(sys.argv[2])
 text = "\\n".join(f"ZQ{i:04d}" for i in range(lines))

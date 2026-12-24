@@ -173,6 +173,30 @@ class TestAdapterErrorPaths:
         assert "parsons-*" in str(exc_info.value)
         assert isinstance(exc_info.value.__cause__, ImportError)
 
+    def test_table_to_dataframe_rejects_non_dataframe_return(self) -> None:
+        """If parsons' ``Table.to_dataframe()`` ever returns a non-DataFrame
+        (API drift), we fail loud as ConnectorError rather than hand a
+        surprise type to the caller. (#1168 item C.)"""
+        broken = mock.MagicMock(spec=Table)
+        # Simulate a future parsons returning e.g. a list of records.
+        broken.to_dataframe.return_value = [{"a": 1}]
+
+        with pytest.raises(ConnectorError) as exc_info:
+            parsons_table_to_dataframe(broken)
+
+        msg = str(exc_info.value)
+        assert "not a pandas.DataFrame" in msg
+        assert "list" in msg  # names the offending type
+        # Contract violation, not an underlying exception — no chained cause.
+        assert exc_info.value.__cause__ is None
+
+    def test_table_to_dataframe_accepts_real_dataframe(self) -> None:
+        """A genuine DataFrame return passes the isinstance guard unchanged."""
+        t = Table([["name", "n"], ["a", 1], ["b", 2]])
+        df = parsons_table_to_dataframe(t)
+        assert isinstance(df, pd.DataFrame)
+        assert list(df.columns) == ["name", "n"]
+
     def test_dataframe_to_table_wraps_generic_exception(self) -> None:
         df = pd.DataFrame({"a": [1, 2, 3]})
         with mock.patch("parsons.Table.from_dataframe", side_effect=RuntimeError("bad")):
@@ -183,26 +207,30 @@ class TestAdapterErrorPaths:
         assert "parsons-adapter" in str(exc_info.value)
 
     def test_dataframe_to_table_wraps_missing_parsons(self) -> None:
-        """If Parsons import fails inside dataframe_to_parsons_table, we
-        translate the ImportError rather than leak it."""
+        """The deferred ``from parsons import Table`` failing is translated
+        to ConnectorError rather than leaking a bare ImportError.
+
+        This targets the FIRST try/except in ``dataframe_to_parsons_table``
+        (the deferred ``from parsons import Table`` import), which is a
+        DISTINCT code path from the ``Table.from_dataframe()`` call covered
+        by :meth:`test_dataframe_to_table_wraps_generic_exception`.
+
+        Mechanism: setting ``sys.modules['parsons'] = None`` makes
+        ``import parsons`` raise ``ImportError`` per the CPython import
+        protocol ("import of parsons halted; None in sys.modules") — the
+        exact shape a genuinely-uninstalled parsons produces at the
+        deferred import site. The prior version of this test shadowed
+        ``parsons`` with a truthy ``MagicMock`` (so the import SUCCEEDED)
+        and forced the error from a patched ``from_dataframe``, meaning it
+        silently exercised the second branch, not the import branch it
+        claimed to. (#1168 item D.)
+        """
         df = pd.DataFrame({"a": [1]})
 
-        # Force the deferred `from parsons import Table` to raise. Purge
-        # parsons from sys.modules and shadow with a broken importer.
-        original_parsons = sys.modules.pop("parsons", None)
-        try:
-            broken = mock.MagicMock()
-            broken.Table = mock.MagicMock(side_effect=ImportError("no parsons"))
-            with mock.patch.dict(sys.modules, {"parsons": broken}):
-                # Only ImportError raised inside the deferred import triggers
-                # the error branch; use a subclass to force it.
-                with mock.patch(
-                    "parsons.Table.from_dataframe",
-                    side_effect=ImportError("nope"),
-                ):
-                    with pytest.raises(ConnectorError) as exc_info:
-                        dataframe_to_parsons_table(df)
-                    assert isinstance(exc_info.value.__cause__, ImportError)
-        finally:
-            if original_parsons is not None:
-                sys.modules["parsons"] = original_parsons
+        with mock.patch.dict(sys.modules, {"parsons": None}):
+            with pytest.raises(ConnectorError) as exc_info:
+                dataframe_to_parsons_table(df)
+
+        assert isinstance(exc_info.value.__cause__, ImportError)
+        # ImportError branch surfaces the "which extra to install" hint.
+        assert "parsons-*" in str(exc_info.value)
