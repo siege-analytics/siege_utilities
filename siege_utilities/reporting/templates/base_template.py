@@ -53,6 +53,30 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
+
+# The bold PostScript name for each built-in (standard-14) ReportLab family.
+# The naive f"{family}-Bold" is wrong for several: Times-Roman's bold face is
+# "Times-Bold" (not "Times-Roman-Bold"), and Symbol/ZapfDingbats have no bold
+# face at all, so headings silently fell back to the plain weight (#2020).
+_STANDARD_BOLD_FONTS = {
+    "Helvetica": "Helvetica-Bold",
+    "Courier": "Courier-Bold",
+    "Times-Roman": "Times-Bold",
+    "Symbol": "Symbol",            # no bold face; use the plain font
+    "ZapfDingbats": "ZapfDingbats",  # no bold face; use the plain font
+}
+
+
+def _bold_font_name(font_family: str) -> str:
+    """Return the bold face for *font_family*.
+
+    Uses the correct PostScript name for the built-in standard-14 families and
+    falls back to the ``<family>-Bold`` convention for registered custom
+    fonts. The caller still verifies the result is registered before using it.
+    """
+    return _STANDARD_BOLD_FONTS.get(font_family, f"{font_family}-Bold")
+
+
 class BaseReportTemplate:
     """
     A base class for generating PDF reports using ReportLab.
@@ -268,7 +292,7 @@ class BaseReportTemplate:
         if not self._font_registered(font_family):
             log.warning("Branding font %r is not registered; using Helvetica", font_family)
             font_family = 'Helvetica'
-        bold_font = f"{font_family}-Bold"
+        bold_font = _bold_font_name(font_family)
         heading_font = bold_font if self._font_registered(bold_font) else font_family
 
         # Update existing styles from branding config
