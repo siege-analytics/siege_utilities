@@ -1,6 +1,7 @@
 """Regression coverage for Spark output living outside the driver's disk."""
 
 import errno
+import logging
 import os
 import threading
 import uuid
@@ -1143,3 +1144,91 @@ def test_rejects_staging_reached_through_a_local_symlink_into_the_destination(tm
     # Nothing was moved: the caller's data under the aliased path is intact.
     assert (real / "sentinel").read_text() == "caller data"
     assert not list(tmp_path.glob("real_backup_*"))
+
+
+# --- #2037 follow-ups: mid-job destination race and shared staging root -------
+
+
+class _ConcurrentDestinationWriter(HadoopWriter):
+    """Delegates to the normal staged write, then creates the destination
+    itself, simulating a second writer that wins the race during the job."""
+
+    def __init__(self, fs, final_path, marker="concurrent.csv", files=None):
+        super().__init__(fs, files)
+        self._final_path = final_path
+        self._marker = marker
+
+    def save(self, destination):
+        super().save(destination)
+        dest = self.fs.local(self._final_path)
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / self._marker).write_text("concurrent writer\n")
+
+
+def test_error_mode_rechecks_destination_created_during_the_job(tmp_path):
+    """From #2037 item 1: the destination does not exist at the pre-write
+    check but a concurrent writer creates it during the Spark job. mode='error'
+    must refuse at the re-check before publication, not back up and replace."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    writer = _ConcurrentDestinationWriter(fs, "/final")
+
+    with pytest.raises(FileExistsError, match="created during the write"):
+        spark_utils.atomic_write_with_staging(
+            dataframe(fs, writer), "/final", "/staging", mode="error")
+
+    # The concurrent destination is left untouched; nothing was backed up or
+    # replaced, and the staged output was discarded.
+    assert (fs.local("/final") / "concurrent.csv").read_text() == "concurrent writer\n"
+    assert not (fs.local("/final") / "part-00000.csv").exists()
+    assert not list(fs.local("/").glob("final_backup_*"))
+
+
+def test_ignore_mode_discards_output_when_destination_created_during_the_job(tmp_path):
+    """From #2037 item 1: for mode='ignore', a destination that appears during
+    the job is left untouched and the staged output is discarded (not published)."""
+    fs = HadoopFileSystem("hdfs://namenode", tmp_path)
+    writer = _ConcurrentDestinationWriter(fs, "/final")
+
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs, writer), "/final", "/staging", mode="ignore")
+
+    assert (fs.local("/final") / "concurrent.csv").read_text() == "concurrent writer\n"
+    assert not (fs.local("/final") / "part-00000.csv").exists()
+    assert not list(fs.local("/").glob("final_backup_*"))
+
+
+class _ConcurrentChildWriter(HadoopWriter):
+    """Delegates to the normal staged write, then creates a sibling child in
+    the shared staging root, simulating a second concurrent call's in-progress
+    staging child."""
+
+    def save(self, destination):
+        super().save(destination)
+        sibling = self.fs.local(destination).parent / "staging_concurrent_other"
+        sibling.mkdir(parents=True, exist_ok=True)
+        (sibling / "part-00000.csv").write_text("other writer\n")
+
+
+def test_concurrent_fresh_staging_root_is_left_with_a_warning_naming_it(tmp_path, caplog):
+    """From #2037 item 2: two calls share one freshly created staging root. The
+    #1840 contract removes only the child this call made, and the root only if
+    empty; a second call's in-progress child keeps it non-empty, so the root is
+    left in place and the cleanup warning NAMES it for the caller to remove."""
+    fs = HadoopFileSystem("file://")
+    staging = tmp_path / "shared_stg"  # fresh: created by this call
+    final = tmp_path / "final"
+
+    caplog.set_level(logging.WARNING, logger="siege_utilities")
+    spark_utils.atomic_write_with_staging(
+        dataframe(fs, _ConcurrentChildWriter(fs)),
+        "file://" + str(final), "file://" + str(staging))
+
+    # Published fine; the root is left in place because the concurrent child
+    # remains, and a warning names the root.
+    assert (final / "part-00000.csv").exists()
+    assert staging.exists()
+    assert (staging / "staging_concurrent_other").exists()
+    assert any(
+        str(staging) in record.getMessage() and "in place" in record.getMessage()
+        for record in caplog.records
+    ), caplog.text

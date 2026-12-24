@@ -1321,7 +1321,12 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         can race (the non-recursive delete still never removes their files).
         A directory that already existed, including one built by
         :func:`create_unique_staging_directory`, is left in place, empty,
-        after each call; remove it yourself. A scheme-less path here is
+        after each call; remove it yourself. For the same reason, when two
+        calls share one freshly created ``staging_directory``, only the call
+        that created it removes it, and only if empty at that moment; if the
+        other call's child is still present the root is left in place and the
+        cleanup warning names it, so a now-empty shared root can remain for the
+        caller to remove (#2037 item 2). A scheme-less path here is
         looked up through ``fs.defaultFS``, unlike
         :func:`create_unique_staging_directory`, which creates scheme-less
         paths on the driver's local disk; on a cluster, build the staging
@@ -1355,9 +1360,14 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         the one the OS resolves, including through symlinks, also counts.
         Any other value, including ``'default'`` and ``None`` (which Spark
         reads as errorifexists), raises ``ValueError`` before anything is
-        checked or written. The existence check runs once before the write
-        and does not guard against a concurrent writer creating the
-        destination meanwhile. The validated mode is passed to
+        checked or written. The refusing modes check the destination once
+        before the write and again immediately before publication, so a
+        concurrent writer that creates the destination during the Spark job
+        is still refused (``'error'``/``'errorifexists'`` raise
+        ``FileExistsError``; ``'ignore'`` discards the staged output and
+        returns). The re-check narrows but does not close the race: it is not
+        an atomic compare-and-swap, so a creator between the re-check and the
+        final rename is not caught. The validated mode is passed to
         ``df.write.mode(...)`` for the staging write, where on a fresh path
         it has no further effect.
     keep_backup : bool
@@ -1390,9 +1400,18 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
         would exceed the 255-character filesystem component limit (NAME_MAX);
         the message names the limit. Shorten the final path component.
     FileExistsError
-        ``final_destination`` exists and ``mode`` is ``'error'`` or
-        ``'errorifexists'``; or ``staging_directory`` exists but is not a
-        directory. Nothing is written in either case.
+        ``final_destination`` exists (checked before the write, and re-checked
+        before publication) and ``mode`` is ``'error'`` or ``'errorifexists'``;
+        or ``staging_directory`` exists but is not a directory. Nothing is
+        written in either case. This differs deliberately from the sibling
+        writers :func:`write_df_to_parquet` and the CSV export, which let
+        Spark's ``pyspark.sql.utils.AnalysisException`` propagate for an
+        existing destination (#2037 item 3): this function owns the
+        destination's lifecycle (staging, backup, promotion, recovery) rather
+        than delegating the write to Spark, so it raises the standard-library
+        ``FileExistsError`` that matches that higher-level contract and does
+        not require callers to import a Spark type. Callers that catch both
+        should handle ``FileExistsError`` here and ``AnalysisException`` there.
     FileNotFoundError
         The writer did not create its output directory. Spark creates it; a
         custom writer must too.
@@ -1617,6 +1636,21 @@ def atomic_write_with_staging(df: "DataFrame", final_destination: str,
                 )
                 _hadoop_rename(fs, work, publish_sibling)
                 publish_source = publish_sibling
+            if mode_key in ('error', 'errorifexists', 'ignore') and fs.exists(final):
+                # The pre-write existence check passed, but a concurrent writer
+                # can create the destination during the Spark job. Re-check
+                # immediately before publication so a refusing mode does not
+                # replace a destination that appeared meanwhile (#2037 item 1).
+                # This narrows the window to this final rename; it is not an
+                # atomic compare-and-swap, so it does not close it.
+                if mode_key == 'ignore':
+                    log_info(f"{final_destination} was created during the write; "
+                        "mode='ignore' leaves it untouched and discards the staged output")
+                    return
+                raise FileExistsError(
+                    f'{final_destination} was created during the write and mode={mode!r} '
+                    "refuses to replace it; pass mode='overwrite' to replace it"
+                )
             if fs.exists(final):
                 # An empty destination is replaced without a backup; a
                 # non-empty one is renamed to a backup that is kept.
