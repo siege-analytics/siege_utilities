@@ -10,6 +10,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
+from siege_utilities.exceptions import SiegeGeoError
 
 import requests
 
@@ -248,13 +249,19 @@ class TestCensusDirectoryDiscovery429Fallback:
             assert mock_get.call_count == 1, "second call must hit the cache, not the network"
 
     def test_429_fallback_only_for_skip_strategy(self):
-        """Callers with on_error='raise' must still receive the HTTPError."""
+        """Callers with on_error='raise' must still receive the error.
+
+        The discovery wraps the underlying ``requests.HTTPError`` in the
+        library's typed ``SiegeGeoError`` (consistent provider failure mode),
+        preserving the original via ``raise ... from``; ``on_error='raise'``
+        propagates that typed error rather than swallowing to an empty list.
+        """
         discovery = CensusDirectoryDiscovery()
         with patch(
             "siege_utilities.geo.spatial_data.requests.get",
             side_effect=self._make_429_error(),
         ):
-            with pytest.raises(Exception):
+            with pytest.raises(SiegeGeoError, match="Failed to get contents"):
                 discovery.get_year_directory_contents(2020, on_error="raise")
 
     def test_non_429_http_error_still_returns_empty(self):
