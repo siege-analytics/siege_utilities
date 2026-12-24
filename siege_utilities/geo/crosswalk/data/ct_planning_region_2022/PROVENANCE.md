@@ -18,6 +18,9 @@ re-run the generator. See the script docstring for the full design.
 - `2020_Gaz_cousubs_national.zip`
   - URL: https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_cousubs_national.zip
   - sha256: `2225787f98a05729614a0827c805c19e2a3a79b69d62bd94ea1e07a6d4530c66`
+- `ct2020.pl.zip`
+  - URL: https://www2.census.gov/programs-surveys/decennial/2020/data/01-Redistricting_File--PL_94-171/Connecticut/ct2020.pl.zip
+  - sha256: `c4a2d42a79c52de10ea9397cca43db59c2df38e6d6e66b4396a0de8bd3f66780`
 
 ## Vintage semantics
 
@@ -41,12 +44,14 @@ re-run the generator. See the script docstring for the full design.
 - Land units (tract/BG/block/cousub) are 1:1 (weight 1.0); weighting is
   moot there. Weighting only applies to legacy-county <-> region
   apportionment.
-- `area_weight`/`area_reverse_weight` are computed from 2020 town land
-  area and are authoritative. They are allocation shares that conserve
-  to 1.0 per source (forward) and per target (reverse).
-- `population_weight`/`housing_weight` columns are reserved and empty
-  pending the #1795 ruling on the default county-apportionment weight
-  type; they will be filled from 2020 PL94 (P1/H1) at cousub level.
+- All three candidate weights are computed from authoritative 2020
+  town-level measures and are allocation shares that conserve to 1.0 per
+  source (forward) and per target (reverse): `area_*` from Gazetteer
+  land area, `population_*` from PL94 P1 (total population), `housing_*`
+  from PL94 H1 (total housing units).
+- Which one is the runtime DEFAULT for county-equivalent apportionment
+  is the pending #1795 ruling; the other land levels are 1:1 and
+  unaffected.
 
 ## Reverse-mapping semantics
 

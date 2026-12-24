@@ -67,11 +67,14 @@ unsupported).
 - **Decision:** the default allocation weight type for county-equivalent
   apportionment — **population-weighted** vs **housing-unit-weighted** vs
   **land-area-weighted**.
-- **Candidates computed now:** `area_weight`/`area_reverse_weight` are derived
-  from 2020 town land area and are authoritative and conserving (sum to 1.0 per
-  source forward and per target reverse). `population_weight`/`housing_weight`
-  columns are reserved (empty) pending the ruling; they will be filled from 2020
-  PL94 (P1/H1) at town level.
+- **Candidates computed now:** all three candidate weight columns are
+  populated and authoritative, each conserving to 1.0 (per source forward, per
+  target reverse): `area_*` from 2020 Gazetteer town land area,
+  `population_*` from 2020 PL94 P1 (total population), `housing_*` from 2020
+  PL94 H1 (total housing units). Only the *default* selection is pending.
+  Illustrative magnitudes (Fairfield `09001` forward): → Western CT `09190`
+  is 72.7% by area, 61.7% by population, 62.3% by housing — the choice is
+  material, hence the ruling.
 - **Recommendation:** population-weighted default, land-area fallback when
   population is unavailable (matches `TemporalCrosswalk`'s `weight_type` default
   and the dominant demographic/political/economic use; the intensive-variable

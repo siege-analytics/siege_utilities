@@ -89,12 +89,20 @@ GAZ_COUSUBS_2020_URL = (
     "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/"
     "2020_Gazetteer/2020_Gaz_cousubs_national.zip"
 )
+# 2020 Census Redistricting Data (P.L. 94-171) for Connecticut: town-level
+# total population (P1) and total housing units (H1) for the population- and
+# housing-unit allocation weights. Keyless bulk download.
+PL94_CT_2020_URL = (
+    "https://www2.census.gov/programs-surveys/decennial/2020/data/"
+    "01-Redistricting_File--PL_94-171/Connecticut/ct2020.pl.zip"
+)
 
 SOURCES = {
     "ct_cou_to_cousub_crosswalk.txt": COUSUB_CROSSWALK_URL,
     "2020_Gaz_tracts_national.zip": GAZ_TRACTS_2020_URL,
     "2023_Gaz_tracts_national.zip": GAZ_TRACTS_2023_URL,
     "2020_Gaz_cousubs_national.zip": GAZ_COUSUBS_2020_URL,
+    "ct2020.pl.zip": PL94_CT_2020_URL,
 }
 
 STATE_FIPS = "09"
@@ -172,6 +180,50 @@ def _read_cousub_land_area(zip_path: Path) -> dict[str, int]:
     return areas
 
 
+def _read_cousub_pop_housing(zip_path: Path) -> dict[str, tuple[int, int]]:
+    """Map 10-digit CT county-subdivision GEOID -> (total pop, total housing).
+
+    Parses the 2020 P.L. 94-171 files (pipe-delimited): the geographic header
+    (``ctgeo2020.pl``) at summary level 060 gives LOGRECNO -> cousub GEOID;
+    segment 1 field index 5 is P1 total population (``P0010001``) and segment 2
+    field index 149 is H1 total housing units (``H0010001``).
+    """
+    with zipfile.ZipFile(zip_path) as zf:
+        names = zf.namelist()
+        geo_name = next(n for n in names if n.endswith("geo2020.pl"))
+        seg1_name = next(n for n in names if n.endswith("000012020.pl"))
+        seg2_name = next(n for n in names if n.endswith("000022020.pl"))
+        geo = zf.read(geo_name).decode("latin-1").splitlines()
+        seg1 = zf.read(seg1_name).decode("latin-1").splitlines()
+        seg2 = zf.read(seg2_name).decode("latin-1").splitlines()
+
+    # LOGRECNO -> cousub GEOID for summary level 060 (state-county-cousub).
+    logrec_to_geoid: dict[str, str] = {}
+    for line in geo:
+        f = line.split("|")
+        if f[2] == "060":
+            geoid = f[9]
+            if geoid[:2] == STATE_FIPS and not geoid.endswith("00000"):
+                logrec_to_geoid[f[7]] = geoid
+
+    def _by_logrec(lines: list[str], field_index: int) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for line in lines:
+            f = line.split("|")
+            out[f[4]] = int(f[field_index])
+        return out
+
+    pop = _by_logrec(seg1, 5)    # P0010001 total population
+    housing = _by_logrec(seg2, 149)  # H0010001 total housing units
+
+    result: dict[str, tuple[int, int]] = {}
+    for logrec, geoid in logrec_to_geoid.items():
+        result[geoid] = (pop.get(logrec, 0), housing.get(logrec, 0))
+    if not result:
+        raise ValueError(f"No CT county-subdivision records parsed from {zip_path}")
+    return result
+
+
 def _read_cousub_crosswalk(txt_path: Path) -> list[dict[str, str]]:
     """Parse the Census county -> county-subdivision crosswalk (pipe-delimited).
 
@@ -200,6 +252,7 @@ def _read_cousub_crosswalk(txt_path: Path) -> list[dict[str, str]]:
 def _build(source_dir: Path) -> dict[str, list[dict]]:
     cousub_rows = _read_cousub_crosswalk(source_dir / "ct_cou_to_cousub_crosswalk.txt")
     town_area = _read_cousub_land_area(source_dir / "2020_Gaz_cousubs_national.zip")
+    town_pop_housing = _read_cousub_pop_housing(source_dir / "ct2020.pl.zip")
     tracts_2020 = _read_gaz_tract_geoids(source_dir / "2020_Gaz_tracts_national.zip")
     tracts_2023 = _read_gaz_tract_geoids(source_dir / "2023_Gaz_tracts_national.zip")
 
@@ -232,19 +285,29 @@ def _build(source_dir: Path) -> dict[str, list[dict]]:
         county_region_towns.setdefault((old_county, new_region), []).append(old_geoid)
 
     # --- legacy county <-> planning region: many-to-many --------------------
-    # Area totals per county and per region, from whole-town land area.
-    def town_sum(geoids: list[str]) -> int:
-        missing = [g for g in geoids if g not in town_area]
-        if missing:
-            raise ValueError(f"Towns absent from gazetteer land-area file: {missing}")
-        return sum(town_area[g] for g in geoids)
+    # Three authoritative town-level measures for the allocation weight; which
+    # one is the default is the pending #1795 ruling (see module docstring).
+    def _measure(geoid: str, kind: str) -> int:
+        if kind == "area":
+            if geoid not in town_area:
+                raise ValueError(f"Town absent from gazetteer land-area file: {geoid}")
+            return town_area[geoid]
+        if geoid not in town_pop_housing:
+            raise ValueError(f"Town absent from PL94 pop/housing file: {geoid}")
+        pop, housing = town_pop_housing[geoid]
+        return pop if kind == "population" else housing
 
-    county_total: dict[str, int] = {}
-    region_total: dict[str, int] = {}
+    def town_sum(geoids: list[str], kind: str) -> int:
+        return sum(_measure(g, kind) for g in geoids)
+
+    kinds = ("area", "population", "housing")
+    county_total = {k: {} for k in kinds}
+    region_total = {k: {} for k in kinds}
     for (county, region), towns in county_region_towns.items():
-        area = town_sum(towns)
-        county_total[county] = county_total.get(county, 0) + area
-        region_total[region] = region_total.get(region, 0) + area
+        for k in kinds:
+            piece = town_sum(towns, k)
+            county_total[k][county] = county_total[k].get(county, 0) + piece
+            region_total[k][region] = region_total[k].get(region, 0) + piece
 
     # relationship: SPLIT if the source county fans out to >1 region; MERGED if
     # the target region draws from >1 county; RENAMED if strictly 1:1.
@@ -254,31 +317,26 @@ def _build(source_dir: Path) -> dict[str, list[dict]]:
         county_fanout.setdefault(county, set()).add(region)
         region_fanin.setdefault(region, set()).add(county)
 
+    def _share(piece: int, total: int) -> float:
+        # A zero denominator (no measure in the county/region) cannot be
+        # apportioned by this measure; leave it to the caller's weight choice.
+        return round(piece / total, 10) if total else 0.0
+
     county_out: list[dict] = []
     for (county, region), towns in sorted(county_region_towns.items()):
-        piece = town_sum(towns)
-        fwd = piece / county_total[county]
-        rev = piece / region_total[region]
         if len(county_fanout[county]) > 1:
             rel = "SPLIT"
         elif len(region_fanin[region]) > 1:
             rel = "MERGED"
         else:
             rel = "RENAMED"
-        county_out.append({
-            "source_geoid": county,
-            "target_geoid": region,
-            "relationship": rel,
-            # area_* are authoritative, keyless, and conserve to 1.0.
-            "area_weight": round(fwd, 10),
-            "area_reverse_weight": round(rev, 10),
-            # Pending the #1795 allocation-weighting ruling; filled from 2020
-            # PL94 (P1/H1) at cousub level once the default weight type is set.
-            "population_weight": "",
-            "population_reverse_weight": "",
-            "housing_weight": "",
-            "housing_reverse_weight": "",
-        })
+        row = {"source_geoid": county, "target_geoid": region, "relationship": rel}
+        column = {"area": "area", "population": "population", "housing": "housing"}
+        for k in kinds:
+            piece = town_sum(towns, k)
+            row[f"{column[k]}_weight"] = _share(piece, county_total[k][county])
+            row[f"{column[k]}_reverse_weight"] = _share(piece, region_total[k][region])
+        county_out.append(row)
 
     # --- tract: 1:1 RENAMED for land; water recorded as unsupported ---------
     suffix_to_new: dict[str, list[str]] = {}
@@ -389,12 +447,14 @@ def _write_provenance(out_dir: Path, built: dict, checksums: dict[str, str]) -> 
         "- Land units (tract/BG/block/cousub) are 1:1 (weight 1.0); weighting is",
         "  moot there. Weighting only applies to legacy-county <-> region",
         "  apportionment.",
-        "- `area_weight`/`area_reverse_weight` are computed from 2020 town land",
-        "  area and are authoritative. They are allocation shares that conserve",
-        "  to 1.0 per source (forward) and per target (reverse).",
-        "- `population_weight`/`housing_weight` columns are reserved and empty",
-        "  pending the #1795 ruling on the default county-apportionment weight",
-        "  type; they will be filled from 2020 PL94 (P1/H1) at cousub level.",
+        "- All three candidate weights are computed from authoritative 2020",
+        "  town-level measures and are allocation shares that conserve to 1.0 per",
+        "  source (forward) and per target (reverse): `area_*` from Gazetteer",
+        "  land area, `population_*` from PL94 P1 (total population), `housing_*`",
+        "  from PL94 H1 (total housing units).",
+        "- Which one is the runtime DEFAULT for county-equivalent apportionment",
+        "  is the pending #1795 ruling; the other land levels are 1:1 and",
+        "  unaffected.",
         "",
         "## Reverse-mapping semantics",
         "",

@@ -55,17 +55,19 @@ def _rows(name):
         return list(csv.DictReader(fh))
 
 
-def test_county_area_weights_conserve_forward_and_reverse():
-    """Allocation conservation: county->region shares sum to 1.0 each way."""
+@pytest.mark.parametrize("measure", ["area", "population", "housing"])
+def test_county_weights_conserve_forward_and_reverse(measure):
+    """Allocation conservation: county->region shares sum to 1.0 each way, for
+    every candidate weight measure (land-area, population, housing units)."""
     fwd, rev = {}, {}
     for r in _rows("county.csv"):
-        fwd[r["source_geoid"]] = fwd.get(r["source_geoid"], 0.0) + float(r["area_weight"])
-        rev[r["target_geoid"]] = rev.get(r["target_geoid"], 0.0) + float(r["area_reverse_weight"])
+        fwd[r["source_geoid"]] = fwd.get(r["source_geoid"], 0.0) + float(r[f"{measure}_weight"])
+        rev[r["target_geoid"]] = rev.get(r["target_geoid"], 0.0) + float(r[f"{measure}_reverse_weight"])
     assert fwd and rev
     for county, total in fwd.items():
-        assert total == pytest.approx(1.0), f"forward {county} sums to {total}"
+        assert total == pytest.approx(1.0), f"{measure} forward {county} sums to {total}"
     for region, total in rev.items():
-        assert total == pytest.approx(1.0), f"reverse {region} sums to {total}"
+        assert total == pytest.approx(1.0), f"{measure} reverse {region} sums to {total}"
 
 
 def test_tract_rows_preserve_suffix_and_recode_prefix():
@@ -202,9 +204,12 @@ def test_place_history_county_gated_raises():
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-def county_weighting_enabled(monkeypatch):
-    monkeypatch.setattr(ct, "CT_COUNTY_DEFAULT_WEIGHT_TYPE", "land_area")
+@pytest.fixture(params=["land_area", "population", "housing"])
+def county_weighting_enabled(request, monkeypatch):
+    # Exercise the apportionment MECHANISM under each candidate weight type.
+    # The production default stays None (gated) until the #1795 ruling; this
+    # does not choose it, it proves the mechanism works for whichever is chosen.
+    monkeypatch.setattr(ct, "CT_COUNTY_DEFAULT_WEIGHT_TYPE", request.param)
 
 
 def test_place_history_county_split_conserves(county_weighting_enabled):
