@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GoogleWorkspaceClient.from_account` now refuses a deactivated OAuth
+  integration before starting any OAuth flow (#2014). When the account resolves
+  credentials through a `Person`'s `OAuthIntegration`, an integration with
+  `is_active=False` raises a named `ValueError` instead of launching a fresh
+  OAuth flow. Token *expiry* is deliberately not gated here — an active
+  integration with an expired token still reaches the refresh flow.
 - `UserConfigManager.export_config` is now secret-safe by an explicit allowlist
   instead of a denylist (#1658). It previously serialized the whole
   `UserProfile` and popped five known secret/path fields, so a future

@@ -345,6 +345,18 @@ class GoogleWorkspaceClient:
         if person and account.oauth_integration_name:
             integration = person.get_oauth_integration(account.oauth_integration_name)
             if integration:
+                # Refuse a deactivated integration before starting any OAuth
+                # flow (#2014). Token EXPIRY is deliberately NOT gated here: an
+                # expired access token is exactly the case the refresh flow in
+                # from_oauth should handle. Only an administratively disabled
+                # integration (is_active=False) is rejected.
+                if not integration.is_active:
+                    raise ValueError(
+                        f"OAuthIntegration '{integration.name}' is deactivated "
+                        f"(is_active=False); refusing to authenticate Google account "
+                        f"'{account.google_account_id}'. Re-activate the integration "
+                        f"before use."
+                    )
                 return cls.from_oauth(
                     client_id=integration.client_id,
                     client_secret=integration.client_secret.get_secret_value(),
