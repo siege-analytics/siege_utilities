@@ -651,7 +651,11 @@ class BaseChartEngine:
                                     x_column: str = None, y_columns: List[str] = None,
                                     title: str = "", width: float = 6.0,
                                     height: float = 4.0, *,
-                                    geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None] = None) -> Image:
+                                    geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None] = None,
+                                    x_label: str = None, y_label: str = None,
+                                    x_tick_format: Any = None, y_tick_format: Any = None,
+                                    value_labels: Any = "auto",
+                                    max_xticks: int = None) -> Image:
         """
         Generate a chart from a pandas DataFrame.
 
@@ -665,17 +669,29 @@ class BaseChartEngine:
             height: Chart height in inches
             geo_data: Geometry for choropleth maps (GeoDataFrame, GeoJSON path
                 or dictionary). Bivariate GeoDataFrames can supply their own geometry.
+            x_label, y_label, x_tick_format, y_tick_format, value_labels,
+                max_xticks: Presentation-standard options (#2044) forwarded to
+                bar and line charts only (ignored for other chart types);
+                ``value_labels`` applies to bar charts. All are opt-in with
+                back-compatible defaults — see ``create_bar_chart`` /
+                ``create_line_chart``.
 
         Returns:
             ReportLab Image object
         """
         try:
             common = dict(data=df, title=title, width=width, height=height)
+            # Axis/tick options shared by bar and line; value_labels is bar-only.
+            axis_opts = dict(x_label=x_label, y_label=y_label,
+                             x_tick_format=x_tick_format, y_tick_format=y_tick_format,
+                             max_xticks=max_xticks)
             value_column = y_columns[0] if y_columns else None
             if chart_type == "bar":
-                return self.create_bar_chart(x_column=x_column, y_column=value_column, **common)
+                return self.create_bar_chart(x_column=x_column, y_column=value_column,
+                                             value_labels=value_labels, **axis_opts, **common)
             elif chart_type == "line":
-                return self.create_line_chart(x_column=x_column, y_columns=y_columns, **common)
+                return self.create_line_chart(x_column=x_column, y_columns=y_columns,
+                                              **axis_opts, **common)
             elif chart_type == "pie":
                 return self.create_pie_chart(labels_column=x_column, values_column=value_column, **common)
             elif chart_type == "scatter":
@@ -695,7 +711,8 @@ class BaseChartEngine:
                 else:
                     raise ValueError("Bivariate choropleth requires at least 2 value columns")
             else:
-                return self.create_bar_chart(x_column=x_column, y_column=value_column, **common)
+                return self.create_bar_chart(x_column=x_column, y_column=value_column,
+                                             value_labels=value_labels, **axis_opts, **common)
 
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
             raise RuntimeError(

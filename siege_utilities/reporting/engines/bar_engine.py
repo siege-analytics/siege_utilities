@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import numbers
-from math import floor, isfinite, log10
+from math import ceil, floor, isfinite, log10
 from typing import Dict, List, Any, Union
 
 from .._markup import _escape_paragraph
@@ -81,6 +81,132 @@ def _legend_value_text(value):
     return text
 
 
+# ── Presentation-standard helpers (#2044 items 2–5; additive, opt-in) ─────────
+# Auto-mode thresholds. At or below these counts the generic behaviour is
+# unchanged: every value label is drawn and every category tick is labelled.
+# Above them the 'auto'/default paths de-clutter — value labels defer to the
+# axis and category tick labels are thinned to roughly this many — which is
+# the requested presentation default, not a hard requirement on any caller.
+_VALUE_LABEL_AUTO_MAX = 15
+_DEFAULT_MAX_XTICKS = 15
+
+
+def _resolve_tick_formatter(fmt):
+    """Build a matplotlib tick ``Formatter`` from a caller ``fmt``, or ``None``.
+
+    ``fmt`` may be a callable ``value -> str``, a Python format-spec string
+    (e.g. ``',.0f'`` or ``'.1%'``, applied as ``format(value, fmt)``), or
+    ``None`` (no explicit formatter — the caller may still apply a default).
+    A non-finite tick renders empty so a padded axis never shows ``nan``.
+    """
+    if fmt is None:
+        return None
+    from matplotlib.ticker import FuncFormatter
+    if callable(fmt):
+        return FuncFormatter(lambda value, _pos: "" if not isfinite(value) else str(fmt(value)))
+    if isinstance(fmt, str):
+        return FuncFormatter(lambda value, _pos: "" if not isfinite(value) else format(value, fmt))
+    raise ChartParameterError(
+        "chart tick format must be a callable or a Python format-spec string"
+    )
+
+
+def _default_big_number_formatter(values):
+    """Thousands-separator tick ``Formatter`` when ``values`` are large, else
+    ``None``.
+
+    Returns a formatter only when the largest finite magnitude is at least
+    1000, so small-number axes keep matplotlib's default ticks (behaviour
+    unchanged for them). Whole ticks group without decimals (``38,000``);
+    fractional ticks keep two (``1,234.50``). Never exponent notation.
+    """
+    finite = [abs(float(value)) for value in values
+              if isinstance(value, numbers.Real) and not isinstance(value, bool)
+              and isfinite(value)]
+    if not finite or max(finite) < 1000:
+        return None
+    from matplotlib.ticker import FuncFormatter
+
+    def _format(value, _pos):
+        if not isfinite(value):
+            return ""
+        if float(value).is_integer():
+            return f"{value:,.0f}"
+        return f"{value:,.2f}"
+    return FuncFormatter(_format)
+
+
+def _should_draw_value_labels(value_labels, n_labels):
+    """Decide whether per-datum value labels are drawn.
+
+    ``True`` always draws, ``False`` never, ``'auto'`` draws only when there
+    are at most ``_VALUE_LABEL_AUTO_MAX`` labels (above that they overlap, so
+    the axis carries the reading instead). ``'auto'`` is the default and keeps
+    the generic behaviour for the small charts that already read cleanly.
+    """
+    if value_labels is True:
+        return True
+    if value_labels is False:
+        return False
+    if value_labels == "auto":
+        return n_labels <= _VALUE_LABEL_AUTO_MAX
+    raise ChartParameterError(
+        "value_labels must be True, False, or 'auto'"
+    )
+
+
+def _thin_tick_labels(labels, max_ticks):
+    """Return ``labels`` with all but every ``step``-th blanked when there are
+    more than ``max_ticks`` of them.
+
+    Tick positions and the axis extent are untouched; only roughly
+    ``max_ticks`` labels remain, evenly spaced and including the first, so a
+    dense categorical axis stays readable. At or below the cap the labels are
+    returned unchanged.
+    """
+    n = len(labels)
+    if not max_ticks or n <= max_ticks:
+        return list(labels)
+    step = ceil(n / max_ticks)
+    return [label if (index % step == 0) else "" for index, label in enumerate(labels)]
+
+
+def _apply_value_axis_format(axis, fmt_param, values):
+    """Format a numeric (value) axis: an explicit ``fmt_param`` wins, else a
+    thousands-separator default is applied when ``values`` are large."""
+    formatter = _resolve_tick_formatter(fmt_param)
+    if formatter is None:
+        formatter = _default_big_number_formatter(values)
+    if formatter is not None:
+        axis.set_major_formatter(formatter)
+
+
+def _apply_explicit_axis_format(axis, fmt_param):
+    """Format an axis only when the caller gave an explicit ``fmt_param`` (no
+    default — used for the categorical axis, whose ticks are not numeric)."""
+    formatter = _resolve_tick_formatter(fmt_param)
+    if formatter is not None:
+        axis.set_major_formatter(formatter)
+
+
+def _thin_category_axis(axis, max_xticks):
+    """Thin a categorical axis's tick labels in place to roughly ``max_xticks``.
+
+    ``None`` uses ``_DEFAULT_MAX_XTICKS``. A no-op when the axis has no text
+    labels yet (a numeric axis matplotlib formats only at draw time) or when
+    there are already few enough labels, so the generic behaviour is unchanged
+    below the cap.
+    """
+    cap = max_xticks if max_xticks is not None else _DEFAULT_MAX_XTICKS
+    labels = [tick.get_text() for tick in axis.get_ticklabels()]
+    if not any(labels):
+        return
+    thinned = _thin_tick_labels(labels, cap)
+    if thinned == labels:
+        return
+    axis.set_ticks(axis.get_ticklocs(), labels=thinned)
+
+
 __all__ = [
     "BarChartMixin",
 ]
@@ -107,7 +233,13 @@ class BarChartMixin:
                         sort: str = None,
                         up_color: str = None,
                         down_color: str = None,
-                        neutral_color: str = None) -> Image:
+                        neutral_color: str = None,
+                        x_label: str = None,
+                        y_label: str = None,
+                        x_tick_format: Any = None,
+                        y_tick_format: Any = None,
+                        value_labels: Any = "auto",
+                        max_xticks: int = None) -> Image:
         """
         Create a bar chart from data.
 
@@ -167,6 +299,25 @@ class BarChartMixin:
                 colours. Unset channels fall back to the branding config
                 (``chart_up`` / ``chart_down`` / ``chart_neutral``) and then to
                 built-in defaults.
+
+        Presentation-standard options (#2044; additive, back-compatible —
+        omitting them keeps every existing caller working unchanged):
+            x_label / y_label: Explicit axis titles for the visual x- and
+                y-axis. ``None`` keeps the column-name default (the value
+                column on the value axis, the category column on the other).
+            x_tick_format / y_tick_format: A callable ``value -> str`` or a
+                Python format-spec string (e.g. ``',.0f'``, ``'.1%'``) applied
+                to that axis's tick labels. ``None`` leaves the category axis
+                alone and, on the value axis, applies a thousands-separator
+                default only when the values are large (max magnitude ≥ 1000),
+                so ``38000`` reads ``38,000``; small-number axes are untouched.
+            value_labels: ``True`` always draws per-bar value labels, ``False``
+                never, ``'auto'`` (default) draws them only up to 15 bars and
+                otherwise defers to the axis so dense charts don't collide.
+            max_xticks: Cap on labelled category ticks; above it, labels are
+                thinned to roughly this many (every Nth), tick marks kept.
+                ``None`` uses a sane default (15); fewer categories are
+                unchanged.
 
         Returns:
             ReportLab Image object
@@ -297,44 +448,65 @@ class BarChartMixin:
             else:
                 bars = ax.bar(x_values, y_values, color=primary_color)
 
+            # Axis titles: x_label/y_label name the VISUAL axes and win when
+            # given; otherwise keep the column-name default (#2044 item 2).
             if chart_type == "horizontal":
-                ax.set_xlabel(y_column)
-                ax.set_ylabel(x_column if x_column != 'index' else 'Index')
+                ax.set_xlabel(x_label if x_label is not None else y_column)
+                ax.set_ylabel(y_label if y_label is not None
+                              else (x_column if x_column != 'index' else 'Index'))
             else:
-                ax.set_xlabel(x_column if x_column != 'index' else 'Index')
-                ax.set_ylabel(y_column)
+                ax.set_xlabel(x_label if x_label is not None
+                              else (x_column if x_column != 'index' else 'Index'))
+                ax.set_ylabel(y_label if y_label is not None else y_column)
 
             # Customize chart
             ax.set_title(title or f"{y_column} by {x_column if x_column != 'index' else 'Index'}")
             ax.grid(True, alpha=0.3)
 
-            # Rotate x-axis labels when there are many categories. Count
-            # categories, not rows: grouped data has one row per series.
-            if chart_type != 'horizontal' and n_categories > 5:
-                plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
-
-            # Add value labels on bars
+            # Add value labels on bars. value_labels gates whether they are
+            # drawn at all: 'auto' (default) defers to the axis once a chart
+            # has too many bars to label legibly (#2044 item 4).
             bar_values = [bar.get_width() if chart_type == 'horizontal'
                           else bar.get_height() for bar in bars]
             if value_format is None:
                 value_format = self._default_value_format(bar_values)
-            for index, (bar, value) in enumerate(zip(bars, bar_values)):
-                # A gap (NaN, from gap_policy="nan") is not labelled — absence is
-                # not a zero and has no value to annotate.
-                if not isfinite(value):
-                    continue
-                prefix = label_prefixes[index] if label_prefixes else ""
-                label = f"{prefix}{format(value, value_format)}"
-                if chart_type == 'horizontal':
-                    ax.text(bar.get_x() + bar.get_width(),
-                            bar.get_y() + bar.get_height() / 2,
-                            label,
-                            ha='left' if value >= 0 else 'right', va='center')
-                else:
-                    ax.text(bar.get_x() + bar.get_width() / 2,
-                            bar.get_y() + bar.get_height(),
-                            label, ha='center',
-                            va='bottom' if value >= 0 else 'top')
+            n_drawable = sum(1 for value in bar_values if isfinite(value))
+            if _should_draw_value_labels(value_labels, n_drawable):
+                for index, (bar, value) in enumerate(zip(bars, bar_values)):
+                    # A gap (NaN, from gap_policy="nan") is not labelled —
+                    # absence is not a zero and has no value to annotate.
+                    if not isfinite(value):
+                        continue
+                    prefix = label_prefixes[index] if label_prefixes else ""
+                    label = f"{prefix}{format(value, value_format)}"
+                    if chart_type == 'horizontal':
+                        ax.text(bar.get_x() + bar.get_width(),
+                                bar.get_y() + bar.get_height() / 2,
+                                label,
+                                ha='left' if value >= 0 else 'right', va='center')
+                    else:
+                        ax.text(bar.get_x() + bar.get_width() / 2,
+                                bar.get_y() + bar.get_height(),
+                                label, ha='center',
+                                va='bottom' if value >= 0 else 'top')
+
+            # ── Presentation standards (#2044 items 3 & 5): format the numeric
+            # (value) axis ticks (thousands-separator default for large values,
+            # or an explicit format), honour an explicit format on the category
+            # axis, thin a crowded category axis, and rotate the (possibly
+            # thinned) vertical-chart category labels. Thinning precedes
+            # rotation so the kept labels stay rotated. ──
+            if chart_type == 'horizontal':
+                _apply_value_axis_format(ax.xaxis, x_tick_format, bar_values)
+                _apply_explicit_axis_format(ax.yaxis, y_tick_format)
+                _thin_category_axis(ax.yaxis, max_xticks)
+            else:
+                _apply_value_axis_format(ax.yaxis, y_tick_format, bar_values)
+                _apply_explicit_axis_format(ax.xaxis, x_tick_format)
+                _thin_category_axis(ax.xaxis, max_xticks)
+                # Count categories, not rows: grouped data has one row per series.
+                if n_categories > 5:
+                    plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
 
             # Add legend with better positioning. Only grouped bars carry
             # labels. Draw the legend only when there are actually labeled
@@ -560,7 +732,12 @@ class BarChartMixin:
                          show_legend: bool = True, legend_position: str = "best",
                          direct_labels: bool = False,
                          gap_policy: str = "keep",
-                         categorical_palette: List[str] = None) -> Image:
+                         categorical_palette: List[str] = None,
+                         x_label: str = None,
+                         y_label: str = None,
+                         x_tick_format: Any = None,
+                         y_tick_format: Any = None,
+                         max_xticks: int = None) -> Image:
         """
         Create a line chart from data.
 
@@ -583,6 +760,19 @@ class BarChartMixin:
             categorical_palette: An explicit ordered list of hex colours to use
                 for the lines in place of the built-in palette. ``None`` uses the
                 generator's palette.
+
+        Presentation-standard options (#2044; additive, back-compatible —
+        omitting them keeps every existing caller working unchanged):
+            x_label / y_label: Explicit axis titles. ``None`` keeps the
+                defaults (the x column name on x, ``'Value'`` on y).
+            x_tick_format / y_tick_format: A callable ``value -> str`` or a
+                Python format-spec string applied to that axis's tick labels.
+                ``None`` leaves the x (category) axis alone and, on the y
+                (value) axis, applies a thousands-separator default only when
+                the values are large (max magnitude ≥ 1000).
+            max_xticks: Cap on labelled x ticks for a dense series (e.g. a
+                30-day time axis); above it, labels are thinned to roughly this
+                many. ``None`` uses a sane default (15).
 
         Returns:
             ReportLab Image object
@@ -621,20 +811,25 @@ class BarChartMixin:
 
             palette, _primary = self._resolve_categorical_palette(categorical_palette)
 
-            # Plot each line
+            # Plot each line, gathering the plotted y-values so the value-axis
+            # default formatter can judge their magnitude (#2044 item 3).
+            all_y_values = []
             for i, col in enumerate(y_columns):
                 if col in df.columns:
                     color = palette[i % len(palette)]
                     y_series = self._apply_gap_policy(df[col].tolist(), gap_policy)
+                    all_y_values.extend(y_series)
                     ax.plot(x_values, y_series,
                            label=col, color=color, linewidth=2, marker='o')
                     if direct_labels:
                         self._label_line_end(ax, x_values, y_series, col, color)
 
-            # Customize chart
+            # Customize chart. x_label/y_label win when given; otherwise keep
+            # the existing defaults (#2044 item 2).
             ax.set_title(title or "Trends over time")
-            ax.set_xlabel(x_column if x_column != 'index' else 'Index')
-            ax.set_ylabel('Value')
+            ax.set_xlabel(x_label if x_label is not None
+                          else (x_column if x_column != 'index' else 'Index'))
+            ax.set_ylabel(y_label if y_label is not None else 'Value')
 
             # Add legend with better positioning. direct_labels annotate the
             # lines in place, so the legend is suppressed when it is set.
@@ -652,7 +847,13 @@ class BarChartMixin:
 
             ax.grid(True, alpha=0.3)
 
-            # Rotate x-axis labels if needed
+            # ── Presentation standards (#2044 items 3 & 5): format the y
+            # (value) axis ticks (thousands-separator default for large values,
+            # or an explicit format), honour an explicit x-axis format, thin a
+            # dense x axis, then rotate the (possibly thinned) x labels. ──
+            _apply_value_axis_format(ax.yaxis, y_tick_format, all_y_values)
+            _apply_explicit_axis_format(ax.xaxis, x_tick_format)
+            _thin_category_axis(ax.xaxis, max_xticks)
             if len(x_values) > 5:
                 plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
 
