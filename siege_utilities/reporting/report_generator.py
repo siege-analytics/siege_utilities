@@ -1494,6 +1494,13 @@ class ReportGenerator:
           ``_JPEG_MAX_SIZE_RATIO`` of the size of the lossless PNG of the same
           pixels, and as PNG otherwise.
 
+        Known limitations (#2028): a heavily downsampled flat-colour screenshot
+        can encode slightly larger than it did in 4.x (photographs dominate, so
+        the overall per-report size reduction still holds); and an RGB PNG that
+        carries a ``tRNS`` colour key is not honoured, so such an image can show
+        a faint fringe after resizing. Both are accepted trade-offs, not
+        regressions in the per-report size win.
+
         The caller's image is not modified.
 
         Raises:

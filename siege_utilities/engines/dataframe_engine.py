@@ -1711,6 +1711,32 @@ class DuckDBEngine(DataFrameEngine):
             "(use .query() with WHERE for pure-SQL workflows)"
         )
 
+    @staticmethod
+    def _hashable_join_keys(frame: Any, on: Union[str, List[str]]) -> Any:
+        """Return *frame* with any bytearray-valued join-key column coerced to
+        hashable bytes (#1864).
+
+        Raw-WKB geometry columns hold ``bytearray``, which pandas.merge cannot
+        hash as a join key. Only the ``on`` columns, and only when they actually
+        contain a bytearray, are touched; the work is done on a copy (attrs --
+        the per-column CRS map -- carried over) so the caller's frame and its
+        coordinates are never mutated.
+        """
+        on_cols = [on] if isinstance(on, str) else list(on)
+        out = frame
+        for col in on_cols:
+            if col not in getattr(frame, "columns", ()):
+                continue
+            series = frame[col]
+            if series.map(lambda v: isinstance(v, bytearray)).any():
+                if out is frame:
+                    out = frame.copy()
+                    out.attrs = dict(frame.attrs)
+                out[col] = out[col].map(
+                    lambda v: bytes(v) if isinstance(v, bytearray) else v
+                )
+        return out
+
     def join(
         self,
         left: Any,
@@ -1721,6 +1747,14 @@ class DuckDBEngine(DataFrameEngine):
         import pandas as pd
         if isinstance(left, pd.DataFrame) and isinstance(right, pd.DataFrame):
             suffixes = ("_x", "_y")
+            # A geometry key stored as raw WKB `bytearray` is unhashable, so
+            # pandas.merge raises `TypeError: unhashable type: 'bytearray'` on a
+            # composite `on` that includes it (#1864). Coerce bytearray key
+            # values to immutable, hashable `bytes` on copies -- equal content
+            # compares equal, so join semantics are unchanged and the caller's
+            # frames are never mutated.
+            left = self._hashable_join_keys(left, on)
+            right = self._hashable_join_keys(right, on)
             # Resolve the CRS of every coalesced geometry key BEFORE merging, so
             # a conflicting or outer-unjoinable pair is rejected before any rows
             # are produced.
