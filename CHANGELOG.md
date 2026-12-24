@@ -7,8 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The analytics Spark writers `FacebookBusinessConnector.save_as_spark` and
+  `GoogleAnalyticsConnector.save_as_spark` no longer overwrite an existing path
+  by default (#2008). They now take the same contract as the distributed Spark
+  writers (#1838/#1839): the default `mode` is `'errorifexists'`, an explicit
+  `mode` is validated before any write, and an unknown mode raises `ValueError`.
+  **Migration:** pass `mode='overwrite'` to restore the previous replace-on-write
+  behaviour; otherwise writing to an existing path now raises instead of
+  silently replacing its contents.
+
 ### Fixed
 
+- Database config hardening follow-ups (#2018). `get_spark_database_options` no
+  longer forwards the `timeout`/`pool_size` config-metadata defaults as JDBC
+  options — no supported driver defines them, so they were inert and
+  misleading (set a driver-specific timeout under its own option name in
+  `spark_options` instead). `save_database_config` now refuses to save a config
+  whose name normalizes to the same `DB_<NAME>_PASSWORD` variable as an existing
+  config (e.g. `analytics-db` vs `analytics_db`), which would have silently
+  shared one secret. `load_database_config` no longer echoes an unset,
+  unbraced reference-shaped password (e.g. `$ecretX`) in its error — the value
+  could be a literal password; braced `${VAR}` managed references still name
+  the variable so it can be set.
+- `GoogleWorkspaceClient.from_account` now refuses a deactivated OAuth
+  integration before starting any OAuth flow (#2014). When the account resolves
+  credentials through a `Person`'s `OAuthIntegration`, an integration with
+  `is_active=False` raises a named `ValueError` instead of launching a fresh
+  OAuth flow. Token *expiry* is deliberately not gated here — an active
+  integration with an expired token still reaches the refresh flow.
+- `UserConfigManager.export_config` is now secret-safe by an explicit allowlist
+  instead of a denylist (#1658). It previously serialized the whole
+  `UserProfile` and popped five known secret/path fields, so a future
+  credential-bearing field would have been exported until someone remembered to
+  add it to the denylist. Export now writes only the fields in
+  `_EXPORT_SAFE_FIELDS` (username, email, full_name, github_login,
+  organization, and the non-secret preference/technical settings), so any newly
+  added field — secret or not — is excluded by default. The `0600`/atomic POSIX
+  write is unchanged.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
@@ -4665,8 +4702,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (for example, 2 units classified into 3 classes). Rendering raises a clear
   `ValueError` if ties leave fewer than two bins on an axis, unless one class
   was requested, and `create_bivariate_crosstab` raises `ValueError` for a
-  variable with zero classes (all values identical or missing) instead of
-  returning an empty table. In 4.0.0 these functions classified with
+  variable with zero classes (all values identical or missing). In 4.0.0 these functions classified with
   `qcut(..., duplicates="drop")` and labelled the legend with one tick per
   requested class boundary but one label per retained break. When ties
   collapsed a quantile boundary, `create_bivariate_choropleth` and
@@ -4680,7 +4716,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later), not executed. **Migration:** `verify_bivariate_classification` now
   returns `valid: False` for a reduced or unpopulated class count where 4.0.0
   returned `valid: True`; treat those results as errors. Callers that caught
-  the 4.0.0 matplotlib error on such data now get a figure (#1462).
+  the 4.0.0 matplotlib error on such data now get a figure (#1462). To render a
+  single-class grid, pass both `n_classes=1` **and** a `color_scheme` of
+  exactly one color -- the palette resolver needs `n_classes * n_classes`
+  colors, so the default nine-color scheme cannot satisfy a one-class grid:
+  `create_bivariate_choropleth(gdf, 'a', 'b', n_classes=1, color_scheme=['#3b4994'])`.
+  Note that `nunique()` is only a coarse precheck, not a guarantee of retained
+  quantile bins: a variable with two distinct values (for example `[0] * 9 +
+  [1]`) can still collapse to a single bin when three classes were requested,
+  so a renderable reduced grid is not the same as passing strict
+  `verify_bivariate_classification` (#1888).
 - `generate_pdf_report` now raises `ValueError` for a section `type` outside
   the supported set (`text`, `executive_summary`, `methodology`,
   `data_summary`, `appendix`, `insights`, `recommendations`, `title_page`,
@@ -4862,9 +4907,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and in nearest on the Pandas, DuckDB and PostGIS engines; v4.0.0 imposed no
   CRS requirement and measured in the EPSG:4326 frame that `to_geodataframe`
   returned (on Spark, the stored coordinates labelled EPSG:4326), so a v4.0.0
-  call with geographic input now raises. `SparkEngine.nearest` is unchanged
-  from v4.0.0: it measures in the stored coordinates' units with no CRS check,
-  and its new `crs` keyword raises `NotImplementedError`. Plain geometry with
+  call with geographic input now raises. `SparkEngine.nearest` keeps its
+  v4.0.0 CRS handling: it measures in the stored coordinates' units with no
+  CRS check, and its new `crs` keyword raises `NotImplementedError`. (Its
+  ranking, result columns and error behaviour did change in 5.0.0 -- see the
+  #1463 entry above.) Plain geometry with
   no CRS metadata is read in the default CRS (EPSG:4326 unless changed with
   `set_default_crs`) on the Pandas, DuckDB and PostGIS engines: WKT text,
   Shapely objects such as `load_points` output, and all-null columns.
@@ -5096,6 +5143,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     keep their v4.0.0 types. Arrow-backed timestamp dtypes (for example from
     `convert_dtypes(dtype_backend="pyarrow")`) are not recognised and stay
     `VARCHAR`, as in v4.0.0; no native Arrow loading or round-trip is claimed.
+  - Because the mapping is by `pandas.api.types` predicate, pyarrow-backed
+    **scalar** numeric/boolean dtypes are recognised like their NumPy
+    counterparts: `double[pyarrow]` → `FLOAT` and `bool[pyarrow]` → `BOOLEAN`,
+    where v4.0.0's dtype-name match gave `VARCHAR` (the names contain neither
+    "int" nor "float"); `int64[pyarrow]` stays `NUMBER(38,0)`. Parametrized or
+    nested pyarrow dtypes (timestamp, list, decimal, string) still fall back to
+    `VARCHAR` — notably a list-of-`int64` pyarrow column now maps to `VARCHAR`,
+    where v4.0.0's name match (the name contains "int") gave `NUMBER(38,0)`
+    (#1907, verified on pandas 2.3.3 + pyarrow 27.0.0).
 
   Existing tables are not altered. Logical-type loading in `write_pandas`
   and restoring the session database/schema after a per-call override are

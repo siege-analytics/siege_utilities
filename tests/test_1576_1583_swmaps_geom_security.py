@@ -135,3 +135,85 @@ def test_member_count_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(swmaps_reader, "_MAX_ARCHIVE_MEMBERS", 1)
     with pytest.raises(ValueError, match="too many members"):
         open_swmaps(archive)
+
+
+# ---------------------------------------------------------------------------
+# #1576 — point-less features are logged and skipped, not dropped silently
+# (the INNER JOIN made the documented warning path unreachable).
+# ---------------------------------------------------------------------------
+
+def test_pointless_feature_is_logged_and_skipped(tmp_path, caplog):
+    pytest.importorskip("shapely")
+    db = os.path.join(str(tmp_path), "mixed.sqlite")
+    _build_db(db, [
+        # A feature with a layer row but NO coordinate rows.
+        ("empty", "lyr-empty", "Hydrant", "point", []),
+        # A normal point feature that must still come through.
+        ("pt", "lyr-pt", "Hydrant", "point", [(0, 30.0, -97.0, None)]),
+    ])
+    with caplog.at_level("WARNING"):
+        with open_swmaps(db) as archive:
+            records = list(read_features(archive))
+    ids = {r["feature_id"] for r in records}
+    # The point-less feature is skipped (not emitted as POINT(nan nan)) ...
+    assert ids == {"pt"}
+    # ... and the skip is announced on the documented WARNING path.
+    assert any(
+        "empty" in rec.message and "no coordinate rows" in rec.message
+        for rec in caplog.records
+    ), "expected a WARNING naming the skipped point-less feature"
+
+
+# ---------------------------------------------------------------------------
+# #1576 — a path with URI metacharacters (# ? %) must open the real file,
+# not be parsed as a URI fragment/query/escape.
+# ---------------------------------------------------------------------------
+
+def test_hash_in_path_opens_real_database(tmp_path):
+    pytest.importorskip("shapely")
+    from siege_utilities.geo import data_reception
+
+    # '#' would terminate a raw file:... URI as a fragment, opening a
+    # different (non-existent) file.
+    db = os.path.join(str(tmp_path), "crew #3.db")
+    _build_db(db, [
+        ("pt", "lyr-pt", "Hydrant", "point", [(0, 30.0, -97.0, None)]),
+    ])
+    # detect_format must recognise the SWMaps fingerprint, not fall to "unknown".
+    assert data_reception.detect_format(db) == "swmaps"
+    # ... and reading the features must find the real row.
+    with open_swmaps(db) as archive:
+        records = list(read_features(archive))
+    assert [r["feature_id"] for r in records] == ["pt"]
+
+
+# ---------------------------------------------------------------------------
+# #1576 — the read connection is closed, not leaked (a bare `with
+# sqlite3.connect(...)` only commits/rolls back, it never closes).
+# ---------------------------------------------------------------------------
+
+def test_read_features_closes_its_connection(tmp_path, monkeypatch):
+    pytest.importorskip("shapely")
+    db = os.path.join(str(tmp_path), "leak.sqlite")
+    _build_db(db, [
+        ("pt", "lyr-pt", "Hydrant", "point", [(0, 30.0, -97.0, None)]),
+    ])
+
+    opened = []
+    real_connect = sqlite3.connect
+
+    def _tracking_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(swmaps_reader.sqlite3, "connect", _tracking_connect)
+    with open_swmaps(db) as archive:
+        list(read_features(archive))
+
+    assert opened, "read_features did not open a connection"
+    for conn in opened:
+        # A closed sqlite3 connection raises ProgrammingError on use; an
+        # unclosed (leaked) connection would run the query fine.
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")

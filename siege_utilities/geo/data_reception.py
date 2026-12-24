@@ -28,11 +28,14 @@ library is not installed raises ``ImportError`` with the install hint.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import sqlite3
 import zipfile
 from typing import Any, Iterable
+
+from siege_utilities.geo.swmaps_reader import _sqlite_ro_uri
 
 log = logging.getLogger(__name__)
 
@@ -133,7 +136,9 @@ def _peek_json(file_path: str) -> str:
 def _peek_sqlite(file_path: str) -> str:
     """Return ``"swmaps"`` if SQLite has the SWMaps table fingerprint, else ``"unknown"``."""
     try:
-        with sqlite3.connect(f"file:{file_path}?mode=ro", uri=True, timeout=5.0) as conn:
+        with contextlib.closing(
+            sqlite3.connect(_sqlite_ro_uri(file_path), uri=True, timeout=5.0)
+        ) as conn:
             cur = conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
             tables = {row[0] for row in cur.fetchall()}
     except sqlite3.DatabaseError:
@@ -304,7 +309,9 @@ def extract_attributes_swmaps(
         "WHERE av.item_id = ?"
     )
     try:
-        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0) as conn:
+        with contextlib.closing(
+            sqlite3.connect(_sqlite_ro_uri(db_path), uri=True, timeout=5.0)
+        ) as conn:
             tables = {
                 row[0].lower()
                 for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")

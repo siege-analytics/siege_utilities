@@ -130,8 +130,15 @@ def get_service(service_name: str):
     return getattr(services_module, service_name)
 
 
-# Version info — matches package version
-__version__ = "3.0.0"
+# Version info — derived from package metadata so it never drifts from the
+# real package version (was hard-coded "3.0.0" while the package was at 9.x;
+# #2312 residual nit). Mirrors the resolution in the top-level
+# siege_utilities.__init__.
+try:
+    from importlib.metadata import version as _meta_version
+    __version__ = _meta_version("siege-utilities")
+except (ImportError, ValueError, ModuleNotFoundError):
+    __version__ = "9.0.0"  # fallback for editable installs without metadata
 
 __all__ = [
     # Models (lazy)

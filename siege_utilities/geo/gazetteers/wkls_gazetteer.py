@@ -103,9 +103,19 @@ class WklsGazetteer:
                 + (f" (country={country_hint!r})" if country_hint else "")
             )
         if len(candidates) > 1:
-            # Always surface ambiguity rather than silently picking the
-            # first match — hints narrow the search space, they don't
-            # promise uniqueness.
+            # Prefer a UNIQUE case-insensitive exact name match before
+            # declaring ambiguity (#1521). The upstream search is a `%name%`
+            # substring scan, so an exact name that is a substring of another
+            # place ("Austin" vs "Austin County", "York" vs "New York") would
+            # otherwise be impossible to look up. Only a single exact match
+            # resolves; zero or several still raise.
+            query_norm = name.strip().lower()
+            exact = [
+                r for r in candidates if _wkls_row_name(r).strip().lower() == query_norm
+            ]
+            if len(exact) == 1:
+                return self._row_to_result(exact[0])
+            ambiguous = exact if len(exact) > 1 else candidates
             hint_note = ""
             if country_hint or admin_hint:
                 hint_note = (
@@ -113,9 +123,9 @@ class WklsGazetteer:
                     f"admin_hint={admin_hint!r})"
                 )
             raise GazetteerAmbiguousError(
-                f"WKLS: {len(candidates)} matches for {name!r}{hint_note}; "
+                f"WKLS: {len(ambiguous)} matches for {name!r}{hint_note}; "
                 "pass tighter hints, or use search() and pick a candidate.",
-                candidates=[self._row_to_candidate(r) for r in candidates],
+                candidates=[self._row_to_candidate(r) for r in ambiguous],
             )
         chosen = candidates[0]
         return self._row_to_result(chosen)
@@ -191,9 +201,9 @@ class WklsGazetteer:
                 try:
                     df = getattr(df, admin)
                 except (AttributeError, TypeError):
-                    df = df[f"%{admin}%"]
+                    df = df[f"%{_escape_like(admin)}%"]
 
-            df = df[f"%{name}%"]
+            df = df[f"%{_escape_like(name)}%"]
             # to_arrow_table avoids the optional pandas dep (we can
             # iterate Arrow rows directly).
             arrow = df.to_arrow_table()
@@ -275,6 +285,24 @@ class WklsGazetteer:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _wkls_row_name(row: dict[str, Any]) -> str:
+    """The primary display name of a WKLS row (what a result's name becomes)."""
+    return str(row.get("name_primary") or row.get("name_en") or "")
+
+
+def _escape_like(value: str) -> str:
+    """Escape SQL LIKE wildcards so a literal name is matched literally (#1521).
+
+    The upstream ``wkls[f"%{name}%"]`` scan uses SQL LIKE semantics, where
+    ``%`` and ``_`` in *value* are wildcards (``_`` matches any single char).
+    Escape them (and the escape char itself) with a backslash, the Spark/
+    sedonadb SQL LIKE default escape character, so names such as ``"A_B"`` or
+    ``"100%"`` do not silently widen the scan. Normal names contain neither
+    character, so this is a no-op for them.
+    """
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 
 def _canonical_path_from_row(row: dict[str, Any]) -> tuple[str, ...]:
     """Build the ``(country, region, name)`` breadcrumb."""

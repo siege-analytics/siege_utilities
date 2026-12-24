@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("reportlab")
 pd = pytest.importorskip("pandas")
-PdfReader = pytest.importorskip("PyPDF2").PdfReader
+PdfReader = pytest.importorskip("pypdf").PdfReader
 
 from siege_utilities.reporting.analytics_reports import AnalyticsReportGenerator
 from siege_utilities.reporting.social_media_reports import SocialMediaReportGenerator

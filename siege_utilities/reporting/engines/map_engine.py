@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, Union
 
-from .._markup import _build_popup_html
+from .._markup import _build_popup_html, _escape_folium_markup
 from .._range_labels import format_range_edges
 from .base_engine import _missing_modules, _styled
 
@@ -186,7 +186,10 @@ class MapChartMixin:
                 fill_color=fill_color,
                 fill_opacity=0.7,
                 line_opacity=0.2,
-                legend_name=value_column
+                # legend_name is compiled as a Jinja2 template by branca's
+                # colormap; escape braces so a column name with {{ }} is shown
+                # as text, not evaluated (#1939).
+                legend_name=_escape_folium_markup(value_column)
             ).add_to(m)
 
             # Add layer control
@@ -1193,7 +1196,9 @@ class MapChartMixin:
 
             folium.GeoJson(
                 geojson_data,
-                name=escape(str(title)) if title else "Bivariate Choropleth",
+                # The GeoJson layer name is compiled as a Jinja2 template;
+                # escape braces so a title with {{ }} is shown as text (#1939).
+                name=_escape_folium_markup(title) if title else "Bivariate Choropleth",
                 style_function=lambda feature: {
                     'fillColor': color_lookup.get(feature['properties'].get('_idx'), '#cccccc'),
                     'color': 'black',

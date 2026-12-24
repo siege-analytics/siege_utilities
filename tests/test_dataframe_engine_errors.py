@@ -182,7 +182,11 @@ class TestDuckDBEngineErrors:
             engine.to_geodataframe(df, geometry_col="geometry")
 
     def test_read_csv_nonexistent_file_raises(self, engine, tmp_path):
-        with pytest.raises(Exception):
+        # DuckDB surfaces a missing input as its own IOException (an
+        # OperationalError/Error subclass), not FileNotFoundError; pin that
+        # specific type and the missing-file message so an unrelated DuckDB
+        # error cannot satisfy the assertion (#1582).
+        with pytest.raises(duckdb.IOException, match="No files found"):
             engine.read_csv(str(tmp_path / "does_not_exist.csv"))
 
 

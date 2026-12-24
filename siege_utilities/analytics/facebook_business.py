@@ -368,7 +368,8 @@ class FacebookBusinessConnector:
         log_info(f"Saved DataFrame to {output_path} ({format} format)")
 
     def save_as_spark(self, df: pd.DataFrame, output_path: str,
-                      spark_session: Optional[SparkSession] = None) -> None:
+                      spark_session: Optional[SparkSession] = None,
+                      mode: str = 'errorifexists') -> None:
         """
         Save DataFrame as Spark DataFrame and optionally to storage.
 
@@ -376,13 +377,21 @@ class FacebookBusinessConnector:
             df: Pandas DataFrame to convert
             output_path: Output path for Spark DataFrame
             spark_session: Optional SparkSession (will create if not provided)
+            mode: Spark save mode, case-insensitive. Defaults to
+                ``'errorifexists'`` so an existing path is NOT silently
+                overwritten (#2008); pass ``mode='overwrite'`` to replace it
+                deliberately. Validated before any write.
 
         Raises:
             ImportError: If PySpark is not available.
+            ValueError: If ``mode`` is not a recognized Spark save mode.
             OSError: If the output path cannot be written.
         """
         if not SPARK_AVAILABLE:
             raise ImportError("PySpark not available. Install: pip install pyspark")
+
+        from siege_utilities.distributed.spark_utils import _validate_spark_write_mode
+        mode = _validate_spark_write_mode(mode)
 
         if not spark_session:
             spark_session = SparkSession.builder \
@@ -390,9 +399,9 @@ class FacebookBusinessConnector:
                 .getOrCreate()
 
         spark_df = spark_session.createDataFrame(df)
-        spark_df.write.mode('overwrite').parquet(output_path)
+        spark_df.write.mode(mode).parquet(output_path)
 
-        log_info(f"Saved DataFrame as Spark DataFrame to {output_path}")
+        log_info(f"Saved DataFrame as Spark DataFrame to {output_path} with mode '{mode}'")
 
 
 def create_facebook_account_profile(client_id: str, fb_account_id: str,

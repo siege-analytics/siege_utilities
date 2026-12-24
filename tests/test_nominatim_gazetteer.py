@@ -149,6 +149,44 @@ class TestLookup:
             gz.lookup("Birmingham", country_hint="US")
         assert "country_hint='US'" in str(exc_info.value)
 
+    def test_unique_exact_name_resolves_over_partial_matches(self, fake_client):
+        """#1521: a unique exact name wins over substring matches.
+
+        "York" must resolve to York even though "New York" and "Yorkshire"
+        also come back from the loose search.
+        """
+        from siege_utilities.geo.gazetteers.base import GazetteerResult
+        fake_client.geocode.return_value = [
+            _location(display="New York, New York, USA", lat=40.7, lon=-74.0,
+                      address={"city": "New York", "country_code": "us"},
+                      type_="city"),
+            _location(display="York, England, UK", lat=53.96, lon=-1.08,
+                      address={"city": "York", "country_code": "gb"},
+                      type_="city"),
+            _location(display="Yorkshire, England, UK", lat=53.9, lon=-1.5,
+                      address={"state": "Yorkshire", "country_code": "gb"},
+                      type_="state"),
+        ]
+        gz = ng.NominatimGazetteer()
+        result = gz.lookup("York")
+        assert isinstance(result, GazetteerResult)
+        assert result.name == "York"
+
+    def test_multiple_exact_matches_still_ambiguous(self, fake_client):
+        """Two places literally named York stay ambiguous (no silent pick)."""
+        fake_client.geocode.return_value = [
+            _location(display="York, Pennsylvania, USA", lat=39.96, lon=-76.7,
+                      address={"city": "York", "country_code": "us"},
+                      type_="city"),
+            _location(display="York, England, UK", lat=53.96, lon=-1.08,
+                      address={"city": "York", "country_code": "gb"},
+                      type_="city"),
+        ]
+        gz = ng.NominatimGazetteer()
+        with pytest.raises(GazetteerAmbiguousError) as exc_info:
+            gz.lookup("York")
+        assert len(exc_info.value.candidates) == 2
+
     def test_unknown_raises_not_found(self, fake_client):
         fake_client.geocode.return_value = []
         gz = ng.NominatimGazetteer()

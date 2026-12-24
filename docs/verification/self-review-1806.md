@@ -1,11 +1,20 @@
 # Self-review: PR #1806 Snowflake auto-create dtype mapping (#1484)
 
+> **Correction (2026-12-24, #1907).** This record was written against develop
+> `2deb6a1f` with the CHANGELOG entry at `[4.1.0]`. Since then develop renamed
+> `[4.1.0]` → `[5.0.0]` and the branch was integrated with develop (6c049c2c,
+> f22dce96); the #1484 entry now sits in the first `[5.0.0]` `### BREAKING`
+> list. The Arrow-timestamp observation below was re-verified on pandas 2.3.3
+> (inside the declared `<3.0` cap) + pyarrow 27.0.0. The stale release labels
+> and the "a follow-up issue is proposed" note (now #1884) are corrected
+> inline below.
+
 ## Assumptions
 
 Working as: software engineer (Junior) and tech lead (Lead).
 Goal source: ticket #1484 item 1, within the scope set by the maintainer decision recorded at https://github.com/siege-analytics/siege_utilities/pull/1806#issuecomment-6258234574 (dtype mapping only; context restoration rides with #1421).
 Domain(s): data engineering (pandas dtypes, Snowflake DDL).
-Base: develop `2deb6a1f`, merged additively for an actual CHANGELOG conflict.
+Base: develop `2deb6a1f` at the time of review; since integrated with develop (6c049c2c, f22dce96), merged additively for an actual CHANGELOG conflict.
 
 ## Scope correction (this round)
 
@@ -20,7 +29,7 @@ Net diff against develop: the mapping function, its test file, the CHANGELOG ent
 
 ## Develop merge
 
-The only conflict was in CHANGELOG `[4.1.0]` Fixed, where the #1484 entry and develop's #1475, #1661, #1439 and #1871 entries sat at the same position. Every develop line was kept, and no line was removed against either parent. No develop behaviour disagrees with this PR.
+The only conflict was in CHANGELOG `[4.1.0]` Fixed (now `[5.0.0]`; see correction above), where the #1484 entry and develop's #1475, #1661, #1439 and #1871 entries sat at the same position. Every develop line was kept, and no line was removed against either parent. No develop behaviour disagrees with this PR.
 
 ## Item 1: the mapping
 
@@ -36,7 +45,7 @@ The new mapping uses `pandas.api.types` predicates instead of name matching:
 
 Timedelta stays `VARCHAR`, as in v4.0.0, because Snowflake has no `INTERVAL` column type. There is no claim of a native interval type or of a proven duration round-trip. The mapper only chooses the column type; it does not serialize values. Callers who need durations in a usable form serialize them before upload (for example `.dt.total_seconds()`) or pre-create the table and pass `auto_create_table=False`. How `write_pandas` loads durations is part of the deferred logical-type work (#1884).
 
-Datetime scope (claim qualification after review). The tested datetime families are pandas `DatetimeTZDtype`, which maps to `TIMESTAMP_TZ`, and naive NumPy `datetime64`, which maps to `TIMESTAMP_NTZ`. Arrow-backed timestamp dtypes are not recognised by either the v4.0.0 mapper or this one: `Series.convert_dtypes(dtype_backend="pyarrow")` gives `timestamp[<unit>, tz=UTC][pyarrow]` or `timestamp[<unit>][pyarrow]`, with the unit following the source column (`us` under pandas 3.0.5), and both fall back to `VARCHAR(16777216)`, checked at this head. This is an unchanged, unsupported shape, not a new regression. No native Arrow loading or round-trip is claimed. The mapper's code is unchanged by this qualification: only the docstring changed, and a hash of the function's AST without its docstring is identical before and after.
+Datetime scope (claim qualification after review). The tested datetime families are pandas `DatetimeTZDtype`, which maps to `TIMESTAMP_TZ`, and naive NumPy `datetime64`, which maps to `TIMESTAMP_NTZ`. Arrow-backed timestamp dtypes are not recognised by either the v4.0.0 mapper or this one: `Series.convert_dtypes(dtype_backend="pyarrow")` gives `timestamp[<unit>, tz=UTC][pyarrow]` or `timestamp[<unit>][pyarrow]`, with the unit following the source column (`us` under pandas 2.3.3, inside the `<3.0` cap), and both fall back to `VARCHAR(16777216)`, re-verified 2026-12-24 (#1907). This is an unchanged, unsupported shape, not a new regression. No native Arrow loading or round-trip is claimed. The mapper's code is unchanged by this qualification: only the docstring changed, and a hash of the function's AST without its docstring is identical before and after.
 
 | Dtype | v4.0.0 | Now | Test |
 |---|---|---|---|
@@ -56,14 +65,14 @@ Red at v4.0.0: v4.0.0's exact `_map_pandas_to_snowflake_type` source was extract
 | Item | Status |
 |---|---|
 | 1. Mapping uses `pd.api.types` predicates; tz-aware maps to `TIMESTAMP_TZ` | DONE, as above |
-| 2. `write_pandas` with `use_logical_type=True` where supported | DEFERRED: outside this PR's decided scope; a follow-up issue is proposed (Related: #1484, #1421) |
+| 2. `write_pandas` with `use_logical_type=True` where supported | DEFERRED: outside this PR's decided scope; tracked in #1884 (Related: #1484, #1421) |
 | 3. Scoped `USE` statements | DEFERRED to #1421 / draft #1821, per the maintainer decision |
 
 The PR body therefore says `Refs #1484`, not `Fixes`.
 
 ## CHANGELOG
 
-The entry moves to `[4.1.0]` `### BREAKING`. A v4.0.0 caller that auto-creates a table from the same frame gets different column types (`VARCHAR` becomes numeric, `TIMESTAMP_NTZ` becomes `TIMESTAMP_TZ`, `NUMBER` becomes `VARCHAR` for intervals). The Migration line says how to keep the old types.
+The entry moves to `### BREAKING` (recorded as `[4.1.0]` at review; now the first `[5.0.0]` `### BREAKING` list — see correction above). A v4.0.0 caller that auto-creates a table from the same frame gets different column types (`VARCHAR` becomes numeric, `TIMESTAMP_NTZ` becomes `TIMESTAMP_TZ`, `NUMBER` becomes `VARCHAR` for intervals). The Migration line says how to keep the old types.
 
 ## Lead review
 

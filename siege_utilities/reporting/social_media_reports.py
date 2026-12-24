@@ -60,8 +60,17 @@ def _retrieval_error(operation: str, platform: str, exc: Exception) -> SocialMed
 
 
 def _numeric_likes(posts: pd.DataFrame) -> pd.Series:
-    """Like counts as numbers; unparseable or missing counts become NaN."""
-    return pd.to_numeric(posts.get("like_count", pd.Series(dtype=float)), errors="coerce")
+    """Like counts as numbers; unparseable, missing or infinite counts become NaN.
+
+    Mirrors the finiteness floor in ``_numeric_count`` (#1915a). ``pd.to_numeric``
+    turns the text ``"inf"``/``"Infinity"`` into ``float("inf")``; left in place
+    it reaches ``int(total)`` in the engagement chart and
+    ``int(likes_by_position.iloc[...])`` in the top-post insight, where
+    ``int(float("inf"))`` raises ``OverflowError``. A non-finite like count is
+    not a known value, so treat it as missing like a coerce failure.
+    """
+    likes = pd.to_numeric(posts.get("like_count", pd.Series(dtype=float)), errors="coerce")
+    return likes.where(np.isfinite(likes), other=np.nan)
 
 
 def _numeric_count(value: Any) -> int | float | None:
