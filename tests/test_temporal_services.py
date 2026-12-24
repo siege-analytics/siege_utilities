@@ -181,6 +181,16 @@ class TestStatisticalMethods:
     def test_cagr_zero_periods(self):
         assert TemporalTimeseriesBuilder._cagr(100, 200, 0) is None
 
+    @pytest.mark.parametrize("periods", [2, 5, 10])
+    def test_cagr_negative_end_is_none_not_complex(self, periods):
+        """#1923 b: a positive start with a negative end (e.g. a raw Census
+        sentinel) makes the fractional power a complex number. The builder must
+        store None, matching TimeseriesService, not a complex the FloatField
+        rejects."""
+        result = TemporalTimeseriesBuilder._cagr(1000, -5, periods)
+        assert result is None
+        assert not isinstance(result, complex)
+
     def test_trend_increasing(self):
         values = [100, 110, 120, 130, 140, 150]
         assert TemporalTimeseriesBuilder._trend_direction(values) == "increasing"

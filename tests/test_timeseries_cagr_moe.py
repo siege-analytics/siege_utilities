@@ -165,7 +165,11 @@ def test_batched_reads_match_per_geoid_values(make_county, county_count, mode):
         f'FROM "{DemographicTimeSeries._meta.db_table}"' in q["sql"]
         and "COUNT(" not in q["sql"]
     )]
-    assert len(snapshot_reads) == len(variables)
+    # Snapshots are read ONCE for the whole level and fanned out to every
+    # variable (#1923 e), not re-read per variable. Existing-series reads are
+    # bounded per GEOID batch (#1923 c); these counties fit one batch, so one
+    # read per variable.
+    assert len(snapshot_reads) == 1
     assert len(existing_reads) == len(variables)
 
     for result in results:
@@ -265,3 +269,72 @@ def test_nonpositive_start_keeps_existing_cagr_behavior(make_county, start_value
     assert series.values == [start_value, 1000]
     assert series.mean_value == pytest.approx(mean([start_value, 1000]))
     assert series.cagr is None
+
+
+MOE_VARIABLE = VARIABLE[:-1] + "M"  # B01001_001E -> B01001_001M
+
+
+def add_loader_snapshots(boundary, years, values, moes, dataset="acs5"):
+    """Store snapshots the way the demographic loader does: the margin under its
+    own sibling 'M' key, not under the estimate code (#1923 a)."""
+    content_type = ContentType.objects.get_for_model(boundary)
+    for year, value, moe in zip(years, values, moes):
+        DemographicSnapshot.objects.create(
+            content_type=content_type, object_id=boundary.geoid,
+            dataset=dataset, year=year, values={VARIABLE: value},
+            moe_values={} if moe is None else {MOE_VARIABLE: moe},
+        )
+
+
+def test_loader_written_moes_populate_the_series(make_county):
+    """#1923 a: the loader writes the margin under the 'M' key. The timeseries
+    must read it there, so every stored moe_values entry is non-None rather than
+    the all-None list the estimate-code lookup produced."""
+    county = make_county()
+    years = [2018, 2019, 2020]
+    add_loader_snapshots(county, years, [1000, 1100, 1210], [50, 45, 40])
+    series = populate(county, years)
+    assert series.moe_values == [50, 45, 40]
+    assert all(m is not None for m in series.moe_values)
+
+
+def test_non_numeric_value_is_skipped_not_fatal(make_county, caplog):
+    """#1923 g: a value the loader kept as a raw string must be skipped (with the
+    GEOID and variable logged), not reach sum() and stop the whole run."""
+    county = make_county()
+    years = [2018, 2019, 2020]
+    # The middle year carries an unparseable string the loader stored verbatim.
+    add_snapshots(county, years, [1000, "N/A", 1210], [50, 45, 40])
+    import logging
+    with caplog.at_level(logging.WARNING):
+        [result] = TimeseriesService().populate_timeseries([VARIABLE], years, "county")
+    assert result.success  # the run completed instead of raising TypeError
+    series = DemographicTimeSeries.objects.get(object_id=county.geoid)
+    # The non-numeric observation dropped out; the two numeric years remain.
+    assert series.years == [2018, 2020]
+    assert series.values == [1000, 1210]
+    assert county.geoid in caplog.text and VARIABLE in caplog.text
+
+
+def test_existing_series_reads_are_bounded_per_geoid_batch(make_county):
+    """#1923 c: the existing-series lookup is issued per GEOID batch, so it does
+    not load every stored series for the level at once. With a batch_size below
+    the GEOID count the read count scales with the number of batches."""
+    years = [2018, 2019, 2020]
+    for index in range(4):
+        county = make_county(f"06{index + 1:03d}")
+        add_snapshots(county, years, [1000 + index, 1100 + index, 1210 + index], [5, 5, 5])
+
+    service = TimeseriesService()
+    with CaptureQueriesContext(connection) as queries:
+        service.populate_timeseries([VARIABLE], years, "county", batch_size=2)
+
+    snapshot_reads = [q for q in queries if f'FROM "{DemographicSnapshot._meta.db_table}"' in q["sql"]]
+    existing_reads = [q for q in queries if (
+        f'FROM "{DemographicTimeSeries._meta.db_table}"' in q["sql"]
+        and "COUNT(" not in q["sql"]
+    )]
+    # 4 GEOIDs / batch_size 2 => 2 batches => 2 existing reads; snapshots once.
+    assert len(snapshot_reads) == 1
+    assert len(existing_reads) == 2
+    assert DemographicTimeSeries.objects.count() == 4

@@ -340,8 +340,16 @@ class TemporalTimeseriesBuilder:
         """
         if periods <= 0 or start_value <= 0:
             return None
+        ratio = end_value / start_value
+        if ratio < 0:
+            # A negative end (for example a raw Census sentinel such as
+            # -666666666) makes the fractional power a complex number the cagr
+            # FloatField cannot store, so CAGR is undefined. Mirrors
+            # TimeseriesService._cagr, which the docstring says this matches
+            # (#1923 b).
+            return None
         try:
-            return (end_value / start_value) ** (1 / periods) - 1
+            return ratio ** (1 / periods) - 1
         except (ZeroDivisionError, ValueError) as exc:
             log.warning("CAGR computation failed: %s", exc)
             return None
