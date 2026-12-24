@@ -71,6 +71,10 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     "siege_utilities/reporting/theming/assets/registry.py": (
         "siege_utilities/reporting/theming/assets/*.assets.yaml",
     ),
+    # testing.runner resolves __file__ to the repo root only to glob TEST files
+    # under tests/ for build_pytest_command(module=...); those are not part of
+    # the wheel, so nothing is shipped for this reference (#1603).
+    "siege_utilities/testing/runner.py": (),
 }
 
 # Always required, independent of any code reference.

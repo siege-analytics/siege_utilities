@@ -62,8 +62,9 @@ class TestRunCommand:
     def test_success_with_log_file(self, mock_file, mock_popen):
         """Successful command with log file writes output and returns True."""
         proc = MagicMock()
-        proc.stdout = iter(["line1\n", "line2\n"])
-        proc.communicate.return_value = ("", "")
+        # communicate() drains stdout and stderr together, so stdout lines come
+        # from its return value, not a separate iterator (#1603).
+        proc.communicate.return_value = ("line1\nline2\n", "")
         proc.returncode = 0
         mock_popen.return_value = proc
 
@@ -89,7 +90,6 @@ class TestRunCommand:
     def test_log_file_captures_stderr(self, mock_file, mock_popen):
         """When log file is specified, stderr is captured and written."""
         proc = MagicMock()
-        proc.stdout = iter([])
         proc.communicate.return_value = ("", "some error output")
         proc.returncode = 1
         mock_popen.return_value = proc
@@ -106,8 +106,7 @@ class TestRunCommand:
     def test_log_file_no_stderr(self, mock_file, mock_popen):
         """When there is no stderr, only stdout lines are written."""
         proc = MagicMock()
-        proc.stdout = iter(["output\n"])
-        proc.communicate.return_value = ("", "")
+        proc.communicate.return_value = ("output\n", "")
         proc.returncode = 0
         mock_popen.return_value = proc
 
@@ -128,13 +127,19 @@ class TestBuildPytestCommand:
     """Tests for build_pytest_command()."""
 
     def test_smoke_mode_defaults(self):
-        """Smoke mode adds --maxfail, --tb=short, and -x."""
+        """Smoke mode selects the smoke marker and adds --maxfail, --tb=short, -x."""
         cmd = build_pytest_command(mode="smoke")
         assert sys.executable in cmd[0]
         assert "-m" in cmd and "pytest" in cmd
         assert "--maxfail=10" in cmd
         assert "--tb=short" in cmd
         assert "-x" in cmd
+        # Smoke mode must select -m smoke, not run the whole suite (#1603).
+        pytest_idx = cmd.index("pytest")
+        marker_indices = [
+            i for i in range(pytest_idx + 1, len(cmd)) if cmd[i] == "-m"
+        ]
+        assert any(cmd[i + 1] == "smoke" for i in marker_indices)
 
     def test_fast_mode(self):
         """Fast mode filters slow tests."""
@@ -185,29 +190,37 @@ class TestBuildPytestCommand:
         assert "auto" in cmd
 
     def test_module_core(self):
-        """Module 'core' appends correct test path pattern."""
+        """Module 'core' expands to real test files, not an unexpanded glob."""
         cmd = build_pytest_command(mode="all", module="core")
-        assert "tests/test_core_*.py" in cmd
+        # No literal glob survives: subprocess runs with no shell (#1603).
+        assert "tests/test_core_*.py" not in cmd
+        matched = [a for a in cmd if a.startswith("tests/test_core_")]
+        assert matched and all(a.endswith(".py") for a in matched)
 
     def test_module_files(self):
-        """Module 'files' appends correct test path pattern."""
+        """Module 'files' expands to real test files."""
         cmd = build_pytest_command(mode="all", module="files")
-        assert "tests/test_*file*.py" in cmd
+        assert "tests/test_*file*.py" not in cmd
+        assert any("file" in a and a.endswith(".py") for a in cmd)
 
     def test_module_distributed(self):
-        """Module 'distributed' appends correct test path pattern."""
+        """Module 'distributed' expands to real test files."""
         cmd = build_pytest_command(mode="all", module="distributed")
-        assert "tests/test_*spark*.py" in cmd
+        assert "tests/test_*spark*.py" not in cmd
+        assert any("spark" in a and a.endswith(".py") for a in cmd)
 
     def test_module_geo(self):
-        """Module 'geo' appends correct test path pattern."""
+        """Module 'geo' expands to real test files."""
         cmd = build_pytest_command(mode="all", module="geo")
-        assert "tests/test_*geo*.py" in cmd
+        assert "tests/test_*geo*.py" not in cmd
+        assert any("geo" in a and a.endswith(".py") for a in cmd)
 
     def test_module_discovery(self):
-        """Module 'discovery' appends correct test path pattern."""
+        """Module 'discovery' maps to the package-metadata contract test."""
         cmd = build_pytest_command(mode="all", module="discovery")
-        assert "tests/test_package_discovery.py" in cmd
+        # The historical tests/test_package_discovery.py was removed (#113).
+        assert "tests/test_package_discovery.py" not in cmd
+        assert "tests/test_package_metadata_contract.py" in cmd
 
     def test_no_module(self):
         """No module means no test path appended."""
@@ -221,7 +234,8 @@ class TestBuildPytestCommand:
         )
         assert "-vv" in cmd
         assert "-n" in cmd
-        assert "tests/test_*geo*.py" in cmd
+        assert any("geo" in a and a.endswith(".py") for a in cmd)
+        assert "tests/test_*geo*.py" not in cmd
         assert "--maxfail=10" in cmd
 
 
