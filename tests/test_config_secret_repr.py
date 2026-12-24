@@ -114,8 +114,10 @@ def test_parent_aggregator_repr(render):
 
 
 @pytest.mark.parametrize("field,child", [
-    # The stored password is valid (#1490); the invalid host triggers the error.
-    ("database_connections", dict(DB, password="Short7!", host="bad host!")),
+    # A model-level server error (port 0) on the nested connection: unlike a
+    # field-level host error, its error input is the whole connection mapping,
+    # which carries the stored password, so hide_input_in_errors is exercised.
+    ("database_connections", dict(DB, password="Short7!", port=0)),
     ("credentials", dict(CREDENTIAL, password="Short7!")),
     ("oauth_integrations", dict(OAUTH, client_secret="Short7!")),
 ])
@@ -137,16 +139,17 @@ def test_aggregator_client_profile_validation_hides_nested_secrets(missing_field
                              accent_color="#222222", text_color="#333333",
                              background_color="#FFFFFF", primary_font="Arial",
                              secondary_font="Arial"),
-        # The stored password is valid (#1490); the invalid host triggers the error.
-        database_connections=[dict(DB, password="Short7!", host="bad host!")],
+        # A model-level server error (port 0) on the nested connection; its
+        # error input carries the stored password (#1490 stores it as given).
+        database_connections=[dict(DB, password="Short7!", port=0)],
     )
     if missing_field:
         del payload["client_name"]
-        payload["database_connections"][0].update(password=PASSWORD, host=DB["host"])
+        payload["database_connections"][0].update(password=PASSWORD, port=DB["port"])
     sentinel = PASSWORD if missing_field else "Short7!"
     with pytest.raises(ValidationError) as caught:
         ClientProfile(**payload)
-    assert ("client_name" if missing_field else "database_connections.0.host") in str(caught.value)
+    assert ("client_name" if missing_field else "database_connections.0") in str(caught.value)
     assert sentinel not in str(caught.value)
     assert sentinel not in repr(caught.value)
 

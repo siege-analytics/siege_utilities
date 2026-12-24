@@ -1,6 +1,7 @@
 """Regression coverage for loading stored database connections (#1490)."""
 
 from pathlib import Path
+import re
 
 import pytest
 import yaml
@@ -106,17 +107,22 @@ def test_stored_passwords_load_and_reload_without_strength_policy(password):
 
 
 @pytest.mark.parametrize("connection_type", ["postgresql", "mysql"])
-@pytest.mark.parametrize("field,empty", [
-    ("host", ""), ("port", 0), ("username", ""), ("password", ""),
+@pytest.mark.parametrize("field,empty,message", [
+    ("host", "", "Server host must not be empty"),
+    ("port", 0, "Server port must be greater than or equal to 1"),
+    ("username", "", "String should have at least 1 character for server username"),
+    ("password", "", "Server password must not be empty"),
 ])
 @pytest.mark.parametrize("omit", [False, True])
-def test_server_connections_require_server_fields(connection_type, field, empty, omit):
+def test_server_connections_require_server_fields(connection_type, field, empty, message, omit):
+    # Each empty/omitted server field raises its own specific message, so a
+    # different validator rejecting the same input would not satisfy the test.
     data = dict(DEFAULT_POSTGRES, connection_type=connection_type, password="ValidPass123")
     if omit:
         del data[field]
     else:
         data[field] = empty
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=re.escape(message)):
         DatabaseConnection(**data)
 
 
@@ -140,18 +146,21 @@ def test_assignment_keeps_secrets_wrapped_and_validates_connection_type():
         local.connection_type = "postgresql"
 
 
-@pytest.mark.parametrize("field,value", [
-    ("name", "bad name!"), ("connection_type", "oracle"),
-    ("host", "bad host"), ("host", "2001:db8::invalid"),
-    ("host", "[::1"), ("host", "[localhost]"),
-    ("port", -1), ("port", 65536),
-    ("database", "1badname"), ("database", "data/name.db"),
-    ("database", "a" * 51), ("database", ""),
-    ("username", "a" * 51), ("connection_timeout", 0),
-    ("max_connections", 101), ("unknown_option", True),
+@pytest.mark.parametrize("field,value,message", [
+    ("name", "bad name!", None), ("connection_type", "oracle", None),
+    ("host", "bad host", None), ("host", "2001:db8::invalid", None),
+    ("host", "[::1", None), ("host", "[localhost]", None),
+    ("port", -1, None), ("port", 65536, None),
+    ("database", "1badname", None), ("database", "data/name.db", None),
+    ("database", "a" * 51, "Server database name must have at most 50 characters"),
+    ("database", "", None),
+    ("username", "a" * 51, None), ("connection_timeout", 0, None),
+    ("max_connections", 101, None), ("unknown_option", True, None),
 ])
-def test_safe_constraints_remain(field, value):
-    with pytest.raises(ValidationError):
+def test_safe_constraints_remain(field, value, message):
+    # The database-length case pins its message so a different validator
+    # rejecting the same 51-character name would not satisfy the test.
+    with pytest.raises(ValidationError, match=re.escape(message) if message else None):
         DatabaseConnection(**dict(DEFAULT_POSTGRES, password="ValidPass123", **{field: value}))
 
 
