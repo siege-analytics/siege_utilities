@@ -16,7 +16,7 @@ from tests.hadoop_fs_support import (
 
 @pytest.mark.parametrize("uri", ["hdfs://namenode", "s3a://bucket", "abfss://container@account", "dbfs://"])
 @pytest.mark.parametrize("qualified", [False, True])
-def test_promotes_output_on_spark_filesystem(tmp_path, uri, qualified):
+def test_promotes_output_on_spark_filesystem(tmp_path, monkeypatch, uri, qualified):
     fs = HadoopFileSystem(uri, tmp_path / "remote")
     # The same scheme-less strings resolve to a different root in Spark.
     staging = str(tmp_path / "driver" / "staging")
@@ -24,24 +24,30 @@ def test_promotes_output_on_spark_filesystem(tmp_path, uri, qualified):
     if qualified:
         staging, final = uri + staging, uri + final
 
+    # Check for an accidental local "s3a:" tree under tmp_path, not the pytest
+    # process's cwd: a leftover directory there from an earlier run must not
+    # decide this test's result (#2082).
+    monkeypatch.chdir(tmp_path)
     spark_utils.atomic_write_with_staging(dataframe(fs), final, staging)
 
     assert (fs.local(final) / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
     assert not fs.local(staging).exists()
     assert not (tmp_path / "driver").exists()
-    assert not Path("s3a:").exists()
+    assert not (tmp_path / "s3a:").exists()
     assert len(fs.renames) == 1
 
 
-def test_file_uri_promotes_to_local_disk(tmp_path):
+def test_file_uri_promotes_to_local_disk(tmp_path, monkeypatch):
     fs = HadoopFileSystem("file://")
     final, staging = tmp_path / "final", tmp_path / "staging"
 
+    monkeypatch.chdir(tmp_path)
     spark_utils.atomic_write_with_staging(dataframe(fs), final.as_uri(), staging.as_uri())
 
     assert (final / "part-00000.csv").read_text() == "id,name\n1,Ada\n"
     assert not staging.exists()
-    assert not Path("file:").exists()
+    # Isolated from the process cwd: no accidental local "file:" tree here.
+    assert not (tmp_path / "file:").exists()
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -596,8 +602,27 @@ class _UnrenamableAfterSave:
 @pytest.mark.e2e
 def test_real_spark_copy_fallback_never_shows_a_partial_destination(real_spark_session, tmp_path):
     """The reviewer's reproducer: with the rename forced onto Hadoop's copy
-    path, a reader listing the destination never sees partial output."""
+    path, a reader listing the destination never sees partial output.
+
+    The copy fallback is only reached if the environment actually enforces the
+    0o555 restriction that defeats the native rename. Where it does not (e.g.
+    a privileged process, or a filesystem that ignores mode bits), this test
+    would otherwise pass vacuously or accept an unrelated OSError, so skip it
+    there and, when it runs, require that the staged write ran before failing
+    (#2082)."""
     parts = 40
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    os.chmod(probe, 0o555)
+    try:
+        (probe / "child").write_text("x")
+        enforces_readonly_dirs = False
+    except OSError:
+        enforces_readonly_dirs = True
+    finally:
+        os.chmod(probe, 0o755)
+    if not enforces_readonly_dirs:
+        pytest.skip("filesystem does not enforce read-only directory permissions here")
     final = tmp_path / "data" / "final"
     final.mkdir(parents=True)
     (final / "old.csv").write_text("old complete data\n")
@@ -631,6 +656,10 @@ def test_real_spark_copy_fallback_never_shows_a_partial_destination(real_spark_s
             _restore_modes(path)
         _restore_modes(str(staging))
 
+    # Prove the failure reached the copy fallback rather than failing earlier:
+    # the staged write must have run (and been chmod'd 0o555) so the native
+    # rename failed and Hadoop fell back to copying into the hidden sibling.
+    assert seen, "the staged write never ran, so the copy fallback was not reached"
     assert views and not [view for view in views if view.startswith("partial")]
     assert sorted(p.name for p in final.iterdir()) == ["old.csv"]
     assert not list((tmp_path / "data").glob(".final_staging_*"))
@@ -976,13 +1005,11 @@ def test_unique_staging_directory_never_creates_a_local_tree_for_a_uri(tmp_path,
     the path string is returned preserving ``scheme://authority`` without a
     driver-side mkdir (sibling-path fix for #1574)."""
     monkeypatch.chdir(tmp_path)
-    try:
-        path = spark_utils.create_unique_staging_directory("s3a://bucket/_staging", "x")
-    except ValueError:
-        path = None  # rejecting non-local URIs loudly is acceptable
+    # A supported S3A URI must RETURN a staging path, not raise: letting a
+    # ValueError pass here would hide a regression that rejected it (#2082).
+    path = spark_utils.create_unique_staging_directory("s3a://bucket/_staging", "x")
+    assert path.startswith("s3a://bucket/_staging/staging_x_")
     assert not (tmp_path / "s3a:").exists()
-    if path is not None:
-        assert path.startswith("s3a://bucket/_staging/staging_x_")
 
 
 @pytest.mark.parametrize("base", ["dbfs:/mnt/_staging", "hdfs:/warehouse/_staging", "file:/tmp/_staging"])
