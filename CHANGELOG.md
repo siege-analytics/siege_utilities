@@ -32,6 +32,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text must strip the leading `[`/`(` and trailing `]` before reading the
   bounds. The heatmap legend is a continuous colour-gradient key (no discrete
   class assignment), so it is unchanged.
+- Geo parquet caches and stores no longer raise a bare `ImportError` on a
+  `[geo]`-only install that has no parquet engine (#2006, extending the
+  crosswalk-cache fix #1994). A new `siege_utilities.geo._parquet_engine`
+  helper centralises the policy: **cache** paths (`pl_downloader` geo/segment
+  caches) treat a missing engine as a cache miss — one warning, re-derive the
+  data, skip the write — so an optional-engine gap never turns a fetch into a
+  failure; **store** paths (`TemporalDataStore` construction and
+  `stage_census_boundaries` local staging) now raise a named
+  `ParquetEngineMissing` (a subclass of `ImportError`) that says to install
+  pyarrow or fastparquet, rather than failing deep inside `to_parquet` and
+  risking silent data loss. The Spark staging path is unchanged (it writes
+  parquet natively).
 - A broken PROJ install no longer surfaces as a bogus `spatial_join` CRS
   mismatch (#1921). When PROJ's data directory is missing or unreadable,
   pyproj can report even a known-good value such as `EPSG:4326` as a

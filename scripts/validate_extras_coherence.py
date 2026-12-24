@@ -87,6 +87,7 @@ UNDECLARED_ALLOWED: Dict[str, str] = {
     "urllib3": "provided by requests (core)",
     "typing_extensions": "provided by the core dependencies (pydantic)",
     "mpl_toolkits": "part of matplotlib ([reporting])",
+    "fastparquet": "optional ALTERNATIVE parquet engine probed by siege_utilities.geo._parquet_engine (#2006); pyarrow (core dep) is the shipped engine, fastparquet is recognised only if a user already has it installed and is never required or declared",
     "IPython": "notebook/Databricks runtime only; every import is guarded",
     "tabulate": "undeclared optional import; declare or remove (follow-up to #1612)",
     "langchain": "undeclared optional import; declare or remove (follow-up to #1612)",
