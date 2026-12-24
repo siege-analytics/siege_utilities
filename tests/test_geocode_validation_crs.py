@@ -163,11 +163,16 @@ def test_geographic_world_bounds_preserved_except_null_island(check_coordinates,
     check_coordinates(df, [True] * 5 + [False] * 7, crs=crs)
 
 
-def test_projected_origin_is_not_a_geographic_sentinel(check_coordinates):
+def test_projected_origin_maps_to_null_island_and_is_rejected():
+    # In a world projection, projected (0, 0) inverse-projects to geographic
+    # (0, 0) -- the Null Island failed-geocode sentinel -- so it is rejected;
+    # a real projected location stays valid (#1949 item 2). This corrects the
+    # earlier test that pinned projected (0, 0) as valid.
     pytest.importorskip("pyproj")
     df = pd.DataFrame({"lat": [0, 4_721_671.57], "lon": [0, -8_571_600.79]})
 
-    check_coordinates(df, [True, True], crs=3857)
+    out = mark_valid_geocode_data_pandas(df, "lat", "lon", crs=3857)
+    assert out["is_valid"].tolist() == [False, True]
 
 
 @pytest.mark.parametrize("failure", ["constructor", "transform"])
