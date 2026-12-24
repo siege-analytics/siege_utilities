@@ -89,6 +89,53 @@ def test_log_only_void_function_is_rejected(tmp_path):
     assert run_guard(tmp_path).returncode == 1
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(
+            "if cond:\n            log.debug('a')\n        else:\n            log.warning('b')",
+            id="if-else-both-log",
+        ),
+        pytest.param("if cond:\n            log.debug('a')", id="if-only-log"),
+        pytest.param(
+            "if cond:\n            pass\n        else:\n            log.warning('b')",
+            id="pass-branch-plus-log",
+        ),
+        pytest.param("with lock:\n            log.error('x')", id="with-log"),
+        pytest.param(
+            "try:\n            log.info('a')\n        finally:\n            log.debug('b')",
+            id="try-finally-log",
+        ),
+    ],
+)
+def test_log_only_inside_a_branch_is_rejected(tmp_path, body):
+    """#1926: a handler that only logs, but does so inside an if/else, try or
+    with block, still swallows and must be flagged LOGONLY. Narrow OSError in a
+    void function isolates the LOGONLY rule from BROAD/DEFAULT."""
+    plant(tmp_path, f"def export() -> None:\n    try:\n        work()\n    except OSError:\n        {body}\n")
+    result = run_guard(tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::LOGONLY::" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("pass", id="pure-pass-no-log"),
+        pytest.param("if cond:\n            pass\n        else:\n            pass", id="pure-pass-branches"),
+        pytest.param("if cond:\n            log.debug('a')\n        else:\n            raise", id="raise-branch"),
+        pytest.param("if cond:\n            log.debug('a')\n        else:\n            cleanup()", id="non-log-call-branch"),
+    ],
+)
+def test_log_only_recursion_does_not_newly_flag_non_log_handlers(tmp_path, body):
+    """#1926 scope guard: the recursion must not newly flag a handler with no
+    logging at all (pure pass), nor one whose branch raises or makes a
+    non-logging call. A void function keeps DEFAULT out; narrow OSError keeps
+    BROAD out, so only the (preserved) LOGONLY scope is under test."""
+    plant(tmp_path, f"def export() -> None:\n    try:\n        work()\n    except OSError:\n        {body}\n")
+    assert run_guard(tmp_path).returncode == 0
+
+
 def test_nested_return_does_not_make_owner_a_data_function(tmp_path):
     plant(tmp_path, "def f():\n    def nested():\n        return 1\n    try:\n        work()\n    except ValueError:\n        pass\n")
     assert run_guard(tmp_path).returncode == 0
