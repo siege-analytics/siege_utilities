@@ -799,3 +799,60 @@ def test_bounded_first_pass_matches_all_pairs_reference_on_fuzz():
         gs_ref, ge_ref = _reference_group_corroborated([dict(r) for r in recs])
         assert _partition(gs_prod) == _partition(gs_ref)
         assert {k: dict(v) for k, v in ge_prod.items()} == {k: dict(v) for k, v in ge_ref.items()}
+
+
+def _rec(i, name, *, email=None, phone=None, address=None):
+    idents = {}
+    if email:
+        idents["email"] = email
+    if phone:
+        idents["phone"] = phone
+    if address:
+        idents["address"] = address
+    return {
+        "normalized": name, "identifiers": idents,
+        "emails": {"email": email} if email else {},
+        "seed": f"s{i}", "order_key": (f"s{i}",),
+        "source_system": "x", "source_id": str(i), "match_confidence": 1.0,
+    }
+
+
+# The named adversarial shapes from the #2033 item-2 review, asserted EXPLICITLY
+# (not just left to the seeded fuzz) so the equivalence guard covers them by
+# construction. Each must group identically under bounded and all-pairs.
+_ADVERSARIAL_SHAPES = {
+    "singletons": [_rec(0, "ada", email="a@x"), _rec(1, "lin", email="b@x")],
+    "all-compatible": [_rec(0, "ada", email="a@x"), _rec(1, "ada", email="a@x"),
+                       _rec(2, "ada", email="a@x")],
+    "all-conflict": [_rec(0, "ada", phone="p1", email="a@x"),
+                     _rec(1, "ada", phone="p1", email="b@x"),
+                     _rec(2, "ada", phone="p1", email="c@x")],
+    "bridging": [_rec(0, "ada", email="a@x"), _rec(1, "ada", email="a@x", phone="p1"),
+                 _rec(2, "ada", phone="p1")],
+    "one-conflicting-vs-two-compatible": [
+        _rec(0, "ada", phone="p1", email="x@x"), _rec(1, "ada", phone="p1", email="x@x"),
+        _rec(2, "ada", phone="p1", email="y@y")],
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_ADVERSARIAL_SHAPES))
+def test_bounded_matches_reference_on_adversarial_shapes(shape):
+    """The bounded first pass matches the all-pairs oracle on each named #2033
+    item-2 shape, including 'one conflicting member vs two compatible' and a
+    member bridging two groups."""
+    recs = _ADVERSARIAL_SHAPES[shape]
+    gs_prod, ge_prod, _ = _D._group_corroborated([dict(r) for r in recs])
+    gs_ref, ge_ref = _reference_group_corroborated([dict(r) for r in recs])
+    assert _partition(gs_prod) == _partition(gs_ref)
+    assert {k: dict(v) for k, v in ge_prod.items()} == {k: dict(v) for k, v in ge_ref.items()}
+
+
+def test_one_conflicting_member_does_not_block_two_compatible():
+    """Direct assertion of the invariant (not just prod==ref): two compatible
+    members merge and the conflicting third stays separate. Reverting the
+    conflict refusal reds this (the third wrongly joins)."""
+    recs = _ADVERSARIAL_SHAPES["one-conflicting-vs-two-compatible"]
+    gs, _, _ = _D._group_corroborated([dict(r) for r in recs])
+    # indices 0 and 1 (compatible, share email x@x) merge; index 2 (y@y) separate.
+    assert gs[0] == gs[1]
+    assert gs[2] != gs[0]
