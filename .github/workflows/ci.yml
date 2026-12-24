@@ -423,11 +423,20 @@ jobs:
       # (e.g. schema/tests/test_migration_runner_integration.py runs in the
       # required test-postgis lane instead).
       run: |
+        # --timeout (pytest-timeout, #1720): a single hung/deadlocking test
+        # fails fast with a dumped traceback instead of wedging the whole
+        # matrix job until the Actions job timeout (GitHub serves no logs for a
+        # cancelled job, so the culprit would otherwise be unnameable). The
+        # thread method dumps every thread's stack on timeout. faulthandler_timeout
+        # is a slightly longer backstop that dumps tracebacks if a test outlives
+        # even that. 300s is far above the whole-suite-is-minutes norm, so only a
+        # genuine hang trips it.
         uv run pytest tests/ \
           siege_utilities/identifiers/tests \
           siege_utilities/political/tests \
           siege_utilities/schema/tests \
           -v --cov=siege_utilities --cov-report=xml --cov-fail-under=45 \
+          --timeout=300 --timeout-method=thread -o faulthandler_timeout=360 \
           -m "not integration and not postgis" --ignore=tests/test_notebooks.py
 
     - name: Fail if tests left files in the checkout
