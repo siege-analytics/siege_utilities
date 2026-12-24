@@ -59,6 +59,30 @@ def _heatmap_bounds(labels):
     ]
 
 
+def _ivl(ranges):
+    """Wrap ``"lo – hi"`` choropleth range strings in the #1950 interval
+    notation: the first class is lower-inclusive ``"[lo – hi]"`` and every later
+    class is lower-exclusive ``"(lo – hi]"`` (all upper-inclusive). A zero-width
+    class (``lo == hi``) is left as the bare value string, matching the renderer.
+    """
+    out = []
+    for index, text in enumerate(ranges):
+        lower, _, upper = text.partition(" – ")
+        if lower == upper:
+            out.append(text)
+        else:
+            out.append(f"{'[' if index == 0 else '('}{text}]")
+    return out
+
+
+def _ivl_bounds(label):
+    """Parse the numeric bounds from an interval-notation choropleth label."""
+    return tuple(
+        float(edge.replace(",", ""))
+        for edge in label.strip("[]()").split(" – ")
+    )
+
+
 def test_heatmap_bins_cover_full_interval(heatmap_legend):
     labels, swatches = heatmap_legend(0, 100)
     assert _heatmap_bounds(labels) == [
@@ -170,7 +194,7 @@ def test_advanced_choropleth_legend_shows_data_ranges(
     legend = ax.get_legend()
     assert legend is not None, "Expected a discrete legend with data ranges, not a class-index colorbar"
     labels = [text.get_text() for text in legend.get_texts()]
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     np.testing.assert_allclose(bounds, list(zip(expected_edges[:-1], expected_edges[1:])))
     assert legend.get_title().get_text() == "value"
 
@@ -223,7 +247,7 @@ def test_natural_breaks_uses_fisher_jenks_not_quantiles(map_engine, monkeypatch,
     ax = _render_advanced_choropleth(monkeypatch, tmp_path, values, "natural_breaks", bins=3)
 
     labels = [text.get_text() for text in ax.get_legend().get_texts()]
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     np.testing.assert_allclose(bounds, list(zip(jenks.breaks[:-1], jenks.breaks[1:])))
 
     # Polygons and legend come from the same classification.
@@ -251,7 +275,7 @@ def test_natural_breaks_value_on_interior_break_uses_lower_range(
     ax = _render_advanced_choropleth(monkeypatch, tmp_path, values, "natural_breaks", bins=3)
 
     labels = [text.get_text() for text in ax.get_legend().get_texts()]
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     assert bounds == [(0.0, 2.0), (2.0, 32.0), (32.0, 62.0)]
     # Independent expectation: 2 closes the first range and 32 the second.
     expected_classes = [0, 0, 0, 1, 1, 1, 2, 2, 2]
@@ -259,6 +283,38 @@ def test_natural_breaks_value_on_interior_break_uses_lower_range(
     facecolors = ax.collections[0].get_facecolors()
     for class_index, facecolor in zip(expected_classes, facecolors):
         np.testing.assert_allclose(facecolor, swatches[class_index])
+
+
+@pytest.mark.parametrize("classification", ["quantiles", "equal_interval", "natural_breaks"])
+def test_legend_labels_make_boundary_inclusivity_explicit(
+    map_engine, monkeypatch, tmp_path, classification,
+):
+    """#1950: every multi-class legend states which class owns a shared boundary.
+
+    All choropleth backends (qcut, cut, Fisher-Jenks) are upper-inclusive, so
+    the notation is: first class lower-inclusive ``[lo – hi]``, every later class
+    lower-exclusive ``(lo – hi]``. A reader can then tell, from the legend alone,
+    that a value equal to a shared boundary belongs to the lower range.
+    """
+    values = [0, 1, 2, 30, 31, 32, 60, 61, 62]
+    labels = _advanced_labels(monkeypatch, tmp_path, values, classification, 3)
+    assert len(labels) >= 2, "fixture must produce a multi-class legend"
+    # Explicit inclusivity brackets.
+    assert labels[0].startswith("[") and labels[0].endswith("]"), labels
+    for label in labels[1:]:
+        assert label.startswith("(") and label.endswith("]"), label
+    # Interior classes share an endpoint (the ambiguity the brackets resolve).
+    bounds = [_ivl_bounds(label) for label in labels]
+    for lower, upper in zip(bounds[:-1], bounds[1:]):
+        assert lower[1] == upper[0]
+    # Notation matches the backend's actual assignment: a value on an interior
+    # boundary is coloured with the swatch of the class that CLOSES it (lower).
+    ax = _render_advanced_choropleth(monkeypatch, tmp_path, values, classification, 3)
+    swatches = [patch.get_facecolor() for patch in ax.get_legend().get_patches()]
+    facecolors = ax.collections[0].get_facecolors()
+    for value, facecolor in zip(values, facecolors):
+        owning_class = next(i for i, (_, upper) in enumerate(bounds) if value <= upper)
+        np.testing.assert_allclose(facecolor, swatches[owning_class])
 
 
 def test_natural_breaks_constant_fractional_column(map_engine, monkeypatch, tmp_path):
@@ -289,7 +345,7 @@ def test_natural_breaks_legend_ignores_unclassified_infinity(map_engine, monkeyp
     labels = [text.get_text() for text in ax.get_legend().get_texts()]
     assert len(labels) == 3
     assert not any("inf" in label.lower() for label in labels)
-    assert float(labels[0].split(" – ")[0].replace(",", "")) == 1.0
+    assert _ivl_bounds(labels[0])[0] == 1.0
 
 
 @pytest.mark.parametrize("columns", ["pivot", "correlation"])
@@ -423,15 +479,15 @@ def test_advanced_labels_keep_fractional_offsets(
         pytest.importorskip("mapclassify")
     else:
         monkeypatch.setattr(classifiers, "_MAPCLASSIFY_AVAILABLE", False)
-    assert _advanced_labels(monkeypatch, tmp_path, values, classification, bins) == expected
+    assert _advanced_labels(monkeypatch, tmp_path, values, classification, bins) == _ivl(expected)
 
 
 def test_advanced_labels_round_outer_bounds_outward_at_the_cap(map_engine, monkeypatch, tmp_path):
     values = [1 / 3, 1, 2, 3, 4, 5, 6, 50 / 7]
     labels = _advanced_labels(monkeypatch, tmp_path, values, "quantiles", 3)
-    assert labels == ["0.333333 – 2.333333", "2.333333 – 4.666667", "4.666667 – 7.142858"]
-    assert float(labels[0].split(" – ")[0]) < min(values)
-    assert float(labels[-1].split(" – ")[1]) > max(values)
+    assert labels == _ivl(["0.333333 – 2.333333", "2.333333 – 4.666667", "4.666667 – 7.142858"])
+    assert _ivl_bounds(labels[0])[0] < min(values)
+    assert _ivl_bounds(labels[-1])[1] > max(values)
 
 
 @pytest.mark.parametrize(
@@ -456,7 +512,7 @@ def test_advanced_labels_round_outer_bounds_outward_at_the_cap(map_engine, monke
 def test_advanced_labels_without_offsets_are_unchanged(
     map_engine, monkeypatch, tmp_path, classification, values, bins, expected,
 ):
-    assert _advanced_labels(monkeypatch, tmp_path, values, classification, bins) == expected
+    assert _advanced_labels(monkeypatch, tmp_path, values, classification, bins) == _ivl(expected)
 
 
 # Exactness is judged per edge. A single tolerance for all edges, scaled by the
@@ -539,9 +595,9 @@ def test_advanced_labels_contain_their_values_beside_a_distant_value(
     import pandas as pd
 
     labels = _advanced_labels(monkeypatch, tmp_path, values, "quantiles", 2)
-    assert labels == expected
+    assert labels == _ivl(expected)
     classes = pd.qcut(pd.Series(values), 2, labels=False, duplicates="drop")
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     for value, class_index in zip(values, classes):
         lower, upper = bounds[int(class_index)]
         assert lower <= value <= upper
@@ -587,7 +643,7 @@ def test_advanced_labels_contain_values_in_classes_a_few_ulps_wide(
     values, _ = LARGE_ULP_EDGES[case]
     labels = _advanced_labels(monkeypatch, tmp_path, values, "quantiles", 2)
     classes = pd.qcut(pd.Series(values), 2, labels=False, duplicates="drop")
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     for value, class_index in zip(values, classes):
         lower, upper = bounds[int(class_index)]
         assert lower <= value <= upper
@@ -673,7 +729,7 @@ def test_advanced_near_zero_noise_edge_shows_its_value_at_the_cap(map_engine, mo
     lower bound."""
     n = 0.1 + 0.2 - 0.3
     labels = _advanced_labels(monkeypatch, tmp_path, [-0.1, -n, -n / 2, 0.1], "quantiles", 2)
-    assert labels == ["-0.10 – 0.00", "0.00 – 0.10"]
+    assert labels == _ivl(["-0.10 – 0.00", "0.00 – 0.10"])
 
 
 @pytest.mark.parametrize(
@@ -694,7 +750,7 @@ def test_advanced_labels_contain_every_member_when_edges_are_representable(
 
     labels = _advanced_labels(monkeypatch, tmp_path, values, "quantiles", 2)
     classes = pd.qcut(pd.Series(values), 2, labels=False, duplicates="drop")
-    bounds = [tuple(float(edge.replace(",", "")) for edge in label.split(" – ")) for label in labels]
+    bounds = [_ivl_bounds(label) for label in labels]
     outside = [
         value for value, class_index in zip(values, classes)
         if not bounds[int(class_index)][0] <= value <= bounds[int(class_index)][1]

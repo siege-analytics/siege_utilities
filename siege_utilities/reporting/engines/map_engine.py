@@ -576,11 +576,22 @@ class MapChartMixin:
             smallest_width = positive_widths.min() if positive_widths.size else 1.0
             minimum_decimals = max(1, int(np.ceil(-np.log10(smallest_width))))
             edge_texts = format_range_edges(bin_edges, minimum_decimals)
+            # Make class-boundary inclusivity explicit (#1950). Every backend
+            # here (pandas qcut/cut, Fisher-Jenks via numpy or mapclassify) is
+            # upper-inclusive: a value equal to a shared interior boundary falls
+            # in the class that boundary CLOSES (the lower range). Interval
+            # notation says so -- the first class is lower-inclusive of the
+            # smallest value "[lo – hi]" and every later class is
+            # lower-exclusive "(lo – hi]" -- so a reader can tell from the
+            # legend alone which class a boundary value belongs to. A zero-width
+            # class (constant data) is a single value, shown without an interval.
             legend_handles = [
                 Patch(
                     facecolor=cmap(norm(i)),
-                    label=(f"{lower:,} – {upper:,}" if lower == upper
-                           else f"{edge_texts[i]} – {edge_texts[i + 1]}"),
+                    label=(
+                        f"{lower:,} – {upper:,}" if lower == upper
+                        else f"{'[' if i == 0 else '('}{edge_texts[i]} – {edge_texts[i + 1]}]"
+                    ),
                 )
                 for i, (lower, upper) in enumerate(zip(bin_edges[:-1], bin_edges[1:]))
             ]
