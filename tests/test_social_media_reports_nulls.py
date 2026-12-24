@@ -228,3 +228,29 @@ def test_top_posts_table_shows_known_like_count_as_integer():
     assert rows["omitted"] == ["unavailable", "unavailable"]
     followers = [entry["value"] for name, entry in report["metrics"].items() if "Followers" in name]
     assert followers and all(value == "1,234" for value in followers)
+
+
+@pytest.mark.parametrize("infinite", ["inf", "Infinity", "-inf", float("inf")])
+def test_b5_infinite_like_count_treated_as_missing_not_overflow(assembler, infinite):
+    """A non-finite like count must become missing, not reach int() (#1915a).
+
+    Before the fix `pd.to_numeric` left float('inf') in place and the engagement
+    chart (int(total)) and top-post insight (int(likes.iloc[...])) raised
+    OverflowError. The finite post (12 likes) is the only known value.
+    """
+    posts = pd.DataFrame({"text": ["good post", "bad post"],
+                          "like_count": [12, infinite]})
+    data = [platform(followers=5, posts=posts)]
+    # Before the fix this raised OverflowError at int(float("inf")).
+    report = assembler._build_report_data(data, START, END)
+    # The non-finite like is dropped, not summed as NaN, into the report.
+    assert "nan" not in str(report).lower()
+    # The top-post insight names the finite post and its 12 likes.
+    assert any("12 likes" in item for item in report["insights"])
+    # The average counts only the finite like.
+    assert any("average 12 likes" in item for item in report["insights"])
+    # The cross-platform likes chart totals only the finite like.
+    likes_chart = next(
+        c for c in report["charts"] if "like" in c.get("title", "").lower()
+    )
+    assert likes_chart["data"]["datasets"][0]["data"] == [12]
