@@ -235,6 +235,66 @@ def test_an_escape_before_the_final_raise_does_not_exempt_a_broad_handler(tmp_pa
 
 
 @pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("if strict:\n            raise\n        return None", id="reraise-or-return-none"),
+        pytest.param(
+            "if strict:\n            raise RuntimeError('x')\n        return pd.DataFrame()",
+            id="reraise-or-empty-frame",
+        ),
+        pytest.param(
+            "log('failed')\n        if flag:\n            return None\n        raise",
+            id="log-then-return-then-raise",
+        ),
+        pytest.param('if strict:\n            raise\n        return "Unknown"', id="reraise-or-unknown"),
+    ],
+)
+def test_conditional_raise_does_not_exempt_a_default_handler(tmp_path, body):
+    """#1985: a data-function handler that raises on only some paths still
+    swallows on the others, so it must be flagged DEFAULT, not exempted by the
+    presence of a raise. Narrow ``except ValueError`` keeps BROAD out of it."""
+    plant(
+        tmp_path,
+        f"def f() -> object:\n    try:\n        work()\n    except ValueError:\n        {body}\n",
+    )
+    result = run_guard(tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::DEFAULT::" in result.stdout
+
+
+def test_loop_continue_before_raise_does_not_exempt_a_default_handler(tmp_path):
+    """#1985: a ``continue`` reached before the final ``raise`` leaves the
+    handler without raising, so a data function is still flagged DEFAULT."""
+    plant(
+        tmp_path,
+        "def f() -> object:\n    for x in things:\n        try:\n            work(x)\n"
+        "        except ValueError:\n            if flag:\n                continue\n            raise\n",
+    )
+    result = run_guard(tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::DEFAULT::" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("log('failed')\n        raise", id="log-then-raise"),
+        pytest.param("cleanup()\n        raise RuntimeError('x') from exc", id="cleanup-then-raise"),
+    ],
+)
+def test_unconditional_reraise_exempts_a_data_function_handler(tmp_path, body):
+    """#1985 negative: a handler that ALWAYS raises (ends in an unconditional
+    raise with no other exit) is genuine re-raising and stays exempt, even in a
+    data function. This is what keeps the conditional-raise rule from
+    over-flagging real re-raisers."""
+    plant(
+        tmp_path,
+        f"def f() -> object:\n    try:\n        work()\n    except ValueError as exc:\n        {body}\n",
+    )
+    assert run_guard(tmp_path).returncode == 0
+
+
+@pytest.mark.parametrize(
     "definition",
     [
         pytest.param("def nested(value=(yield {'ok': True})):\n            pass", id="function-default"),
@@ -332,17 +392,25 @@ def test_broad_handler_ending_in_raise_after_logging_is_accepted(tmp_path):
     assert run_guard(tmp_path).returncode == 0
 
 
-def test_conditional_raise_still_exempts_narrow_handlers_from_default_and_log_rules(tmp_path):
+def test_conditional_raise_no_longer_exempts_narrow_handlers_from_the_default_rule(tmp_path):
+    """#1985: previously a narrow handler that raised on only some paths was
+    exempt from DEFAULT/LOGONLY (the #1971 change scoped the fix to BROAD only).
+    The ``continue`` path still swallows, so it is now flagged DEFAULT."""
     plant(
         tmp_path,
         "def f() -> object:\n    for x in things:\n        try:\n            work()\n"
         "        except ValueError:\n            if strict:\n                raise\n            continue\n"
         "    return result\n",
     )
-    assert run_guard(tmp_path).returncode == 0
+    result = run_guard(tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::DEFAULT::" in result.stdout
 
 
-def test_conditional_raise_in_a_broad_data_handler_reports_only_broad(tmp_path):
+def test_conditional_raise_in_a_broad_data_handler_reports_broad_and_default(tmp_path):
+    """#1985: a broad conditional-raise handler in a data function now trips
+    both rules — BROAD (unchanged, #1971) and DEFAULT (the ``continue`` swallow
+    path is no longer exempted by the conditional raise)."""
     plant(
         tmp_path,
         "def f() -> object:\n    for x in things:\n        try:\n            work()\n"
@@ -352,7 +420,7 @@ def test_conditional_raise_in_a_broad_data_handler_reports_only_broad(tmp_path):
     result = run_guard(tmp_path)
     assert result.returncode == 1
     assert "::BROAD::" in result.stdout
-    assert "::DEFAULT::" not in result.stdout and "::LOGONLY::" not in result.stdout
+    assert "::DEFAULT::" in result.stdout
 
 
 def test_broad_except_wrapper_passes_on_the_repository():

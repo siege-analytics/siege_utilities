@@ -10,7 +10,10 @@ empty-frame assignments. Data functions declare a non-None return or have
 an unannotated non-None return. Success shapes include tuples, strings,
 Unknown dictionaries, and default/placeholder/fallback/missing factories.
 LOGONLY: handlers consisting only of logging calls, including void functions.
-DEFAULT and LOGONLY do not apply to a handler that raises on any path.
+DEFAULT and LOGONLY are exempt only when the handler ALWAYS raises: it ends
+in an unconditional raise with no other exit (the BROAD discipline, #1985).
+A handler that raises on only some paths can still swallow on the others,
+so a conditional raise does not exempt it.
 Nested definitions cannot supply a handler's raise. Finally cleanup,
 __del__, and callbacks registered with signal.signal are exempt.
 
@@ -300,15 +303,19 @@ def scan(root):
                 function and (function.name == "__del__" or function.name in signals)
             ):
                 continue
-            raises = any(isinstance(node, ast.Raise) for node in walk_body(handler.body))
+            # A handler is exempt from DEFAULT and LOGONLY only when it
+            # ALWAYS raises: ends in an unconditional raise with no other exit
+            # (#1985). A raise reached on only some paths used to exempt the
+            # whole handler, so a conditional `if strict: raise` / else swallow
+            # escaped both rules without a reviewed allow-list entry. This is
+            # the same discipline the BROAD rule already applies (#1971).
+            always_raises = unconditional_reraise(handler.body)
             rules = []
-            if names(handler.type) & {"<bare>", "Exception", "BaseException"} and not (
-                unconditional_reraise(handler.body)
-            ):
+            if names(handler.type) & {"<bare>", "Exception", "BaseException"} and not always_raises:
                 rules.append("BROAD")
-            if not raises and default_handler(handler, function):
+            if not always_raises and default_handler(handler, function):
                 rules.append("DEFAULT")
-            if not raises and log_only(handler):
+            if not always_raises and log_only(handler):
                 rules.append("LOGONLY")
             digest = hashlib.sha256(repr(canonical_ast(handler)).encode()).hexdigest()[
                 :16
