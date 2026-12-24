@@ -1,0 +1,124 @@
+"""#2417 full-repo gate-tamper audit: prove every scripts/check_*.py gate is
+fail-capable (not vacuous).
+
+Follow-up to #2390, which tamper-proved only the 9.0 fix-wave subset. This
+module adds durable RED-both-ways tamper tests for the remaining gates that
+had no return-code/scan-result tamper test. For each gate:
+  * a planted VIOLATION makes the gate report a failure (RED), and
+  * the CLEAN equivalent reports success (GREEN),
+so neither a broken guarded thing nor an absent subject can silently green it.
+Gates are driven against tmp fixtures via their importable scan entrypoints or
+a `--root`/cwd fixture, never against the real tree (that is the job of each
+gate's own real-tree assertion elsewhere).
+
+Gates already covered by a dedicated guard test (atomic_writes,
+exception_contracts/broad_except, credential_urls, new_file_creators,
+secret_literals, secret_repr, secure_writes, unsafe_deserialization) are not
+duplicated here; this file closes the remaining gaps.
+"""
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+
+
+def _load(script_name: str):
+    """Import a scripts/check_*.py module by path (they are not a package)."""
+    path = SCRIPTS / script_name
+    spec = importlib.util.spec_from_file_location(f"_gate_{script_name[:-3]}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------------------
+# check_subprocess_safety.py  (scan_file import; flags shell/exec sinks)
+# ---------------------------------------------------------------------------
+
+_subproc = _load("check_subprocess_safety.py")
+
+FORBIDDEN_SOURCES = [
+    pytest.param('import os\ndef f():\n    os.system("ls")\n', id="os-system"),
+    pytest.param('import os\ndef f():\n    os.popen("ls")\n', id="os-popen"),
+    pytest.param(
+        'import subprocess\ndef f():\n    subprocess.run("ls", shell=True)\n',
+        id="shell-true",
+    ),
+    pytest.param(
+        'import subprocess\ndef f():\n    subprocess.getoutput("ls")\n',
+        id="getoutput",
+    ),
+]
+
+
+@pytest.mark.parametrize("source", FORBIDDEN_SOURCES)
+def test_subprocess_safety_flags_shell_sinks(tmp_path, source):
+    bad = tmp_path / "bad.py"
+    bad.write_text(source, encoding="utf-8")
+    assert _subproc.scan_file(bad), "forbidden subprocess sink was not flagged (vacuous gate)"
+
+
+def test_subprocess_safety_passes_argv_execution():
+    # Guarded-thing CORRECT: argv execution with shell literal-False is clean.
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        ok = Path(d) / "ok.py"
+        ok.write_text(
+            'import subprocess\ndef f():\n    subprocess.run(["ls"], shell=False)\n',
+            encoding="utf-8",
+        )
+        assert _subproc.scan_file(ok) == [], "clean argv execution was wrongly flagged"
+
+
+def test_subprocess_safety_real_tree_clean():
+    proc = subprocess.run(
+        [sys.executable, "-I", str(SCRIPTS / "check_subprocess_safety.py")],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+# ---------------------------------------------------------------------------
+# check_test_file_hygiene.py  (cwd-driven; no-git rglob fallback)
+# ---------------------------------------------------------------------------
+
+def _run_hygiene(cwd: Path) -> subprocess.CompletedProcess:
+    # Not a git repo -> tracked_files() falls back to cwd-relative rglob.
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPTS / "check_test_file_hygiene.py")],
+        cwd=str(cwd), capture_output=True, text=True, timeout=60,
+    )
+
+
+def test_test_file_hygiene_flags_root_level_test_file(tmp_path):
+    # Violation: a test_*.py at the repo root instead of under tests/.
+    (tmp_path / "test_rogue.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    result = _run_hygiene(tmp_path)
+    assert result.returncode == 1, result.stdout
+    assert "must live under tests/" in result.stdout, result.stdout
+
+
+def test_test_file_hygiene_flags_adhoc_copy(tmp_path):
+    # Violation: an ad-hoc/duplicate copy pattern (trailing numeric copy).
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_feature 2.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    result = _run_hygiene(tmp_path)
+    assert result.returncode == 1, result.stdout
+
+
+def test_test_file_hygiene_passes_canonical_layout(tmp_path):
+    # Guarded-thing CORRECT: a properly-placed, properly-named test is clean.
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_feature.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    result = _run_hygiene(tmp_path)
+    assert result.returncode == 0, result.stdout
+    assert "PASS" in result.stdout, result.stdout
