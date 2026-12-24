@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Database config hardening follow-ups (#2018). `get_spark_database_options` no
+  longer forwards the `timeout`/`pool_size` config-metadata defaults as JDBC
+  options — no supported driver defines them, so they were inert and
+  misleading (set a driver-specific timeout under its own option name in
+  `spark_options` instead). `save_database_config` now refuses to save a config
+  whose name normalizes to the same `DB_<NAME>_PASSWORD` variable as an existing
+  config (e.g. `analytics-db` vs `analytics_db`), which would have silently
+  shared one secret. `load_database_config` no longer echoes an unset,
+  unbraced reference-shaped password (e.g. `$ecretX`) in its error — the value
+  could be a literal password; braced `${VAR}` managed references still name
+  the variable so it can be set.
 - `GoogleWorkspaceClient.from_account` now refuses a deactivated OAuth
   integration before starting any OAuth flow (#2014). When the account resolves
   credentials through a `Person`'s `OAuthIntegration`, an integration with
