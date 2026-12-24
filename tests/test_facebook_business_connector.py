@@ -52,8 +52,10 @@ def test_init_uses_app_id_secret_when_provided(_patch_fb):
 
 
 def test_init_falls_back_to_token_only(_patch_fb):
-    """When app_id/app_secret aren't supplied, the SDK is initialized
-    with just the access token (the supported token-only auth path)."""
+    """When app_id/app_secret aren't supplied, the connector builds its own
+    API session from just the access token (the supported token-only auth
+    path). ``FacebookAdsApi.init`` is NOT called, so the connector does not
+    install itself as the SDK's process-wide default API."""
     from siege_utilities.analytics.facebook_business import FacebookBusinessConnector
 
     connector = FacebookBusinessConnector(access_token="tok")
@@ -147,7 +149,7 @@ def test_get_page_insights_keys_by_metric_name_across_every_date(_patch_fb, monk
 
 
 def test_get_page_insights_missing_value_stays_unavailable(_patch_fb, monkeypatch):
-    """A daily entry without ``value`` is unavailable (None), never 0."""
+    """A daily entry without ``value`` is unavailable (NaN), never 0."""
     from siege_utilities.analytics import facebook_business as mod
 
     fake_page = MagicMock()
@@ -164,7 +166,8 @@ def test_get_page_insights_missing_value_stays_unavailable(_patch_fb, monkeypatc
     )
 
     assert df.loc[0, "page_follows"] == 0
-    assert df.loc[1, "page_follows"] is None or pd.isna(df.loc[1, "page_follows"])
+    # The missing value is stored as NaN (float('nan')), never None.
+    assert pd.isna(df.loc[1, "page_follows"])
 
 
 def test_get_page_insights_rejects_insight_without_metric_name(_patch_fb, monkeypatch):

@@ -593,3 +593,30 @@ def test_page_insights_multiple_empty_end_times_do_not_collapse(
     ], ["page_impressions"])
     assert df["date"].tolist() == ["2024-01-01"]
     assert df["page_impressions"].tolist() == [10]
+
+
+# ---------------------------------------------------------------------------
+# #1918 item 3: get_ad_insights time_increment is daily by default and
+# overridable (so non-additive fields can be requested at range granularity).
+# ---------------------------------------------------------------------------
+
+
+def test_ad_insights_time_increment_defaults_daily_and_is_overridable(sdk):
+    connector = sdk.module.FacebookBusinessConnector("ad-token")
+    account = MagicMock()
+    account.get_insights.return_value = iter(())
+    sdk.factories["AdAccount"].side_effect = None
+    sdk.factories["AdAccount"].return_value = account
+
+    # default -> one row per day
+    connector.get_ad_insights("act_1", "2024-01-01", "2024-01-02")
+    assert account.get_insights.call_args.kwargs["params"]["time_increment"] == 1
+
+    # overridable: a coarser increment for range-level (non-additive) fields
+    connector.get_ad_insights(
+        "act_1", "2024-01-01", "2024-01-31", time_increment="all_days",
+    )
+    assert (
+        account.get_insights.call_args.kwargs["params"]["time_increment"]
+        == "all_days"
+    )

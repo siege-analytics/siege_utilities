@@ -144,7 +144,8 @@ class FacebookBusinessConnector:
             raise
 
     def get_ad_insights(self, ad_account_id: str, start_date: str, end_date: str,
-                        fields: List[str] = None, breakdowns: List[str] = None) -> pd.DataFrame:
+                        fields: List[str] = None, breakdowns: List[str] = None,
+                        time_increment: "Any" = 1) -> pd.DataFrame:
         """
         Retrieve ad insights from Facebook Ads.
 
@@ -155,10 +156,22 @@ class FacebookBusinessConnector:
             fields: List of insight fields to retrieve; ad identifiers and dates
                 are always included
             breakdowns: List of breakdowns to apply
+            time_increment: row granularity passed to the Graph API. Default
+                ``1`` = one row per day. Accepts an int number of days, or the
+                Graph strings ``'all_days'`` / ``'monthly'``.
+                ⚠️ Several default fields are **not additive across days** —
+                ``reach`` (unique people), ``frequency`` (impressions per
+                person), and the ratios ``cpm`` / ``cpc`` / ``ctr`` — so
+                summing or averaging the daily rows does **not** give the
+                range-level figure. To get a correct range-level value for
+                those fields, request a coarser ``time_increment`` (e.g.
+                ``'all_days'``) so the API aggregates server-side, rather than
+                aggregating the daily rows yourself.
 
         Returns:
-            Pandas DataFrame with daily ad insights, including ad_id, ad_name,
-            date_start, and date_stop. Missing metrics are NaN.
+            Pandas DataFrame with ad insights at the requested granularity
+            (daily by default), including ad_id, ad_name, date_start, and
+            date_stop. Missing metrics are NaN.
         """
         try:
             if not fields:
@@ -180,7 +193,7 @@ class FacebookBusinessConnector:
                     },
                     'breakdowns': breakdowns or [],
                     'level': 'ad',
-                    'time_increment': 1
+                    'time_increment': time_increment
                 }
             )
 
