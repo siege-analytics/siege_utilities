@@ -68,15 +68,15 @@ class AbstractHDFSOperations:
         """Initialize with HDFSConfig"""
         self.config = config
         _ensure_directory_exists(self.config.cache_directory)
-        self.data_sync_cache = self.config.get_cache_path('data_sync_info.json'
-            )
-        self.dependencies_cache = self.config.get_cache_path(
-            'dependencies_info.json')
-        self.python_deps_zip = self.config.get_cache_path(
-            'python_dependencies.zip')
-        self.hash_func = config.hash_func or _default_hash_function
-        self.quick_signature_func = (config.quick_signature_func or
-            _default_quick_signature)
+        # NOTE (#2392): the data_sync_cache / dependencies_cache /
+        # python_deps_zip / hash_func / quick_signature_func attributes were
+        # dead scaffolding for a dependency-staging + sync-signature path that
+        # was never implemented (setup_distributed_environment logs that
+        # dependency_paths is unsupported and always returns None for the
+        # dependency URL). Nothing in this module read them, so they are
+        # removed. The _default_hash_function / _default_quick_signature
+        # helpers and the config.hash_func / config.quick_signature_func fields
+        # remain for callers that implement their own staging.
 
     def check_hdfs_status(self) ->bool:
         """Check if HDFS is accessible"""
