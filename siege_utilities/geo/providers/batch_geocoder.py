@@ -161,6 +161,14 @@ class AddressInput:
     input_id: str = ""
 
     def __post_init__(self) -> None:
+        # A numeric street/city/state (e.g. AddressInput(street=123)) used to be
+        # dropped silently by one_line's isinstance(str) filter (#2039). Coerce
+        # a real number to its text form so it reaches the backend; leave other
+        # non-string values (None, NaN, pandas NA, lists) untouched so one_line
+        # still omits them rather than fabricating a str() of junk.
+        self.street = _coerce_numeric_text(self.street)
+        self.city = _coerce_numeric_text(self.city)
+        self.state = _coerce_numeric_text(self.state)
         self.zipcode = _normalize_field(self.zipcode, zipcode=True)
 
     @property
@@ -172,6 +180,26 @@ class AddressInput:
 def _normalize_field(value, *, zipcode: bool = False) -> str:
     """Coerce a scalar field, restoring leading zeros only for numeric ZIPs."""
     return _normalize_address_field(value, zipcode=zipcode)
+
+
+def _coerce_numeric_text(value):
+    """Return a real number's text form; pass every other value through.
+
+    This converts a numeric street/city/state so it is not dropped by
+    ``one_line`` (#2039), while leaving ``None``, NaN, pandas NA and other
+    non-scalar values untouched so they are still omitted rather than turned
+    into a ``str()`` of junk. ``bool`` is intentionally not treated as numeric.
+    """
+    from numbers import Number
+
+    if isinstance(value, bool) or not isinstance(value, Number):
+        return value
+    if value != value:  # NaN
+        return value
+    # Render an integral value (Python or numpy float/int) as an int, so a
+    # street number "2134.0" becomes "2134" rather than keeping the ".0".
+    integral = int(value)
+    return str(integral) if value == integral else str(value)
 
 
 def normalize_addresses(

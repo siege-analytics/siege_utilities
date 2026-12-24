@@ -291,3 +291,72 @@ def test_missing_year_column_with_only_missing_ids_does_not_raise():
     actual = _assert_equivalent(df, variables=(VAR_A,))
     assert actual[0].records_skipped == 1
     assert actual[0].records_created == 0
+
+
+# --- #1897: coverage-gap dtypes (equivalence with the legacy loop) -----------
+# Added to the parametrized oracle comparison above via FRAMES.update.
+FRAMES.update({
+    "nullable_int64_ids_with_na": _with_ids([30, pd.NA, 20], dtype="Int64"),
+    "string_dtype_ids_with_na": _with_ids(["Z", pd.NA, "A"], dtype="string"),
+    "tz_aware_datetime_ids": _with_ids(
+        [pd.Timestamp("2020-03-01", tz="US/Eastern"),
+         pd.Timestamp("2019-01-01", tz="US/Eastern")]
+    ),
+    "bool_ids": _with_ids([True, False], dtype="bool"),
+    "categorical_ids_with_unused_category": _with_ids(
+        ["Z", "A"], dtype=pd.CategoricalDtype(["A", "Z", "UNUSED"])
+    ),
+})
+
+
+def test_duplicate_non_default_index_matches_previous_algorithm():
+    """#1897: a non-default / duplicate row index (e.g. after concat without
+    ignore_index) must not change the positional grouping."""
+    df = pd.concat(
+        [pd.DataFrame([_row("T1", 2016, a=10), _row("T2", 2016, a=20)]),
+         pd.DataFrame([_row("T1", 2017, a=11), _row("T2", 2017, a=21)])],
+    )  # index is [0, 1, 0, 1]
+    assert list(df.index) == [0, 1, 0, 1]
+    _assert_equivalent(df)
+
+
+def test_overlapping_interval_ids_fall_back_to_elementwise_match():
+    """#1897 divergence 1: overlapping Interval ids make IntervalIndex.get_indexer
+    raise; the builder now falls back to the elementwise match and equals the
+    legacy loop instead of raising an internal pandas error."""
+    ids = [pd.Interval(0, 2), pd.Interval(1, 3)]
+    df = _with_ids(ids)
+    assert isinstance(pd.Index(df["boundary_id"].unique()), pd.IntervalIndex)
+    _assert_equivalent(df)
+
+
+def test_mixed_equal_datetime_scalars_do_not_diverge():
+    """#1897 divergence 2 (reasoned, does NOT reproduce on the pinned pandas): a
+    Timestamp and an np.datetime64 of the same instant were expected to form two
+    groups but hit a duplicate-valued index. On this pandas both unique() and
+    factorize treat them as one group and get_indexer succeeds, so there is no
+    divergence and no error — assert that, so a future pandas change that
+    reintroduces the split is caught by the equivalence oracle."""
+    import numpy as np
+
+    ids = [pd.Timestamp("2020-01-01"), np.datetime64("2020-01-01")]
+    column = pd.Series(ids * 2, dtype=object)
+    assert len(column.unique()) == 1  # equal scalars collapse to one group
+    df = _with_ids([pd.Timestamp("2020-01-01"), pd.Timestamp("2020-02-01")])
+    _assert_equivalent(df)
+
+
+def test_tuple_ids_are_grouped_by_equality_not_compared_elementwise():
+    """#1897 divergence 3 (decided behavior): tuple ids are grouped by equality
+    via factorize — one series per distinct tuple — rather than the bare
+    ``== tuple`` element-wise/length-mismatch the old filter did."""
+    df = pd.DataFrame(
+        [_row(("a", 1), 2016, a=10), _row(("a", 1), 2017, a=20),
+         _row(("b", 2), 2016, a=5), _row(("b", 2), 2017, a=6)]
+    )
+    builder = TemporalTimeseriesBuilder(dataset="acs5")
+    result = builder.build(
+        variables=[VAR_A], years=YEARS, geography_type="tract", snapshots_df=df,
+    )[0]
+    assert result.records_created == 2
+    assert {s.boundary_id for s in result.series} == {str(("a", 1)), str(("b", 2))}

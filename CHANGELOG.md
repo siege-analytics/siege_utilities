@@ -30,6 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   actionable `RuntimeError` naming the PROJ data directory is raised; a
   genuinely unparseable value (with PROJ healthy) still reports a mismatch as
   before.
+- Batch geocoder follow-ups from the #1526 review (#2039). A numeric
+  `street`/`city`/`state` on a directly-constructed `AddressInput`
+  (e.g. `AddressInput(street=123)`) is now coerced to its text form instead of
+  being dropped silently by `one_line`'s string filter; an integral float such
+  as `2134.0` renders as `2134`, and non-numeric non-string values (None, NaN,
+  pandas NA, lists) are still omitted rather than turned into a `str()` of
+  themselves. The TAMU backend now distinguishes its failure modes: an invalid
+  API key (HTTP 401), rate limiting (HTTP 429) and a network timeout each get a
+  distinct reason prefix instead of the same generic "TAMU request failed", so
+  a caller can tell them apart (the underlying message and URL redaction are
+  preserved).
 - `siege_utilities.testing` runner and environment helpers now behave as their
   docstrings describe (#1603). `build_pytest_command(module=...)` expands the
   module glob (anchored to the repo root) and appends real test files instead
@@ -73,6 +84,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   organization, and the non-secret preference/technical settings), so any newly
   added field — secret or not — is excluded by default. The `0600`/atomic POSIX
   write is unchanged.
+- `TemporalTimeseriesBuilder` no longer raises an internal pandas error for
+  exotic `boundary_id` types (#1897). The single-pass grouping maps ids with
+  `Index.get_indexer`, which raises `InvalidIndexError` for overlapping
+  `Interval` ids; it now falls back to the previous per-id elementwise `==`
+  match for that case, matching the old loop exactly. Supported id dtypes
+  (int64/`Int64`, float, `bool`, `object`/`string` with `pd.NA`, tz-naive and
+  tz-aware datetimes, `category`, non-unique index; tuple ids grouped by
+  equality) are now covered by the equivalence tests.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung

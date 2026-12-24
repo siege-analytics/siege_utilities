@@ -26,6 +26,15 @@ from siege_utilities.geo.census.dual_source import (
 
 FIXTURES = Path(__file__).parent / "data" / "summary_file"
 TABLES = ("b01003", "b19013")
+
+# The stalled transport blocks for 30s (``release.wait(30)``) while the bulk
+# deadline is ~0.3s. The deadline tests below prove the fetch aborts at the
+# deadline instead of awaiting the stalled transfer, so the elapsed ceiling only
+# needs to sit well below 30s — not near 0.3s. A tight 1.5s ceiling flaked under
+# CI load (scheduling jitter pushed a deadline-abort to ~1.71s); 10s keeps a
+# large load margin yet still fails loudly if the deadline is ever swallowed and
+# the full 30s transfer is awaited (#1406 flake).
+_ABORTED_BEFORE_STALL_S = 10.0
 URLS = tuple(
     f"{SUMMARY_FILE_BASE_URL}/2022/table-based-SF/data/1YRData/acsdt1y2022-{table}.dat"
     for table in TABLES
@@ -449,7 +458,7 @@ def test_bulk_deadline_raises_requests_timeout_without_waiting_for_the_transfer(
     started = time.monotonic()
     with pytest.raises(requests.Timeout) as raised:
         source.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
-    assert time.monotonic() - started < 1.5
+    assert time.monotonic() - started < _ABORTED_BEFORE_STALL_S
     assert type(raised.value) is not TimeoutError
     assert "Summary File" in str(raised.value)
     assert list(tmp_path.iterdir()) == []
@@ -467,7 +476,7 @@ def test_stalled_bulk_primary_falls_back_after_the_deadline(tmp_path, stalled_tr
     )
     started = time.monotonic()
     result, provenance = client.fetch(**{**REQUEST, "variables": ["B01003_001E"]})
-    assert time.monotonic() - started < 1.5
+    assert time.monotonic() - started < _ABORTED_BEFORE_STALL_S
     assert result is frame
     assert provenance.degraded and provenance.attempts == 2
     secondary.fetch.assert_called_once()
@@ -488,7 +497,7 @@ def test_interrupt_during_stalled_bulk_download_is_not_held(tmp_path, stalled_tr
     finally:
         timer.cancel()
         signal.signal(signal.SIGINT, previous)
-    assert elapsed < 1.5
+    assert elapsed < _ABORTED_BEFORE_STALL_S
     assert list(tmp_path.iterdir()) == []
 
 
