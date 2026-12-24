@@ -75,8 +75,8 @@ Falsification: NOT trivial if any non-test file appears in the diff
 **Sequencing assumption**: `develop` is the base; `test/zoho-su4b-http-coverage` branches from it. CI will run against the same connector source that tests reference.
 
 **Standards held**:
-- All 26 items pass: `~/.pyenv/versions/default_31111/bin/python -m pytest tests/test_connectors_zoho_errors.py --no-cov --override-ini="addopts=" -v` → 26 passed.
-- Flake8 clean: `~/.pyenv/versions/default_31111/bin/python -m flake8 --select=F401,F841,F541 tests/test_connectors_zoho_errors.py` → no output.
+- All 26 items pass: `python -m pytest tests/test_connectors_zoho_errors.py --no-cov --override-ini="addopts=" -v` → 26 passed.
+- Flake8 clean: `python -m flake8 --select=F401,F841,F541 tests/test_connectors_zoho_errors.py` → no output.
 - No source files modified: `git diff HEAD -- siege_utilities/` → empty.
 
 ## Findings
