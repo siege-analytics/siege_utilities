@@ -72,7 +72,7 @@ UNCONSUMED_ALLOWED: Dict[str, str] = {
     "osmnx": "no direct import, but transitively provisions matplotlib into the [geo] "
              "test env where reporting tests are collected; removing it needs a CI-env "
              "decoupling (deferred follow-up to #1618)",
-    "pypdf2": "test-only (reporting PDF-readback tests via importorskip); kept in "
+    "pypdf": "test-only (reporting PDF-readback tests); kept in "
               "[reporting] alongside reportlab so those tests skip together where the "
               "reporting extra is absent (deferred follow-up to #1618)",
     "google-analytics-admin": "no consumer; to be removed or used (follow-up to #1612)",
