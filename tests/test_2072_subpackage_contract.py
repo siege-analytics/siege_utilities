@@ -97,3 +97,35 @@ class TestSubpackageAdditionIsGated:
         diff = cmp.diff_contracts(baseline, candidate)
         ok, errors = cmp.evaluate(diff, "minor")
         assert ok, errors
+
+
+class TestStaticSignatureDictBranch:
+    """#2072: static_signature must DISTINGUISH a dict-literal lazy registry
+    (scan its keys) from a plain module-level dict CONSTANT (emit
+    constant[Dict], do NOT scan). Conflating them is the bug that dropped
+    SAMPLE_DATASETS's static sig and mis-graded it unverified in the shared
+    contract gate. Tamper both directions."""
+
+    def _pkg(self, tmp_path):
+        pkg = tmp_path / "minipkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text(
+            "CONST_MAP = {'alpha': 1, 'beta': 2}\n"      # plain constant dict
+            "_LAZY_IMPORTS = {'widget': '._impl'}\n",    # string-form lazy registry
+            encoding="utf-8",
+        )
+        (pkg / "_impl.py").write_text(
+            "def widget(a, b=3):\n    return a\n", encoding="utf-8")
+        return pkg
+
+    def test_constant_dict_emits_constant_not_keyscanned(self, gen, tmp_path):
+        # (b) a plain constant dict whose NAME matches the attr -> constant[Dict];
+        # its keys ('alpha'/'beta') must NOT be treated as a registry.
+        sig = gen.static_signature(self._pkg(tmp_path), "minipkg", "", "CONST_MAP")
+        assert sig == "constant[Dict]"
+
+    def test_registry_dict_is_key_scanned_and_followed(self, gen, tmp_path):
+        # (a) a genuine registry dict -> the entry for `attr` is followed to the
+        # impl module and its real signature resolved.
+        sig = gen.static_signature(self._pkg(tmp_path), "minipkg", "", "widget")
+        assert sig == "(a, b=3)"
