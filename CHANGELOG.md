@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `atomic_write_with_staging` now rejects an over-long destination name early,
+  before writing anything, with a `ValueError` naming the 255-character
+  filesystem component limit (NAME_MAX), instead of running the Spark write and
+  then failing mid-flight with a raw "File name too long" when the derived
+  `.<name>_staging_<uuid>` / `<name>_backup_<uuid>` names overflow it (#2076).
+  Its docstring now also documents the brief empty-destination replace window
+  (an existing empty destination is removed and replaced without a backup, so a
+  reader can see it absent until publish completes) and pins that an unwritable
+  destination parent surfaces as a `PermissionError` (an `OSError` subclass).
 - DuckDB 2.0 compatibility restored and the `<2.0` stop-gap pin (#1861) lifted
   to `<3.0` (#1862). The split-out DuckDB Python client changed two internals
   the `DuckDBEngine` relied on: it now (a) enforces a stricter per-connection
