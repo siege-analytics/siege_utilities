@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SalesforceConnector.upsert_records` documents the Bulk-upload no-resend rule
+  in its `Raises:` block — the CSV upload is not retried after a transport error
+  or 5xx (uncertain outcome; a resend could duplicate accepted data), so it
+  raises naming the open job, which is left open (#2003 S4-6). Test coverage for
+  the no-resend rule is widened to more transport exceptions and each retryable
+  5xx (S4-2), and `is_connected()` is now pinned on the refresh-token-present
+  path (it is refresh-token-independent) (S4-4).
 - Salesforce Bulk API upload failures now name the open job so the "check or
   close the open job" migration advice is actionable (#2003 S3-1). Both the
   transport/5xx `ConnectorError` and the 4xx-status `ConnectorError` from

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -86,9 +87,17 @@ def test_dynamics_batch_429_waits_once(monkeypatch, batch_reply: requests.Respon
 
 @pytest.mark.parametrize("failure", [
     requests.exceptions.ConnectionError("connection reset"),
+    requests.exceptions.Timeout("connect timed out"),
+    requests.exceptions.ReadTimeout("read timed out"),
+    response(500, {}),
+    response(502, {}),
     response(503, {}),
-], ids=["transport-error", "server-error"])
+    response(504, {}),
+], ids=["conn-error", "timeout", "read-timeout", "500", "502", "503", "504"])
 def test_salesforce_bulk_upload_is_not_resent_after_an_uncertain_failure(monkeypatch, failure) -> None:
+    # #2003 S4-2: pin the no-resend rule across a wider set of uncertain
+    # failures (transport exceptions + each retryable 5xx), not just
+    # ConnectionError + 503.
     sleeps = record_test_thread_sleeps(monkeypatch)
     c = connector("salesforce")
     c._session.put = Mock(side_effect=[failure, response(201, {})])
@@ -203,6 +212,20 @@ def test_salesforce_is_connected_stays_true_after_a_rejected_request(status: int
         c.request("GET", "/services/data/v59.0/sobjects")
 
     assert c.is_connected() is True
+
+
+def test_salesforce_is_connected_is_refresh_token_independent() -> None:
+    # #2003 S4-4: the prior test pins only the no-refresh-token path.
+    # is_connected() checks _authenticated + _access_token + expiry and does
+    # NOT consult the refresh token, so it stays True with one present and a
+    # valid token, and goes False once the token is past its refresh margin —
+    # regardless of the refresh token.
+    c = connector("salesforce")
+    c._refresh_token = "dummy-refresh-1920"
+    assert c.is_connected() is True
+
+    c._token_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    assert c.is_connected() is False
 
 
 def test_salesforce_bulk_upload_error_names_the_open_job(monkeypatch) -> None:
