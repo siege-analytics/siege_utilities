@@ -7,7 +7,6 @@ wait that would exceed it ends the request with SocialMediaRateLimitError.
 """
 
 import itertools
-import json
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -22,12 +21,7 @@ HINTS = (0, 1, 15, 450, 600, 899, 900)
 CAPS = (900.0, 20.0)
 
 
-def response(status=200, *, headers=None):
-    result = requests.Response()
-    result.status_code = status
-    result._content = json.dumps({}).encode()
-    result.headers.update(headers or {})
-    return result
+from tests.social_connector_factories import response  # noqa: F401,E402  (shared #1878)
 
 
 def expected_schedule(hints, cap):

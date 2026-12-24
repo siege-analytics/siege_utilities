@@ -40,12 +40,7 @@ CURRENT_DEFAULTS = {
 }
 
 
-def response(status=200, body=None, headers=None):
-    result = requests.Response()
-    result.status_code = status
-    result._content = json.dumps(body if body is not None else {}).encode()
-    result.headers.update(headers or {})
-    return result
+from tests.social_connector_factories import response  # noqa: F401,E402  (shared #1878)
 
 
 @pytest.fixture(autouse=True)

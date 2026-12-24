@@ -1,6 +1,5 @@
 """Offline reproductions of PR #1812 review blockers at d329eef7."""
 
-import json
 import logging
 import time
 from datetime import date
@@ -21,12 +20,7 @@ START, END = date(2026, 1, 1), date(2026, 1, 31)
 SECRETS = ("DUMMY_RENEWED_TOKEN", "DUMMY_APP_SECRET", "DUMMY_OLD_TOKEN")
 
 
-def response(status=200, body=None, *, text=None, headers=None):
-    result = requests.Response()
-    result.status_code = status
-    result._content = (text if text is not None else json.dumps(body or {})).encode()
-    result.headers.update(headers or {})
-    return result
+from tests.social_connector_factories import response  # noqa: F401,E402  (shared #1878)
 
 
 @pytest.fixture(autouse=True)
