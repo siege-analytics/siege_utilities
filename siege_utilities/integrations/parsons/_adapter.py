@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ...connectors._protocol import ConnectorError
 from ._errors import map_parsons_exception
 
 if TYPE_CHECKING:
@@ -43,11 +44,13 @@ def parsons_table_to_dataframe(table: "Table") -> "pd.DataFrame":
     Raises:
         ConnectorError: pandas not installed (install
             ``siege_utilities[parsons-core]`` or the specific
-            ``parsons-*`` extra), or the underlying petl conversion
-            failed. Original exception is chained via ``raise ... from``.
+            ``parsons-*`` extra), the underlying petl conversion
+            failed, or ``Table.to_dataframe()`` returned a non-DataFrame
+            (parsons API drift). Original exception is chained via
+            ``raise ... from`` where one exists.
     """
     try:
-        return table.to_dataframe()
+        result = table.to_dataframe()
     except (ImportError, ValueError, TypeError, KeyError, AttributeError,
             RuntimeError) as exc:
         # Narrow: MemoryError / RecursionError / SystemExit /
@@ -56,6 +59,24 @@ def parsons_table_to_dataframe(table: "Table") -> "pd.DataFrame":
         # review 2026-08-24 #2.) The listed classes cover petl / pandas
         # conversion failures and the deferred-pandas-import case.
         raise map_parsons_exception(exc, connector="parsons-adapter") from exc
+
+    # Defend the advertised return contract. Wrappers splat this result
+    # into pandas-shaped consumers; if a future ``parsons`` release changes
+    # ``Table.to_dataframe()`` to return something other than a DataFrame
+    # (a lazy proxy, a tuple, or ``None``), fail loud as a ``ConnectorError``
+    # naming the contract rather than letting the surprise surface as an
+    # opaque ``AttributeError`` three frames into the caller. pandas is
+    # guaranteed importable here: ``to_dataframe()`` above would have raised
+    # ImportError (→ mapped) if it were missing. (#1168 item C.)
+    import pandas as pd
+    if not isinstance(result, pd.DataFrame):
+        raise ConnectorError(
+            f"[parsons-adapter] Table.to_dataframe() returned "
+            f"{type(result).__name__}, not a pandas.DataFrame — the "
+            f"parsons Table -> DataFrame contract was violated (check the "
+            f"installed parsons version against siege's pin)."
+        )
+    return result
 
 
 def dataframe_to_parsons_table(df: "pd.DataFrame") -> "Table":

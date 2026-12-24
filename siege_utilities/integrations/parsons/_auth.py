@@ -216,6 +216,16 @@ def bridge_credentials(
         # Deferred import so tests can inject a fake manager without
         # touching siege's real credential backends.
         from ...config.credential_manager import CredentialManager
+        # Constructed per call rather than cached. Measured cost (#1168
+        # item B, 2026-12-24): ~0.05 ms/call with default args on
+        # CPython 3.13 — CredentialManager.__init__ runs no subprocess
+        # (external backends — 1Password/Keychain — are detected lazily
+        # on first credential access, never at construction), so there is
+        # nothing expensive to amortise. A cached singleton would trade
+        # those ~50 microseconds for a staleness/thread-safety hazard
+        # (resolved values captured once, shared across profiles). Not
+        # worth it; keep per-call construction. Re-measure if __init__
+        # ever gains eager backend probing.
         manager = CredentialManager()
 
     spec = CONNECTOR_KWARG_MAPS[connector]
