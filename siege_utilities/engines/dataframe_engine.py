@@ -274,9 +274,37 @@ def _same_crs(left_crs: Any, right_crs: Any) -> bool:
         return False
     try:
         return CRS.from_user_input(left_crs) == CRS.from_user_input(right_crs)
-    except (CRSError, ValueError, TypeError):
-        # Unparseable metadata is not the same CRS. Other pyproj failures,
-        # such as a missing PROJ data directory, propagate.
+    except (CRSError, ValueError, TypeError) as exc:
+        # A broken PROJ install (missing/unreadable data directory) can report
+        # even a known-good value such as "EPSG:4326" as a CRSError, which would
+        # otherwise be swallowed here and surface to the caller as a bogus "CRS
+        # mismatch" with advice to reproject (#1921). Probe a known-good value:
+        # if THAT also fails, PROJ itself is misconfigured, so raise an
+        # actionable installation error instead of reporting a mismatch. If the
+        # sentinel parses, the input value is genuinely unparseable and is not
+        # the same CRS.
+        if not _proj_can_parse_known_crs(CRS):
+            raise RuntimeError(
+                "pyproj/PROJ appears to be misconfigured: the known-good CRS "
+                "'EPSG:4326' could not be parsed, so CRS values cannot be "
+                "compared. This is an installation problem, not a CRS mismatch "
+                "between the two inputs. Check the PROJ data directory "
+                "(PROJ_DATA / PROJ_LIB)."
+            ) from exc
+        return False
+
+
+def _proj_can_parse_known_crs(crs_cls: Any) -> bool:
+    """Whether pyproj can parse a known-good CRS, probing PROJ health (#1921).
+
+    Probed on the error path only (a comparison already failed), so the extra
+    parse is rare. A failure here means PROJ itself is broken rather than the
+    input value being unparseable.
+    """
+    try:
+        crs_cls.from_user_input("EPSG:4326")
+        return True
+    except Exception:
         return False
 
 
