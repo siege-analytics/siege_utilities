@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skips comment tokens instead of assuming the name is `tokens[1]`. Both changes
   keep DuckDB 1.x working. The round7/8/9 class-hardening suite passes on both
   1.5.6 and 2.0.0.
+- `FacebookBusinessConnector.get_page_insights` is more diagnosable (#1918,
+  follow-up to #1774/#1435). An unparseable `end_time` on a **requested** metric
+  now raises a `ValueError` that names the page and metric instead of a bare
+  `datetime` message. A requested metric absent from the response (an all-NaN
+  column) and a returned metric that was not requested (dropped) are each now
+  logged at warning level, naming the metrics — previously both were silent, so
+  a misspelled or retired metric name produced an all-NaN column with nothing in
+  the logs. No change to the returned DataFrame's shape or values.
 - Choropleth legends now make class-boundary inclusivity explicit (#1950).
   Adjacent classes printed shared endpoints as plain text (`0.0 – 2.0`,
   `2.0 – 32.0`), so a reader could not tell which class a value equal to the
