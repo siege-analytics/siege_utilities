@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `UserConfigManager.export_config` is now secret-safe by an explicit allowlist
+  instead of a denylist (#1658). It previously serialized the whole
+  `UserProfile` and popped five known secret/path fields, so a future
+  credential-bearing field would have been exported until someone remembered to
+  add it to the denylist. Export now writes only the fields in
+  `_EXPORT_SAFE_FIELDS` (username, email, full_name, github_login,
+  organization, and the non-secret preference/technical settings), so any newly
+  added field — secret or not — is excluded by default. The `0600`/atomic POSIX
+  write is unchanged.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung

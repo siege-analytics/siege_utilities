@@ -108,6 +108,22 @@ class UserProfile:
     # siblings so a path is not echoed in a dataclass repr (#2230 / #1699d).
     duckdb_path: str = field(default="", repr=False)
 
+
+# Allowlist of UserProfile fields that export_config() is permitted to write
+# (#1658). This is an explicit POSITIVE list, not a denylist: any field added
+# to UserProfile later -- including a credential-bearing one -- is excluded from
+# the export by default until it is deliberately added here. The five secret/
+# path fields above (google_analytics_key, facebook_business_key,
+# census_api_key, postgresql_connection, duckdb_path) are intentionally ABSENT.
+# When adding a field here, confirm it carries no secret value.
+_EXPORT_SAFE_FIELDS = frozenset({
+    "username", "email", "full_name", "github_login", "organization",
+    "preferred_download_directory", "default_output_format", "preferred_map_style",
+    "default_color_scheme", "default_dpi", "default_figure_size", "enable_logging",
+    "log_level", "default_database",
+})
+
+
 class UserConfigManager:
     """
     Manages user configuration and preferences.
@@ -474,7 +490,12 @@ class UserConfigManager:
     def export_config(self, output_path: str):
         """
         Export user configuration without secrets (POSIX 0600; Windows parent ACL).
-        
+
+        Only fields in the explicit ``_EXPORT_SAFE_FIELDS`` allowlist are
+        written, so a newly added UserProfile field (secret or not) is excluded
+        by default rather than leaking until someone remembers to denylist it
+        (#1658).
+
         Args:
             output_path: Path to export configuration
 
@@ -484,14 +505,13 @@ class UserConfigManager:
         """
         temporary_file = None
         try:
-            config_data = asdict(self.user_profile)
-            # Remove sensitive information
-            config_data.pop('google_analytics_key', None)
-            config_data.pop('facebook_business_key', None)
-            config_data.pop('census_api_key', None)
-            config_data.pop('postgresql_connection', None)
-            config_data.pop('duckdb_path', None)
-            
+            # Allowlist, not denylist: exclude by default, include only known-safe.
+            config_data = {
+                key: value
+                for key, value in asdict(self.user_profile).items()
+                if key in _EXPORT_SAFE_FIELDS
+            }
+
             target = Path(output_path)
             try:
                 with tempfile.NamedTemporaryFile(
