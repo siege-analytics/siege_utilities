@@ -1,5 +1,6 @@
 """Bridges for Pandas/GeoPandas and Spark DataFrames."""
 
+import warnings
 from typing import Any, Optional
 
 import pandas as pd
@@ -104,6 +105,8 @@ def spark_to_geopandas(
     CRS are reprojected to it; equivalent CRS leave coordinates unchanged.
     If the CRS column is missing or entirely null (including an empty frame),
     ``crs`` declares the input coordinates' CRS without transforming them.
+    A blank or whitespace-only stored CRS is treated as unknown (absent), so it
+    follows the same rule rather than being read as a usable spatial reference.
     Omitting ``crs`` in that case leaves the CRS unknown.
 
     A mix of null and non-null CRS values, or multiple distinct non-null CRS
@@ -140,6 +143,15 @@ def spark_to_geopandas(
     # Unknown rows cannot inherit the known rows' CRS, even with a target crs.
     source_crs = None
     if crs_column in pdf.columns:
+        # A blank or whitespace-only stored CRS is not a usable spatial
+        # reference; treat it like absent CRS (null) so a supplied ``crs``
+        # labels without transforming, and a blank/known mix is rejected as a
+        # null/non-null mix rather than read as a second distinct CRS.
+        blank = pdf[crs_column].notna() & (
+            pdf[crs_column].astype(str).str.strip() == ""
+        )
+        if blank.any():
+            pdf[crs_column] = pdf[crs_column].mask(blank, other=None)
         distinct = list(pdf[crs_column].dropna().unique())
         if distinct and pdf[crs_column].isna().any():
             raise ValueError(
@@ -168,4 +180,32 @@ def spark_to_geopandas(
     )
     if source_crs is not None and crs is not None:
         result = result.to_crs(crs)
+        _warn_if_non_finite_coords(result, crs)
     return result
+
+
+def _warn_if_non_finite_coords(result: Any, target_crs: Any) -> None:
+    """Warn when a reprojection produced non-finite (infinite) coordinates.
+
+    Reprojecting coordinates that fall outside the target CRS valid area of use
+    yields ``Infinity`` silently (e.g. latitudes past ~±85.06 in EPSG:3857).
+    The affected geometries are unusable, so surface it instead of returning
+    them without a signal. Related: #1949.
+    """
+    import numpy as np
+
+    geom = result.geometry
+    present = geom.notna() & ~geom.is_empty
+    if not present.any():
+        return
+    bounds = result.loc[present].total_bounds  # [minx, miny, maxx, maxy]
+    if not np.all(np.isfinite(bounds)):
+        warnings.warn(
+            f"spark_to_geopandas: reprojection to {target_crs!r} produced "
+            f"non-finite (infinite) coordinates. Input coordinates likely fall "
+            f"outside the target CRS valid area of use; the affected geometries "
+            f"are unusable. Clip or filter coordinates to the target CRS domain "
+            f"before converting.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
