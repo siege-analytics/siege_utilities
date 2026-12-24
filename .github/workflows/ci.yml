@@ -227,8 +227,13 @@ jobs:
 
     - name: Install notebook execution dependencies
       run: |
+        # NB (#1848): gdal jobs edit pyproject to pin gdal to the runner's
+        # libgdal (see the [gdal] extra comment in pyproject.toml), which
+        # invalidates uv.lock by design -> these legs intentionally do NOT use
+        # --locked (it would error "lockfile needs to be updated"). Only the
+        # non-gdal legs are --locked. Do not add --locked here.
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
-        uv sync --extra all --extra gdal --extra dev --extra notebooks --locked
+        uv sync --extra all --extra gdal --extra dev --extra notebooks
 
     - name: Register CI notebook kernel
       run: |
@@ -400,7 +405,7 @@ jobs:
       run: |
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
         grep -qE '"gdal==[0-9]' pyproject.toml || { echo "gdal pin rewrite failed (gdal-config missing or pin literal changed)"; exit 1; }
-        uv sync --extra all --extra gdal --extra dev --extra crm --locked
+        uv sync --extra all --extra gdal --extra dev --extra crm
         uv run python -c "import msal"  # Fail instead of skipping Dynamics tests.
 
     - name: Install DuckDB spatial for real integration tests
@@ -532,7 +537,7 @@ jobs:
       run: |
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
         grep -qE '"gdal==[0-9]' pyproject.toml || { echo "gdal pin rewrite failed"; exit 1; }
-        uv sync --extra all --extra gdal --extra dev --extra schema --locked
+        uv sync --extra all --extra gdal --extra dev --extra schema
 
     - name: Apply siege_geo migrations to PostGIS
       run: uv run python -m django migrate siege_geo --noinput
@@ -858,7 +863,7 @@ jobs:
       run: |
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
         grep -qE '"gdal==[0-9]' pyproject.toml || { echo "gdal pin rewrite failed"; exit 1; }
-        uv sync --extra geo --extra gdal --extra geodjango --extra dev --locked
+        uv sync --extra geo --extra gdal --extra geodjango --extra dev
 
     - name: Check for un-migrated model changes
       env:
@@ -956,7 +961,7 @@ jobs:
       run: |
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
         grep -qE '"gdal==[0-9]' pyproject.toml || { echo "gdal pin rewrite failed (gdal-config missing or pin literal changed)"; exit 1; }
-        uv sync --extra all --extra gdal --extra dev --locked
+        uv sync --extra all --extra gdal --extra dev
 
     - name: Install DuckDB spatial for real integration tests
       run: uv run python scripts/prepare_duckdb_spatial.py
