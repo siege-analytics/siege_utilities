@@ -44,15 +44,12 @@ def test_outer_known_none_rejected_after_public_conversion(e):
         e.join(frame(e,4326,as_gdf=True),frame(e,None,as_gdf=True),on='geometry',how='outer')
 
 def test_raw_composite_wkb_right_join_keeps_right_crs(e):
-    # #1864: pandas cannot hash mutable bytearray WKB keys. Only that exact
-    # cause is an expected failure; any other TypeError fails the test, and
-    # once #1864 is fixed the correct right-join result is asserted.
-    try:
-        joined=e.join(frame(e,None),frame(e,3857),on=['pid','geometry'],how='right')
-    except TypeError as exc:
-        if "unhashable type: 'bytearray'" not in str(exc):
-            raise
-        pytest.xfail("#1864: pandas cannot hash bytearray WKB join keys")
+    # #1864 FIXED (xfail removed): a composite key that includes a raw-WKB
+    # bytearray geometry column now joins -- DuckDBEngine.join coerces bytearray
+    # key values to hashable bytes before merging -- and keeps the right CRS.
+    # Tamper check: revert that coercion and this test reds with
+    # "unhashable type: 'bytearray'".
+    joined=e.join(frame(e,None),frame(e,3857),on=['pid','geometry'],how='right')
     out=to_gdf(e,joined)
     assert len(out)==1 and out.crs.to_epsg()==3857
 
