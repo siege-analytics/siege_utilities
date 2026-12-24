@@ -32,12 +32,12 @@ except ImportError:
 
 
 __all__ = [
-    'ensure_env_vars',
     'check_java_version',
-    'setup_spark_environment',
-    'get_system_info',
     'diagnose_environment',
+    'ensure_env_vars',
+    'get_system_info',
     'quick_environment_setup',
+    'setup_spark_environment',
 ]
 
 

@@ -17,10 +17,10 @@ __all__ = [
     'EVENT_CATEGORY_CHOICES',
     'RACE_EVENT_TYPE_CHOICES',
     'RESULT_SOURCE_CHOICES',
+    'SPECIAL_CAUSE_CHOICES',
     'RaceEventSchema',
     'RaceSchema',
     'ReturnSnapshotSchema',
-    'SPECIAL_CAUSE_CHOICES',
     'SpatioTemporalEventSchema',
 ]
 

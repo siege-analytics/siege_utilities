@@ -53,9 +53,9 @@ except ImportError:
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "DesignGeomsMixin",
     "OKABE_ITO",
     "STATUS_STRIP_LEGEND",
+    "DesignGeomsMixin",
 ]
 
 # Okabe-Ito qualitative palette — colour-blind-safe, used for stacked-bar

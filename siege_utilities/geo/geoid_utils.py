@@ -90,22 +90,22 @@ def _has_valid_geoid_characters(geoid: str, geography_level: str) -> bool:
 
 
 __all__ = [
-    "GEOID_LENGTHS",
     "GEOID_COMPONENT_LENGTHS",
+    "GEOID_LENGTHS",
     "GEOIDValidator",
-    "normalize_geoid",
-    "normalize_geoid_column",
+    "can_normalize_geoid",
     "construct_geoid",
     "construct_geoid_from_row",
-    "parse_geoid",
     "extract_parent_geoid",
-    "validate_geoid",
-    "can_normalize_geoid",
-    "validate_geoid_column",
-    "prepare_geoid_for_join",
-    "geoid_to_slug",
-    "slug_to_geoid",
     "find_geoid_column",
+    "geoid_to_slug",
+    "normalize_geoid",
+    "normalize_geoid_column",
+    "parse_geoid",
+    "prepare_geoid_for_join",
+    "slug_to_geoid",
+    "validate_geoid",
+    "validate_geoid_column",
 ]
 
 # Component lengths within GEOID

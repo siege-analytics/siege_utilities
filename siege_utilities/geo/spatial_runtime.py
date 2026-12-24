@@ -19,12 +19,12 @@ from typing import Any, Dict, List, Optional, Tuple
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "SpatialRuntimePlan",
-    "resolve_spatial_runtime_plan",
     "GeometryPayload",
-    "encode_geometry",
+    "SpatialRuntimePlan",
     "decode_geometry",
+    "encode_geometry",
     "payload_to_spark_row",
+    "resolve_spatial_runtime_plan",
     "spark_row_to_payload",
 ]
 

@@ -117,8 +117,8 @@ _EXPIRED_TOKEN_MESSAGE = (
 __all__ = [
     "InstagramConnector",
     "create_instagram_account_profile",
-    "save_instagram_account_profile",
     "load_instagram_account_profile",
+    "save_instagram_account_profile",
 ]
 
 

@@ -260,10 +260,10 @@ def state_election_calendars(
 
 
 __all__ = [
-    "seats",
-    "office_terms",
     "congressional_terms",
-    "redistricting_plans",
+    "office_terms",
     "plan_district_assignments",
+    "redistricting_plans",
+    "seats",
     "state_election_calendars",
 ]

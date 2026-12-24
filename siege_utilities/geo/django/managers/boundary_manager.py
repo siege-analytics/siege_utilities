@@ -10,7 +10,7 @@ from django.contrib.gis.measure import D
 from django.db import models
 from django.db.models.functions import Cast
 
-__all__ = ['BoundaryQuerySet', 'BoundaryManager']
+__all__ = ['BoundaryManager', 'BoundaryQuerySet']
 
 
 class BoundaryQuerySet(gis_models.QuerySet):

@@ -12,9 +12,9 @@ from typing import Optional
 from pydantic import BaseModel, Field, model_validator
 
 __all__ = [
-    'CongressionalTermSchema',
     'OFFICE_TYPE_CHOICES',
     'PRIMARY_TYPE_CHOICES',
+    'CongressionalTermSchema',
     'SeatSchema',
     'StateElectionCalendarSchema',
 ]

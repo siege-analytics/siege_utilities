@@ -70,21 +70,17 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    # Adapter
-    "parsons_table_to_dataframe",
-    "dataframe_to_parsons_table",
-    # Error mapping
-    "map_parsons_exception",
-    "translate_errors",
-    # Auth bridge
-    "bridge_credentials",
     "CONNECTOR_KWARG_MAPS",
+    "VAN_SUPPORTED_OBJECT_TYPES",
     "ConnectorKwargSpec",
     "ConnectorSpec",
-    # Connectors
-    "SiegeVAN",
     "SiegeEveryAction",
-    "VAN_SUPPORTED_OBJECT_TYPES",
+    "SiegeVAN",
+    "bridge_credentials",
+    "dataframe_to_parsons_table",
+    "map_parsons_exception",
+    "parsons_table_to_dataframe",
+    "translate_errors",
 ]
 
 

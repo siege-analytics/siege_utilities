@@ -97,10 +97,10 @@ def _exit_invocation(token: contextvars.Token | None) -> None:
 
 
 __all__ = [
-    "ConnectorError",
     "ConnectorAuthError",
-    "ConnectorRateLimitError",
+    "ConnectorError",
     "ConnectorNotFoundError",
+    "ConnectorRateLimitError",
 ]
 
 

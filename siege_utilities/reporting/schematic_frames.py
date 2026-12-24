@@ -34,13 +34,13 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 __all__ = [
-    "Region",
-    "FrameSpec",
-    "polygon_frame",
-    "grid_frame",
-    "shelf_frame",
-    "planogram_frame",
     "BUILTIN_FRAME_BUILDERS",
+    "FrameSpec",
+    "Region",
+    "grid_frame",
+    "planogram_frame",
+    "polygon_frame",
+    "shelf_frame",
 ]
 
 #: A polygon vertex in frame coordinates.

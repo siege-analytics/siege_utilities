@@ -52,13 +52,13 @@ from siege_utilities.connectors._contracts import (  # noqa: F401  (re-export)
 
 
 __all__ = [
-    "ConnectorProtocol",
-    "UpsertResult",
-    "UpsertError",
-    "ConnectorError",
     "ConnectorAuthError",
-    "ConnectorRateLimitError",
+    "ConnectorError",
     "ConnectorNotFoundError",
+    "ConnectorProtocol",
+    "ConnectorRateLimitError",
+    "UpsertError",
+    "UpsertResult",
 ]
 
 

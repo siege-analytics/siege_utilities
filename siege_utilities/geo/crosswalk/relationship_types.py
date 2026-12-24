@@ -30,16 +30,16 @@ from enum import Enum
 from typing import Dict, List, Optional
 
 __all__ = [
-    'RelationshipType',
-    'WeightMethod',
-    'CrosswalkRelationship',
-    'CrosswalkMetadata',
-    'GeographyChange',
-    'MATERIAL_WEIGHT_THRESHOLD',
-    'is_material_weight',
-    'SUPPORTED_CROSSWALK_YEARS',
     'CROSSWALK_BASE_URL',
     'CROSSWALK_FILE_PATTERNS',
+    'MATERIAL_WEIGHT_THRESHOLD',
+    'SUPPORTED_CROSSWALK_YEARS',
+    'CrosswalkMetadata',
+    'CrosswalkRelationship',
+    'GeographyChange',
+    'RelationshipType',
+    'WeightMethod',
+    'is_material_weight',
 ]
 
 # Census relationship files include a row for every pair of units that touch,

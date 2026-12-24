@@ -16,8 +16,8 @@ import pandas as pd
 __all__ = [
     'ACS_SENTINELS',
     'ACS_SENTINEL_STRINGS',
-    'VARIABLE_GROUPS',
     'VARIABLE_DESCRIPTIONS',
+    'VARIABLE_GROUPS',
     'VariableRegistry',
 ]
 

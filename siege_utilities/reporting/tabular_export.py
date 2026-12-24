@@ -22,12 +22,12 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from .pages.page_models import Argument
 
 __all__ = [
-    "SUPPORTED_TABULAR_FORMATS",
     "EMPHASIS_COLUMN",
-    "table_to_dataframe",
-    "split_emphasis",
-    "export_table",
+    "SUPPORTED_TABULAR_FORMATS",
     "export_arguments",
+    "export_table",
+    "split_emphasis",
+    "table_to_dataframe",
 ]
 
 SUPPORTED_TABULAR_FORMATS = ("csv", "xlsx")

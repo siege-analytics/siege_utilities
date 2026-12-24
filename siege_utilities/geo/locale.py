@@ -41,10 +41,6 @@ __all__ = [
     "CITY_LARGE",
     "CITY_MIDSIZE",
     "CITY_SMALL",
-    "LocaleCode",
-    "LocaleIndex",
-    "LocaleType",
-    "NCESLocaleClassifier",
     "RURAL_DISTANT",
     "RURAL_FRINGE",
     "RURAL_REMOTE",
@@ -54,6 +50,10 @@ __all__ = [
     "TOWN_DISTANT",
     "TOWN_FRINGE",
     "TOWN_REMOTE",
+    "LocaleCode",
+    "LocaleIndex",
+    "LocaleType",
+    "NCESLocaleClassifier",
     "locale_from_code",
 ]
 

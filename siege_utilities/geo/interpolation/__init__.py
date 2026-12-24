@@ -33,8 +33,8 @@ from .areal import (
 
 __all__ = [
     "ArealInterpolationResult",
+    "compute_area_weights",
     "interpolate_areal",
     "interpolate_extensive",
     "interpolate_intensive",
-    "compute_area_weights",
 ]

@@ -47,19 +47,19 @@ from ...config import (
 from siege_utilities.files.operations import atomic_write_path
 
 __all__ = [
-    'PL_2020_BASE_URL',
-    'PL_2010_BASE_URL',
-    'PL_CACHE_TIMEOUT_DAYS',
     'DEFAULT_CACHE_DIR',
-    'PL_REQUEST_TIMEOUT',
-    'SUMMARY_LEVELS',
+    'PL_2010_BASE_URL',
+    'PL_2020_BASE_URL',
+    'PL_CACHE_TIMEOUT_DAYS',
     'PL_FILE_TYPES',
+    'PL_REQUEST_TIMEOUT',
     'PL_TABLES',
+    'SUMMARY_LEVELS',
     'PLFileDownloader',
-    'get_pl_data',
-    'get_pl_blocks',
-    'get_pl_tracts',
     'download_pl_file',
+    'get_pl_blocks',
+    'get_pl_data',
+    'get_pl_tracts',
     'list_available_pl_files',
 ]
 

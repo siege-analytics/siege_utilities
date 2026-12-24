@@ -527,10 +527,10 @@ __all__ = [
     'PathSecurityError',
     'is_path_traversal_attempt',
     'is_sensitive_path',
-    'validate_safe_path',
-    'validate_file_path',
-    'validate_directory_path',
     'reject_unsafe_new_directory_names',
     'reject_unsafe_new_file_path',
     'safe_join_paths',
+    'validate_directory_path',
+    'validate_file_path',
+    'validate_safe_path',
 ]

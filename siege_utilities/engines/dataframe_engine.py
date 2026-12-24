@@ -3478,18 +3478,18 @@ def get_engine(name: Union[str, Engine], **kwargs: Any) -> DataFrameEngine:
 
 
 __all__ = [
-    "Engine",
-    "PANDAS",
     "DUCKDB",
-    "SPARK",
+    "PANDAS",
     "POSTGIS",
+    "SPARK",
     "DataFrameEngine",
-    "PandasEngine",
     "DuckDBEngine",
-    "SparkEngine",
+    "Engine",
+    "PandasEngine",
     "PostGISEngine",
+    "SparkEngine",
+    "available_engines",
     "get_engine",
     "register_engine",
     "unregister_engine",
-    "available_engines",
 ]

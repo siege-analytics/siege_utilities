@@ -14,9 +14,9 @@ from typing import Optional
 
 __all__ = [
     'BlockLocale',
-    'UrbanicityDistribution',
     'BlockLocaleProvider',
     'DictBlockLocaleProvider',
+    'UrbanicityDistribution',
     'compute_urbanicity_distribution',
 ]
 

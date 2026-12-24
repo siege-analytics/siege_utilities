@@ -23,8 +23,8 @@ from typing import Sequence
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "Estimate",
     "Z_90",
+    "Estimate",
     "flag_unreliable",
     "moe_difference",
     "moe_product",

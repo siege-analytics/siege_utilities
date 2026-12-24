@@ -29,16 +29,16 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from siege_utilities.config.models.branding_config import BrandingConfig
 
 __all__ = [
-    "ColorTokens",
-    "TypographyScale",
-    "SpacingScale",
-    "TableStyle",
     "BadgeStyle",
     "CardStyle",
     "ChartDefaults",
+    "ColorTokens",
     "ComponentStyles",
+    "SpacingScale",
+    "TableStyle",
     "TemplateRefs",
     "Theme",
+    "TypographyScale",
 ]
 
 #: Six-digit hex colour, the form matplotlib, ReportLab and python-pptx all read.

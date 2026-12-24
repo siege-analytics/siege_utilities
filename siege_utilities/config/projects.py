@@ -12,11 +12,11 @@ from siege_utilities.files.operations import atomic_write_path
 
 __all__ = [
     'create_project_config',
-    'save_project_config',
-    'load_project_config',
-    'setup_project_directories',
     'get_project_path',
     'list_projects',
+    'load_project_config',
+    'save_project_config',
+    'setup_project_directories',
     'update_project_config',
 ]
 

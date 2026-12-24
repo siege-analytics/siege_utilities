@@ -35,8 +35,8 @@ from .layouts import BUILTIN_LAYOUTS, hex_tile_layout, register_layout
 from .renderer import Sizing, hex_tile_map
 
 __all__ = [
-    "Algorithm",
     "BUILTIN_LAYOUTS",
+    "Algorithm",
     "Sizing",
     "hex_tile_layout",
     "hex_tile_map",

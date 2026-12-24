@@ -16,8 +16,8 @@ from .political import VTD
 __all__ = [
     'BoundaryIntersection',
     'CountyCDIntersection',
-    'VTDCDIntersection',
     'TractCDIntersection',
+    'VTDCDIntersection',
 ]
 
 

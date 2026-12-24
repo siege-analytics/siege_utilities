@@ -20,9 +20,9 @@ from siege_utilities.files.operations import atomic_write_path
 log = logging.getLogger(__name__)
 
 __all__ = [
+    "DEFAULT_CACHE_TTL",
     "CatalogEntry",
     "CoverageCell",
-    "DEFAULT_CACHE_TTL",
     "DictRDHCatalogProvider",
     "RDHCatalog",
     "RDHCatalogProvider",

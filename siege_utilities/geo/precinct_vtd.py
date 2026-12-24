@@ -20,13 +20,15 @@ from siege_utilities.config.census_registry import STATE_FIPS_CODES as _STATE_FI
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "ConfidenceLevel",
-    "DictNameMatchProvider",
-    "DictSpatialOverlapProvider",
     "MIN_NAME_SIMILARITY",
     "MIN_OVERLAP_PCT",
     "NAME_ONLY_MAX_CONFIDENCE",
     "NAME_WEIGHT",
+    "SPATIAL_NAME_SUPPRESSION_PCT",
+    "SPATIAL_WEIGHT",
+    "ConfidenceLevel",
+    "DictNameMatchProvider",
+    "DictSpatialOverlapProvider",
     "NameMatchProvider",
     "OfficialCrosswalkEntry",
     "PrecinctVTDMapping",
@@ -34,8 +36,6 @@ __all__ = [
     "ReconciliationError",
     "ReconciliationMethod",
     "ReconciliationResult",
-    "SPATIAL_NAME_SUPPRESSION_PCT",
-    "SPATIAL_WEIGHT",
     "SpatialOverlap",
     "SpatialOverlapProvider",
     "reconcile_names",

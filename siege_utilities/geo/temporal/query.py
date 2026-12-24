@@ -15,9 +15,9 @@ if TYPE_CHECKING:
     import geopandas as gpd
 
 __all__ = [
-    'temporal_filter',
-    'spatial_query',
     'point_in_boundary',
+    'spatial_query',
+    'temporal_filter',
 ]
 
 

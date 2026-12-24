@@ -26,11 +26,11 @@ if TYPE_CHECKING:
 __all__ = [
     'TemporalDataStore',
     'get_temporal_store',
-    'save_boundaries',
     'load_boundaries',
-    'query_boundaries_at_date',
-    'save_demographics',
     'load_demographics',
+    'query_boundaries_at_date',
+    'save_boundaries',
+    'save_demographics',
 ]
 
 log = logging.getLogger(__name__)

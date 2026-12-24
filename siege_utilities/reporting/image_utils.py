@@ -14,8 +14,8 @@ from siege_utilities.core.logging import log_info, log_warning
 
 __all__ = [
     'decode_rl_image',
-    'show_rl_image',
     'save_rl_image',
+    'show_rl_image',
 ]
 
 

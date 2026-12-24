@@ -14,11 +14,11 @@ from .profile_manager import (
 )
 
 __all__ = [
+    'create_default_profiles',
     'get_default_profile_location',
-    'set_profile_location', 
     'get_profile_location',
     'list_profile_locations',
     'migrate_profiles',
-    'create_default_profiles',
+    'set_profile_location',
     'validate_profile_location'
 ]

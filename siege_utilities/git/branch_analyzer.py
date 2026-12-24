@@ -15,12 +15,12 @@ from ._utils import run_git_command
 
 __all__ = [
     'analyze_branch_status',
-    'resolve_base_branch',
-    'get_commit_history',
     'categorize_commits',
+    'generate_branch_report',
+    'get_commit_history',
     'get_file_changes',
     'get_file_stats',
-    'generate_branch_report',
+    'resolve_base_branch',
 ]
 
 log = logging.getLogger(__name__)

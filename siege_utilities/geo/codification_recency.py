@@ -15,9 +15,9 @@ from typing import Optional
 __all__ = [
     'TIGER_VINTAGES',
     'AddressVintage',
-    'RecencyAnalysis',
     'AddressVintageProvider',
     'DictAddressVintageProvider',
+    'RecencyAnalysis',
     'compute_recency',
 ]
 

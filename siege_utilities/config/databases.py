@@ -16,12 +16,12 @@ from siege_utilities.files.secure_write import secure_write_text
 
 __all__ = [
     'create_database_config',
-    'save_database_config',
-    'load_database_config',
-    'get_spark_database_options',
-    'test_database_connection',
-    'list_database_configs',
     'create_spark_session_with_databases',
+    'get_spark_database_options',
+    'list_database_configs',
+    'load_database_config',
+    'save_database_config',
+    'test_database_connection',
 ]
 
 logger = logging.getLogger(__name__)

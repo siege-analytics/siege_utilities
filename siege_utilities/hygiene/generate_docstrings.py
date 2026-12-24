@@ -24,14 +24,14 @@ log = logging.getLogger(__name__)
 
 
 __all__ = [
+    'DocstringAdder',
     'analyze_function_signature',
     'categorize_function',
-    'generate_docstring_template',
-    'DocstringAdder',
-    'process_python_file',
-    'find_python_files',
-    'main',
     'cli',
+    'find_python_files',
+    'generate_docstring_template',
+    'main',
+    'process_python_file',
 ]
 
 

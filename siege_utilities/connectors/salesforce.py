@@ -120,7 +120,7 @@ DEFAULT_FIELDS: dict[str, list[str]] = {
     ],
 }
 
-__all__ = ["SalesforceConnector", "SOQLQuery"]
+__all__ = ["SOQLQuery", "SalesforceConnector"]
 
 _UNSET = object()
 

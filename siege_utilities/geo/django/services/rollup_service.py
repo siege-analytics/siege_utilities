@@ -14,8 +14,8 @@ from typing import Dict, List, Optional, Set, Tuple
 log = logging.getLogger(__name__)
 
 __all__ = [
-    'RollupResult',
     'DemographicRollupService',
+    'RollupResult',
 ]
 
 

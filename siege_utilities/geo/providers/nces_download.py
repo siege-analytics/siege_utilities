@@ -34,9 +34,9 @@ log = logging.getLogger(__name__)
 _ALLOW_INSECURE_SSL = os.environ.get("SIEGE_INSECURE_SSL", "").lower() in ("1", "true", "yes")
 
 __all__ = [
+    'DISTRICT_DATA_COLUMNS',
     'LOCALE_BOUNDARY_COLUMNS',
     'SCHOOL_LOCATION_COLUMNS',
-    'DISTRICT_DATA_COLUMNS',
     'NCESDownloadError',
     'NCESDownloader',
 ]

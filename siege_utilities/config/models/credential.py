@@ -10,7 +10,7 @@ import re
 
 from ._expiry import as_utc, utc_now
 
-__all__ = ["CredentialType", "CredentialStatus", "Credential", "OnePasswordCredential"]
+__all__ = ["Credential", "CredentialStatus", "CredentialType", "OnePasswordCredential"]
 
 
 class CredentialType(str, Enum):

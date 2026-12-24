@@ -17,10 +17,10 @@ from .base import CensusTIGERSchema
 __all__ = [
     'CHAMBER_CHOICES',
     'DATASET_CHOICES',
-    'DistrictDemographicsSchema',
     'OFFICE_CHOICES',
     'PLAN_SOURCE_CHOICES',
     'PLAN_TYPE_CHOICES',
+    'DistrictDemographicsSchema',
     'PlanDistrictSchema',
     'PrecinctElectionResultSchema',
     'RedistrictingPlanSchema',

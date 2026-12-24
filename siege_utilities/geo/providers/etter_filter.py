@@ -47,9 +47,9 @@ except ImportError:
 __all__ = [
     "ETTER_AVAILABLE",
     "EtterError",
-    "EtterParseError",
-    "EtterLowConfidenceError",
     "EtterFilter",
+    "EtterLowConfidenceError",
+    "EtterParseError",
     "EtterParser",
     "default_llm",
 ]

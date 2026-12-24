@@ -24,19 +24,19 @@ except ImportError:
     def log_debug(message): pass
 
 __all__ = [
-    'analyze_package_structure',
-    'analyze_module',
-    'analyze_function',
     'analyze_class',
+    'analyze_function',
+    'analyze_module',
+    'analyze_package_structure',
     'generate_architecture_diagram',
-    'generate_text_diagram',
     'generate_markdown_diagram',
-    'generate_rst_diagram',
-    'main',
-    'generate_requirements_txt',
-    'generate_pyproject_toml',
     'generate_poetry_toml',
+    'generate_pyproject_toml',
+    'generate_requirements_txt',
+    'generate_rst_diagram',
+    'generate_text_diagram',
     'generate_uv_toml',
+    'main',
 ]
 
 log = logging.getLogger(__name__)

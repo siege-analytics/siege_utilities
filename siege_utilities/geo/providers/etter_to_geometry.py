@@ -46,12 +46,12 @@ log = logging.getLogger(__name__)
 
 
 __all__ = [
-    "RelationSemantics",
     "EtterGeometryResult",
-    "PointPredicate",
-    "EtterToGeometryError",
     "EtterReferenceNotFoundError",
+    "EtterToGeometryError",
     "EtterUnknownRelationError",
+    "PointPredicate",
+    "RelationSemantics",
     "etter_to_geometry",
 ]
 

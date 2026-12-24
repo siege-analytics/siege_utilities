@@ -23,12 +23,12 @@ from .pl_downloader import (
 )
 
 __all__ = [
-    'PLFileDownloader',
-    'get_pl_data',
-    'get_pl_blocks',
-    'get_pl_tracts',
-    'download_pl_file',
-    'list_available_pl_files',
     'PL_FILE_TYPES',
     'PL_TABLES',
+    'PLFileDownloader',
+    'download_pl_file',
+    'get_pl_blocks',
+    'get_pl_data',
+    'get_pl_tracts',
+    'list_available_pl_files',
 ]

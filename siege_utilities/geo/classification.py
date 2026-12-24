@@ -37,10 +37,10 @@ except ImportError:
 log = logging.getLogger(__name__)
 
 __all__ = [
-    "ClassificationResult",
-    "classify_series",
-    "classify_choropleth",
     "AVAILABLE_SCHEMES",
+    "ClassificationResult",
+    "classify_choropleth",
+    "classify_series",
 ]
 
 ArrayLike = Union[np.ndarray, pd.Series, list]

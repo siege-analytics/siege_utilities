@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from .models import Chain, Stack
 
-__all__ = ["RenderError", "ArgumentCluster", "chain_to_argument", "stack_to_arguments"]
+__all__ = ["ArgumentCluster", "RenderError", "chain_to_argument", "stack_to_arguments"]
 
 try:
     import matplotlib

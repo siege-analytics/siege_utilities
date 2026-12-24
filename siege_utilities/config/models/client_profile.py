@@ -11,7 +11,7 @@ from .social_media_account import SocialMediaAccount
 from .branding_config import BrandingConfig
 from .report_preferences import ReportPreferences
 
-__all__ = ["ContactInfo", "ClientProfile"]
+__all__ = ["ClientProfile", "ContactInfo"]
 
 
 class ContactInfo(BaseModel):

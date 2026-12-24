@@ -55,11 +55,11 @@ DEFAULT_RETRY_BACKOFF = 1.5  # exponential factor, seconds
 
 
 __all__ = [
-    "VistaSocialError",
     "VistaSocialAuthError",
+    "VistaSocialConnector",
+    "VistaSocialError",
     "VistaSocialRateLimitError",
     "VistaSocialResponse",
-    "VistaSocialConnector",
 ]
 
 

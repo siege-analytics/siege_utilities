@@ -1273,11 +1273,11 @@ def execute_snowflake_query(query: str,
 snowflake_connector = None
 
 __all__ = [
+    'SNOWFLAKE_AVAILABLE',
     'SnowflakeConnector',
-    'get_snowflake_connector',
-    'upload_to_snowflake',
     'download_from_snowflake',
     'execute_snowflake_query',
+    'get_snowflake_connector',
     'snowflake_connector',
-    'SNOWFLAKE_AVAILABLE'
+    'upload_to_snowflake'
 ]

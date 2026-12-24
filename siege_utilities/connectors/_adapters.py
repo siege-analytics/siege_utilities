@@ -12,10 +12,10 @@ from __future__ import annotations
 import pandas as pd
 
 __all__ = [
-    "pipeline_adapter",
-    "timeseries_adapter",
     "geographic_adapter",
+    "pipeline_adapter",
     "tabular_adapter",
+    "timeseries_adapter",
 ]
 
 #: Stage label for records whose stage is missing (#1445).

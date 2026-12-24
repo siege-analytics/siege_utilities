@@ -16,8 +16,8 @@ __all__ = [
     'BlockGroup',
     'SpreadMetrics',
     'assign_blocks',
-    'group_by_block',
     'compute_spread',
+    'group_by_block',
 ]
 
 log = logging.getLogger(__name__)

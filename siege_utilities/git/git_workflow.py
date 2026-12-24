@@ -21,13 +21,13 @@ from .validation import validate_branch_name
 from ._utils import run_git_command
 
 __all__ = [
-    'validate_branch_naming',
-    'enforce_commit_conventions',
-    'start_feature_workflow',
     'complete_feature_workflow',
+    'enforce_commit_conventions',
+    'get_workflow_status',
     'hotfix_workflow',
     'release_workflow',
-    'get_workflow_status',
+    'start_feature_workflow',
+    'validate_branch_naming',
 ]
 
 def validate_branch_naming(branch_name: str) -> Dict[str, Union[bool, str, List[str]]]:

@@ -19,10 +19,10 @@ import re
 from typing import Optional, Sequence
 
 __all__ = [
-    "validate_sql_identifier",
-    "validate_sql_identifier_in",
     "escape_sql_string_literal",
     "validate_sql_fragment",
+    "validate_sql_identifier",
+    "validate_sql_identifier_in",
 ]
 
 

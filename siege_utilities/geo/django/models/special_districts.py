@@ -22,14 +22,14 @@ from django.db import models
 from .base import CensusTIGERBoundary
 
 __all__ = [
-    'SpecialDistrictBase',
+    'CemeteryDistrict',
     'FireProtectionDistrict',
-    'WaterSupplyDistrict',
     'HospitalDistrict',
     'LibraryDistrict',
-    'CemeteryDistrict',
     'MosquitoAbatementDistrict',
     'OtherSpecialDistrict',
+    'SpecialDistrictBase',
+    'WaterSupplyDistrict',
 ]
 
 

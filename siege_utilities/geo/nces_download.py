@@ -22,9 +22,9 @@ from .providers.nces_download import (  # noqa: E402
 )
 
 __all__ = [
+    "DISTRICT_DATA_COLUMNS",
     "LOCALE_BOUNDARY_COLUMNS",
     "SCHOOL_LOCATION_COLUMNS",
-    "DISTRICT_DATA_COLUMNS",
     "NCESDownloadError",
     "NCESDownloader",
 ]

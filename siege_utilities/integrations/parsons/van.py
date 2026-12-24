@@ -50,9 +50,9 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "SiegeVAN",
-    "SiegeEveryAction",
     "SUPPORTED_OBJECT_TYPES",
+    "SiegeEveryAction",
+    "SiegeVAN",
 ]
 
 

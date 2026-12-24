@@ -1751,30 +1751,25 @@ def demographic_profile(
 # ---------------------------------------------------------------------------
 
 __all__ = [
-    # Client
-    "RDHClient",
-    "RDHDataset",
-    "RDHDataFormat",
-    "RDHDatasetType",
-    # Constants
-    "RDH_MAX_RESULTS",
     "RDH_BASE_URL",
+    "RDH_MAX_RESULTS",
     "RDH_SITE_URL",
     "US_STATES",
-    # Compactness
+    "CompactnessScores",
+    "RDHClient",
+    "RDHDataFormat",
+    "RDHDataset",
+    "RDHDatasetType",
+    "compare_plans",
+    "compute_compactness",
+    "convex_hull_ratio",
+    "demographic_profile",
+    "fetch_cvap",
+    "fetch_demographic_summary",
+    "fetch_enacted_plan",
+    "fetch_pl94171",
+    "fetch_precinct_results",
     "polsby_popper",
     "reock",
-    "convex_hull_ratio",
     "schwartzberg",
-    "compute_compactness",
-    "CompactnessScores",
-    # Plan analysis
-    "compare_plans",
-    "demographic_profile",
-    # High-level fetch functions
-    "fetch_enacted_plan",
-    "fetch_precinct_results",
-    "fetch_cvap",
-    "fetch_pl94171",
-    "fetch_demographic_summary",
 ]

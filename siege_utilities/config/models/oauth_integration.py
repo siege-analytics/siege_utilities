@@ -10,7 +10,7 @@ import re
 
 from ._expiry import as_utc, utc_now
 
-__all__ = ["OAuthProvider", "OAuthScope", "OAuthIntegration"]
+__all__ = ["OAuthIntegration", "OAuthProvider", "OAuthScope"]
 
 
 class OAuthProvider(str, Enum):

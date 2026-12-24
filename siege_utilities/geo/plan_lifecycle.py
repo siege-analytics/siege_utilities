@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 __all__ = [
     "ACTIVE_STATUSES",
+    "TERMINAL_STATUSES",
     "DictPlanLifecycleProvider",
     "EnactedBy",
     "PlanLifecycleEvent",
@@ -30,7 +31,6 @@ __all__ = [
     "PlanLineage",
     "PlanType",
     "RedistrictingPlan",
-    "TERMINAL_STATUSES",
     "build_lineage",
     "resolve_plan_at",
 ]

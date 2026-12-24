@@ -11,11 +11,11 @@ from __future__ import annotations
 
 __all__ = [
     "CensusAPIError",
-    "CensusServerError",
     "CensusAPIKeyError",
-    "CensusRateLimitError",
-    "CensusVariableError",
     "CensusGeographyError",
+    "CensusRateLimitError",
+    "CensusServerError",
+    "CensusVariableError",
 ]
 
 
