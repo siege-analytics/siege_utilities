@@ -175,42 +175,67 @@ class TestEnsureEnvVars:
 class TestCheckJavaVersion:
     """Test check_java_version function."""
 
+    # check_java_version now returns the full reported version string and
+    # computes compatibility against the installed pyspark major (#1603), so
+    # these tests pin the installed Spark major to stay deterministic.
+
+    @patch('siege_utilities.testing.environment._installed_pyspark_major',
+           return_value=3)
     @patch('subprocess.run')
-    def test_java_17_compatible(self, mock_run):
-        """Java 17 is detected as compatible."""
+    def test_java_17_compatible(self, mock_run, _mock_py):
+        """Java 17 is compatible with Spark 3.x and the full version is kept."""
         mock_run.return_value = Mock(
             stderr='openjdk version "17.0.9" 2023-10-17',
+            returncode=0,
+        )
+        version, compatible = check_java_version()
+        assert version == "17.0.9"
+        assert compatible is True
+
+    @patch('siege_utilities.testing.environment._installed_pyspark_major',
+           return_value=3)
+    @patch('subprocess.run')
+    def test_java_11_compatible(self, mock_run, _mock_py):
+        """Java 11 is compatible with Spark 3.x."""
+        mock_run.return_value = Mock(
+            stderr='openjdk version "11.0.21" 2023-10-17',
+            returncode=0,
+        )
+        version, compatible = check_java_version()
+        assert version == "11.0.21"
+        assert compatible is True
+
+    @patch('siege_utilities.testing.environment._installed_pyspark_major',
+           return_value=3)
+    @patch('subprocess.run')
+    def test_java_8_compatible(self, mock_run, _mock_py):
+        """Legacy Java 8 (1.8.0) is compatible with Spark 3.x."""
+        mock_run.return_value = Mock(
+            stderr='openjdk version "1.8.0_392"',
+            returncode=0,
+        )
+        version, compatible = check_java_version()
+        assert version == "1.8.0_392"
+        assert compatible is True
+
+    @patch('siege_utilities.testing.environment._installed_pyspark_major',
+           return_value=3)
+    @patch('subprocess.run')
+    def test_java_17_ga_bare_version_compatible(self, mock_run, _mock_py):
+        """Java 17 GA reports a bare 'version \"17\"' and is still compatible."""
+        mock_run.return_value = Mock(
+            stderr='openjdk version "17" 2021-09-14',
             returncode=0,
         )
         version, compatible = check_java_version()
         assert version == "17"
         assert compatible is True
 
+    @patch('siege_utilities.testing.environment._installed_pyspark_major',
+           return_value=3)
     @patch('subprocess.run')
-    def test_java_11_compatible(self, mock_run):
-        """Java 11 is detected as compatible."""
-        mock_run.return_value = Mock(
-            stderr='openjdk version "11.0.21" 2023-10-17',
-            returncode=0,
-        )
-        version, compatible = check_java_version()
-        assert version == "11"
-        assert compatible is True
-
-    @patch('subprocess.run')
-    def test_java_8_compatible(self, mock_run):
-        """Java 8 is detected as compatible."""
-        mock_run.return_value = Mock(
-            stderr='openjdk version "8.0.392"',
-            returncode=0,
-        )
-        version, compatible = check_java_version()
-        assert version == "8"
-        assert compatible is True
-
-    @patch('subprocess.run')
-    def test_unknown_java_version(self, mock_run):
-        """Unknown Java version returns (version, False)."""
+    def test_java_21_rejected_on_spark3(self, mock_run, _mock_py):
+        """Java 21 is not supported by Spark 3.x."""
         mock_run.return_value = Mock(
             stderr='openjdk version "21.0.1" 2023-10-17',
             returncode=0,

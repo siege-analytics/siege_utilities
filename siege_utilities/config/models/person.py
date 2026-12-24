@@ -701,16 +701,30 @@ _URL_PASSWORD = re.compile(r'([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:?#@]*:)[^\s/?#]*(@
 
 
 def _sensitive_name(name: Any) -> bool:
-    """Classify metadata keys without changing their output representation."""
+    """Classify metadata keys without changing their output representation.
+
+    #2011 item 2: a key's *subclass* is not trusted at face value. A ``bytes``
+    subclass could override ``decode`` to return a benign string and hide a
+    secret-naming key, so bytes are decoded through the base ``bytes.decode`` /
+    ``bytearray.decode`` method, not the instance's (possibly overridden) one.
+    Only EXACT numeric / ``None`` types are treated as unable to name a
+    credential; an ``int`` subclass (or any other unexpected key type) fails
+    closed and is classified sensitive.
+    """
     if isinstance(name, (bytes, bytearray)):
+        decoder = bytes.decode if isinstance(name, bytes) else bytearray.decode
         try:
-            name = name.decode('utf-8')
+            text = decoder(name, 'utf-8')
         except UnicodeDecodeError:
             return True
+        return SECRET_FIELD_NAME.search(text) is not None
     if isinstance(name, str):
         return SECRET_FIELD_NAME.search(name) is not None
-    # Numeric/null keys cannot name credentials; unknown key types fail closed.
-    return not isinstance(name, (int, float, bool, type(None)))
+    # Only exact numeric/null keys cannot name credentials. A subclass of int
+    # (e.g. an IntEnum) or any other unexpected key type fails closed.
+    if type(name) in (int, float, bool, type(None)):
+        return False
+    return True
 
 
 def _strip_sensitive_fields(data: Any) -> Any:

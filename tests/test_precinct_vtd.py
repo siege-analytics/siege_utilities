@@ -13,6 +13,7 @@ from siege_utilities.geo.precinct_vtd import (
     OfficialCrosswalkEntry,
     PrecinctVTDMapping,
     PrecinctVTDReconciler,
+    ReconciliationError,
     ReconciliationMethod,
     ReconciliationResult,
     SpatialOverlap,
@@ -349,12 +350,24 @@ class TestReconcileSpatialProviderError:
                 raise RuntimeError("spatial backend unavailable")
 
         rec = PrecinctVTDReconciler(spatial_provider=BrokenSpatialProvider())
-        result = rec.reconcile(["P1"])
+        # #1708: error collection is now the opt-in (allow_partial) path.
+        result = rec.reconcile(["P1"], allow_partial=True)
         assert result.total_precincts == 1
         assert result.matched_precincts == 0
         assert len(result.errors) == 1
         assert "Spatial reconciliation error" in result.errors[0]
         assert "spatial backend unavailable" in result.errors[0]
+
+    def test_spatial_provider_error_raises_by_default(self):
+        # #1708: without allow_partial, a provider error must raise rather than
+        # return a partial reconciliation.
+        class BrokenSpatialProvider(SpatialOverlapProvider):
+            def compute_overlaps(self, precinct_ids):
+                raise RuntimeError("spatial backend unavailable")
+
+        rec = PrecinctVTDReconciler(spatial_provider=BrokenSpatialProvider())
+        with pytest.raises(ReconciliationError, match="spatial backend unavailable"):
+            rec.reconcile(["P1"])
 
 
 class TestReconcileNameProviderError:
@@ -370,12 +383,26 @@ class TestReconcileNameProviderError:
                 return {}
 
         rec = PrecinctVTDReconciler(name_provider=BrokenNameProvider())
-        result = rec.reconcile(["P1"])
+        # #1708: error collection is now the opt-in (allow_partial) path.
+        result = rec.reconcile(["P1"], allow_partial=True)
         assert result.total_precincts == 1
         assert result.matched_precincts == 0
         assert len(result.errors) == 1
         assert "Name matching error" in result.errors[0]
         assert "name DB connection lost" in result.errors[0]
+
+    def test_name_provider_error_raises_by_default(self):
+        # #1708: without allow_partial, a provider error must raise.
+        class BrokenNameProvider(NameMatchProvider):
+            def get_precinct_names(self, precinct_ids):
+                raise ValueError("name DB connection lost")
+
+            def get_vtd_names(self):
+                return {}
+
+        rec = PrecinctVTDReconciler(name_provider=BrokenNameProvider())
+        with pytest.raises(ReconciliationError, match="name DB connection lost"):
+            rec.reconcile(["P1"])
 
 
 class TestReconcileSpatialZeroOverlap:
