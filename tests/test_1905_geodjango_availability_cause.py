@@ -5,8 +5,6 @@ the availability check used to swallow it and _check_dependencies then pointed
 users at the database instead of GDAL. The cause must be logged and named.
 """
 
-import importlib
-
 import pytest
 
 django = pytest.importorskip("django")

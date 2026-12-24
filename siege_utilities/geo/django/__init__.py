@@ -48,9 +48,13 @@ _gis_available = False
 _gis_unavailable_reason: Optional[BaseException] = None
 
 # Auto-detect GDAL library on macOS if not already set.
-# Django's libgdal.py reads GDAL_LIBRARY_PATH from django.conf.settings,
-# but that only works when DJANGO_SETTINGS_MODULE is configured.
-# Setting the env var ensures GDAL is found in all contexts (notebooks, tests, CLI).
+# Django's libgdal.py / libgeos.py read the library path ONLY from Django
+# settings (GDAL_LIBRARY_PATH / GEOS_LIBRARY_PATH); neither loader reads the
+# process environment. Setting the env var here therefore helps only when a
+# settings module copies it into Django settings -- as this repo's test
+# project does (tests/django_project/settings.py). Without that, Django falls
+# back to ctypes.util.find_library, which may not find a Homebrew library.
+# (#1901)
 if "GDAL_LIBRARY_PATH" not in os.environ and platform.system() == "Darwin":
     for _candidate in (
         "/opt/homebrew/lib/libgdal.dylib",   # Apple Silicon Homebrew
