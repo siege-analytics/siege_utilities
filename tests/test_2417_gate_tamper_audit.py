@@ -41,12 +41,17 @@ FINDINGS (flagged, not silently passed):
    uncovered/undocumented symbols and is NOT invoked in ci.yml. It certifies
    nothing; either wire it as a gate (exit non-zero over a cap) or label it a
    report.
-3. check_social_review_fidelity is NOT invoked in ci.yml and CRASHES
+3. check_social_review_fidelity was NOT invoked in ci.yml and CRASHED
    (ValueError in Path.relative_to at line 45) when an installed
-   siege_utilities copy exists in site-packages (module.__file__ resolves
-   outside ROOT). A crashing, unwired gate certifies nothing — fix the path
-   resolution (use the importlib spec origin under ROOT, or skip non-ROOT
-   modules) and/or wire or retire it.
+   siege_utilities copy exists in site-packages. FIXED here: the path label
+   falls back to the dotted module name when __file__ is outside ROOT; it now
+   runs clean on develop and is WIRED ADVISORY (continue-on-error, 3.11) in the
+   test job for first observation (promote to required in a follow-up per the
+   never-hard-fail-wire-a-new-gate lesson). Manually tamper-verified
+   fail-capable: changing the "unavailable" sentinel in social_media_reports.py
+   turns it RED (AssertionError), reverting -> GREEN. (It imports the real
+   package + frozen baselines, so it is driven as a real-tree gate, not a tmp
+   fixture.)
 
 DEFERRED — need a git-diff / notebook / wheel / targeted-symbol harness (7):
   imports (checks a curated public-symbol dependency set, not arbitrary files),

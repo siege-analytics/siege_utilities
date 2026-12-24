@@ -419,6 +419,18 @@ jobs:
     - name: Install DuckDB spatial for real integration tests
       run: uv run python scripts/prepare_duckdb_spatial.py
 
+    - name: 'social-review fidelity gate (ADVISORY, newly wired #2417)'
+      # #2417: check_social_review_fidelity existed but was never invoked in CI
+      # (it certified nothing) and crashed on an installed copy; the crash is
+      # fixed. Wired ADVISORY (continue-on-error) on 3.11 only for first
+      # observation -- it passes clean on develop. Promote to a required gate in
+      # a follow-up once observed green across runs (banked lesson: never
+      # hard-fail-wire a newly wired gate). Needs the synced deps (numpy/pandas/
+      # requests + analytics/reporting), hence this job rather than static-guards.
+      if: matrix.python-version == '3.11'
+      continue-on-error: true
+      run: uv run python scripts/check_social_review_fidelity.py
+
     - name: Lint with flake8 (syntax errors and undefined names)
       run: |
         uv run flake8 siege_utilities --count --select=E9,F63,F7,F82 --show-source --statistics

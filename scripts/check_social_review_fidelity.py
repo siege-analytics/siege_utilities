@@ -42,7 +42,15 @@ def git_blob_id(data: bytes) -> str:
 
 
 def old_module(module: ModuleType) -> ModuleType:
-    path = Path(module.__file__).relative_to(ROOT).as_posix()
+    try:
+        path = Path(module.__file__).relative_to(ROOT).as_posix()
+    except ValueError:
+        # The module was imported from a copy outside the repo tree (e.g. an
+        # installed siege_utilities in site-packages), so __file__ is not under
+        # ROOT. Map it back to its repo-relative path by its dotted name rather
+        # than crashing (#2417): the three audited modules live at
+        # siege_utilities/<...>.py, keyed that way in BASELINE_BLOBS.
+        path = module.__name__.replace(".", "/") + ".py"
     frozen = FROZEN / (Path(path).name + ".txt")
     data = frozen.read_bytes()
     if git_blob_id(data) != BASELINE_BLOBS[path]:
