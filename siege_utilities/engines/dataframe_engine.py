@@ -2704,13 +2704,35 @@ class SparkEngine(DataFrameEngine):
 
         Keep the point geometry and suffix shared attributes with _left/_right.
         Spark has no index, so index_right is a generated target row identifier
-        (unique, not necessarily contiguous). The lazy plan assigns point
-        identities once, without checkpoints or session temporary views.
-        A single-sided input distance is replaced by the computed distance.
-        Shared input distance columns are preserved as distance_left and
-        distance_right. An input index_right or duplicate output names raise
-        ValueError. Drop or rename index_right before passing a previous nearest
-        result into another join.
+        that is stable only within a single ``nearest`` evaluation -- it is NOT
+        a durable target id and must not be persisted or joined against across
+        calls (it is unique within a call, not necessarily contiguous). The lazy
+        plan assigns point identities once, without checkpoints or session
+        temporary views. A single-sided input distance is replaced by the
+        computed distance. Shared input distance columns are preserved as
+        distance_left and distance_right. An input index_right or duplicate
+        output names raise ValueError. Drop or rename index_right before passing
+        a previous nearest result into another join.
+
+        Equidistant-tie semantics (engine difference, #1813)
+        ----------------------------------------------------
+        This method returns AT MOST ``k`` rows per point. When two or more
+        targets are exactly equidistant at the ``k``-th rank, the window
+        ``ROW_NUMBER()`` breaks the tie deterministically (by ascending
+        generated target id) and truncates to ``k`` rows. This DIFFERS from
+        GeoPandas' ``gpd.sjoin_nearest``, which returns ALL equidistant nearest
+        matches -- so a ``nearest(k=1)`` for an origin point with two
+        equidistant targets yields ONE row here but TWO rows in the Pandas/
+        GeoPandas engine.
+
+        This is a deliberate, documented engine difference, not a bug: the
+        ``k`` parameter is an explicit up-to-k cap (Spark has no native
+        ``sjoin_nearest`` and the bounded output keeps the distributed plan's
+        row count predictable), whereas GeoPandas has no ``k`` and returns the
+        full tie set. Callers that need every equidistant match must use the
+        Pandas/GeoPandas engine (or raise ``k`` and de-duplicate by distance).
+        The cross-engine parity contract is pinned by
+        ``tests/test_1813_nearest_equidistant_tie_parity.py``.
         """
         if crs is not None:
             # Intentional refusal, tracked in #1852.
