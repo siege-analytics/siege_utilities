@@ -56,6 +56,14 @@ class TestGeopandasBridgeE2E:
         # the explicit argument wins over the preserved column value.
         assert back.crs.to_epsg() == 3857
         assert "geometry_crs" not in back.columns
+        # the coordinates are actually reprojected, not merely relabelled:
+        # EPSG:4326 (1, 1) degrees maps to ~(111319.49, 111325.14) metres in
+        # EPSG:3857, while (0, 0) stays at the origin. Pre-#1831 code relabelled
+        # the CRS without transforming and left (1, 1) in degrees -> this fails.
+        coords = sorted((p.x, p.y) for p in back.geometry)
+        assert coords[0] == pytest.approx((0.0, 0.0), abs=1e-6)
+        assert coords[1][0] == pytest.approx(111319.49, abs=1.0)
+        assert coords[1][1] == pytest.approx(111325.14, abs=1.0)
 
     def test_round_trip_preserves_non_epsg_crs(self, real_spark_session):
         # A non-EPSG authority CRS (World Mollweide) has no EPSG code, so a

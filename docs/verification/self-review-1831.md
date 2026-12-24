@@ -39,3 +39,16 @@ Phase B verification (red/green): `tests/test_1413_spark_to_geopandas_crs.py` co
 | F1 | P2 | CHANGELOG entry only in the PR body | restored under `[4.1.0] ### BREAKING` with Migration |
 | F2 | P3 | Invalid stored CRS rejection missing from the PR body entry | added to the entry |
 | F3 | P3 | Tip lacked review trailers | this commit carries them |
+
+## Addendum (#2012 item 4): version-label reconciliation
+
+This pre-flight was run when the latest release tag was **v4.0.0**, so the red/green
+baseline was the detached `v4.0.0` worktree (`9c3463b1`) and F1 placed the entry under
+`[4.1.0]`. Those references are kept as the truthful record of that run.
+
+The behaviour being replaced is identically present in 5.0.0 and 6.0.0: as the
+Investigation notes, `databricks/dataframe_bridge.py` did not change between v4.0.0 and the
+merge base. The v4.0.0-tag red/green is therefore valid evidence for the 6.0.0 baseline too,
+and the shipped CHANGELOG entry correctly reads "where 6.0.0" (the last release before the
+change) rather than "v4.0.0". No numeric evidence in this doc changes — only the release
+label the same behaviour carried.
