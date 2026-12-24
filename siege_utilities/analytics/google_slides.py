@@ -150,12 +150,17 @@ def _create_slide(
 def _first_slide_blank_layout_id(presentation: Dict[str, Any]) -> Optional[str]:
     """Return the BLANK layout of the first slide's master, or ``None``.
 
-    The Slides API resolves a predefined layout against the first master in
-    the presentation when the presentation has no slides. A template whose
-    slides use a different master would lose that master once its slides are
-    deleted, so the layout is looked up before deletion and passed by object
-    ID. ``None`` (no slides, no master on the first slide, or no BLANK layout
-    under that master) keeps the predefined ``BLANK`` layout.
+    Called only on the no-anchor path (``create_report_from_arguments`` uses it
+    when :func:`_anchor_slide_id` returns ``None`` -- i.e. the first slide is on
+    the presentation's first master, or there are no arguments). All initial
+    slides are then deleted and the report slides resolve their layout against
+    that first master; the Slides API resolves a predefined layout against the
+    first master when the presentation has no slides, but the layout is looked
+    up here and passed by object ID so it survives regardless of deletion order.
+    (A template whose first slide uses a *different* master is handled by the
+    anchor path instead, not this helper.) ``None`` (no slides, no master on the
+    first slide, or no BLANK layout under that master) keeps the predefined
+    ``BLANK`` layout.
     """
     slides = presentation.get("slides") or []
     if not slides:
@@ -693,16 +698,19 @@ def create_report_from_arguments(
     the predefined ``BLANK`` layout, which the Slides API resolves against the
     anchor's master, and the anchor is deleted once after the last argument.
     If the anchor's master has no BLANK layout, the first report slide is
-    rejected with 400 and that error propagates, as on 6.0.0. The anchor is
-    deleted before the aggregated error for failed argument slides is raised;
-    if deleting the anchor itself fails, that error propagates instead (each
-    failed argument slide is still logged) and the presentation keeps the
-    anchor. Any other error that propagates while the report slides are being
-    added (for example a Slides API error on a createSlide or text request)
-    also leaves the anchor in place. An empty argument list produces a
-    presentation with no content slides. Failure to read or delete the initial slides propagates before
-    report slides are added. The new presentation is left in Drive whenever
-    an error propagates and must be removed by the caller.
+    rejected with 400 and that error propagates, as on 6.0.0. On the normal
+    path the anchor is deleted before the aggregated error for failed argument
+    slides is raised; if that delete itself fails, its error propagates instead
+    (each failed argument slide is still logged) and the presentation keeps the
+    anchor. If an error the slide loop does not catch propagates while the
+    report slides are being added (for example a Slides API 500 on a createSlide
+    or text request), the anchor is **best-effort deleted** and the original
+    error is preserved; only if that best-effort delete also fails does the
+    anchor remain, with both errors logged (#2048 item 1). An empty argument
+    list produces a presentation with no content slides. Failure to read or
+    delete the initial slides propagates before report slides are added. The
+    new presentation is left in Drive whenever an error propagates and must be
+    removed by the caller.
 
     Public exposure of figures:
         The Slides API can only insert an image from a URL that is reachable
@@ -755,21 +763,48 @@ def create_report_from_arguments(
         log.debug("Deleted %d initial slides from report %s", len(delete_requests), pres_id)
 
     failures = []
-    for i, argument in enumerate(arguments):
-        # Behind an anchor each slide is appended, so it always follows an
-        # existing slide on the anchor's master even when an earlier argument
-        # failed to build.
-        slide_index = None if anchor_id else i
-        try:
-            _build_argument_slide(
-                client, pres_id, argument, slide_index=slide_index,
-                folder_id=folder_id, publish_figures=publish_figures,
-                blank_layout_id=blank_layout_id,
-            )
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
-            headline = getattr(argument, "headline", "?")
-            log.error("Failed to create slide %d for argument %r: %s", i, headline, exc)
-            failures.append((i, headline, repr(exc)))
+    created = 0
+    try:
+        for i, argument in enumerate(arguments):
+            # Behind an anchor each slide is appended (slide_index None), so it
+            # always follows an existing slide on the anchor's master. On a
+            # non-anchored deck, insert at the number of slides actually created
+            # rather than the argument index, so an argument that fails before
+            # its slide exists does not push later insertion indexes past the
+            # end of the deck (#2048 item 2).
+            slide_index = None if anchor_id else created
+            try:
+                _build_argument_slide(
+                    client, pres_id, argument, slide_index=slide_index,
+                    folder_id=folder_id, publish_figures=publish_figures,
+                    blank_layout_id=blank_layout_id,
+                )
+                created += 1
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+                headline = getattr(argument, "headline", "?")
+                log.error("Failed to create slide %d for argument %r: %s", i, headline, exc)
+                failures.append((i, headline, repr(exc)))
+    except Exception:
+        # An error the slide loop does not catch (for example a Slides API
+        # HttpError 500 on a later createSlide, or a 400 for a foreign layout)
+        # would otherwise raise before the anchor delete below and leave the
+        # anchor slide in the copy. Best-effort delete it, preserving the
+        # original error (#2048 item 1).
+        if anchor_id:
+            try:
+                batch_update(client, pres_id, [{"deleteObject": {"objectId": anchor_id}}])
+                log.debug(
+                    "Best-effort deleted anchor slide %s after an uncaught error in report %s",
+                    anchor_id, pres_id,
+                )
+            except Exception:
+                # Never replace the original error with a cleanup failure; the
+                # anchor stays and both are logged.
+                log.error(
+                    "Best-effort delete of anchor slide %s failed for report %s; "
+                    "it remains in the copy", anchor_id, pres_id, exc_info=True,
+                )
+        raise
 
     if anchor_id:
         batch_update(client, pres_id, [{"deleteObject": {"objectId": anchor_id}}])
