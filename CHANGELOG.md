@@ -23,7 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body) is warned about rather than drawn silently near-invisible, and the grid
   falls back to black — which always shows on the white body — when a light
   primary and a light text colour would otherwise leave the rules at ~1.0
-  contrast.
+  contrast. Branding is kept matplotlib-independent by design (#2020 item 3):
+  the accepted colour forms depend on whether matplotlib is installed, but the
+  portable core (six-digit `#rrggbb` hex, `0x`/integer, RGB three-float tuples)
+  parses identically either way; the alpha forms and matplotlib-only names are
+  documented as matplotlib-dependent rather than forcing a hard matplotlib
+  dependency.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
