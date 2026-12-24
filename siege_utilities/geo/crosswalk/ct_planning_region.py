@@ -44,6 +44,7 @@ __all__ = [
     "CT_RECODE_YEAR",
     "CT_STATE_FIPS",
     "CT_COUNTY_DEFAULT_WEIGHT_TYPE",
+    "CT_COUNTY_FALLBACK_WEIGHT_TYPE",
     "CTCrosswalkUnavailable",
     "CTMapping",
     "ct_recode_crossed",
@@ -70,10 +71,16 @@ _CT_RECODED_LEVELS = frozenset({
 })
 
 # Allocation weight type for legacy-county <-> planning-region apportionment.
-# None means "undecided": the many-to-many county level is gated and raises
-# until the #1795 ruling selects "population", "housing" or "land_area". Land
-# units are 1:1 (weight 1.0) and are unaffected by this setting.
-CT_COUNTY_DEFAULT_WEIGHT_TYPE: Optional[str] = None
+# Per the #1795 ruling (Dheeraj, 2026-12-24): population is the default,
+# land-area is the fallback used only when a population weight is unavailable,
+# and housing is excluded (NOT selectable). Land units (cousub/tract/block
+# group/block) are 1:1 (weight 1.0) and are unaffected by this setting.
+CT_COUNTY_DEFAULT_WEIGHT_TYPE: Optional[str] = "population"
+CT_COUNTY_FALLBACK_WEIGHT_TYPE: Optional[str] = "land_area"
+
+# Selectable county apportionment weight types -> vendored column stem. Housing
+# is intentionally absent: the #1795 ruling excludes it as a default.
+_COUNTY_WEIGHT_COLUMNS = {"population": "population", "land_area": "area"}
 
 _DATA_DIR = Path(__file__).resolve().parent / "data" / "ct_planning_region_2022"
 
@@ -234,40 +241,55 @@ def _unavailable(geoid: str, detail: str) -> CTCrosswalkUnavailable:
     )
 
 
-def _county_weight(row: dict[str, str], reverse: bool) -> float:
-    """Allocation weight for a county<->region row, honouring the gated type.
-
-    Raises CTCrosswalkUnavailable while the default weight type is undecided
-    (#1795), so the many-to-many county level stays guarded until the ruling.
-    Land levels never call this.
-    """
-    weight_type = CT_COUNTY_DEFAULT_WEIGHT_TYPE
-    if weight_type is None:
-        raise _unavailable(
-            row["source_geoid"] if not reverse else row["target_geoid"],
-            "legacy-county to planning-region apportionment needs an "
-            "allocation weight type, which is a pending design decision "
-            "(#1795); land levels (county subdivision, tract, block group, "
-            "block) are unaffected and crosswalk normally",
-        )
-    column = {
-        "land_area": "area", "area": "area",
-        "population": "population", "housing": "housing",
-    }.get(weight_type)
-    if column is None:
-        raise _unavailable(
-            row["source_geoid"],
-            f"unknown CT county weight type {weight_type!r}",
-        )
+def _county_weight_column_value(
+    row: dict[str, str], weight_type: str, reverse: bool,
+) -> Optional[float]:
+    """The vendored weight for one county<->region row and weight type, or None
+    when that column is unpopulated."""
+    column = _COUNTY_WEIGHT_COLUMNS[weight_type]
     key = f"{column}_reverse_weight" if reverse else f"{column}_weight"
     value = row.get(key, "")
-    if value in ("", None):
+    return None if value in ("", None) else float(value)
+
+
+def _county_weight(row: dict[str, str], reverse: bool) -> float:
+    """Allocation weight for a county<->region row under the #1795 ruling.
+
+    Population is the default; land-area is the fallback used only when a
+    population weight is unavailable; housing is excluded and not selectable.
+    Land levels never call this. Raises CTCrosswalkUnavailable if the configured
+    type is not selectable (e.g. housing) or no weight is populated at all.
+    """
+    weight_type = CT_COUNTY_DEFAULT_WEIGHT_TYPE
+    geoid = row["source_geoid"]
+    if weight_type is None:
         raise _unavailable(
-            row["source_geoid"],
-            f"{weight_type!r} allocation weight is not populated in the "
-            f"vendored county table",
+            geoid, "no county-equivalent apportionment weight type is configured",
         )
-    return float(value)
+    if weight_type not in _COUNTY_WEIGHT_COLUMNS:
+        raise _unavailable(
+            geoid,
+            f"county weight type {weight_type!r} is not selectable (housing is "
+            f"excluded per the #1795 ruling; use 'population' or 'land_area')",
+        )
+
+    value = _county_weight_column_value(row, weight_type, reverse)
+    if (
+        value is None
+        and CT_COUNTY_FALLBACK_WEIGHT_TYPE
+        and CT_COUNTY_FALLBACK_WEIGHT_TYPE != weight_type
+        and CT_COUNTY_FALLBACK_WEIGHT_TYPE in _COUNTY_WEIGHT_COLUMNS
+    ):
+        value = _county_weight_column_value(
+            row, CT_COUNTY_FALLBACK_WEIGHT_TYPE, reverse,
+        )
+    if value is None:
+        raise _unavailable(
+            geoid,
+            f"{weight_type!r} apportionment weight is not populated and no "
+            f"fallback weight is available in the vendored county table",
+        )
+    return value
 
 
 def ct_map_geoid(
@@ -411,14 +433,30 @@ def recode_geoid_values(
             continue
 
         if is_ct_geoid_for_level(geoid, canonical):
-            mappings = ct_map_geoid(geoid, canonical, direction)
-            if len(mappings) != 1:
-                # Many-to-many (county): not expressible as a 1:1 relabel.
+            if canonical == "county":
+                # Legacy-county <-> planning-region is many-to-many apportionment
+                # (every region is a superset drawing from several counties), so
+                # even a single-target county is not a value-preserving GEOID
+                # rename. Normalizing county-level values needs apportionment,
+                # not a relabel -- use place_history lineage (now population-
+                # weighted) or apportion explicitly.
                 raise _unavailable(
                     geoid,
-                    "it maps to multiple targets (legacy-county <-> planning-"
-                    "region apportionment), which cannot be applied as a 1:1 "
-                    "GEOID relabel in longitudinal normalization",
+                    "legacy-county to planning-region is a many-to-many "
+                    "apportionment, not a 1:1 GEOID relabel; longitudinal "
+                    "normalization cannot relabel county-equivalent frames -- "
+                    "apportion via place_history lineage or handle it explicitly",
+                )
+            mappings = ct_map_geoid(geoid, canonical, direction)
+            if len(mappings) != 1 or mappings[0].relationship not in (
+                "RENAMED", "IDENTICAL",
+            ):
+                # Defensive: any non-1:1 land mapping is apportionment, not a
+                # relabel. (Land levels are all 1:1 RENAMED today.)
+                raise _unavailable(
+                    geoid,
+                    "it does not map 1:1 and cannot be applied as a GEOID "
+                    "relabel in longitudinal normalization",
                 )
             out.append(mappings[0].target_geoid)
             changed = True

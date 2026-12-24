@@ -122,10 +122,29 @@ def test_map_geoid_water_tract_unsupported():
         ct_map_geoid(WATER_TRACT, "tract", "forward")
 
 
-def test_map_geoid_county_gated_by_default():
-    # The many-to-many county level is gated until the #1795 ruling.
-    assert ct.CT_COUNTY_DEFAULT_WEIGHT_TYPE is None
-    with pytest.raises(CTCrosswalkUnavailable, match=CT_CROSSWALK_ERROR):
+def test_county_default_is_population_with_land_area_fallback():
+    # #1795 ruling (Dheeraj): population default, land-area fallback, housing
+    # excluded. Encoded in the module constants.
+    assert ct.CT_COUNTY_DEFAULT_WEIGHT_TYPE == "population"
+    assert ct.CT_COUNTY_FALLBACK_WEIGHT_TYPE == "land_area"
+
+
+def test_map_geoid_county_population_weighted_split():
+    # County now crosswalks under the default population weighting (not gated).
+    fwd = ct_map_geoid("09001", "county", "forward")
+    assert {m.target_geoid for m in fwd} == {"09120", "09140", "09190"}
+    assert all(m.relationship == "SPLIT" for m in fwd)
+    assert sum(m.weight for m in fwd) == pytest.approx(1.0)
+    # Weights are the population shares from the vendored table.
+    pop = {r["target_geoid"]: float(r["population_weight"])
+           for r in _rows("county.csv") if r["source_geoid"] == "09001"}
+    assert {m.target_geoid: m.weight for m in fwd} == pytest.approx(pop)
+
+
+def test_map_geoid_county_housing_not_selectable(monkeypatch):
+    # Housing is excluded by the ruling: selecting it is an error, not a default.
+    monkeypatch.setattr(ct, "CT_COUNTY_DEFAULT_WEIGHT_TYPE", "housing")
+    with pytest.raises(CTCrosswalkUnavailable, match="housing is excluded"):
         ct_map_geoid("09001", "county", "forward")
 
 
@@ -191,28 +210,21 @@ def test_place_history_water_tract_raises():
         place_history(WATER_TRACT, 2021, 2023, provider=DictCrosswalkProvider())
 
 
-def test_place_history_county_gated_raises():
-    for county in ("09001", "09007", "09190"):
-        with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
-            place_history(county, 2021, 2023, provider=DictCrosswalkProvider())
-
-
 # ---------------------------------------------------------------------------
-# place_history: county split/merge + conservation once a weight type is set.
-# The production default stays None (gated); these exercise the apportionment
-# MECHANISM under an explicit land-area setting, proving conservation holds.
+# place_history: county split/merge + conservation. Under the #1795 ruling the
+# default is population; the two SELECTABLE weight types (population, land-area)
+# are exercised to prove conservation holds for both. Housing is excluded.
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(params=["land_area", "population", "housing"])
-def county_weighting_enabled(request, monkeypatch):
-    # Exercise the apportionment MECHANISM under each candidate weight type.
-    # The production default stays None (gated) until the #1795 ruling; this
-    # does not choose it, it proves the mechanism works for whichever is chosen.
+@pytest.fixture(params=["population", "land_area"])
+def county_weighting(request, monkeypatch):
     monkeypatch.setattr(ct, "CT_COUNTY_DEFAULT_WEIGHT_TYPE", request.param)
+    return request.param
 
 
-def test_place_history_county_split_conserves(county_weighting_enabled):
+def test_place_history_county_split_crosswalks_and_conserves(county_weighting):
+    # County now crosswalks (not raises): Fairfield 09001 splits across 3 regions.
     result = place_history("09001", 2021, 2023, provider=DictCrosswalkProvider())
     assert not result.errors
     assert set(result.lineage.terminal_geoids) == {"09120", "09140", "09190"}
@@ -220,11 +232,20 @@ def test_place_history_county_split_conserves(county_weighting_enabled):
     assert all(s.relationship == "SPLIT" for s in result.lineage.steps)
 
 
-def test_place_history_county_reverse_merge_conserves(county_weighting_enabled):
+def test_place_history_county_reverse_merge_conserves(county_weighting):
     result = place_history("09190", 2023, 2021, provider=DictCrosswalkProvider())
     assert not result.errors
     assert set(result.lineage.terminal_geoids) == {"09001", "09005"}
     assert sum(result.lineage.terminal_weights.values()) == pytest.approx(1.0)
+
+
+def test_place_history_county_uses_population_by_default():
+    # With no override, the default weighting is population (the ruling).
+    result = place_history("09001", 2021, 2023, provider=DictCrosswalkProvider())
+    assert not result.errors
+    pop = {r["target_geoid"]: float(r["population_weight"])
+           for r in _rows("county.csv") if r["source_geoid"] == "09001"}
+    assert result.lineage.terminal_weights == pytest.approx(pop)
 
 
 # ---------------------------------------------------------------------------
@@ -264,7 +285,10 @@ def test_longitudinal_no_duplicate_old_new_rows_after_merge():
     assert merged.iloc[0]["GEOID"] == new
 
 
-def test_longitudinal_county_gated_raises():
+def test_longitudinal_county_apportionment_raises():
+    # County-equivalent recode is many-to-many apportionment, not a 1:1 relabel,
+    # so longitudinal normalization of a county frame raises (even after the
+    # ruling enabled county lineage in place_history).
     yearly = {2021: _frame(["09001"]), 2023: _frame(["09190"])}
     with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
         _normalize_boundaries_multi_year(yearly, 2023, "county", "09")

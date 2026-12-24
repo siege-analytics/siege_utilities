@@ -56,7 +56,7 @@ several planning regions (e.g. Fairfield `09001` → `09120`/`09140`/`09190`), s
 the correct new prefix is resolvable only through the authoritative
 town/tract→region assignment.
 
-## Allocation weighting — PENDING DECISION (do not pre-empt)
+## Allocation weighting — RULED (Dheeraj, 2026-12-24)
 
 Weighting matters **only** for the many-to-many legacy-county ↔ planning-region
 level (apportioning extensive counts when a county splits across regions, and
@@ -64,27 +64,26 @@ the reverse). Land units are 1:1 (weight 1.0), so the choice does not affect
 them. The degenerate water-tract case is out of scope (zero population,
 unsupported).
 
-- **Decision:** the default allocation weight type for county-equivalent
-  apportionment — **population-weighted** vs **housing-unit-weighted** vs
-  **land-area-weighted**.
-- **Candidates computed now:** all three candidate weight columns are
-  populated and authoritative, each conserving to 1.0 (per source forward, per
-  target reverse): `area_*` from 2020 Gazetteer town land area,
-  `population_*` from 2020 PL94 P1 (total population), `housing_*` from 2020
-  PL94 H1 (total housing units). Only the *default* selection is pending.
-  Illustrative magnitudes (Fairfield `09001` forward): → Western CT `09190`
-  is 72.7% by area, 61.7% by population, 62.3% by housing — the choice is
-  material, hence the ruling.
-- **Recommendation:** population-weighted default, land-area fallback when
-  population is unavailable (matches `TemporalCrosswalk`'s `weight_type` default
-  and the dominant demographic/political/economic use; the intensive-variable
-  path already area-weights rates/medians separately).
-- **Gating mechanism:** `CT_COUNTY_DEFAULT_WEIGHT_TYPE` in
-  `ct_planning_region.py` is `None` until the ruling. While `None`, county-level
-  CT crossings **raise** (`CTCrosswalkUnavailable`), preserving the #1437 guard;
-  all other (1:1) levels crosswalk normally. Setting the constant to
-  `"population"`, `"housing"` or `"land_area"` activates county apportionment —
-  no other code change is required.
+**Ruling:** **population-weighted default, land-area fallback, housing
+excluded.** `CT_COUNTY_DEFAULT_WEIGHT_TYPE = "population"` and
+`CT_COUNTY_FALLBACK_WEIGHT_TYPE = "land_area"` in `ct_planning_region.py`. The
+fallback is used only when a population weight is unavailable for a row.
+Housing is **not selectable** — setting the default to `"housing"` raises; the
+`housing_*` columns are retained in the vendored table as the computed evidence
+that informed the ruling, not as a usable default.
+
+- **Candidates (all computed, all authoritative, each conserving to 1.0** per
+  source forward and per target reverse): `area_*` from 2020 Gazetteer town land
+  area, `population_*` from 2020 PL94 P1 (total population), `housing_*` from
+  2020 PL94 H1 (total housing units). Illustrative magnitudes (Fairfield
+  `09001` forward → Western CT `09190`): 72.7% by area, 61.7% by population,
+  62.3% by housing — the choice is material, hence the ruling.
+- **Effect:** county-equivalent crossings now crosswalk in `place_history`
+  lineage (population-weighted SPLIT/MERGE). `longitudinal_data` still raises
+  for county-level frames: a region is a superset drawing from several
+  counties, so a county "normalize" is value apportionment, not a 1:1 GEOID
+  relabel — apportion via `place_history` lineage or handle it explicitly. All
+  1:1 land levels crosswalk; water tracts and genuine unsupported paths raise.
 
 ## Handling of incomplete or ambiguous mappings
 
