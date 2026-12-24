@@ -65,11 +65,23 @@ log = logging.getLogger(__name__)
 # Default equal-area CRS for measuring source and overlap areas (World Mollweide).
 _DEFAULT_AREA_CRS = "ESRI:54009"
 
-# Default max edge length (degrees of arc) for densifying polygon boundaries in
-# EPSG:4326 before reprojecting to the equal-area CRS. See ``_to_area_crs``.
-# 0.05 degrees bounds the reprojection chord error well under the areal tests'
-# tolerance with margin (0.1 already conserves to 1.0000 on PROJ 9.8; 0.05 and
-# 0.01 are indistinguishable), while keeping the added vertex count modest.
+# Densification resolution policy (#2188, #1952 item 1)
+# ------------------------------------------------------
+# Max edge length (degrees of arc) for densifying polygon boundaries in
+# EPSG:4326 before reprojecting to the equal-area CRS (see ``_to_area_crs``).
+#
+# Policy: the default is a FIXED, adequately-converged resolution, not a tuning
+# knob. 0.05 deg bounds the projection chord error well under the areal tests'
+# tolerance with margin -- 0.1 deg already conserves an extensive total to
+# 1.0000 on PROJ 9.8, and 0.05 vs 0.01 are indistinguishable to ~1e-4 relative
+# on the allocation and ~1e-5 on an intensive average -- while keeping the added
+# vertex count modest. Extensive totals conserve exactly at every resolution;
+# refining the resolution only sharpens how an extensive total is split and how
+# an intensive average is weighted, and both converge (see
+# tests/test_1952_densification_convergence.py). Zero-area pair support is
+# decided in the working CRS (``_supported_pairs``), so it is independent of
+# this resolution: a touch-only pair contributes nothing at any value.
+# Callers may override ``densify_degrees`` per call; ``<= 0`` disables it.
 _DEFAULT_DENSIFY_DEGREES = 0.05
 
 
