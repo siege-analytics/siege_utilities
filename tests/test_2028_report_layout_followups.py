@@ -4,9 +4,10 @@ develop already carries the fixes; these lock in the current, documented
 behaviour so it can't silently regress. Items that are genuinely "document as
 a known limitation" (5: a downsampled flat-colour screenshot can be larger
 than on 4.x; 6: an RGB PNG tRNS colour-key fringe) are recorded in the
-CHANGELOG rather than code-tested, and the #2000 CHANGELOG "charts stay
-lossless" line is in the released [7.0.0] section (frozen) so it is not
-rewritten.
+``_encode_pil_image`` docstring rather than code-tested, and the #2000
+CHANGELOG "charts stay lossless" line is in the released [7.0.0] section
+(frozen) so it is not rewritten — the aggregate size-win nuance is noted in
+that same docstring instead.
 """
 
 from __future__ import annotations
@@ -18,11 +19,11 @@ import pytest
 pytest.importorskip("reportlab")
 PILImage = pytest.importorskip("PIL.Image")
 
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.pdfgen.canvas import Canvas
+from reportlab.lib.styles import getSampleStyleSheet  # noqa: E402
+from reportlab.pdfgen.canvas import Canvas  # noqa: E402
 
-from siege_utilities.reporting.report_generator import ReportGenerator
-from siege_utilities.reporting.templates.base_template import BaseReportTemplate
+from siege_utilities.reporting.report_generator import ReportGenerator  # noqa: E402
+from siege_utilities.reporting.templates.base_template import BaseReportTemplate  # noqa: E402
 
 
 # --- item 4: greyscale / palette / bilevel modes are converted, not dropped --
