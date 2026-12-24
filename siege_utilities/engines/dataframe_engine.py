@@ -86,6 +86,23 @@ def _is_geoseries(series: Any) -> bool:
     return isinstance(series, GeoSeries)
 
 
+def _is_geometry_array(obj: Any) -> bool:
+    """True for a geopandas GeometryArray (the extension array that backs a
+    ``geometry``-dtype column).
+
+    A plain ``pd.DataFrame`` built from a GeoDataFrame keeps its geometry
+    column as a plain pandas Series whose backing ``.values`` is a
+    GeometryArray carrying the CRS -- the Series itself is not a GeoSeries, so
+    the CRS must be read off the array (#1924). Returns False when geopandas is
+    absent, mirroring :func:`_is_geoseries`.
+    """
+    try:
+        from geopandas.array import GeometryArray
+    except ImportError:
+        return False
+    return isinstance(obj, GeometryArray)
+
+
 # Shared across all engines; see docs/engines/INVARIANTS.md groupby_agg.
 # "avg" is the Spark spelling; "mean" is the pandas spelling. Both are
 # accepted at the validator and normalised inside each engine.
@@ -291,23 +308,94 @@ def _proj_can_parse_known_crs(crs_cls: Any) -> bool:
         return False
 
 
-def _frame_crs(frame: Any) -> Any:
-    """Return a frame's CRS metadata, or None when it carries none."""
-    # Spark resolves column names through __getattr__; a column named "crs"
-    # is data, not frame metadata. Only read explicitly defined attributes.
-    return frame.crs if _getattr_static(frame, "crs", None) is not None else None
+def _frame_crs(frame: Any, geom_col: str = "geometry") -> Any:
+    """Return a frame's geometry CRS metadata, or None when it carries none.
+
+    A geometry-aware frame (GeoDataFrame) exposes a ``crs`` property -- the
+    active geometry's CRS -- which is authoritative even when it is ``None``
+    (a real frame with an unknown CRS must not fall back to a guess). It is
+    read statically so a Spark/pandas column literally named ``crs`` is treated
+    as data, not metadata.
+
+    When the frame has no ``crs`` property, a geometry CRS may still be
+    recorded without one (#1924): a plain ``pd.DataFrame`` holding a typed
+    GeometryArray column (e.g. ``pd.DataFrame(gdf)``) carries the CRS on that
+    column, and a DuckDB raw-WKB result records it per column in the
+    ``siege_geometry_crs`` attrs map. Resolve ``geom_col`` from those, falling
+    back to the sole geometry-bearing column when the frame has exactly one.
+    """
+    if _getattr_static(frame, "crs", None) is not None:
+        return frame.crs
+
+    # Column/attrs detection applies ONLY to a real pandas DataFrame (a plain
+    # DataFrame holding a geometry column, or a DuckDB result). A Spark
+    # DataFrame -- or any frame that resolves unknown attributes to columns
+    # via __getattr__ -- must not be probed this way: its ``columns`` is not a
+    # pandas container and a column literally named "crs" is data, not
+    # metadata. A GeoDataFrame already returned above via its ``crs`` property.
+    try:
+        import pandas as pd
+    except ImportError:
+        return None
+    if not isinstance(frame, pd.DataFrame):
+        return None
+
+    cols = frame.columns
+    attrs = getattr(frame, "attrs", None)
+    crs_map = attrs.get(_GEOMETRY_CRS_ATTR, {}) if isinstance(attrs, dict) else {}
+
+    def _live_col_crs(col: Any) -> Any:
+        """The CRS carried on a geometry-typed column, or None.
+
+        Handles a real GeoSeries (``.crs``) and a plain pandas Series backed by
+        a geopandas GeometryArray (``pd.DataFrame(gdf)`` keeps the CRS on the
+        backing array, not on the Series) -- both authoritative over attrs.
+        """
+        if col not in cols:
+            return None
+        series = frame[col]
+        if _is_geoseries(series):
+            return series.crs
+        if _is_geometry_array(getattr(series, "values", None)):
+            return series.values.crs
+        return None
+
+    def _col_crs(col: Any) -> Any:
+        live = _live_col_crs(col)
+        return live if live is not None else crs_map.get(col)
+
+    def _is_geometry_bearing(col: Any) -> bool:
+        if col not in cols:
+            return False
+        series = frame[col]
+        return _is_geoseries(series) or _is_geometry_array(getattr(series, "values", None))
+
+    if geom_col in cols or geom_col in crs_map:
+        return _col_crs(geom_col)
+    geom_cols = list(dict.fromkeys(
+        list(crs_map.keys())
+        + [c for c in cols if _is_geometry_bearing(c)]
+    ))
+    if len(geom_cols) == 1:
+        return _col_crs(geom_cols[0])
+    return None
 
 
-def _validate_spatial_join_crs(left: Any, right: Any) -> None:
+def _validate_spatial_join_crs(
+    left: Any, right: Any,
+    left_geom: str = "geometry", right_geom: str = "geometry",
+) -> None:
     """Reject mismatched known CRS while allowing inputs with no CRS metadata.
 
-    The frame's ``crs`` attribute is read statically, so a Spark column named
-    ``crs`` is not metadata. Known values are compared as coordinate reference
-    systems through pyproj when it is installed, and literally otherwise.
-    WKT geometry carries no CRS, so none is inferred from it.
+    The frame's ``crs`` is read statically, so a Spark column named ``crs`` is
+    not metadata. A CRS recorded on a typed GeometryArray column or in the
+    ``siege_geometry_crs`` attrs map (not a frame-level ``crs``) counts as
+    known for the join geometry column (#1924). Known values are compared as
+    coordinate reference systems through pyproj when installed, literally
+    otherwise. WKT geometry carries no CRS, so none is inferred from it.
     """
-    left_crs = _frame_crs(left)
-    right_crs = _frame_crs(right)
+    left_crs = _frame_crs(left, left_geom)
+    right_crs = _frame_crs(right, right_geom)
     if left_crs is not None and right_crs is not None and not _same_crs(left_crs, right_crs):
         raise ValueError(
             f"CRS mismatch in spatial_join: left has {left_crs}, "
@@ -1129,7 +1217,17 @@ class DataFrameEngine(ABC):
             layer_points = result
             if points_crs_unknown and _frame_crs(result) is not None:
                 import pandas as pd
-                layer_points = pd.DataFrame(result)
+                # The caller's points had no CRS; the previous join stamped a
+                # default onto `result`. Demote it so it is not compared as
+                # caller metadata. Stripping frame-level .crs is not enough now
+                # that _frame_crs reads a geometry column's recorded CRS
+                # (#1924), so clear the backing array CRS too -- on a deep copy,
+                # never mutating `result`'s coordinates or CRS.
+                layer_points = pd.DataFrame(result).copy()
+                for _col in list(layer_points.columns):
+                    _vals = getattr(layer_points[_col], "values", None)
+                    if _is_geometry_array(_vals) and getattr(_vals, "crs", None) is not None:
+                        _vals.crs = None
             if not isinstance(polygons, gpd.GeoDataFrame):
                 # A layer without frame-level CRS metadata counts as unknown for
                 # the CRS check, as points do. Conversion may still assign it a
@@ -1284,7 +1382,7 @@ class PandasEngine(DataFrameEngine):
             left = left.set_geometry(left_geom)
         if right.geometry.name != right_geom:
             right = right.set_geometry(right_geom)
-        _validate_spatial_join_crs(left, right)
+        _validate_spatial_join_crs(left, right, left_geom, right_geom)
         return gpd.sjoin(left, right, how=how, predicate=predicate)
 
     def buffer(self, df, distance, geometry_col="geometry", *, crs=None):
@@ -2018,7 +2116,7 @@ class DuckDBEngine(DataFrameEngine):
         import geopandas as gpd
         # Check the inputs as given: to_geodataframe stamps the default CRS on
         # frames without CRS metadata, which is not a CRS the caller supplied.
-        _validate_spatial_join_crs(left, right)
+        _validate_spatial_join_crs(left, right, left_geom, right_geom)
         left_gdf = self.to_geodataframe(left, left_geom) if not isinstance(left, gpd.GeoDataFrame) else left
         right_gdf = self.to_geodataframe(right, right_geom) if not isinstance(right, gpd.GeoDataFrame) else right
         return gpd.sjoin(left_gdf, right_gdf, how=how, predicate=predicate)
@@ -2474,7 +2572,7 @@ class SparkEngine(DataFrameEngine):
 
     def spatial_join(self, left, right, how="inner", predicate="intersects",
                      *, left_geom="geometry", right_geom="geometry"):
-        _validate_spatial_join_crs(left, right)
+        _validate_spatial_join_crs(left, right, left_geom, right_geom)
         self._ensure_sedona()
         from siege_utilities.core.sql_safety import (
             validate_sql_identifier_in as validate_identifier_in,
@@ -3241,7 +3339,7 @@ class PostGISEngine(DataFrameEngine):
         import geopandas as gpd
         # Check the inputs as given: to_geodataframe stamps the default CRS on
         # frames without CRS metadata, which is not a CRS the caller supplied.
-        _validate_spatial_join_crs(left, right)
+        _validate_spatial_join_crs(left, right, left_geom, right_geom)
         left_gdf = left if isinstance(left, gpd.GeoDataFrame) else self.to_geodataframe(left, left_geom)
         right_gdf = right if isinstance(right, gpd.GeoDataFrame) else self.to_geodataframe(right, right_geom)
         return gpd.sjoin(left_gdf, right_gdf, how=how, predicate=predicate)

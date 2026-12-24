@@ -264,7 +264,7 @@ def write_df_to_parquet(df: "DataFrame", path: str,
     Raises:
         ValueError: ``mode`` is not a recognized Spark save mode. Raised
             before any write.
-        pyspark.errors.AnalysisException: ``path`` exists and ``mode`` is
+        pyspark.sql.utils.AnalysisException: ``path`` exists and ``mode`` is
             ``'errorifexists'``/``'error'``. Other Spark write errors
             propagate unchanged.
     """
@@ -917,7 +917,7 @@ def export_prepared_df_as_csv_to_path_using_delimiter(df: "DataFrame",
         ``'append'``/``'ignore'``.
     :raises ValueError: ``mode`` is not a recognized Spark save mode. Raised
         before the DataFrame is prepared or written.
-    :raises pyspark.errors.AnalysisException: ``write_path`` exists and
+    :raises pyspark.sql.utils.AnalysisException: ``write_path`` exists and
         ``mode`` is ``'errorifexists'``/``'error'``; the existing output is
         left untouched. Other Spark write errors propagate unchanged.
 
