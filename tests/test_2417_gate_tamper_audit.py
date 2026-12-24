@@ -30,10 +30,13 @@ Manually tamper-verified fail-capable (3): error_path_coverage (ADVISORY,
   untracked dir -> FAIL via snapshot/compare in a tmp git repo).
 
 FINDINGS (flagged, not silently passed):
-1. check_unbounded_io is ADVISORY and has a known FALSE POSITIVE at
+1. check_unbounded_io (ADVISORY) false-positived at
    siege_utilities/testing/runner.py:129 (communicate() in an
-   `except TimeoutExpired:` kill-drain path). Gate is fail-capable; refinement:
-   skip communicate() reached only after process.kill().
+   `except TimeoutExpired:` kill-drain path). FIXED here: the scanner carves out
+   communicate()/wait() inside a (subprocess.)TimeoutExpired handler; `.`
+   --exclude-tests is now clean. (The separate `tests` leg still advisory-flags
+   a pre-existing subprocess.run without timeout in a connector test — left as a
+   real advisory finding, out of this gate-hardening scope.)
 2. check_symbol_test_coverage is a REPORT, not a gate: it exits 0 even with 18
    uncovered/undocumented symbols and is NOT invoked in ci.yml. It certifies
    nothing; either wire it as a gate (exit non-zero over a cap) or label it a
@@ -211,12 +214,61 @@ def test_unbounded_io_passes_clean_file(tmp_path):
     assert list(_ubio.scan_file(ok)) == [], "clean file wrongly flagged"
 
 
-# NOTE (#2417 audit finding): check_unbounded_io is ADVISORY in CI
-# (continue-on-error), so a non-zero exit does not block. The real tree is NOT
-# clean under it -- it reports one KNOWN FALSE POSITIVE at
-# siege_utilities/testing/runner.py:129, where `process.communicate()` is
-# called inside `except subprocess.TimeoutExpired:` to drain pipes after the
-# process has already been killed (a no-timeout communicate is correct there).
-# The gate is still fail-capable (tamper proofs above), so this is documented,
-# not asserted as a clean real tree. See the PR body for the recommended
-# refinement (skip communicate() in a TimeoutExpired handler).
+# #2417 finding #3 FIXED: check_unbounded_io previously false-positived on a
+# `communicate()` inside `except subprocess.TimeoutExpired:` (the correct
+# no-timeout drain after process.kill(); testing/runner.py:129). The scanner
+# now carves that out precisely -- these tests pin both the carve-out and that
+# it does NOT over-apply.
+
+def test_unbounded_io_skips_communicate_in_timeout_except(tmp_path):
+    ok = tmp_path / "mod.py"
+    ok.write_text(
+        "import subprocess\n"
+        "def f():\n"
+        "    p = subprocess.Popen(['x'])\n"
+        "    try:\n"
+        "        return p.communicate(timeout=5)\n"
+        "    except subprocess.TimeoutExpired:\n"
+        "        p.kill()\n"
+        "        return p.communicate()\n",
+        encoding="utf-8",
+    )
+    assert list(_ubio.scan_file(ok)) == [], "kill-drain communicate wrongly flagged"
+
+
+def test_unbounded_io_still_flags_plain_communicate(tmp_path):
+    # Carve-out must NOT over-apply: a bare Popen.communicate() with no timeout
+    # (not in a TimeoutExpired handler) is still a violation.
+    bad = tmp_path / "mod.py"
+    bad.write_text(
+        "import subprocess\n"
+        "def f():\n"
+        "    p = subprocess.Popen(['x'])\n"
+        "    return p.communicate()\n",
+        encoding="utf-8",
+    )
+    assert list(_ubio.scan_file(bad)), "plain no-timeout communicate not flagged (carve-out too broad)"
+
+
+def test_unbounded_io_still_flags_communicate_in_other_except(tmp_path):
+    bad = tmp_path / "mod.py"
+    bad.write_text(
+        "import subprocess\n"
+        "def f():\n"
+        "    p = subprocess.Popen(['x'])\n"
+        "    try:\n"
+        "        pass\n"
+        "    except ValueError:\n"
+        "        return p.communicate()\n",
+        encoding="utf-8",
+    )
+    assert list(_ubio.scan_file(bad)), "communicate in a non-TimeoutExpired handler must still flag"
+
+
+def test_unbounded_io_real_tree_clean_excluding_tests():
+    # After the finding #3 fix, the `.` --exclude-tests leg is clean.
+    proc = subprocess.run(
+        [sys.executable, "-I", str(SCRIPTS / "check_unbounded_io.py"), ".", "--exclude-tests"],
+        cwd=str(ROOT), capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
