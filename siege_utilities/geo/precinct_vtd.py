@@ -31,6 +31,7 @@ __all__ = [
     "OfficialCrosswalkEntry",
     "PrecinctVTDMapping",
     "PrecinctVTDReconciler",
+    "ReconciliationError",
     "ReconciliationMethod",
     "ReconciliationResult",
     "SPATIAL_NAME_SUPPRESSION_PCT",
@@ -41,6 +42,14 @@ __all__ = [
     "reconcile_official",
     "reconcile_spatial",
 ]
+
+
+class ReconciliationError(RuntimeError):
+    """A provider failed during reconciliation and partial results were not
+    opted into (#1708). Raised by :meth:`PrecinctVTDReconciler.reconcile` when
+    ``allow_partial`` is false and any provider recorded an error, so a caller
+    cannot silently consume a partial reconciliation as if it were complete.
+    """
 
 
 class ReconciliationMethod(str, Enum):
@@ -544,8 +553,18 @@ class PrecinctVTDReconciler:
     def reconcile(
         self,
         precinct_ids: list[str],
+        *,
+        allow_partial: bool = False,
     ) -> ReconciliationResult:
         """Reconcile the given precincts against VTDs.
+
+        Partial-result contract (#1708): spatial/name provider failures are
+        collected into ``ReconciliationResult.errors``. By default
+        (``allow_partial=False``) any such error makes this method raise
+        :class:`ReconciliationError` rather than return a partial
+        reconciliation a caller might mistake for complete. Pass
+        ``allow_partial=True`` to opt into the degraded result (errors are then
+        returned on the result for the caller to inspect).
 
         Name matching uses numeric official county FIPS first, then counties
         from spatial overlaps >= MIN_OVERLAP_PCT, then optional provider keys.
@@ -634,6 +653,16 @@ class PrecinctVTDReconciler:
         method_counts: dict[str, int] = {}
         for m in merged:
             method_counts[m.method.value] = method_counts.get(m.method.value, 0) + 1
+
+        # #1708: fail closed on provider errors unless the caller opted into
+        # partial results. This does not widen the broad catches above (they
+        # still collect each error); it refuses to hand back a partial result
+        # as if complete.
+        if errors and not allow_partial:
+            raise ReconciliationError(
+                "Reconciliation had provider errors and allow_partial=False: "
+                + "; ".join(errors)
+            )
 
         return ReconciliationResult(
             mappings=merged,
