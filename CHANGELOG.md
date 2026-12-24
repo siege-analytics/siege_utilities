@@ -20,6 +20,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report branding: headings now resolve to the correct bold face for every
+  built-in ReportLab family (#2020 item 1). The heading font was built as
+  `f"{family}-Bold"`, which is `Times-Roman-Bold` for `Times-Roman` (the real
+  face is `Times-Bold`) and `Symbol-Bold`/`ZapfDingbats-Bold` (no such fonts),
+  so headings silently fell back to the plain weight; a lookup table now maps
+  the standard-14 families to their real bold face (or the plain font where
+  none exists) and keeps the `<family>-Bold` convention for registered custom
+  fonts.
+- Report branding: body text and the table grid now get the same contrast
+  floor/warning as the header row (#2020 item 2). A body `text_color` that
+  fails the WCAG AA text floor on the table body (e.g. `'#FFFFFF'` on the white
+  body) is warned about rather than drawn silently near-invisible, and the grid
+  falls back to black — which always shows on the white body — when a light
+  primary and a light text colour would otherwise leave the rules at ~1.0
+  contrast. Branding is kept matplotlib-independent by design (#2020 item 3):
+  the accepted colour forms depend on whether matplotlib is installed, but the
+  portable core (six-digit `#rrggbb` hex, `0x`/integer, RGB three-float tuples)
+  parses identically either way; the alpha forms and matplotlib-only names are
+  documented as matplotlib-dependent rather than forcing a hard matplotlib
+  dependency.
+- Batch geocoder follow-ups from the #1526 review (#2039). A numeric
+  `street`/`city`/`state` on a directly-constructed `AddressInput`
+  (e.g. `AddressInput(street=123)`) is now coerced to its text form instead of
+  being dropped silently by `one_line`'s string filter; an integral float such
+  as `2134.0` renders as `2134`, and non-numeric non-string values (None, NaN,
+  pandas NA, lists) are still omitted rather than turned into a `str()` of
+  themselves. The TAMU backend now distinguishes its failure modes: an invalid
+  API key (HTTP 401), rate limiting (HTTP 429) and a network timeout each get a
+  distinct reason prefix instead of the same generic "TAMU request failed", so
+  a caller can tell them apart (the underlying message and URL redaction are
+  preserved).
 - `siege_utilities.testing` runner and environment helpers now behave as their
   docstrings describe (#1603). `build_pytest_command(module=...)` expands the
   module glob (anchored to the repo root) and appends real test files instead

@@ -569,6 +569,11 @@ def list_database_configs(config_directory: str = "config") -> list:
     return databases
 
 
+# Security version floors (#1483/#2035). pgjdbc 42.7.15 is the documented patched
+# version for the 2026-11-23 advisory batch (the low GHSA-hcjv-f5jh-r55v has no
+# published fix yet — tracked as #2035 item 4). mysql-connector-j 26.10.0 is listed
+# as the fix for CVE-2026-101768 (affected <=26.7.0) by third-party advisory trackers;
+# see docs/testing/self-review-1483.md for the citation and provenance caveat.
 _DEFAULT_JDBC_PACKAGES = {
     'postgres': 'org.postgresql:postgresql:42.7.15',
     'mysql': 'com.mysql:mysql-connector-j:26.10.0',

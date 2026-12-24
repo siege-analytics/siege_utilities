@@ -30,11 +30,14 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import json
 import logging
 import os
 import re
 import secrets
+import shutil
 import stat
+import tempfile
 import warnings
 import zipfile
 from dataclasses import dataclass, field
@@ -769,13 +772,79 @@ class RDHClient:
 
         return dest
 
-    def _extract_zip(self, zip_path: Path, output_dir: Path) -> Path:
-        """Extract a ZIP archive and return the extraction directory."""
-        extract_dir = output_dir / zip_path.stem
-        extract_dir.mkdir(parents=True, exist_ok=True)
+    # Completion marker written inside a published extraction directory. It
+    # records the source archive's size+mtime so a cache hit can tell a
+    # complete extraction of THIS archive from a stale or interrupted one.
+    _EXTRACT_MARKER = ".rdh_extracted.json"
 
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            _safe_extractall(zf, extract_dir)
+    @staticmethod
+    def _archive_fingerprint(zip_path: Path) -> Dict[str, int]:
+        info = zip_path.stat()
+        return {"size": info.st_size, "mtime_ns": info.st_mtime_ns}
+
+    def _extract_zip(self, zip_path: Path, output_dir: Path) -> Path:
+        """Extract a ZIP archive atomically and return the extraction directory.
+
+        Extraction is not done in place (#1925): an interrupted ``extractall``
+        used to leave a partial directory that the next call treated as
+        complete, and every call -- including cache hits -- rewrote every
+        member in place, which a concurrent reader could observe mid-write.
+
+        Instead: if a completion marker records a complete extraction of this
+        exact archive, return it without touching the directory. Otherwise
+        extract into a fresh sibling temp directory, write the marker, and
+        publish it with ``os.replace`` (moving any previous directory aside
+        first), so the final directory only ever holds a complete extraction.
+        """
+        extract_dir = output_dir / zip_path.stem
+        fingerprint = self._archive_fingerprint(zip_path)
+
+        # Cache hit: a complete extraction of this archive already exists.
+        marker = extract_dir / self._EXTRACT_MARKER
+        if marker.is_file():
+            try:
+                recorded = json.loads(marker.read_text())
+            except (ValueError, OSError):
+                recorded = None
+            if recorded == fingerprint:
+                return extract_dir
+
+        # A fresh sibling temp directory in output_dir (same filesystem, so the
+        # os.replace below is atomic). tempfile.mkdtemp creates it uniquely with
+        # 0700 perms; the ``.part`` suffix marks it as a transient staging dir.
+        tmp_dir = Path(tempfile.mkdtemp(
+            dir=output_dir, prefix=f"{zip_path.stem}.", suffix=".part"
+        ))
+        old_dir = output_dir / f"{zip_path.stem}.{secrets.token_hex(8)}.old"
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                _safe_extractall(zf, tmp_dir)
+            # Write the completion marker INSIDE the temp dir, so it is published
+            # atomically with the extracted members (via the os.replace below) --
+            # never torn at the final path. The literal name must equal
+            # self._EXTRACT_MARKER (the atomic-write guard only recognises a
+            # tempfile.mkdtemp dir joined with a string literal as a safe write).
+            (tmp_dir / ".rdh_extracted.json").write_text(json.dumps(fingerprint))
+            # Publish. Move any existing (stale) directory aside first with an
+            # atomic rename, so the final path always points at a complete
+            # extraction, then swap the new one in. If the swap fails, restore
+            # the previous directory rather than leaving the final path empty.
+            if extract_dir.exists():
+                os.replace(extract_dir, old_dir)
+            try:
+                os.replace(tmp_dir, extract_dir)
+            except BaseException:
+                if old_dir.exists() and not extract_dir.exists():
+                    os.replace(old_dir, extract_dir)
+                raise
+            _sync_directory(output_dir)
+            shutil.rmtree(old_dir, ignore_errors=True)
+        except BaseException:
+            # An interrupted extraction leaves the final directory untouched
+            # (absent, or the previous complete extraction); clean the temps.
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            shutil.rmtree(old_dir, ignore_errors=True)
+            raise
 
         log_info(redact_url_secrets(f"RDH: Extracted to {extract_dir}"))
         return extract_dir

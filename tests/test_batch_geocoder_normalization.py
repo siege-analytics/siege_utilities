@@ -86,10 +86,23 @@ def test_unsupported_element_after_string_raises_type_error():
         normalize_addresses(["1 Main St", 42])
 
 
-@pytest.mark.parametrize("value", [2134.0, float("nan"), None, pd.NA, ["MA"]])
-def test_one_line_ignores_non_string_components(value):
+@pytest.mark.parametrize("value", [float("nan"), None, pd.NA, ["MA"]])
+def test_one_line_ignores_non_numeric_non_string_components(value):
+    # Non-numeric junk (NaN, None, pandas NA, a list) is left untouched and
+    # omitted by one_line rather than turned into a str() of itself.
     address = AddressInput(street="1 Main St", city=value, state="", zipcode="02134")
     assert address.one_line == "1 Main St, 02134"
+
+
+@pytest.mark.parametrize("value,text", [
+    (2134, "2134"), (2134.0, "2134"), (np.int64(7), "7"), (np.float32(7.0), "7"),
+])
+def test_direct_numeric_components_are_coerced_not_dropped(value, text):
+    # A numeric street/city/state constructed directly (not via a dict) used to
+    # be dropped silently by one_line (#2039); it is now coerced to text.
+    address = AddressInput(street=value, city="Boston", state="MA", zipcode="02134")
+    assert address.street == text
+    assert address.one_line == f"{text}, Boston, MA, 02134"
 
 
 @pytest.fixture(params=["nominatim", "tamu"])

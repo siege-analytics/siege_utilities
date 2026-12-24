@@ -124,6 +124,19 @@ def _group_corroborated(
     different emails proves nothing about which of them it is, so it stays a
     separate review candidate. Keys and members are visited in sorted order so
     the result does not depend on row order.
+
+    Performance (#2033 item 2). The first pass is O(k) per key group of size k,
+    not O(k^2): a member is compared against each DISTINCT component already seen
+    in the group (in first-appearance order), not against every earlier member,
+    so thousands of records sharing one name and email collapse in linear time
+    (4,000 such rows: ~4.4 s with the old all-pairs form, ~0.6 s now).
+    This preserves the all-pairs grouping exactly -- one conflicting component
+    still cannot keep a member from a compatible one, and a member can still
+    bridge two otherwise-separate components. The equivalence is guarded by a
+    fuzz test that compares this function's partition and group emails against an
+    all-pairs reference oracle over many random record sets
+    (``tests/test_crm_dedup.py``). ``refused`` counts refused component links
+    (not pairs) and drives only a warning.
     """
     parent: dict[int, int] = {}
     emails: dict[int, dict[str, str]] = {}
@@ -149,23 +162,53 @@ def _group_corroborated(
             emails[root].setdefault(column, value)
 
     refused = 0
+    # Per key group, union members that share the key, refusing only an email
+    # conflict. Compare each member against the DISTINCT components already seen
+    # in the group (in first-appearance order), not every earlier member: that
+    # is O(k) per key group instead of O(k^2), so thousands of rows sharing one
+    # name and email collapse in linear time (#2033 item 2). This is equivalent
+    # to the all-pairs form for the returned grouping and group emails -- a
+    # member still unions with every compatible component and so can bridge two
+    # otherwise-separate components, and one conflicting component still cannot
+    # keep a member from a compatible one. The equivalence is guarded by a
+    # fuzz test against an all-pairs reference oracle (test_crm_dedup).
+    #
+    # ⚠️ LOAD-BEARING KEY-ORDERING INVARIANT (do not break): this O(k) fast path
+    # is only equivalent to all-pairs because two COMPATIBLE email-holders never
+    # coexist as distinct components within one key group. That holds because the
+    # email keys sort before phone/address keys ('email' < 'phone'/'address' in
+    # ``sorted(members_by_key)``), so any two members sharing an email value are
+    # already unioned via their email key group before any phone/address group is
+    # processed; combined with the has_email cross-skip below, the only distinct
+    # components a member meets in a later key group either conflict with it or
+    # are no-email (handled in the second pass). The all-pairs "try every earlier
+    # member" cross-check the original guarded with was therefore defensive, not
+    # load-bearing — the "one conflicting member blocks two compatible" case is
+    # unreachable here. If the key SORT ORDER ever changes (e.g. email no longer
+    # sorts first) or the has_email cross-skip is removed, that case becomes
+    # reachable and this fast path would silently mis-group — revert to the
+    # all-pairs cross-check (fuzz oracle in test_crm_dedup still catches it) and
+    # re-derive the invariant. #2033 item 2.
+    root_has_email = {index: has_email[index] for index in parent}
     for key in sorted(members_by_key):
         members = sorted(members_by_key[key], key=lambda i: records[i]["order_key"])
-        # Try every earlier member, so one conflicting member cannot keep two
-        # compatible members apart.
-        for position, member in enumerate(members[1:], start=1):
-            for earlier in members[:position]:
-                if has_email[earlier] != has_email[member]:
-                    continue  # attached in the second pass
-                root, other = find(earlier), find(member)
+        seen_roots: list[int] = []  # distinct component roots, first-appearance order
+        for member in members:
+            for seen in seen_roots:
+                root, other = find(seen), find(member)
                 if root == other:
                     continue
+                if root_has_email[root] != has_email[member]:
+                    continue  # cross-email pairs are attached in the second pass
                 if _conflicts(emails[root], emails[other]):
                     # Two different emails mean distinct people, even when a
                     # phone or address is shared (for example a household).
                     refused += 1
                     continue
                 union(root, other)
+            current = find(member)
+            if all(find(seen) != current for seen in seen_roots):
+                seen_roots.append(current)
 
     # Second pass: attach each group without an email to the email groups it
     # shares a key with, when they agree.

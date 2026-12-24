@@ -5,6 +5,12 @@ ticket_refs:
 
 # Hostile review: #1416 / PR #1776 uncorroborated-namesake fix
 
+> **Correction (2026-12-24, #2033 item 5).** The `[4.1.0]` CHANGELOG section
+> referenced below was correct at review time; on develop the #1416 entry now
+> ships under **`## [7.0.0]` (2026-12-15)**. The tag-evidence reasoning about
+> the held 4.1.0 publication is preserved as the historical record; only the
+> current release heading has advanced.
+
 Reviewer: a separate read-only review agent (same model family as the implementer; read-only, no edits). The cross-family exact-head re-review by the independent PR reviewer is still required and is requested after push.
 Scope: the uncommitted diff on top of `df2faba0` (`_dedup.py`, `tests/test_crm_dedup.py`, `tests/test_1416_crm_notebook_truth.py`, `notebooks/analytics/04_crm_pipeline.ipynb`, `CHANGELOG.md`).
 
