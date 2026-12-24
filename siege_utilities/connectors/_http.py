@@ -160,4 +160,12 @@ def request_raw(
                 break
         if attempt < attempts:
             time.sleep(backoff_wait(connector._retry_backoff, attempt, max_retry_wait))
-    raise ConnectorError(f"CRM bulk transfer failed after {attempt} attempts: {last_failure}")
+    # ``attempt`` counts passes through this retry loop, NOT individual HTTP
+    # sends: a single pass can send twice (a 401 triggers one in-pass refresh
+    # replay), so the pass count can be lower than the number of requests made
+    # (#2003 S4-1). Word it as "transfer pass(es)" so it is not read as a send
+    # count.
+    raise ConnectorError(
+        f"CRM bulk transfer failed after {attempt} transfer "
+        f"pass{'' if attempt == 1 else 'es'}: {last_failure}"
+    )

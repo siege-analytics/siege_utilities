@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Salesforce Bulk API upload failures now name the open job so the "check or
+  close the open job" migration advice is actionable (#2003 S3-1). Both the
+  transport/5xx `ConnectorError` and the 4xx-status `ConnectorError` from
+  `_bulk_upload_data` now include the job id and log it at WARNING (it was only
+  at INFO on job creation). The bulk-transfer error message now reads "after N
+  transfer pass(es)" instead of "after N attempts" — the count is retry passes
+  through the loop, not HTTP sends (one pass can send twice via a 401 refresh
+  replay) (#2003 S4-1).
 - `atomic_write_with_staging` now rejects an over-long destination name early,
   before writing anything, with a `ValueError` naming the 255-character
   filesystem component limit (NAME_MAX), instead of running the Spark write and

@@ -93,7 +93,7 @@ def test_salesforce_bulk_upload_is_not_resent_after_an_uncertain_failure(monkeyp
     c = connector("salesforce")
     c._session.put = Mock(side_effect=[failure, response(201, {})])
 
-    with pytest.raises(ConnectorError, match="after 1 attempts"):
+    with pytest.raises(ConnectorError, match="after 1 transfer pass"):
         c._bulk_upload_data("750000000000001", "key\na\n")
 
     assert c._session.put.call_count == 1
@@ -108,7 +108,7 @@ def test_salesforce_bulk_job_stops_before_closing_when_the_upload_fails(monkeypa
     c._session.request = Mock(side_effect=[response(200, {"id": "750000000000001"})])
     c._session.put = Mock(side_effect=[requests.exceptions.ConnectionError("reset"), response(201, {})])
 
-    with pytest.raises(ConnectorError, match="after 1 attempts"):
+    with pytest.raises(ConnectorError, match="after 1 transfer pass"):
         c._bulk_upsert("Contact", pd.DataFrame([{"Ext__c": "a"}]), "Ext__c")
 
     assert c._session.put.call_count == 1
@@ -134,7 +134,7 @@ def test_raw_put_resends_a_5xx_unless_uncertain_retries_are_off(monkeypatch) -> 
     certain_send = Mock(side_effect=[response(503, {}), response(200, {})])
 
     assert request_raw(raw_connector(), "PUT", default_send, None).status_code == 200
-    with pytest.raises(ConnectorError, match="after 1 attempts: HTTP 503"):
+    with pytest.raises(ConnectorError, match="after 1 transfer pass: HTTP 503"):
         request_raw(raw_connector(), "PUT", certain_send, None, retry_uncertain=False)
 
     assert (default_send.call_count, certain_send.call_count) == (3, 1)
@@ -191,3 +191,24 @@ def test_salesforce_is_connected_stays_true_after_a_rejected_request(status: int
         c.request("GET", "/services/data/v59.0/sobjects")
 
     assert c.is_connected() is True
+
+
+def test_salesforce_bulk_upload_error_names_the_open_job(monkeypatch) -> None:
+    # #2003 S3-1: a failed upload must NAME the open job so the caller can
+    # follow the CHANGELOG advice to check or close it. The generic transfer
+    # error carried no job id. (_redact_field scrubs only configured credential
+    # values, so the job id passes through unchanged.)
+    record_test_thread_sleeps(monkeypatch)
+    c = connector("salesforce")
+    c._session.put = Mock(side_effect=[response(503, {})])
+    with pytest.raises(ConnectorError, match="750000000000777"):
+        c._bulk_upload_data("750000000000777", "key\na\n")
+
+
+def test_salesforce_bulk_upload_4xx_error_names_the_open_job(monkeypatch) -> None:
+    # #2003 S3-1: the same gap existed for a 4xx upload failure.
+    record_test_thread_sleeps(monkeypatch)
+    c = connector("salesforce")
+    c._session.put = Mock(side_effect=[response(400, {})])
+    with pytest.raises(ConnectorError, match="750000000000777"):
+        c._bulk_upload_data("750000000000777", "key\na\n")
