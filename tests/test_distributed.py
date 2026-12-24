@@ -692,15 +692,12 @@ class TestAbstractHDFSOperationsInit:
             AbstractHDFSOperations(config)
             assert os.path.isdir(cache_dir)
 
-    def test_sets_up_cache_paths(self):
-        """__init__ sets up cache file paths."""
-        from siege_utilities.distributed.hdfs_config import HDFSConfig
-        from siege_utilities.distributed.hdfs_operations import AbstractHDFSOperations
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config = HDFSConfig(cache_directory=tmpdir)
-            ops = AbstractHDFSOperations(config)
-            assert ops.data_sync_cache == pathlib.Path(tmpdir) / 'data_sync_info.json'
-            assert ops.dependencies_cache == pathlib.Path(tmpdir) / 'dependencies_info.json'
+    # #2392: removed test_sets_up_cache_paths -- it asserted the dead
+    # data_sync_cache / dependencies_cache scaffolding attributes that __init__
+    # no longer sets (the dependency-staging path was never implemented).
+    # hash_func / quick_signature_func are KEPT (public content-addressing API
+    # demonstrated by notebooks/distributed/01_hdfs_operations), so their tests
+    # below are retained.
 
     def test_uses_default_hash_function(self):
         """Uses default hash function when none provided."""

@@ -68,12 +68,16 @@ class AbstractHDFSOperations:
         """Initialize with HDFSConfig"""
         self.config = config
         _ensure_directory_exists(self.config.cache_directory)
-        self.data_sync_cache = self.config.get_cache_path('data_sync_info.json'
-            )
-        self.dependencies_cache = self.config.get_cache_path(
-            'dependencies_info.json')
-        self.python_deps_zip = self.config.get_cache_path(
-            'python_dependencies.zip')
+        # #2392: the data_sync_cache / dependencies_cache / python_deps_zip
+        # attributes were dead scaffolding for a dependency-staging path that
+        # was never implemented (setup_distributed_environment logs
+        # dependency_paths as unsupported and always returns None for the
+        # dependency URL); nothing read them, so they are removed.
+        # hash_func / quick_signature_func are KEPT: they are a public
+        # content-addressing API that notebooks/distributed/01_hdfs_operations
+        # demonstrates (ops.hash_func / ops.quick_signature_func), usable
+        # without a cluster. They default to the module helpers unless the
+        # config overrides them.
         self.hash_func = config.hash_func or _default_hash_function
         self.quick_signature_func = (config.quick_signature_func or
             _default_quick_signature)
