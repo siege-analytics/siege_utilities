@@ -9,6 +9,7 @@ Tests for Person/Actor Architecture additions:
 """
 
 import pytest
+import pydantic
 import tempfile
 import warnings
 import yaml
@@ -147,14 +148,14 @@ class TestUserClientAssignment:
         assert not u.has_client("NOPE")
 
     def test_user_validator_rejects_duplicate_clients(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="assigned_clients"):
             User(
                 person_id="x", name="X", email="x@x.com", username="x",
                 assigned_clients=["HILL", "HILL"],
             )
 
     def test_user_validator_primary_must_be_in_list(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="primary_client"):
             User(
                 person_id="x", name="X", email="x@x.com", username="x",
                 assigned_clients=["HILL"], primary_client="OTHER",
@@ -209,7 +210,7 @@ class TestUserClientAssignment:
         assert "fake" not in c.assigned_users
 
     def test_client_validator_rejects_duplicate_users(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="assigned_users"):
             Client(
                 person_id="h", name="H", email="h@h.com", client_code="HILL",
                 industry="Tech", project_count=0, client_status="active",
@@ -217,7 +218,7 @@ class TestUserClientAssignment:
             )
 
     def test_client_validator_primary_must_be_in_list(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="primary_user"):
             Client(
                 person_id="h", name="H", email="h@h.com", client_code="HILL",
                 industry="Tech", project_count=0, client_status="active",
@@ -266,7 +267,7 @@ class TestTypedClientConfig:
         assert c.report_preferences is None
 
     def test_branding_rejects_bad_color(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="primary_color"):
             make_branding(primary_color="notahex")
 
     def test_branding_color_scheme(self):
@@ -543,7 +544,7 @@ class TestPersonValidators:
         assert u.phone == "(555) 123-4567"
 
     def test_phone_too_few_digits(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="phone"):
             make_user(phone="12345")
 
     def test_phone_none(self):
@@ -555,7 +556,7 @@ class TestPersonValidators:
         assert u.website == "https://example.com"
 
     def test_invalid_website(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="website"):
             make_user(website="not-a-url")
 
     def test_valid_linkedin(self):
@@ -563,19 +564,19 @@ class TestPersonValidators:
         assert u.linkedin is not None
 
     def test_invalid_linkedin(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="linkedin"):
             make_user(linkedin="https://example.com/dheeraj")
 
     def test_duplicate_organizations_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="organizations"):
             make_user(organizations=["org1", "org1"])
 
     def test_duplicate_collaborations_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="collaborations"):
             make_user(collaborations=["c1", "c1"])
 
     def test_invalid_email_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="email"):
             make_user(email="not-an-email")
 
 
@@ -850,15 +851,15 @@ class TestClientMethods:
         assert not c.is_active_client()
 
     def test_client_code_too_short(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="client_code"):
             make_client(client_code="H")
 
     def test_client_code_not_uppercase(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="client_code"):
             make_client(client_code="hill")
 
     def test_client_code_reserved(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="client_code"):
             make_client(client_code="DEFAULT")
 
 

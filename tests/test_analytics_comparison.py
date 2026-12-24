@@ -164,3 +164,52 @@ class TestFeatureMatrix:
     def test_no_features_raises(self):
         with pytest.raises(ValueError, match="At least one feature"):
             ComparativeAnalyzer.build_feature_matrix({"A": {}})
+
+
+class TestWeightPreScaling:
+    """Regression for #1962.
+
+    ``ComparativeAnalyzer.__init__`` divides weights by the largest weight
+    before normalizing so that very large finite weights still normalize
+    correctly. Without the pre-scaling the weight sum overflows to ``inf``
+    and every normalized weight silently collapses to ``0.0`` (no error),
+    yielding zero weighted totals. These tests pin that behaviour: they pass
+    on the current code and fail if the pre-scaling is removed.
+    """
+
+    DIMS = ["d1", "d2"]
+    ENTITY_SCORES = {
+        "A": {
+            "d1": DimensionScore(score=5, evidence="e"),
+            "d2": DimensionScore(score=1, evidence="e"),
+        },
+        "B": {
+            "d1": DimensionScore(score=2, evidence="e"),
+            "d2": DimensionScore(score=4, evidence="e"),
+        },
+    }
+
+    def _totals(self, weights):
+        analyzer = ComparativeAnalyzer(dimensions=self.DIMS, weights=weights)
+        return (
+            dict(analyzer._weights),
+            analyzer.compare(self.ENTITY_SCORES).weighted_totals,
+        )
+
+    def test_equal_huge_weights_match_unit_weights(self):
+        huge_w, huge_t = self._totals({"d1": 1e308, "d2": 1e308})
+        unit_w, unit_t = self._totals({"d1": 1.0, "d2": 1.0})
+        assert huge_w == pytest.approx(unit_w)
+        assert huge_t == pytest.approx(unit_t)
+        # Guard against the overflow collapse: totals are non-zero (3.0/3.0).
+        assert huge_t["A"] == pytest.approx(3.0)
+        assert huge_t["B"] == pytest.approx(3.0)
+
+    def test_skewed_huge_weights_match_small_ratio(self):
+        huge_w, huge_t = self._totals({"d1": 1.5e308, "d2": 0.5e308})
+        small_w, small_t = self._totals({"d1": 3.0, "d2": 1.0})
+        assert huge_w == pytest.approx(small_w)
+        assert huge_t == pytest.approx(small_t)
+        # (3,1) normalized -> 0.75/0.25; A=4.0, B=2.5.
+        assert huge_t["A"] == pytest.approx(4.0)
+        assert huge_t["B"] == pytest.approx(2.5)

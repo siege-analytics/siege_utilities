@@ -6,10 +6,10 @@
    reconfigure the host application's root logger (its ``basicConfig`` call
    moved under ``if __name__ == "__main__"``).
 
-Scope note (#1618): pypdf2, osmnx and pysal are intentionally retained even
+Scope note (#1618): pypdf, osmnx and pysal are intentionally retained even
 though no module under ``siege_utilities/`` imports them. Each is load-bearing
 for the TEST matrix, not the library:
-  - pypdf2 is used by reporting tests (PDF readback) and is kept in [reporting]
+  - pypdf is used by reporting tests (PDF readback) and is kept in [reporting]
     alongside reportlab so those tests skip together where reporting is absent;
   - osmnx and pysal each transitively provision matplotlib into the [geo] test
     environment where reporting tests are collected.

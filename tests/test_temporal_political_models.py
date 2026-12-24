@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 import pytest
+import pydantic
 
 from siege_utilities.geo.schemas.temporal_political import (
     CongressionalTermSchema,
@@ -52,7 +53,7 @@ class TestCongressionalTermSchema:
         assert schema.senate_classes_up == []
 
     def test_congress_number_bounds(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="congress_number"):
             CongressionalTermSchema(
                 congress_number=0,
                 start_date=date(2025, 1, 3),
@@ -61,7 +62,7 @@ class TestCongressionalTermSchema:
             )
 
     def test_congress_number_upper_bound(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="congress_number"):
             CongressionalTermSchema(
                 congress_number=201,
                 start_date=date(2025, 1, 3),
@@ -104,7 +105,7 @@ class TestSeatSchema:
         assert schema.district_label == ""
 
     def test_senate_class_bounds(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="senate_class"):
             SeatSchema(
                 office="US_SENATE",
                 state_fips="06",
@@ -273,7 +274,7 @@ class TestReturnSnapshotSchema:
         assert schema.source == "state_sos"
 
     def test_pct_reporting_bounds(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="pct_reporting"):
             ReturnSnapshotSchema(
                 race_id=1,
                 timestamp=datetime(2024, 11, 5, 22, 0),

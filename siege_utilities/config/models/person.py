@@ -701,16 +701,30 @@ _URL_PASSWORD = re.compile(r'([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:?#@]*:)[^\s/?#]*(@
 
 
 def _sensitive_name(name: Any) -> bool:
-    """Classify metadata keys without changing their output representation."""
+    """Classify metadata keys without changing their output representation.
+
+    #2011 item 2: a key's *subclass* is not trusted at face value. A ``bytes``
+    subclass could override ``decode`` to return a benign string and hide a
+    secret-naming key, so bytes are decoded through the base ``bytes.decode`` /
+    ``bytearray.decode`` method, not the instance's (possibly overridden) one.
+    Only EXACT numeric / ``None`` types are treated as unable to name a
+    credential; an ``int`` subclass (or any other unexpected key type) fails
+    closed and is classified sensitive.
+    """
     if isinstance(name, (bytes, bytearray)):
+        decoder = bytes.decode if isinstance(name, bytes) else bytearray.decode
         try:
-            name = name.decode('utf-8')
+            text = decoder(name, 'utf-8')
         except UnicodeDecodeError:
             return True
+        return SECRET_FIELD_NAME.search(text) is not None
     if isinstance(name, str):
         return SECRET_FIELD_NAME.search(name) is not None
-    # Numeric/null keys cannot name credentials; unknown key types fail closed.
-    return not isinstance(name, (int, float, bool, type(None)))
+    # Only exact numeric/null keys cannot name credentials. A subclass of int
+    # (e.g. an IntEnum) or any other unexpected key type fails closed.
+    if type(name) in (int, float, bool, type(None)):
+        return False
+    return True
 
 
 def _strip_sensitive_fields(data: Any) -> Any:
@@ -761,8 +775,34 @@ def _strip_sensitive_fields(data: Any) -> Any:
             result.update(_strip_sensitive_fields(data.model_extra))
         return result
     if is_dataclass(data) and not isinstance(data, type):
-        return _strip_sensitive_fields({field.name: getattr(data, field.name)
-                                        for field in fields(data)})
+        # A Pydantic dataclass carries each field's marker and alias in
+        # __pydantic_fields__ (FieldInfo), but dataclasses.fields() exposes only
+        # the Python attribute name. Flattening to a plain {attr: value} dict and
+        # classifying by attr name alone dropped the sensitive marker and the
+        # alias, so a credential-aliased field with an innocuous attr name (and a
+        # field explicitly marked sensitive on an innocuous name) leaked verbatim
+        # (#2011 item 1). Classify each field with the same marker/name-floor/
+        # alias rules as the BaseModel branch; plain dataclasses have no alias or
+        # marker, so they fall back to the key-name floor (unchanged behaviour).
+        pyd_fields = getattr(type(data), '__pydantic_fields__', {})
+        result = {}
+        for field in fields(data):
+            value = getattr(data, field.name)
+            info = pyd_fields.get(field.name)
+            if info is not None:
+                extra = info.json_schema_extra
+                policy = extra.get('sensitive') if isinstance(extra, dict) else None
+                sensitive = policy is True or (
+                    policy is not False
+                    and field_has_sensitive_name(field.name, info)
+                )
+            else:
+                sensitive = _sensitive_name(field.name)
+            result[field.name] = (
+                _redact_sensitive_value(value) if sensitive
+                else _strip_sensitive_fields(value)
+            )
+        return result
     if isinstance(data, (dict, MappingProxyType)):
         # MappingProxyType (a read-only dict view) is not a dict subclass, so it
         # was not traversed and leaked its values verbatim (#2011 item 3).

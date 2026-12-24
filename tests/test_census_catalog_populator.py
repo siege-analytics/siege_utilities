@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from siege_utilities.geo.census.catalog_populator import (
     CensusCatalogPopulator,
@@ -103,7 +104,7 @@ def _mock_response(json_data, status_code=200):
     resp.json.return_value = json_data
     resp.raise_for_status.return_value = None
     if status_code >= 400:
-        resp.raise_for_status.side_effect = Exception(f"HTTP {status_code}")
+        resp.raise_for_status.side_effect = requests.HTTPError(f"HTTP {status_code}")
     return resp
 
 
@@ -213,7 +214,7 @@ class TestPopulatorIntegration:
         mock_get.return_value = _mock_response({}, status_code=404)
 
         pop = CensusCatalogPopulator(base_url=BASE_URL)
-        with pytest.raises(Exception):
+        with pytest.raises(requests.HTTPError):
             pop.populate("acs5", 2022)
 
     @patch("siege_utilities.geo.census.catalog_populator.requests.get")

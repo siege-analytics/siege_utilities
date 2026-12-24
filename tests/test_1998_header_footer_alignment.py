@@ -12,7 +12,7 @@ These tests render a real PDF and read back where each string was drawn.
 import pytest
 
 pytest.importorskip("reportlab")
-PyPDF2 = pytest.importorskip("PyPDF2")
+pypdf = pytest.importorskip("pypdf")
 yaml = pytest.importorskip("yaml")
 
 from reportlab.lib.pagesizes import letter
@@ -60,7 +60,7 @@ def _drawn_strings(pdf_path):
             y = cm[1] * tm[4] + cm[3] * tm[5] + cm[5]
             runs.setdefault(text, (x, y))
 
-    reader = PyPDF2.PdfReader(str(pdf_path))
+    reader = pypdf.PdfReader(str(pdf_path))
     reader.pages[0].extract_text(visitor_text=visitor)
     return runs
 
@@ -126,7 +126,7 @@ def test_overlong_right_text_wraps_inside_the_right_half(tmp_path):
         if text.startswith("segment"):
             lines.append((cm[0] * tm[4] + cm[2] * tm[5] + cm[4], text))
 
-    reader = PyPDF2.PdfReader(str(out))
+    reader = pypdf.PdfReader(str(out))
     reader.pages[0].extract_text(visitor_text=visitor)
 
     assert len(lines) > 1  # it wrapped
@@ -159,7 +159,7 @@ def _render_recording(tmp_path, monkeypatch, header=None, footer=None):
 
 
 def _page_text(pdf_path):
-    return PyPDF2.PdfReader(str(pdf_path)).pages[0].extract_text()
+    return pypdf.PdfReader(str(pdf_path)).pages[0].extract_text()
 
 
 def _block(drawn, prefix):

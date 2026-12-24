@@ -427,3 +427,35 @@ def test_extract_error_non_dict_body():
     with pytest.raises(ConnectorError) as exc_info:
         c.request("GET", "/api/data/v9.2/accounts")
     assert "400" in str(exc_info.value)
+
+
+# ---------------------------------------------------------------------------
+# request() optional-import guard at the call site (#1886)
+# ---------------------------------------------------------------------------
+
+
+def test_request_raises_importerror_when_requests_missing_via_new(monkeypatch):
+    """An instance built without __init__ (via __new__) must raise the
+    documented ImportError -- not NameError -- from request() when `requests`
+    is absent (#1886 negative control A)."""
+    monkeypatch.setattr(
+        "siege_utilities.connectors.dynamics.REQUESTS_AVAILABLE", False
+    )
+    c = DynamicsConnector.__new__(DynamicsConnector)
+    with pytest.raises(ImportError, match=r"requires `requests`"):
+        c.request("GET", "/accounts")
+
+
+def test_request_raises_importerror_when_requests_missing_via_subclass(monkeypatch):
+    """A subclass whose __init__ skips super().__init__ hits the same guard
+    (#1886 negative control B)."""
+    monkeypatch.setattr(
+        "siege_utilities.connectors.dynamics.REQUESTS_AVAILABLE", False
+    )
+
+    class _NoSuperInit(DynamicsConnector):
+        def __init__(self):  # deliberately skips super().__init__
+            pass
+
+    with pytest.raises(ImportError, match=r"requires `requests`"):
+        _NoSuperInit().request("GET", "/accounts")

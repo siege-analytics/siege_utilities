@@ -20,7 +20,7 @@ import pytest
 
 pytest.importorskip("reportlab")
 import requests
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Image as RLImage
 from reportlab.platypus import Flowable, ImageAndFlowables, KeepInFrame, ListFlowable, ListItem, Paragraph

@@ -10,7 +10,7 @@ Goal source: the #1562 Problem / Done when / Falsifier sections; ruling to compl
 Plan reference: https://github.com/siege-analytics/siege_utilities/issues/1562#issuecomment-6761355127
 Investigate-artifact: https://github.com/siege-analytics/siege_utilities/issues/1562#issuecomment-6761355127
 Pre-mortem-artifact: https://github.com/siege-analytics/siege_utilities/issues/1562#issuecomment-6761355127
-Hostile-review-artifact: independent review of the develop-integration tree `44601fa8` (pass, no S1/S2; five S3 findings addressed in the fix round below): https://github.com/siege-analytics/siege_utilities/pull/1761#issuecomment-6934039643. A review of the fix-round tree is pending.
+Hostile-review-artifact: independent review of the develop-integration tree `44601fa8` (pass, no S1/S2; five S3 findings addressed in the fix round below): https://github.com/siege-analytics/siege_utilities/pull/1761#issuecomment-6934039643. A review of the fix-round tree followed; its findings are recorded in the fix-round sections below.
 Project-contribution: district demographic totals conserve the input population, and losses are reported instead of silent.
 
 ## Investigation

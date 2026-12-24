@@ -25,9 +25,13 @@ def _sparql_response(bindings):
     return resp
 
 
-def _binding(name, *, osm_rel=None, coord=None, country=None):
+def _binding(name, *, osm_rel=None, coord=None, country=None, qid=None, region=None):
+    # Two bindings for the SAME entity share a QID (that is how Wikidata
+    # multi-value properties surface); two DISTINCT entities have distinct
+    # QIDs. Default derives the QID from the name; pass qid= to model either.
+    item_id = qid if qid is not None else f"Q{abs(hash(name)) % 100000}"
     b: dict = {
-        "item": {"value": f"http://www.wikidata.org/entity/Q{abs(hash(name)) % 100000}"},
+        "item": {"value": f"http://www.wikidata.org/entity/{item_id}"},
         "itemLabel": {"value": name},
     }
     if osm_rel:
@@ -36,6 +40,8 @@ def _binding(name, *, osm_rel=None, coord=None, country=None):
         b["coord"] = {"value": f"Point({coord[0]} {coord[1]})"}
     if country:
         b["countryLabel"] = {"value": country}
+    if region:
+        b["regionLabel"] = {"value": region}
     return b
 
 
@@ -88,9 +94,10 @@ def test_lookup_no_match_raises_not_found(wd_gaz):
 def test_lookup_multiple_matches_raises_ambiguous(wd_gaz):
     from siege_utilities.geo.gazetteers.base import GazetteerAmbiguousError
 
+    # Two DISTINCT entities named Springfield (distinct QIDs) -> ambiguous.
     bindings = [
-        _binding("Springfield", country="United States"),
-        _binding("Springfield", country="United Kingdom"),
+        _binding("Springfield", qid="Q111", country="United States"),
+        _binding("Springfield", qid="Q222", country="United Kingdom"),
     ]
     with patch.object(wd_gaz._session, "get", return_value=_sparql_response(bindings)):
         with pytest.raises(GazetteerAmbiguousError) as ei:
@@ -399,3 +406,87 @@ class TestWikidataGazetteerSessionLifecycle:
             with WikidataGazetteer() as gaz:
                 raise RuntimeError("boom")
         assert gaz._closed is True
+
+
+# ---------------------------------------------------------------------------
+# #1521 — admin_hint must match the P131 region, and a single entity with
+# multiple bindings must NOT be reported as ambiguous.
+# ---------------------------------------------------------------------------
+
+def test_admin_hint_matches_p131_region(wd_gaz):
+    """admin_hint='Texas' selects the Austin item whose P131 region is Texas.
+
+    On v4.0.0 the SPARQL never selected a region, so admin_hint filtered on
+    name/country only and this raised GazetteerNotFoundError.
+    """
+    from siege_utilities.geo.gazetteers.base import GazetteerResult
+
+    bindings = [
+        _binding("Austin", qid="Q16559", country="United States",
+                 region="Texas", coord=(-97.74, 30.27)),
+        _binding("Austin", qid="Q000001", country="United States",
+                 region="Minnesota", coord=(-92.97, 43.67)),
+    ]
+    with patch.object(wd_gaz._session, "get", return_value=_sparql_response(bindings)):
+        result = wd_gaz.lookup("Austin", admin_hint="Texas")
+    assert isinstance(result, GazetteerResult)
+    # The Minnesota Austin was filtered out; the Texas one resolved.
+    assert result.geometry is not None
+
+
+def test_single_entity_multiple_bindings_not_ambiguous(wd_gaz):
+    """Several bindings for ONE QID (multi-value P131/P625) collapse to one.
+
+    On v4.0.0 each binding was a separate row, so a single entity raised
+    GazetteerAmbiguousError. NO admin_hint here, so only the ?item-keyed
+    aggregation can collapse the rows -- the admin filter cannot mask it.
+    """
+    from siege_utilities.geo.gazetteers.base import GazetteerResult
+
+    # Same QID, two P131 region rows, each with its own coordinate.
+    bindings = [
+        _binding("Austin", qid="Q16559", country="United States",
+                 region="Texas", coord=(-97.74, 30.27)),
+        _binding("Austin", qid="Q16559", country="United States",
+                 region="Travis County", coord=(-97.75, 30.28)),
+    ]
+    with patch.object(wd_gaz._session, "get", return_value=_sparql_response(bindings)):
+        result = wd_gaz.lookup("Austin")
+    assert isinstance(result, GazetteerResult)
+    assert result.geometry is not None
+
+
+def test_admin_hint_region_matches_accumulated_region(wd_gaz):
+    """A single entity's multiple P131 regions are all available to admin_hint."""
+    from siege_utilities.geo.gazetteers.base import GazetteerResult
+
+    bindings = [
+        _binding("Austin", qid="Q16559", country="United States",
+                 region="Texas", coord=(-97.74, 30.27)),
+        _binding("Austin", qid="Q16559", country="United States",
+                 region="Travis County"),
+    ]
+    with patch.object(wd_gaz._session, "get", return_value=_sparql_response(bindings)):
+        # "Travis County" came only from the second binding; aggregation keeps it.
+        result = wd_gaz.lookup("Austin", admin_hint="Travis County")
+    assert isinstance(result, GazetteerResult)
+
+
+def test_sparql_query_selects_p131_region(wd_gaz):
+    """The generated SPARQL must select the P131 region (not just parse it).
+
+    Guards the query itself: a mocked response can carry regionLabel even if
+    the query never asked for it, so assert the query string requests P131.
+    """
+    captured = {}
+
+    def _capture(url, **kwargs):
+        captured["query"] = kwargs.get("params", {}).get("query", "")
+        return _sparql_response([_binding("Austin", qid="Q16559",
+                                          country="United States",
+                                          region="Texas", coord=(-97.74, 30.27))])
+
+    with patch.object(wd_gaz._session, "get", side_effect=_capture):
+        wd_gaz.lookup("Austin", admin_hint="Texas")
+    assert "wdt:P131" in captured["query"]
+    assert "?region" in captured["query"]

@@ -133,8 +133,10 @@ def test_issue_5_chi_square_refuses_sums_and_uses_respondent_counts(monkeypatch)
 def test_small_mean_sample_without_scipy_refuses(monkeypatch):
     monkeypatch.setattr(crosstab, "_SCIPY_T_AVAILABLE", False)
     df = pd.DataFrame({"question": "a", "grp": "A", "score": [1.0, 5.0]})
-    with pytest.raises(SignificanceError, match="requires scipy"):
+    with pytest.raises(SignificanceError, match="requires scipy") as exc:
         build_chain(df, "question", ["grp"], metric="score", table_type=TableType.MEAN_SCALE)
+    # #2360: the error must surface the precise extras install hint.
+    assert "siege-utilities[survey]" in str(exc.value)
 
 
 def test_small_mean_sample_uses_student_t():

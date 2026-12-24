@@ -213,3 +213,29 @@ class TestTranslateErrorsDecorator:
 
         assert "coroutine" in str(exc_info.value).lower()
         assert "van" in str(exc_info.value)
+
+    def test_rejects_coroutine_return_at_runtime(self) -> None:
+        """Defense-in-depth: a PLAIN function (not ``async def``) that
+        RETURNS a coroutine slips past the decoration-time
+        ``iscoroutinefunction`` guard, but the sync wrapper still cannot
+        await it. The runtime check rejects it on call rather than letting
+        the un-awaited coroutine escape untranslated. (#1168 item E.)"""
+        import warnings
+
+        async def _inner() -> int:
+            return 1
+
+        # NOT declared async — iscoroutinefunction(returns_coro) is False,
+        # so decoration succeeds; the coroutine only appears at call time.
+        @translate_errors("van")
+        def returns_coro():
+            return _inner()
+
+        with warnings.catch_warnings():
+            # Fail the test if the wrapper leaks a never-awaited coroutine.
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(TypeError) as exc_info:
+                returns_coro()
+
+        assert "coroutine" in str(exc_info.value).lower()
+        assert "van" in str(exc_info.value)

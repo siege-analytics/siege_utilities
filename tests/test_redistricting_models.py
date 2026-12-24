@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+import pydantic
 
 from siege_utilities.geo.schemas.redistricting import (
     DistrictDemographicsSchema,
@@ -57,7 +58,7 @@ class TestRedistrictingPlanSchema:
         assert schema.enacted_date == date(2021, 12, 20)
 
     def test_cycle_year_validation(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="cycle_year"):
             RedistrictingPlanSchema(
                 state_fips="51",
                 chamber="congress",
@@ -129,7 +130,7 @@ class TestPlanDistrictSchema:
         assert schema.boundary_id == "5101"
 
     def test_compactness_validation_bounds(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="polsby_popper"):
             PlanDistrictSchema(
                 geoid="5101",
                 name="D1",
@@ -208,7 +209,7 @@ class TestDistrictDemographicsSchema:
         assert schema.pop_white == 999
 
     def test_poverty_rate_validation(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="poverty_rate"):
             DistrictDemographicsSchema(
                 district_id=1,
                 dataset="acs5",
@@ -269,7 +270,7 @@ class TestPrecinctElectionResultSchema:
         assert schema.vote_share == 0.5
 
     def test_vote_share_validation(self):
-        with pytest.raises(Exception):
+        with pytest.raises(pydantic.ValidationError, match="vote_share"):
             PrecinctElectionResultSchema(
                 state_fips="51",
                 precinct_id="510010001",

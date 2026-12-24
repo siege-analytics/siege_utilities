@@ -46,7 +46,17 @@ from siege_utilities.files.secure_write import secure_write_text
 
 log = logging.getLogger(__name__)
 
-BASE_URL = "https://api.x.com/2"
+# X API v2 is the current/primary version; the version number lives in the
+# request path (https://api.x.com/2/...). Reviewed against the X API v2 docs
+# (docs.x.com/x-api, OpenAPI spec 2.166) on 2026-12-24: v2 is the only
+# supported version and carries no announced retirement — the legacy v1.1 and
+# enterprise APIs are the ones being retired, not v2. Unlike Meta's Graph API
+# (see instagram.API_VERSION / facebook_business), X does not date-stamp
+# version retirements, so there is no expiry to track. The default
+# `user.fields` / `tweet.fields` / `public_metrics` selections below are v2
+# field names (#1836).
+API_VERSION = "2"
+BASE_URL = f"https://api.x.com/{API_VERSION}"
 DEFAULT_TIMEOUT = 30
 DEFAULT_RETRY_ATTEMPTS = 3
 DEFAULT_RETRY_BACKOFF = 2.0
@@ -251,6 +261,7 @@ class XTwitterConnector:
         """
         self._ensure_connected()
         info = self.get_account_info()
+        # X API v2 `public_metrics` keys for a user object (see API_VERSION).
         metric_keys = metrics or [
             "followers_count", "following_count", "tweet_count",
             "listed_count", "like_count",
@@ -294,6 +305,7 @@ class XTwitterConnector:
         start_utc = datetime.combine(start_date, datetime.min.time(), timezone.utc)
         end_utc = datetime.combine(end_date, datetime.max.time(), timezone.utc)
         params: dict[str, Any] = {
+            # X API v2 tweet-object field names (see API_VERSION).
             "tweet.fields": "created_at,public_metrics,text,entities",
             "max_results": max_results,
             "start_time": start_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
