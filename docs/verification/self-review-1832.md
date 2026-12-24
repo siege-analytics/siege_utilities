@@ -44,7 +44,7 @@ Phase B verification: the merge left the PR files identical to cf9eefa1, so the 
 | F2 | P3 | Branch behind develop with a positional CHANGELOG conflict | additive merge, develop entry kept |
 
 ## Test plan / Quantified claims
-Interpreter: ~/.pyenv/versions/default_31111/bin/python (Python 3.11.11), run from the worktree root, merged tree.
+Interpreter: python (Python 3.11.11), run from the worktree root, merged tree.
 - `python -m pytest tests/test_1460_sensitive_field_bypass.py tests/test_config_sensitive_fields.py tests/test_actor_types_exclude_sensitive.py tests/test_person_actor.py tests/test_person_exclude_sensitive.py tests/test_1460_round5_dropin.py tests/test_1460_round6_dropin.py tests/test_1460_round7_security.py tests/test_1832_empty_builtins_preserved.py tests/test_1832_empty_secret_roundtrip.py tests/test_1832_exact_type_boundaries.py tests/test_1832_falsey_regression.py tests/test_1832_remaining_falsey.py tests/test_config_hydra_optional.py tests/test_release_process.py tests/test_user_config_export_changelog.py --no-cov` -> 2455 passed.
 - `git diff --stat origin/develop` -> 10 PR files before this commit; `git diff cf9eefa1` on those paths -> empty.
 

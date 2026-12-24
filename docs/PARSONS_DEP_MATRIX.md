@@ -6,7 +6,7 @@
 
 ## Empirical setup
 
-Fresh Python 3.11.11 venv (`~/.pyenv/versions/default_31111/`), pip upgraded to latest, `parsons==6.1.0` from PyPI. All dry-run resolver checks executed 2026-08-19.
+Fresh Python 3.11.11 venv, pip upgraded to latest, `parsons==6.1.0` from PyPI. All dry-run resolver checks executed 2026-08-19.
 
 ## Falsifiable claim results
 
