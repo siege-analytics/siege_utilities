@@ -281,7 +281,19 @@ class TemporalTimeseriesBuilder:
         group and gets an empty list. Only integer positions are kept; callers
         ``take()`` them, which keeps the frame's columns and dtypes exactly as
         the previous boolean-filtered sub-frame did.
+
+        Supported id dtypes include int64 and nullable ``Int64``, float (with
+        NaN), ``bool``, ``object``/``string`` (with ``pd.NA``), tz-naive and
+        tz-aware datetimes, and ``category`` (including unused categories); the
+        row index need not be unique or default. For exotic ids where
+        ``get_indexer`` cannot build a usable index — concretely overlapping
+        ``Interval`` ids — this falls back to the previous per-id elementwise
+        ``==`` match so the
+        result matches the old loop rather than raising an internal pandas
+        error (#1897). Tuple ids are grouped by equality (``factorize``), not
+        compared element-wise as a bare ``== tuple`` once did.
         """
+        import numpy as _np
         import pandas as _pd
 
         codes, uniques = _pd.factorize(snapshots_df["boundary_id"], sort=False)
@@ -289,7 +301,21 @@ class TemporalTimeseriesBuilder:
         for pos, code in enumerate(codes):
             if code >= 0:
                 groups[code].append(pos)
-        group_of_id = _pd.Index(uniques).get_indexer(boundary_ids)
+        try:
+            group_of_id = _pd.Index(uniques).get_indexer(boundary_ids)
+        except _pd.errors.InvalidIndexError:
+            # Exotic id types can make the uniques Index unindexable — concretely
+            # overlapping Interval ids, where IntervalIndex.get_indexer raises.
+            # Fall back to the previous per-id elementwise ``==`` match, which
+            # these cases worked under, instead of surfacing an internal pandas
+            # error (#1897). The fallback preserves the old semantics exactly,
+            # including duplicate matches across equal scalars. (A general guard
+            # for any InvalidIndexError, not just the interval case.)
+            column = snapshots_df["boundary_id"]
+            return [
+                list(_np.flatnonzero(_np.asarray(column == bid, dtype=bool)))
+                for bid in boundary_ids
+            ]
         return [groups[g] if g >= 0 else [] for g in group_of_id]
 
     @staticmethod
