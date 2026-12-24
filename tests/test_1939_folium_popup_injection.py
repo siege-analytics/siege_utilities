@@ -88,9 +88,15 @@ def test_escaped_popup_markup_is_not_evaluated_by_folium(payload):
     html = _build_popup_html(f"L{payload}", [f"d{payload}"])
     folium.CircleMarker([0, 0], popup=folium.Popup(html)).add_to(m)
     out = m.get_root().render()  # must not raise
+    # QZXEVAL is a letter result that cannot occur by chance in folium's random
+    # hex element ids, so it is the reliable evaluation sentinel. (A numeric
+    # sentinel like 1337 from `7 * 191` is NOT safe: folium ids such as
+    # `circle_marker_...d513371ce...` contain "1337" by coincidence and caused a
+    # spurious develop-CI failure — same trap the #1936 title test avoided.)
     assert EVALUATED not in out
-    assert "1337" not in out  # 7 * 191 if evaluated
-    assert "&#123;" in html  # the braces survived as character references
+    # The braces were escaped to character references before reaching folium, so
+    # no Jinja2 delimiter can form from any payload — the real non-eval proof.
+    assert "&#123;" in html
 
 
 def test_escape_folium_markup_strips_all_braces():
