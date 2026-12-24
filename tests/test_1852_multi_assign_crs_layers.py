@@ -93,12 +93,13 @@ def test_plain_layer_crs_is_removed_without_set_crs_none(engine_name, monkeypatc
 
 
 @pytest.mark.parametrize("engine_name", ["pandas", "duckdb"])
-def test_removing_a_layer_crs_leaves_the_callers_geometry_column_alone(engine_name):
-    # A plain DataFrame holding a typed geometry column has no frame-level CRS,
-    # so multi_assign treats the layer as unknown and removes the converted
-    # CRS (the current contract; a follow-up may enforce the column's CRS).
-    # Whatever conversion returns, the removal must leave the caller's column
-    # CRS as it was.
+def test_recorded_layer_column_crs_is_enforced_not_removed(engine_name):
+    # #1924 (the follow-up the previous contract anticipated): a plain
+    # DataFrame holding a typed geometry column DOES carry a recorded CRS on
+    # its backing GeometryArray, so multi_assign now treats it as known rather
+    # than unknown. A layer whose recorded CRS mismatches the points therefore
+    # raises the CRS mismatch instead of silently joining mismatched
+    # coordinates -- and the caller's column CRS is never mutated.
     engine = _engine(engine_name)
     points = gpd.GeoDataFrame(
         {"id": [1]}, geometry=[Point(-10850000, 3550000)], crs="EPSG:3857"
@@ -107,7 +108,9 @@ def test_removing_a_layer_crs_leaves_the_callers_geometry_column_alone(engine_na
     assert layer["geometry"].values.crs == "EPSG:4326"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        engine.multi_assign(points, {"district": layer})
+        with pytest.raises(ValueError, match="CRS mismatch"):
+            engine.multi_assign(points, {"district": layer})
+    # The raise must not have mutated the caller's geometry column CRS.
     assert layer["geometry"].values.crs == "EPSG:4326"
 
 
