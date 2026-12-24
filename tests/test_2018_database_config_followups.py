@@ -76,6 +76,9 @@ def test_braced_managed_reference_still_names_the_variable(tmp_path, monkeypatch
 # --- item 4: test_database_connection does not raise UnboundLocalError -------
 
 def test_connection_test_returns_false_without_unbound_local(tmp_path, monkeypatch):
+    # sqlalchemy is only in the `database` extra; skip where it is absent (e.g.
+    # the geo-without-GDAL CI leg) rather than erroring on import.
+    sqlalchemy = pytest.importorskip("sqlalchemy")
     save_database_config(
         create_database_config("c", "postgres", "localhost", 5432, "d", "u", "pw"),
         str(tmp_path),
@@ -83,7 +86,6 @@ def test_connection_test_returns_false_without_unbound_local(tmp_path, monkeypat
     # The plaintext password was stored as ${DB_C_PASSWORD}; provide it so load
     # succeeds and the connection body actually runs.
     monkeypatch.setenv("DB_C_PASSWORD", "pw")
-    import sqlalchemy
 
     def _boom(*a, **k):
         from sqlalchemy.exc import OperationalError

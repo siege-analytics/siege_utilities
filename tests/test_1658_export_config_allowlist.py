@@ -9,7 +9,6 @@ import os
 import stat
 import warnings
 
-import pytest
 import yaml
 
 from siege_utilities.config.user_config import (
