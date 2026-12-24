@@ -720,3 +720,27 @@ def test_staging_table_name_is_logged_before_it_is_created(connector, fake, capl
     # (auto_create_table=False); either way the load is given its name.
     [call] = fake.write_calls
     assert call["table"] in caplog.text
+
+
+# --- #2034 item 5: cleanup error-bounding + row-count log -------------------
+
+
+@BOTH_PATHS
+def test_cleanup_does_not_swallow_an_unexpected_error(connector, fake, auto_create):
+    """A cleanup failure OUTSIDE _SF_ANY_ERRORS (not an SDK error, nor the
+    OSError/ValueError no-SDK fallback) is a bug, not an expected drop failure,
+    and must propagate rather than be swallowed. Fails if the cleanup catch is
+    broadened to ``except Exception`` (#2034 item 5)."""
+    fake.fail_on.append((r'^DROP TABLE IF EXISTS "EVENTS_SU_STAGE_',
+                         RuntimeError("unexpected cleanup bug")))
+    with pytest.raises(RuntimeError, match="unexpected cleanup bug"):
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
+
+
+@BOTH_PATHS
+def test_overwrite_logs_the_uploaded_row_count(connector, fake, caplog, auto_create):
+    """The success path logs how many rows were uploaded; fails if that log
+    line is removed (#2034 item 5)."""
+    with caplog.at_level(logging.INFO, logger=sc.log.name):
+        connector.upload_dataframe(NEW, "EVENTS", auto_create_table=auto_create, overwrite=True)
+    assert f"Successfully uploaded {len(NEW)} rows to table EVENTS" in caplog.text
