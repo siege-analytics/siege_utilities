@@ -525,6 +525,8 @@ class TestDuckDBConnector:
         connector.connection = None
         mock_conn = MagicMock()
         mock_conn.execute.return_value.fetchone.return_value = (None,)
+        # DuckDB 2.0 compatibility drains metadata probes with fetchall() (#1862).
+        mock_conn.execute.return_value.fetchall.return_value = [(None,)]
         mock_duckdb = MagicMock()
         mock_duckdb.connect.return_value = mock_conn
         real_duckdb = pytest.importorskip("duckdb")
@@ -539,6 +541,8 @@ class TestDuckDBConnector:
         connector = self._make_connector()
         mock_conn = MagicMock()
         mock_conn.execute.return_value.fetchone.return_value = (None,)
+        # DuckDB 2.0 compatibility drains metadata probes with fetchall() (#1862).
+        mock_conn.execute.return_value.fetchall.return_value = [(None,)]
         connector.connection = mock_conn
         connector.upload_spatial_data(sample_gdf, "test_table", if_exists="replace")
         calls = [str(c) for c in mock_conn.execute.call_args_list]
@@ -548,6 +552,8 @@ class TestDuckDBConnector:
         connector = self._make_connector()
         mock_conn = MagicMock()
         mock_conn.execute.return_value.fetchone.return_value = (None,)
+        # DuckDB 2.0 compatibility drains metadata probes with fetchall() (#1862).
+        mock_conn.execute.return_value.fetchall.return_value = [(None,)]
         connector.connection = mock_conn
         connector.upload_spatial_data(sample_gdf, "test_table", if_exists="append")
         calls = [str(c) for c in mock_conn.execute.call_args_list]

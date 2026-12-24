@@ -210,9 +210,10 @@ web = [
 performance = [
     # Lower bound: spatial uploads store CRS metadata with COMMENT ON TABLE and
     # read it from duckdb_tables().comment, both added in DuckDB 0.10.0.
-    # Upper bound: DuckDB 2.0 changes tokenizer byte offsets and prepared-statement
-    # result metadata, breaking the class-hardening suite. Pinned pending 2.0 support.
-    "duckdb>=0.10.0,<2.0",
+    # Upper bound: <3.0 bounds the next major defensively. DuckDB 2.0 is
+    # supported as of #1862 (the split-out Python client emits comment tokens
+    # and enforces a stricter per-connection result lifecycle; both handled).
+    "duckdb>=0.10.0,<3.0",
 ]
 # Database connectivity
 database = [
@@ -424,9 +425,10 @@ all = [
     "lxml>=4.9.0",
     # performance
     # Lower bound: COMMENT ON TABLE / duckdb_tables().comment need DuckDB 0.10.0.
-    # Upper bound: DuckDB 2.0 changes tokenizer byte offsets and prepared-statement
-    # result metadata, breaking the class-hardening suite. Pinned pending 2.0 support.
-    "duckdb>=0.10.0,<2.0",
+    # Upper bound: <3.0 bounds the next major defensively. DuckDB 2.0 is
+    # supported as of #1862 (the split-out Python client emits comment tokens
+    # and enforces a stricter per-connection result lifecycle; both handled).
+    "duckdb>=0.10.0,<3.0",
     # database
     "sqlalchemy>=1.4.0",
     # 3d

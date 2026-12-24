@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DuckDB 2.0 compatibility restored and the `<2.0` stop-gap pin (#1861) lifted
+  to `<3.0` (#1862). The split-out DuckDB Python client changed two internals
+  the `DuckDBEngine` relied on: it now (a) enforces a stricter per-connection
+  result lifecycle — a prior `execute()` result left unfinished raises
+  `ResourceInUseException` when the connection next runs — and (b) emits comment
+  tokens from `duckdb.tokenize()` that 1.x did not. Internal metadata probes in
+  `DuckDBEngine._statement_returns_rows` and the spatial-upload path now drain
+  their results with `fetchall()`, and the `EXECUTE` prepared-name extraction
+  skips comment tokens instead of assuming the name is `tokens[1]`. Both changes
+  keep DuckDB 1.x working. The round7/8/9 class-hardening suite passes on both
+  1.5.6 and 2.0.0.
 - Choropleth legends now make class-boundary inclusivity explicit (#1950).
   Adjacent classes printed shared endpoints as plain text (`0.0 – 2.0`,
   `2.0 – 32.0`), so a reader could not tell which class a value equal to the
