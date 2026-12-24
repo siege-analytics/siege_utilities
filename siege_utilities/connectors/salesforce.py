@@ -821,6 +821,13 @@ class SalesforceConnector(_SecretRedactionMixin):
                 Composite path a mid-run HTTP or transport failure does not
                 raise -- the batches already written are kept and the unsent
                 rows are returned as failures (see Returns, #2095).
+
+                No-resend rule (Bulk upload): the CSV upload (a PUT) is NOT
+                retried after a transport error or 5xx, because the outcome is
+                uncertain and a resend could duplicate data the job already
+                accepted. Such a failure raises naming the open job, which is
+                left open (a rerun opens a new job) -- check or close it
+                (#1920, #2003).
         """
         if records.empty:
             self._log.warning("upsert_records(%s): empty DataFrame, nothing to upsert", object_type)
