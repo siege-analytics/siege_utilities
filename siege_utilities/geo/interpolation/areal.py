@@ -776,6 +776,16 @@ def compute_area_weights(
     """
     source, target, _ = _ensure_common_crs(source_gdf, target_gdf)
 
+    # Decide support in the working CRS, exactly as the interpolation backends
+    # do (_supported_pairs, #1767). A pair whose polygons share only an edge --
+    # or have no common footprint at all -- has zero working-CRS overlap and
+    # must not receive weight. Overlap measured only in the equal-area
+    # projection lets a reprojected/densified sliver of such a pair earn a
+    # spurious positive source_fraction (#1951), so the projected overlay is
+    # filtered down to working-CRS-supported pairs before any area is recorded.
+    src_pos, tgt_pos = _supported_pairs(source, target)
+    supported_pairs = set(zip(src_pos.tolist(), tgt_pos.tolist()))
+
     source_ea = _to_area_crs(source, "ESRI:54009", densify_degrees=densify_degrees)
     target_ea = _to_area_crs(target, "ESRI:54009", densify_degrees=densify_degrees)
 
@@ -802,6 +812,10 @@ def compute_area_weights(
     for i, row in overlay.iterrows():
         src_i = int(row["_src_idx"])
         tgt_i = int(row["_tgt_idx"])
+        # Drop projected slivers of pairs that do not overlap in the working
+        # CRS (#1951): only working-CRS-supported pairs earn a weight.
+        if (src_i, tgt_i) not in supported_pairs:
+            continue
         ov_area = overlap_areas[i]
         records.append({
             "source_idx": src_i,
@@ -811,6 +825,14 @@ def compute_area_weights(
             "target_fraction": ov_area / target_areas.iloc[tgt_i] if target_areas.iloc[tgt_i] > 0 else 0.0,
             "geometry": row.geometry,
         })
+
+    if not records:
+        # Every projected intersection was a working-CRS sliver (#1951).
+        log.warning("No intersections found between source and target polygons.")
+        return gpd.GeoDataFrame(
+            columns=["source_idx", "target_idx", "overlap_area",
+                      "source_fraction", "target_fraction"],
+        )
 
     result = gpd.GeoDataFrame(records, crs="ESRI:54009")
     return reproject_if_needed(result, crs)
