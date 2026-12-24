@@ -30,6 +30,21 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# Public subpackages that re-export names through their own lazy registry and
+# whose public surface is tracked alongside the top-level package (#2072).
+# Their symbols are merged into the contract under ``<subpackage>:<name>`` keys
+# (e.g. ``geo:CrosswalkUnavailable``) so the existing comparator, allow-list and
+# release-impact machinery apply to them unchanged. This is a module constant,
+# not a CLI flag, so the baseline and candidate contracts always track the same
+# set. A subpackage that cannot be imported in one environment (for example a
+# brand-new subpackage absent from the published baseline) is skipped there,
+# which correctly surfaces its whole surface as additions on the other side.
+_TRACKED_SUBPACKAGES = ("geo",)
+
+# Separator between a tracked subpackage's short name and a symbol name in the
+# merged contract keys. Chosen so it cannot occur in a Python identifier.
+_SUBPACKAGE_SEP = ":"
+
 # Bound the re-export chain followed when resolving a lazy name statically.
 _MAX_STATIC_DEPTH = 8
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -182,6 +197,44 @@ def static_signature(package_dir: Path, package_name: str, module: str, attr: st
                 resolved = static_signature(package_dir, package_name, source, alias.name, depth + 1)
                 if resolved is not None:
                     found.append(resolved)
+        elif isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Dict):
+            # If this dict IS the attribute (e.g. ``SAMPLE_DATASETS = {...}``),
+            # it is a module-level constant, not a lazy registry; record its
+            # kind like any other constant and do not scan its keys (#2072 —
+            # without this, a dict constant whose name matches `attr` lost its
+            # ``constant[Dict]`` static signature and read as unverified).
+            if any(isinstance(t, ast.Name) and t.id == attr for t in statement.targets):
+                found.append(f"constant[{type(statement.value).__name__}]")
+                continue
+            # Otherwise it is a subpackage's dict-literal lazy registry, e.g.
+            #   _LAZY_IMPORTS = {'apply_crosswalk': '.crosswalk_processor', ...}
+            # mapping a name to a module-path string (attr == the key) or to a
+            # (module, attr, ...) tuple. Follow the entry whose key is `attr`
+            # so re-exports through a nested lazy registry still resolve (#2072).
+            for key, val in zip(statement.value.keys, statement.value.values):
+                if not (isinstance(key, ast.Constant) and key.value == attr):
+                    continue
+                if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                    mod_str, target_attr = val.value, attr
+                elif (isinstance(val, (ast.Tuple, ast.List)) and val.elts
+                      and isinstance(val.elts[0], ast.Constant)
+                      and isinstance(val.elts[0].value, str)):
+                    mod_str = val.elts[0].value
+                    target_attr = (
+                        val.elts[1].value
+                        if len(val.elts) > 1 and isinstance(val.elts[1], ast.Constant)
+                        and isinstance(val.elts[1].value, str)
+                        else attr
+                    )
+                else:
+                    continue
+                level = len(mod_str) - len(mod_str.lstrip("."))
+                source = _resolve_import(current, level, mod_str.lstrip(".") or None, package_name)
+                if source is None:
+                    continue
+                resolved = static_signature(package_dir, package_name, source, target_attr, depth + 1)
+                if resolved is not None:
+                    found.append(resolved)
         elif isinstance(statement, (ast.Assign, ast.AnnAssign)):
             targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
             if not any(isinstance(t, ast.Name) and t.id == attr for t in targets) or statement.value is None:
@@ -317,7 +370,17 @@ def build_contract(package_name: str, distribution: Optional[str] = None) -> Dic
                 entry["missing_dependencies"] = sorted(getattr(obj, "__siege_missing_dependencies__", ()) or ())
 
         if name in registry:
-            module_path, attr_name = registry[name][0], registry[name][1]
+            # Two lazy-registry schemas are in use: the top-level package maps a
+            # name to a ``(module_path, attr, ...)`` tuple, while subpackages
+            # such as ``siege_utilities.geo`` map a name straight to a module
+            # path string (the attribute is the name itself). Handle both so a
+            # subpackage's lazy names still get a static signature instead of
+            # falling through as unverified (#2072).
+            spec = registry[name]
+            if isinstance(spec, str):
+                module_path, attr_name = spec, name
+            else:
+                module_path, attr_name = spec[0], spec[1]
             relative = _relative_module(module_path, package_name)
             entry["lazy"] = True
             entry["static_source"] = f"{module_path}:{attr_name}"
@@ -336,6 +399,43 @@ def build_contract(package_name: str, distribution: Optional[str] = None) -> Dic
         "environment": _environment(symbols, distribution or package_name.replace("_", "-")),
         "symbols": symbols,
     }
+
+
+def build_combined_contract(package_name: str, distribution: Optional[str] = None,
+                            subpackages: tuple = _TRACKED_SUBPACKAGES) -> Dict[str, Any]:
+    """Top-level contract plus the tracked subpackages' public surfaces.
+
+    Each tracked subpackage's symbols are merged in under
+    ``<subpackage>:<name>`` keys (#2072). The symbol/callable counts and the
+    ``generated_at`` timestamp are recomputed over the merged set, and the
+    tracked subpackages (with whether each was importable here) are recorded.
+    """
+    contract = build_contract(package_name, distribution)
+    symbols = contract["symbols"]
+    tracked: Dict[str, bool] = {}
+    for sub in subpackages:
+        full = f"{package_name}.{sub}"
+        try:
+            sub_contract = build_contract(full, distribution)
+        except Exception as exc:  # pragma: no cover - defensive (missing subpackage)
+            # Absent/unimportable in this environment: track it as not resolved.
+            # Its symbols simply do not appear here, so the other side surfaces
+            # them as additions, gated by release impact like any other add.
+            tracked[sub] = False
+            print(f"WARNING: tracked subpackage {full!r} not importable here: "
+                  f"{type(exc).__name__}: {exc}", file=sys.stderr)
+            continue
+        for name, entry in sub_contract["symbols"].items():
+            symbols[f"{sub}{_SUBPACKAGE_SEP}{name}"] = entry
+        tracked[sub] = True
+
+    contract["symbol_count"] = len(symbols)
+    contract["callable_count"] = sum(
+        1 for v in symbols.values() if v.get("signature") is not None
+    )
+    contract["environment"] = _environment(symbols, distribution or package_name.replace("_", "-"))
+    contract["tracked_subpackages"] = tracked
+    return contract
 
 
 def describe_environment(contract: Dict[str, Any]) -> str:
@@ -364,12 +464,15 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    contract = build_contract(args.package, args.distribution)
+    contract = build_combined_contract(args.package, args.distribution)
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(contract, f, indent=2, sort_keys=True)
+    tracked = contract.get("tracked_subpackages", {})
     print(
         f"Wrote contract for {contract['package']}@{contract['package_version']} "
-        f"with {contract['symbol_count']} symbols -> {args.output}"
+        f"with {contract['symbol_count']} symbols "
+        f"(subpackages: {', '.join(k for k, ok in tracked.items() if ok) or 'none'}) "
+        f"-> {args.output}"
     )
     print(f"Contract environment: {describe_environment(contract)}")
     return 0

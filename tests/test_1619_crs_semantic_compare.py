@@ -112,6 +112,45 @@ def test_proj_data_errors_propagate_instead_of_reporting_a_mismatch(pyproj, monk
         _validate_spatial_join_crs(_Frame("EPSG:4326"), _Frame("epsg:4326"))
 
 
+def test_proj_crserror_on_valid_value_surfaces_install_error_not_mismatch(
+    pyproj, monkeypatch,
+):
+    # A broken PROJ install can report even the known-good "EPSG:4326" as a
+    # CRSError (not a DataDirError). That used to be swallowed as "not the same
+    # CRS" and surface to the caller as a bogus "CRS mismatch ... Reproject"
+    # (#1921). It must now surface as an actionable installation error.
+    from pyproj.exceptions import CRSError
+
+    def broken_from_user_input(value):
+        raise CRSError("proj_create: no database context")
+
+    monkeypatch.setattr(pyproj.CRS, "from_user_input", broken_from_user_input)
+
+    with pytest.raises(RuntimeError, match="misconfigured") as exc_info:
+        _validate_spatial_join_crs(_Frame("EPSG:4326"), _Frame("epsg:4326"))
+    # Specifically NOT the mismatch message.
+    assert "CRS mismatch in spatial_join" not in str(exc_info.value)
+
+
+def test_crserror_on_a_genuinely_unparseable_value_still_reports_mismatch(
+    pyproj, monkeypatch,
+):
+    # When PROJ is healthy (the sentinel parses) but one value is genuinely
+    # unparseable, the behaviour is unchanged: a CRS mismatch is reported.
+    real_from_user_input = pyproj.CRS.from_user_input
+
+    def selective(value):
+        if value == "EPSG:4326":
+            return real_from_user_input(value)
+        from pyproj.exceptions import CRSError
+        raise CRSError(f"cannot parse {value!r}")
+
+    monkeypatch.setattr(pyproj.CRS, "from_user_input", selective)
+
+    with pytest.raises(ValueError, match="CRS mismatch in spatial_join"):
+        _validate_spatial_join_crs(_Frame("EPSG:4326"), _Frame("totally-bogus"))
+
+
 @pytest.mark.parametrize("left, right", [
     (None, "EPSG:3857"),
     ("EPSG:4326", None),

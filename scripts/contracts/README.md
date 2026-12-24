@@ -6,7 +6,7 @@ a major release fails on any **unallowlisted** public signature or kind change.
 
 | File | Role |
 |------|------|
-| `generate_public_api_contract.py` | Introspect the installed `siege_utilities` and write a contract manifest (top-level public symbols + their signatures). |
+| `generate_public_api_contract.py` | Introspect the installed `siege_utilities` and write a contract manifest. Records the top-level public symbols **and** the public surface of each tracked subpackage (currently `siege_utilities.geo`), with their signatures. |
 | `compare_public_api_contracts.py` | Diff a baseline manifest against a candidate manifest; enforce the release-impact policy, or `--emit-pinned` to print allow-list entries. |
 | `contract_allowlist.json` | The **union** of every intentional, pinned public-API change for the current major line (baseline = the last published PyPI version). |
 | `emit_pinned_allowlist.sh` | Reproduce the CI comparison locally and print the pinned entries to add — no push / failed-CI-cycle needed. |
@@ -26,12 +26,26 @@ or changes a symbol's kind, the gate will fail until the change is pinned.
 3. Do **not** hand-write the signature strings — paste them from the emitter so
    they match what the comparator computes byte-for-byte.
 
+### Tracked subpackages
+
+The manifest also covers the public surface of each **tracked subpackage** that
+re-exports names through its own lazy registry (currently `siege_utilities.geo`;
+the list is `_TRACKED_SUBPACKAGES` in `generate_public_api_contract.py`). Those
+symbols appear in the manifest under `<subpackage>:<name>` keys, for example
+`geo:CrosswalkUnavailable`, and go through the **same** comparator, allow-list
+and release-impact policy as top-level names. So adding a name to
+`siege_utilities.geo.__all__` is reported as an addition (and fails a
+patch-level impact), and an allow-list entry for such a change uses the
+`geo:<name>` key. Subpackages not in that list are still invisible to the gate.
+
 ### What does NOT need an entry
 
-- **Added** public symbols (new function/class/enum member) — allowed on a major
-  release; they are not signature/kind changes.
-- Changes to **non-top-level** symbols (a dataclass's fields, a private method),
-  unless they alter a tracked top-level symbol's recorded signature.
+- **Added** public symbols (new function/class/enum member, top-level or in a
+  tracked subpackage) — allowed on a minor/major release; they are not
+  signature/kind changes.
+- Changes to symbols that are **neither top-level nor part of a tracked
+  subpackage's public surface** (a dataclass's fields, a private method),
+  unless they alter a tracked symbol's recorded signature.
 
 ## Python version
 
