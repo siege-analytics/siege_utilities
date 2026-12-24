@@ -170,8 +170,10 @@ def test_connection_params_reach_spark_options(connection_type, tmp_path):
     assert options["ApplicationName"] == "analytics job"
     assert options["connectTimeout"] == "12"
     assert options["readOnly"] == "true"
-    assert options["timeout"] == "30"
-    assert options["pool_size"] == "5"
+    # timeout/pool_size are config metadata, not real JDBC options for any
+    # supported driver, so they are no longer forwarded (#2018 item 1).
+    assert "timeout" not in options
+    assert "pool_size" not in options
     assert options["fetchsize"] == "2000"
     assert options["batchsize"] == "3000"
     assert "optionalSetting" not in options

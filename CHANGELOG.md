@@ -7,8 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- The analytics Spark writers `FacebookBusinessConnector.save_as_spark` and
+  `GoogleAnalyticsConnector.save_as_spark` no longer overwrite an existing path
+  by default (#2008). They now take the same contract as the distributed Spark
+  writers (#1838/#1839): the default `mode` is `'errorifexists'`, an explicit
+  `mode` is validated before any write, and an unknown mode raises `ValueError`.
+  **Migration:** pass `mode='overwrite'` to restore the previous replace-on-write
+  behaviour; otherwise writing to an existing path now raises instead of
+  silently replacing its contents.
+
 ### Fixed
 
+- Database config hardening follow-ups (#2018). `get_spark_database_options` no
+  longer forwards the `timeout`/`pool_size` config-metadata defaults as JDBC
+  options — no supported driver defines them, so they were inert and
+  misleading (set a driver-specific timeout under its own option name in
+  `spark_options` instead). `save_database_config` now refuses to save a config
+  whose name normalizes to the same `DB_<NAME>_PASSWORD` variable as an existing
+  config (e.g. `analytics-db` vs `analytics_db`), which would have silently
+  shared one secret. `load_database_config` no longer echoes an unset,
+  unbraced reference-shaped password (e.g. `$ecretX`) in its error — the value
+  could be a literal password; braced `${VAR}` managed references still name
+  the variable so it can be set.
+- `GoogleWorkspaceClient.from_account` now refuses a deactivated OAuth
+  integration before starting any OAuth flow (#2014). When the account resolves
+  credentials through a `Person`'s `OAuthIntegration`, an integration with
+  `is_active=False` raises a named `ValueError` instead of launching a fresh
+  OAuth flow. Token *expiry* is deliberately not gated here — an active
+  integration with an expired token still reaches the refresh flow.
+- `UserConfigManager.export_config` is now secret-safe by an explicit allowlist
+  instead of a denylist (#1658). It previously serialized the whole
+  `UserProfile` and popped five known secret/path fields, so a future
+  credential-bearing field would have been exported until someone remembered to
+  add it to the denylist. Export now writes only the fields in
+  `_EXPORT_SAFE_FIELDS` (username, email, full_name, github_login,
+  organization, and the non-secret preference/technical settings), so any newly
+  added field — secret or not — is excluded by default. The `0600`/atomic POSIX
+  write is unchanged.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
