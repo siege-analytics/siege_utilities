@@ -150,7 +150,9 @@ def _pandas_coordinate_mask(df: pd.DataFrame, lat_col: str, lon_col: str, crs=No
 # - Membership margin: EPSG publishes area-of-use bounds rounded to 0.01
 #   degrees, and the WGS84 frame used for the check differs from a CRS's own
 #   datum by well under 1 km (for example NAD27 by tens to a few hundred
-#   metres). A 0.01 degree margin keeps every point inside the published area.
+#   metres). A 0.01 degree margin keeps essentially every point inside the
+#   published area (a tiny fraction still fail the round-trip for a few CRSs
+#   whose datum operation is not cleanly invertible near an edge; see #1949).
 # - Round trip: points inside the domain return to their input within the
 #   accuracy of the datum transformation (metres); a point beyond the domain
 #   whose inverse longitude wraps around misses by a projection period
@@ -178,10 +180,15 @@ def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
     bounds, which also covers datum differences). It is then projected forward
     again and compared with the input within ``_ROUND_TRIP_TOLERANCE_M``, so a
     point beyond the projection's domain cannot pass through longitude
-    wrap-around. Every point inside the area of use passes, including
+    wrap-around. Nearly every point inside the area of use passes, including
     projection extrema that an x/y envelope sampled from the area's edges can
-    miss. Points outside the widened area, or whose inverse is not finite, are
-    invalid.
+    miss; the exception is a small fraction (~0.02-0.11% observed for EPSG
+    6204/9945/6316 under PROJ 9.5.1) whose bundled datum round-trip misses by
+    more than ``_ROUND_TRIP_TOLERANCE_M`` near an operation-area edge -- the
+    separately selected inverse and forward datum operations disagree there, so
+    the round-trip rejects them. Points outside the widened area, or whose
+    inverse is not finite, are invalid, as is a (0, 0) inverse (Null Island).
+    The rejected count is logged so these are observable (#1949 items 2, 5).
 
     If the CRS, its area of use or the transformation is unavailable, log a
     warning and accept every candidate rather than comparing projected
@@ -206,6 +213,12 @@ def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
         lon, lat = inverse.transform(x, y)
         x_back, y_back = forward.transform(lon, lat)
     except (ValueError, TypeError, RuntimeError, AttributeError) as exc:
+        # Intentional fail-open, tracked on #1949 item 4: when the CRS, its area
+        # of use, or the transformer is unavailable there is no basis to reject,
+        # so accept every candidate (geographic/finite checks in the caller
+        # still apply) and log. The exception scanner auto-allows this as a
+        # data-function log-and-return, so the behavior is recorded here and on
+        # the issue rather than in the allowlist.
         logger.warning(
             "Could not derive bounds from CRS %r, skipping bounds validation: %s",
             crs, exc,
@@ -226,7 +239,25 @@ def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
         np.isclose(x_back, x, rtol=0.0, atol=round_trip_tol)
         & np.isclose(y_back, y, rtol=0.0, atol=round_trip_tol)
     )
-    inside = np.isfinite(lon) & np.isfinite(lat) & in_lat & in_lon & round_trip
+    # A projected (0, 0) in a world projection (e.g. EPSG:3857) inverse-projects
+    # to geographic (0, 0) -- the Null Island failed-geocode sentinel -- which
+    # must be rejected just as it is on the geographic path. The inverse is
+    # already computed, so test it directly (#1949 item 2).
+    not_null_island = ~((lon == 0.0) & (lat == 0.0))
+    inside = (
+        np.isfinite(lon) & np.isfinite(lat) & in_lat & in_lon & round_trip
+        & not_null_island
+    )
+    # A small fraction of genuinely interior points can still be rejected for a
+    # few CRSs where the bundled datum round-trip exceeds the tolerance near an
+    # operation-area edge (observed ~0.02-0.11% for EPSG 6204/9945/6316 under
+    # PROJ 9.5.1); log the rejected count so these are observable (#1949 item 5).
+    rejected = int((~inside).sum())
+    if rejected:
+        logger.info(
+            "Projected area-of-use check rejected %d of %d candidate row(s) for CRS %r.",
+            rejected, int(len(inside)), crs,
+        )
     result.loc[candidates] = inside
     return result
 
@@ -585,6 +616,10 @@ def _get_crs_bounds(crs) -> Tuple[float, float, float, float, bool]:
             return (-90.0, 90.0, -180.0, 180.0, True)
         return (-math.inf, math.inf, -math.inf, math.inf, False)
     except (ValueError, TypeError, RuntimeError, AttributeError) as exc:
+        # Intentional fail-open, tracked on #1949 item 4: an unparseable CRS
+        # falls back to WGS84 world bounds (validate as degrees) with only a log
+        # line. Auto-allowed by the exception scanner as a data-function
+        # log-and-return; recorded here and on the issue, not in the allowlist.
         logger.warning(
             "Could not derive bounds from CRS %r, falling back to world bounds: %s",
             crs, exc,
