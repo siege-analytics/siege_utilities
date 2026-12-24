@@ -15,6 +15,11 @@ from __future__ import annotations
 import logging
 
 import pytest
+
+# Reporting isn't installed in every lane (e.g. "geo without GDAL"); skip
+# cleanly there instead of erroring at collection (#2020).
+pytest.importorskip("reportlab")
+
 from reportlab.lib import colors
 
 from siege_utilities import ReportGenerator
