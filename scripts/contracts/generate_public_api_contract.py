@@ -30,6 +30,21 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# Public subpackages that re-export names through their own lazy registry and
+# whose public surface is tracked alongside the top-level package (#2072).
+# Their symbols are merged into the contract under ``<subpackage>:<name>`` keys
+# (e.g. ``geo:CrosswalkUnavailable``) so the existing comparator, allow-list and
+# release-impact machinery apply to them unchanged. This is a module constant,
+# not a CLI flag, so the baseline and candidate contracts always track the same
+# set. A subpackage that cannot be imported in one environment (for example a
+# brand-new subpackage absent from the published baseline) is skipped there,
+# which correctly surfaces its whole surface as additions on the other side.
+_TRACKED_SUBPACKAGES = ("geo",)
+
+# Separator between a tracked subpackage's short name and a symbol name in the
+# merged contract keys. Chosen so it cannot occur in a Python identifier.
+_SUBPACKAGE_SEP = ":"
+
 # Bound the re-export chain followed when resolving a lazy name statically.
 _MAX_STATIC_DEPTH = 8
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -338,6 +353,43 @@ def build_contract(package_name: str, distribution: Optional[str] = None) -> Dic
     }
 
 
+def build_combined_contract(package_name: str, distribution: Optional[str] = None,
+                            subpackages: tuple = _TRACKED_SUBPACKAGES) -> Dict[str, Any]:
+    """Top-level contract plus the tracked subpackages' public surfaces.
+
+    Each tracked subpackage's symbols are merged in under
+    ``<subpackage>:<name>`` keys (#2072). The symbol/callable counts and the
+    ``generated_at`` timestamp are recomputed over the merged set, and the
+    tracked subpackages (with whether each was importable here) are recorded.
+    """
+    contract = build_contract(package_name, distribution)
+    symbols = contract["symbols"]
+    tracked: Dict[str, bool] = {}
+    for sub in subpackages:
+        full = f"{package_name}.{sub}"
+        try:
+            sub_contract = build_contract(full, distribution)
+        except Exception as exc:  # pragma: no cover - defensive (missing subpackage)
+            # Absent/unimportable in this environment: track it as not resolved.
+            # Its symbols simply do not appear here, so the other side surfaces
+            # them as additions, gated by release impact like any other add.
+            tracked[sub] = False
+            print(f"WARNING: tracked subpackage {full!r} not importable here: "
+                  f"{type(exc).__name__}: {exc}", file=sys.stderr)
+            continue
+        for name, entry in sub_contract["symbols"].items():
+            symbols[f"{sub}{_SUBPACKAGE_SEP}{name}"] = entry
+        tracked[sub] = True
+
+    contract["symbol_count"] = len(symbols)
+    contract["callable_count"] = sum(
+        1 for v in symbols.values() if v.get("signature") is not None
+    )
+    contract["environment"] = _environment(symbols, distribution or package_name.replace("_", "-"))
+    contract["tracked_subpackages"] = tracked
+    return contract
+
+
 def describe_environment(contract: Dict[str, Any]) -> str:
     """One line naming the environment and extras a contract was generated in."""
     env = contract.get("environment")
@@ -364,12 +416,15 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    contract = build_contract(args.package, args.distribution)
+    contract = build_combined_contract(args.package, args.distribution)
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(contract, f, indent=2, sort_keys=True)
+    tracked = contract.get("tracked_subpackages", {})
     print(
         f"Wrote contract for {contract['package']}@{contract['package_version']} "
-        f"with {contract['symbol_count']} symbols -> {args.output}"
+        f"with {contract['symbol_count']} symbols "
+        f"(subpackages: {', '.join(k for k, ok in tracked.items() if ok) or 'none'}) "
+        f"-> {args.output}"
     )
     print(f"Contract environment: {describe_environment(contract)}")
     return 0

@@ -57,6 +57,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that fails if the table drifts from the declared extras (#2394).
 ### CI
 
+- The public API contract compare now tracks the public surface of subpackages
+  that re-export names through their own lazy registry, starting with
+  `siege_utilities.geo` (#2072). `generate_public_api_contract.py` merges each
+  tracked subpackage's public names into the manifest under `<subpackage>:<name>`
+  keys (e.g. `geo:CrosswalkUnavailable`), so they go through the same comparator,
+  allow-list and release-impact policy as top-level names. A name added to
+  `siege_utilities.geo.__all__` is now reported as an addition and fails a
+  patch-level release impact; previously the compare built a manifest for the
+  top-level package only and reported "Added symbols: 0". The tracked set is the
+  `_TRACKED_SUBPACKAGES` constant (shared by baseline and candidate), and a
+  subpackage absent from the published baseline is skipped there rather than
+  erroring, surfacing its surface as additions on the candidate side.
 - The `notebook-governance` job now EXECUTES the 11 governed notebooks that
   previously ran in no lane (#2390, follow-up to the #2389 coverage map): the 6
   geo notebooks (`requires_gdal`, excluded only by the pure lane's `-k` filter)
