@@ -68,15 +68,19 @@ class AbstractHDFSOperations:
         """Initialize with HDFSConfig"""
         self.config = config
         _ensure_directory_exists(self.config.cache_directory)
-        # NOTE (#2392): the data_sync_cache / dependencies_cache /
-        # python_deps_zip / hash_func / quick_signature_func attributes were
-        # dead scaffolding for a dependency-staging + sync-signature path that
-        # was never implemented (setup_distributed_environment logs that
-        # dependency_paths is unsupported and always returns None for the
-        # dependency URL). Nothing in this module read them, so they are
-        # removed. The _default_hash_function / _default_quick_signature
-        # helpers and the config.hash_func / config.quick_signature_func fields
-        # remain for callers that implement their own staging.
+        # #2392: the data_sync_cache / dependencies_cache / python_deps_zip
+        # attributes were dead scaffolding for a dependency-staging path that
+        # was never implemented (setup_distributed_environment logs
+        # dependency_paths as unsupported and always returns None for the
+        # dependency URL); nothing read them, so they are removed.
+        # hash_func / quick_signature_func are KEPT: they are a public
+        # content-addressing API that notebooks/distributed/01_hdfs_operations
+        # demonstrates (ops.hash_func / ops.quick_signature_func), usable
+        # without a cluster. They default to the module helpers unless the
+        # config overrides them.
+        self.hash_func = config.hash_func or _default_hash_function
+        self.quick_signature_func = (config.quick_signature_func or
+            _default_quick_signature)
 
     def check_hdfs_status(self) ->bool:
         """Check if HDFS is accessible"""

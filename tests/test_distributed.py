@@ -692,12 +692,31 @@ class TestAbstractHDFSOperationsInit:
             AbstractHDFSOperations(config)
             assert os.path.isdir(cache_dir)
 
-    # #2392: removed test_sets_up_cache_paths / test_uses_default_hash_function
-    # / test_uses_custom_hash_function -- they asserted the dead
-    # data_sync_cache / dependencies_cache / hash_func scaffolding attributes
-    # that __init__ no longer sets (the dependency-staging path was never
-    # implemented). _default_hash_function / _default_quick_signature keep
-    # their own direct unit tests below.
+    # #2392: removed test_sets_up_cache_paths -- it asserted the dead
+    # data_sync_cache / dependencies_cache scaffolding attributes that __init__
+    # no longer sets (the dependency-staging path was never implemented).
+    # hash_func / quick_signature_func are KEPT (public content-addressing API
+    # demonstrated by notebooks/distributed/01_hdfs_operations), so their tests
+    # below are retained.
+
+    def test_uses_default_hash_function(self):
+        """Uses default hash function when none provided."""
+        from siege_utilities.distributed.hdfs_config import HDFSConfig
+        from siege_utilities.distributed.hdfs_operations import AbstractHDFSOperations, _default_hash_function
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = HDFSConfig(cache_directory=tmpdir)
+            ops = AbstractHDFSOperations(config)
+            assert ops.hash_func is _default_hash_function
+
+    def test_uses_custom_hash_function(self):
+        """Uses custom hash function when provided."""
+        from siege_utilities.distributed.hdfs_config import HDFSConfig
+        from siege_utilities.distributed.hdfs_operations import AbstractHDFSOperations
+        custom_hash = Mock(return_value='abc123')
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = HDFSConfig(cache_directory=tmpdir, hash_func=custom_hash)
+            ops = AbstractHDFSOperations(config)
+            assert ops.hash_func is custom_hash
 
 
 class TestCheckHdfsStatus:
