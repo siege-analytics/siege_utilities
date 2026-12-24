@@ -109,18 +109,27 @@ class TestCensusBugFix:
         assert result.iloc[0]['NAME'] == 'Test County'
         assert result.iloc[0]['statefp'] == '06'
     
-    def test_census_function_error_handling(self):
-        """Test Census function handles errors gracefully."""
-        # Test with invalid year
+    @patch('siege_utilities.geo.spatial_data.CensusDataSource')
+    def test_census_function_error_handling(self, MockDS):
+        """When the Census source reports no data (e.g. a year that does not
+        exist), get_census_boundaries returns None per its documented contract.
+
+        Mocks the collaborator and asserts the outcome UNCONDITIONALLY, so a
+        mutation that fabricates an empty GeoDataFrame instead of propagating
+        the no-data None turns this red. The previous `if result is not None`
+        guard made every outcome pass (#1567)."""
+        MockDS.return_value.get_geographic_boundaries.return_value = None
+
         result = get_census_boundaries(
-            year=1800,  # Very old year that shouldn't exist
+            year=1800,  # year with no published TIGER boundaries
             geographic_level='county',
-            state_fips='10'
+            state_fips='10',
         )
-        
-        # Function should handle this gracefully (either return None or valid data)
-        if result is not None:
-            assert isinstance(result, gpd.GeoDataFrame)
+
+        MockDS.return_value.get_geographic_boundaries.assert_called_once_with(
+            1800, 'county', None  # 'county' is national-only: no state_fips to source
+        )
+        assert result is None
     
     def test_variable_name_bug_fixed(self):
         """
