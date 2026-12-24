@@ -85,7 +85,7 @@ class RDHLoaderService:
         service = RDHLoaderService()
         plan = service.load_enacted_plan("VA", "congress", 2020)
         service.compute_plan_compactness(plan)
-        count = service.load_demographics_for_plan(plan, acs_year=2022)
+        result = service.load_demographics_for_plan(plan, acs_year=2022)
     """
 
     def __init__(self, client=None):

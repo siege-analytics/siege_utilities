@@ -1538,7 +1538,19 @@ def _python_scalar(value):
 
     A NumPy-backed sum has ``.item()``; object and Arrow-backed sums already
     return Python scalars, which have no ``.item()``.
+
+    NumPy ``datetime64``/``timedelta64`` scalars are kept as the pandas scalar
+    the result's district column holds (``Timestamp``/``Timedelta``) rather than
+    passed through ``.item()``: at nanosecond resolution ``.item()`` collapses
+    them to a bare integer count of nanoseconds, which no longer equals the
+    value in the result's district column (#1953).
     """
+    import numpy as np  # numpy is always installed alongside pandas
+
+    if isinstance(value, np.datetime64):
+        return pd.Timestamp(value)
+    if isinstance(value, np.timedelta64):
+        return pd.Timedelta(value)
     return value.item() if hasattr(value, "item") else value
 
 
