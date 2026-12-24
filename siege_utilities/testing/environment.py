@@ -244,28 +244,24 @@ def _parse_java_major(version_string: str) -> Optional[int]:
     ``17.0.2`` and ``21.0.2`` schemes, and a bare ``"17"``. Returns ``None``
     when no version can be parsed.
     """
-    if not version_string:
+    parts = (version_string or "").split(".")
+    if not parts or not parts[0].isdigit():
         return None
-    parts = version_string.split(".")
-    try:
-        first = int(parts[0])
-    except (ValueError, IndexError):
-        return None
+    first = int(parts[0])
     if first == 1:
         # Legacy "1.8.0_x" -> major is the second component.
-        try:
-            return int(parts[1])
-        except (ValueError, IndexError):
-            return None
+        return int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
     return first
 
 
 def _installed_pyspark_major() -> Optional[int]:
     """Major version of the installed pyspark, or ``None`` if not importable."""
-    try:
-        import pyspark  # noqa: WPS433 (optional dependency, checked at call time)
-    except Exception:  # pragma: no cover - environment without pyspark
+    import importlib.util
+
+    if importlib.util.find_spec("pyspark") is None:
         return None
+    import pyspark  # heavy; only imported once pyspark is known to be present
+
     match = re.match(r"(\d+)", getattr(pyspark, "__version__", "") or "")
     return int(match.group(1)) if match else None
 
