@@ -227,6 +227,11 @@ jobs:
 
     - name: Install notebook execution dependencies
       run: |
+        # NB (#1848): gdal jobs edit pyproject to pin gdal to the runner's
+        # libgdal (see the [gdal] extra comment in pyproject.toml), which
+        # invalidates uv.lock by design -> these legs intentionally do NOT use
+        # --locked (it would error "lockfile needs to be updated"). Only the
+        # non-gdal legs are --locked. Do not add --locked here.
         sed -i "s/\"gdal>=3.6,<4\"/\"gdal==$(gdal-config --version)\"/g" pyproject.toml
         uv sync --extra all --extra gdal --extra dev --extra notebooks
 
@@ -602,7 +607,7 @@ jobs:
 
     - name: Install core + dev only
       run: |
-        uv sync --extra dev
+        uv sync --extra dev --locked
 
     - name: Verify core import works
       run: |
@@ -638,7 +643,7 @@ jobs:
 
     - name: Install parsons-van + dev
       run: |
-        uv sync --extra parsons-van --extra dev
+        uv sync --extra parsons-van --extra dev --locked
 
     - name: Test parsons integration (mocked transport, no live keys)
       run: |
@@ -791,7 +796,7 @@ jobs:
 
     - name: Install data + geo + dev (no GDAL system libs)
       run: |
-        uv sync --extra data --extra geo --extra dev --extra config-extras --extra web
+        uv sync --extra data --extra geo --extra dev --extra config-extras --extra web --locked
 
     - name: Test geo without GDAL
       run: |
