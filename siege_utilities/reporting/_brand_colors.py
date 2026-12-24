@@ -6,6 +6,18 @@ then draw the same colour as the chart for every form matplotlib accepts:
 names, ``tab:``/``C0`` names, short and alpha hex, and RGB(A) tuples. The
 ``"0x13293D"`` strings and integers that ReportLab's ``HexColor`` read for
 template YAML through 6.0.0 are still accepted.
+
+Branding is kept matplotlib-INDEPENDENT on purpose (#2020 item 3, aligned with
+the #2224 decouple-matplotlib direction): colours are parsed by matplotlib when
+it is installed and by ReportLab's ``toColor`` when it is not, rather than
+forcing a hard matplotlib dependency for the PDF path. The accepted colour
+FORMS therefore depend on which parser is present. The portable core -- a
+six-digit ``#rrggbb`` hex string, an ``0x`` / integer value, and an RGB
+three-float tuple -- parses identically either way, so a branding config that
+stays within those is stable across environments. The alpha forms
+(eight-digit ``#rrggbbaa`` hex, RGBA four-tuples) and the richer
+matplotlib-only spellings (CSS/X11 names, ``tab:``/``C0``) are
+matplotlib-dependent, and that divergence is accepted rather than removed.
 """
 
 import math

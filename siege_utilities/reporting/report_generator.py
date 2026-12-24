@@ -56,8 +56,8 @@ except ImportError:
     inch = None
 
 from ._brand_colors import (
-    AA_GRAPHIC_CONTRAST, brand_color, contrast_ratio, readable_text_color,
-    validate_brand_colors, validate_branding_layout,
+    AA_GRAPHIC_CONTRAST, AA_TEXT_CONTRAST, brand_color, contrast_ratio,
+    readable_text_color, validate_brand_colors, validate_branding_layout,
 )
 from ._markup import _escape_paragraph
 from .templates.base_template import BaseReportTemplate
@@ -123,6 +123,26 @@ _HEADER_EXTRA_PADDING = 7
 # Fonts of the table style: row 0 is the header row, as it always has been.
 _HEADER_FONT = ('Helvetica-Bold', 10)
 _BODY_FONT = ('Helvetica', 9)
+
+
+def _visible_grid_colour(header, body_text, background):
+    """Pick a grid colour that meets the AA graphic-contrast floor (#2020).
+
+    Prefer the primary (header) colour, then the body text colour, when either
+    shows on the table body. When a light primary AND a light text colour would
+    both leave the grid near-invisible (contrast ~1.0), fall back to black,
+    which always shows on the white body, and warn.
+    """
+    for candidate in (header, body_text):
+        if contrast_ratio(candidate, background) >= AA_GRAPHIC_CONTRAST:
+            return candidate
+    log.warning(
+        "neither the branding primary nor text_color meets the WCAG AA graphic "
+        "contrast floor (%.1f) on the table body; using black grid lines so the "
+        "table rules stay visible.",
+        AA_GRAPHIC_CONTRAST,
+    )
+    return colors.black
 
 
 @dataclass(frozen=True)
@@ -1006,13 +1026,34 @@ class ReportGenerator:
         body_text = colors.black if text_value is None else brand_color(text_value, 'text_color')
         primary = brand_colours.get('primary')
         if primary is None:
+            # The 4.x look: grey header, beige body, black grid (always visible).
+            self._warn_low_body_contrast(body_text, colors.beige, text_value)
             return _TablePalette(colors.grey, colors.whitesmoke, colors.beige, body_text, colors.black)
         header = brand_color(primary, 'primary')
         header_text = readable_text_color(
             header, preferred=[colors.whitesmoke, body_text], fallback=[colors.white, colors.black],
         )
-        grid = header if contrast_ratio(header, colors.white) >= AA_GRAPHIC_CONTRAST else body_text
+        self._warn_low_body_contrast(body_text, colors.white, text_value)
+        grid = _visible_grid_colour(header, body_text, colors.white)
         return _TablePalette(header, header_text, colors.white, body_text, grid)
+
+    @staticmethod
+    def _warn_low_body_contrast(body_text, background, text_value) -> None:
+        """Warn when a branded body ``text_color`` fails the AA floor (#2020).
+
+        The header enforces a contrast floor via ``readable_text_color``; body
+        text keeps the explicit brand colour but is warned about here so a
+        near-invisible value (e.g. ``'#FFFFFF'`` on the white body) is not
+        silent, matching the floor/warning the header already applies.
+        """
+        if text_value is None:
+            return
+        if contrast_ratio(body_text, background) < AA_TEXT_CONTRAST:
+            log.warning(
+                "branding colors.text_color=%r has contrast %.2f on the table "
+                "body (WCAG AA needs %.1f); body text may be hard to read.",
+                text_value, contrast_ratio(body_text, background), AA_TEXT_CONTRAST,
+            )
 
     def _build_table(self, table_data: List[List[Any]], repeat_rows: int,
                      title: str, template) -> 'Table':
