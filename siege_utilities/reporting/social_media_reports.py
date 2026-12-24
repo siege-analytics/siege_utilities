@@ -16,7 +16,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from siege_utilities.analytics._social_protocol import SocialMediaError
+from siege_utilities.analytics._social_protocol import (
+    SocialMediaError,
+    SocialMediaRateLimitError,
+)
 from siege_utilities.reporting.chart_generator import ChartGenerator
 from siege_utilities.reporting.report_generator import ReportGenerator
 from siege_utilities.reporting._facade_content import _render_facade_report
@@ -53,10 +56,18 @@ def _retrieval_error(operation: str, platform: str, exc: Exception) -> SocialMed
     their text is never copied. Callers raise this ``from None`` and then clear
     its ``__context__``, so the original error is neither chained into
     tracebacks nor reachable from the raised error.
+
+    The failure is logged at WARNING with the same non-secret fields so an
+    operator sees more than the raised type name (#1915b). When the underlying
+    error is a :class:`SocialMediaRateLimitError`, its ``retry_after`` back-off
+    hint is carried onto the returned error (a number, not secret-bearing text)
+    so a caller can honor the platform's throttle instead of losing it.
     """
-    return SocialMediaError(
-        f"Failed to get {operation} from {platform} ({type(exc).__name__})"
-    )
+    message = f"Failed to get {operation} from {platform} ({type(exc).__name__})"
+    log.warning("Social media retrieval failed: %s", message)
+    if isinstance(exc, SocialMediaRateLimitError) and exc.retry_after is not None:
+        return SocialMediaRateLimitError(message, retry_after=exc.retry_after)
+    return SocialMediaError(message)
 
 
 def _numeric_likes(posts: pd.DataFrame) -> pd.Series:
@@ -81,8 +92,24 @@ def _numeric_count(value: Any) -> int | float | None:
     finite: ``inf``/``-inf`` (numeric or text such as ``"inf"``) is unavailable,
     never a known value or 0. Only floating values can be infinite, so integers
     are never converted to float for this check.
+
+    Inherited ``pd.to_numeric`` limits (#1915d): a very large integer is coerced
+    through a float, so magnitudes above ~2**53 lose precision (for example
+    ``10**30`` becomes ``1000000000000000019884624838656``) — acceptable for a
+    display count, not for exact arithmetic. A Python ``int`` above the float
+    range (for example ``10**400``, far beyond any real follower count) cannot be
+    converted to a float at all; rather than let that ``OverflowError`` crash
+    report generation it is treated as unavailable (``None``), consistent with
+    the ``inf`` case. (Tie-breaking when two platforms share the largest audience
+    is a separate concern handled in the largest-audience insight, which keeps
+    the first platform in input order.)
     """
-    number = pd.to_numeric(pd.Series([value], dtype=object), errors="coerce").iloc[0]
+    try:
+        number = pd.to_numeric(pd.Series([value], dtype=object), errors="coerce").iloc[0]
+    except OverflowError:
+        # An int beyond the float range (e.g. 10**400) is not a representable
+        # count; treat it as unavailable rather than crashing (#1915d).
+        return None
     if pd.isna(number):
         return None
     if isinstance(number, (float, np.floating)) and not np.isfinite(number):
@@ -362,6 +389,11 @@ class SocialMediaReportGenerator:
         for d in platform_data:
             insights = d["insights"]
             if isinstance(insights, pd.DataFrame) and not insights.empty and "date" in insights.columns:
+                # Boolean insight columns are intentionally NOT charted here
+                # (#1915c): select_dtypes(include="number") excludes pandas bool,
+                # and a flag column (e.g. is_verified) is not a continuous daily
+                # engagement series — charting it as 0/1 would mislead. Numeric
+                # metrics (ints, floats, nullable Int64/Float64) are included.
                 numeric_cols = [
                     c for c in insights.select_dtypes(include="number").columns
                     if c != "date"

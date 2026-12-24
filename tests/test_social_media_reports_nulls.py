@@ -254,3 +254,52 @@ def test_b5_infinite_like_count_treated_as_missing_not_overflow(assembler, infin
         c for c in report["charts"] if "like" in c.get("title", "").lower()
     )
     assert likes_chart["data"]["datasets"][0]["data"] == [12]
+
+
+from siege_utilities.reporting.social_media_reports import _numeric_count  # noqa: E402
+
+
+def test_boolean_insight_column_is_excluded_from_the_daily_metrics_chart(assembler):
+    """A boolean insight column is not charted as a numeric daily-metrics series;
+    numeric columns still are (#1915c, documented exclusion)."""
+    insights = pd.DataFrame({
+        "date": ["2026-01-01", "2026-01-02"],
+        "engagement": [10, 20],
+        "is_verified": [True, False],
+    })
+    data = [{"platform": "x_twitter",
+             "account_info": {"followers_count": 5, "following_count": None},
+             "posts": pd.DataFrame(), "insights": insights}]
+    report = assembler._build_report_data(data, START, END)
+    daily = next(c for c in report["charts"] if c["title"] == "X Twitter — Daily Metrics")
+    labels = [ds["label"] for ds in daily["data"]["datasets"]]
+    assert "Engagement" in labels
+    assert "Is Verified" not in labels
+
+
+def test_numeric_count_large_int_is_coerced_through_float_inexactly():
+    """Inherited pd.to_numeric limit (#1915d): a very large int loses precision
+    via float; pinned so the behaviour is visible, not silently assumed exact."""
+    assert _numeric_count(10 ** 30) == 1000000000000000019884624838656
+    assert _numeric_count(10 ** 30) != 10 ** 30
+
+
+def test_numeric_count_int_beyond_float_range_is_unavailable_not_a_crash():
+    """An int above the float range (10**400) is treated as unavailable rather
+    than raising OverflowError and crashing report generation (#1915d)."""
+    assert _numeric_count(10 ** 400) is None
+    assert _numeric_count(-(10 ** 400)) is None
+
+
+def test_largest_audience_tie_breaks_to_first_platform_in_input_order(assembler):
+    """When two platforms share the largest audience, the insight names the
+    first in input order (#1915d tie-break)."""
+    data = [
+        {"platform": "alpha", "account_info": {"followers_count": 100, "following_count": None},
+         "posts": pd.DataFrame(), "insights": pd.DataFrame()},
+        {"platform": "bravo", "account_info": {"followers_count": 100, "following_count": None},
+         "posts": pd.DataFrame(), "insights": pd.DataFrame()},
+    ]
+    report = assembler._build_report_data(data, START, END)
+    audience = [i for i in report["insights"] if "largest" in i.lower()]
+    assert audience and "Alpha" in audience[0] and "Bravo" not in audience[0]
