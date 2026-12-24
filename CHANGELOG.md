@@ -27,6 +27,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the no-resend rule is widened to more transport exceptions and each retryable
   5xx (S4-2), and `is_connected()` is now pinned on the refresh-token-present
   path (it is refresh-token-independent) (S4-4).
+- `DatabaseConnection` no longer echoes the stored password in validation
+  error output (#1911, follow-up to #1490/#1808). A nested server connection
+  with an invalid field (for example an out-of-range port) was rejected by a
+  single model-level validator whose error `input` is the whole connection
+  mapping, so `ValidationError.errors()` and `.json()` carried the plaintext
+  password even though `hide_input_in_errors` redacted `str()`/`repr()`. The
+  server requirements (host, port, username, password presence, database name)
+  are now per-field validators, so a rejection reports against the offending
+  field with only that field's value as its error input; a thin model validator
+  keeps the same requirements for assignment paths. The RFC 1123 host rule
+  (underscores rejected) and all error messages are unchanged. Also finishes
+  the #1490 follow-ups: the shipped `configs/client` entries are validated by a
+  test, stale password-strength references are removed from the configuration
+  docs, and the server-field and database-length error tests assert their
+  messages.
 - Salesforce Bulk API upload failures now name the open job so the "check or
   close the open job" migration advice is actionable (#2003 S3-1). Both the
   transport/5xx `ConnectorError` and the 4xx-status `ConnectorError` from
