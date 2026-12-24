@@ -5,7 +5,6 @@ Provides functions for running different test suites with proper environment set
 
 import glob
 import os
-import re
 import sys
 import subprocess
 from datetime import datetime, timezone
