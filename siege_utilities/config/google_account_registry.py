@@ -127,6 +127,8 @@ class GoogleAccountRegistry:
     def save(self, path: Path) -> None:
         """Save all accounts to a JSON file."""
         path = Path(path)
+        from siege_utilities.files.validation import reject_unsafe_new_file_path
+        reject_unsafe_new_file_path(path)  # #1763: caller-supplied path + its new parents
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {
             "accounts": [
@@ -166,6 +168,8 @@ def save_google_account_profile(
 ) -> str:
     """Save a single GoogleAccount to a per-owner JSON file. Returns the path."""
     directory = Path(config_directory)
+    from siege_utilities.files.validation import reject_unsafe_new_directory_names
+    reject_unsafe_new_directory_names(directory)  # #1763: config_directory is caller-supplied
     directory.mkdir(parents=True, exist_ok=True)
     for part_name, part_val in [("owner_id", owner_id), ("google_account_id", account.google_account_id)]:
         if not part_val or '/' in part_val or '\\' in part_val or '..' in part_val:

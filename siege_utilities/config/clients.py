@@ -145,6 +145,8 @@ def save_client_profile(
     """
     
     config_dir = pathlib.Path(config_directory)
+    from siege_utilities.files.validation import reject_unsafe_new_directory_names
+    reject_unsafe_new_directory_names(config_dir)  # #1763: config_directory is caller-supplied
     config_dir.mkdir(parents=True, exist_ok=True)
 
     client_code = _validate_client_code(profile['client_code'])

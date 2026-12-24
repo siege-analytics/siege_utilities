@@ -342,7 +342,7 @@ def validate_file_path(file_path: FilePath,
     )
 
     if must_exist and not validated_path.exists():
-        raise FileNotFoundError(f"File does not exist: {validated_path}")
+        raise FileNotFoundError(f"File does not exist: {str(validated_path)!r}")
 
     return validated_path
 
@@ -453,9 +453,9 @@ def validate_directory_path(dir_path: FilePath,
 
     if must_exist:
         if not validated_path.exists():
-            raise FileNotFoundError(f"Directory does not exist: {validated_path}")
+            raise FileNotFoundError(f"Directory does not exist: {str(validated_path)!r}")
         if not validated_path.is_dir():
-            raise ValueError(f"Path is not a directory: {validated_path}")
+            raise ValueError(f"Path is not a directory: {str(validated_path)!r}")
 
     return validated_path
 
@@ -503,11 +503,11 @@ def safe_join_paths(*paths: FilePath, base_directory: Optional[FilePath] = None)
     for index, component in enumerate(paths):
         if is_path_traversal_attempt(component):
             raise PathSecurityError(
-                f"Path traversal in component: {component}"
+                f"Path traversal in component: {component!r}"
             )
         if index and (Path(component).is_absolute() or PureWindowsPath(component).anchor):
             raise PathSecurityError(
-                f"Absolute or drive-qualified path component not allowed: {component}"
+                f"Absolute or drive-qualified path component not allowed: {component!r}"
             )
 
     # Join paths

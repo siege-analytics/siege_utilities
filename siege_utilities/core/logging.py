@@ -67,6 +67,8 @@ class LoggerManager:
         """
         if log_file_path is not None:
             log_file = Path(log_file_path)
+            from siege_utilities.files.validation import reject_unsafe_new_file_path
+            reject_unsafe_new_file_path(log_file)  # #1763: caller-supplied log path + new parents
             log_file.parent.mkdir(parents=True, exist_ok=True)
 
             self._shared_config = LoggingConfig(
@@ -216,6 +218,8 @@ class LoggerManager:
             else:
                 # Individual file handler
                 log_file = config.log_dir / f"{logger.name}_{datetime.now():%Y%m%d_%H%M%S}.log"
+                from siege_utilities.files.validation import reject_unsafe_new_directory_names
+                reject_unsafe_new_directory_names(config.log_dir)  # #1763: config-supplied log_dir
                 config.log_dir.mkdir(parents=True, exist_ok=True)
                 
                 file_handler = self._create_rotating_file_handler(
@@ -270,6 +274,8 @@ class LoggerManager:
         operator who most needs observability -- the misconfiguration
         case. The factory raises; the caller decides how to recover.
         """
+        from siege_utilities.files.validation import reject_unsafe_new_file_path
+        reject_unsafe_new_file_path(log_file)  # #1763: caller/config-supplied log path
         try:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             handler = logging.handlers.RotatingFileHandler(

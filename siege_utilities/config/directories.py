@@ -81,6 +81,10 @@ def create_directory_structure(base_path: str, structure: Dict[str, Any]) -> Dic
     def create_recursive(current_path: pathlib.Path, struct: Dict[str, Any], prefix: str = ""):
         for name, subdirs in struct.items():
             dir_path = current_path / name
+            from siege_utilities.files.validation import reject_unsafe_new_directory_names
+            # The base path is validated above, but the structure keys are
+            # caller-supplied and were not checked before (#1763).
+            reject_unsafe_new_directory_names(dir_path)
             dir_path.mkdir(parents=True, exist_ok=True)
 
             # Create .gitkeep file

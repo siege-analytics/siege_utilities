@@ -28,6 +28,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transfer pass(es)" instead of "after N attempts" — the count is retry passes
   through the loop, not HTTP sends (one pass can send twice via a 401 refresh
   replay) (#2003 S4-1).
+- New file/directory creators outside `siege_utilities.files` now refuse unsafe
+  new component names, and a CI guard keeps it that way (#1763, follow-up to
+  #1716/#1737). The seven caller-supplied-path writers the #1716/#1737 review
+  named — `config.paths.ensure_directory_exists` (now sharing the `files`
+  helper's rejection contract), `config.directories.create_directory_structure`
+  (structure keys), `config.clients.save_client_profile`,
+  `config.google_account_registry.GoogleAccountRegistry.save` and
+  `save_google_account_profile`, `config.data_source_registry.save_to_yaml`, and
+  `core.logging` log-file/dir creation — now route through
+  `reject_unsafe_new_directory_names` / `reject_unsafe_new_file_path`, so a new
+  component with a C0/DEL/C1 control character or a lone surrogate raises
+  `PathSecurityError` and nothing is created. Five `files.validation` messages
+  that echoed raw paths now use `repr()`. A new AST guard
+  (`scripts/check_new_file_creators.py`) scans the whole package and fails CI on
+  any unguarded creator, so a new raw `Path("x").mkdir()` anywhere is rejected.
+  **Scope note (see the guard's module docstring and
+  `scripts/new_file_creators_allowlist.json`):** a literally empty allow-list
+  would require routing all ~175 creators at once; following the #1709 precedent
+  the issue cites, "starts empty" means no blanket file-level exemptions with
+  every entry justified — not zero entries. This change fixes the named sites
+  and seeds the allow-list with the pre-existing creators, each justified by
+  class (tempfile random names; internally-derived cache/output dirs; the
+  geo/reporting/analytics deferral the #1716 review explicitly accepted). The
+  result is zero *unlisted*; draining the seed toward zero is tracked in #2513.
 - `atomic_write_with_staging` now rejects an over-long destination name early,
   before writing anything, with a `ValueError` naming the 255-character
   filesystem component limit (NAME_MAX), instead of running the Spark write and

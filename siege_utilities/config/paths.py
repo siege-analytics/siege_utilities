@@ -236,13 +236,23 @@ FILE_EXTENSIONS = {
 def ensure_directory_exists(path: Path) -> Path:
     """
     Ensure directory exists, creating it if necessary.
-    
+
+    Shares the ``siege_utilities.files`` choke-point contract (#1763): a
+    not-yet-existing component with a C0/DEL/C1 control character or a lone
+    surrogate is refused with ``PathSecurityError`` and nothing is created.
+    This helper has the same name as ``files.operations.ensure_directory_exists``.
+
     Args:
         path: Path to directory
-        
+
     Returns:
         Path object (for chaining)
+
+    Raises:
+        PathSecurityError: If a component to be created has an unsafe name.
     """
+    from siege_utilities.files.validation import reject_unsafe_new_directory_names
+    reject_unsafe_new_directory_names(path)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
