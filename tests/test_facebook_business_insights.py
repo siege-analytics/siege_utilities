@@ -553,3 +553,43 @@ def test_page_insights_no_metric_warnings_when_all_present_and_requested(
         ]},
     ], ["page_impressions"])
     assert seen == []
+
+
+# ---------------------------------------------------------------------------
+# #1918 item 6: a value entry with no end_time is dropped with a warning,
+# not collapsed into a single ''-keyed row (later values overwriting earlier).
+# ---------------------------------------------------------------------------
+
+
+def test_page_insights_drops_value_with_empty_end_time_and_warns(
+    sdk, page_insights, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(sdk.module, "log_warning", lambda msg: seen.append(msg))
+    df = page_insights([
+        {"name": "page_impressions", "values": [
+            {"end_time": "", "value": 5},  # no end_time -> dropped + warned
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 10},
+        ]},
+    ], ["page_impressions"])
+    assert df["date"].tolist() == ["2024-01-01"]
+    assert df["page_impressions"].tolist() == [10]
+    assert "" not in df["date"].tolist()
+    assert any("no end_time" in m and "page_impressions" in m for m in seen), seen
+
+
+def test_page_insights_multiple_empty_end_times_do_not_collapse(
+    sdk, page_insights, monkeypatch,
+):
+    # Pre-fix, two empty-end_time values collapsed into one ''-keyed row with the
+    # second overwriting the first. They must now both be dropped.
+    monkeypatch.setattr(sdk.module, "log_warning", lambda msg: None)
+    df = page_insights([
+        {"name": "page_impressions", "values": [
+            {"end_time": "", "value": 1},
+            {"end_time": "", "value": 2},
+            {"end_time": "2024-01-02T08:00:00+0000", "value": 10},
+        ]},
+    ], ["page_impressions"])
+    assert df["date"].tolist() == ["2024-01-01"]
+    assert df["page_impressions"].tolist() == [10]

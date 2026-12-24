@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logged at warning level, naming the metrics — previously both were silent, so
   a misspelled or retired metric name produced an all-NaN column with nothing in
   the logs. No change to the returned DataFrame's shape or values.
+- `FacebookBusinessConnector` correctness follow-ups (#1918, cont.). (1)
+  `get_ad_accounts` referenced `facebook_business.adobjects.user.User` while
+  that submodule was never imported, so the SDK did not bind it transitively and
+  the call raised `AttributeError: module 'facebook_business.adobjects' has no
+  attribute 'user'`; the submodule is now imported explicitly. (2)
+  `get_page_insights` drops a value entry that has no `end_time` and logs a
+  warning (naming the page and metric), instead of keying every such entry by
+  `''` and collapsing them into one row where later values overwrote earlier
+  ones.
 - Choropleth legends now make class-boundary inclusivity explicit (#1950).
   Adjacent classes printed shared endpoints as plain text (`0.0 – 2.0`,
   `2.0 – 32.0`), so a reader could not tell which class a value equal to the
