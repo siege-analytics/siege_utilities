@@ -124,6 +124,18 @@ def _group_corroborated(
     different emails proves nothing about which of them it is, so it stays a
     separate review candidate. Keys and members are visited in sorted order so
     the result does not depend on row order.
+
+    Performance note (#2033 item 2). The first pass compares every pair of
+    members that share a ``(normalized name, column, value)`` key, so a single
+    key group of size k costs O(k^2). This is a known limit: a key group shared
+    by thousands of records with the same name and identifier (for example 4,000
+    rows sharing one name and email -> ~4.4 s locally; ~1.4 s in the #2033
+    review's environment) is the pathological case. Normal CRM exports do not
+    reach that size per key, so the all-pairs form is kept for its exact
+    conflict-refusal semantics (one conflicting member must not keep two
+    compatible members apart, and a member may bridge two otherwise-separate
+    groups); a bounded reimplementation is deferred to a dedicated,
+    fuzz-validated perf change.
     """
     parent: dict[int, int] = {}
     emails: dict[int, dict[str, str]] = {}

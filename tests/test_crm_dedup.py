@@ -647,3 +647,43 @@ def test_empty_identifier_and_address_columns_disable_identifier_merging():
     ])
 
     assert _ids(frame, identifier_columns=[], address_columns=[]).nunique() == 2
+
+
+# --- #2033 items 3 & 4: pin the intended ID behaviour for edge cases --------
+
+
+def test_name_only_record_with_null_source_id_uses_a_position_seed(caplog):
+    """A name-only record (no corroborating identifier) is seeded from its
+    source record; when either source column is null the seed falls back to
+    the frame/row position, so its canonical_id differs from the
+    present-source-key form. Intended fallback (#2033 item 3)."""
+    present = crm_dedup_pipeline([pd.DataFrame([_contact("1")])])
+    null_id = crm_dedup_pipeline([pd.DataFrame([_contact(None)])])
+    present_cid = present["canonical_id"].iloc[0]
+    null_cid = null_id["canonical_id"].iloc[0]
+    # Null source_id -> a different, position-based canonical_id.
+    assert present_cid != null_cid
+    assert present_cid == str(uuid5_from_seed(CRM_NAMESPACE,
+                                              json.dumps(["source_record", "crm_a", "1"])))
+    assert null_cid == str(uuid5_from_seed(CRM_NAMESPACE,
+                                           json.dumps(["unidentified_record", 0, 0])))
+
+
+def test_two_null_key_namesakes_stay_distinct_by_position():
+    """Two name-only records with null source keys must not collapse into one
+    entity: the position seed keeps namesakes distinct (#2033 item 3)."""
+    df = pd.DataFrame([_contact(None), _contact(None)])
+    result = crm_dedup_pipeline([df])
+    assert result["canonical_id"].nunique() == 2
+
+
+def test_nan_first_name_is_ignored_not_stringified():
+    """A NaN name part is dropped, not rendered as the literal string 'nan':
+    the normalized name and name_candidate_id come from the present parts only
+    (#2033 item 4; the 6.0.0 ID that stringified NaN is not reproduced)."""
+    nan_first = crm_dedup_pipeline([pd.DataFrame([_contact("1", first_name=float("nan"))])])
+    assert nan_first["normalized_name"].iloc[0] == "garcia"
+    assert "nan" not in nan_first["normalized_name"].iloc[0]
+    assert nan_first["name_candidate_id"].iloc[0] == str(uuid5_from_seed(CRM_NAMESPACE, "garcia"))
+    # Surname-only is a weaker name candidate.
+    assert nan_first["match_confidence"].iloc[0] == 0.25
