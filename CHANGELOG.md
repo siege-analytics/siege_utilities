@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   organization, and the non-secret preference/technical settings), so any newly
   added field — secret or not — is excluded by default. The `0600`/atomic POSIX
   write is unchanged.
+- `TemporalTimeseriesBuilder` no longer raises an internal pandas error for
+  exotic `boundary_id` types (#1897). The single-pass grouping maps ids with
+  `Index.get_indexer`, which raises `InvalidIndexError` for overlapping
+  `Interval` ids; it now falls back to the previous per-id elementwise `==`
+  match for that case, matching the old loop exactly. Supported id dtypes
+  (int64/`Int64`, float, `bool`, `object`/`string` with `pd.NA`, tz-naive and
+  tz-aware datetimes, `category`, non-unique index; tuple ids grouped by
+  equality) are now covered by the equivalence tests.
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
