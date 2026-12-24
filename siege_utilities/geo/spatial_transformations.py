@@ -128,6 +128,60 @@ def _leading_word(query: str, backslash_escapes: bool = False) -> Optional[str]:
     return None
 
 
+# An EXPLAIN option ``ANALYZE`` disables execution only with an explicit false
+# boolean; bare ``ANALYZE`` or ``ANALYZE true/on/1`` runs the plan.
+_EXPLAIN_ANALYZE_OFF = {'FALSE', 'OFF', 'NO', '0'}
+
+
+def _explain_executes(query: str, backslash_escapes: bool = False) -> bool:
+    """Whether an ``EXPLAIN`` statement actually RUNS its target (#1855).
+
+    ``EXPLAIN ANALYZE <stmt>`` and ``EXPLAIN (ANALYZE [true]) <stmt>`` execute the
+    target -- including its writes -- so they can modify data; a plain
+    ``EXPLAIN <stmt>`` (or ``EXPLAIN (ANALYZE false) <stmt>``) only plans it and
+    is read-only, even when the target carries write keywords (for example
+    ``EXPLAIN INSERT ...``). Returns ``False`` for any query whose first word is
+    not ``EXPLAIN`` (not this classifier's concern).
+
+    Only the EXPLAIN OPTIONS are inspected -- the parenthesised ``( ... )`` list
+    or the legacy leading ``ANALYZE``/``VERBOSE`` words -- never the target
+    statement, so a column or alias named ``analyze`` cannot make a plan look
+    like an execution.
+    """
+    tokens = [(k, v) for k, v in _sql_tokens(query, backslash_escapes)
+              if k in ('word', 'symbol')]
+    if not tokens or tokens[0][0] != 'word' or tokens[0][1].upper() != 'EXPLAIN':
+        return False
+    rest = tokens[1:]
+    if rest and rest[0] == ('symbol', '('):
+        # Parenthesised option list: scan to the matching ')', looking for an
+        # ANALYZE that is not explicitly turned off.
+        depth = 0
+        for index, (kind, value) in enumerate(rest):
+            if kind == 'symbol' and value == '(':
+                depth += 1
+            elif kind == 'symbol' and value == ')':
+                depth -= 1
+                if depth == 0:
+                    break
+            elif kind == 'word' and value.upper() == 'ANALYZE':
+                nxt = rest[index + 1] if index + 1 < len(rest) else None
+                if not (nxt and nxt[0] == 'word' and nxt[1].upper() in _EXPLAIN_ANALYZE_OFF):
+                    return True
+        return False
+    # Legacy bare options: leading ANALYZE/VERBOSE words before the target.
+    for kind, value in rest:
+        if kind != 'word':
+            break
+        word = value.upper()
+        if word == 'ANALYZE':
+            return True
+        if word == 'VERBOSE':
+            continue
+        break  # reached the target statement keyword
+    return False
+
+
 # Leading keywords that make a standalone statement a transaction-control
 # statement (#1818 R6). COMMIT/ROLLBACK cover their PREPARED variants; ROLLBACK
 # also covers ROLLBACK TO [SAVEPOINT] name.
@@ -988,8 +1042,17 @@ class PostGISConnector(_RedactionFunnel):
                 # A statement whose first word is SELECT (including FOR UPDATE /
                 # FOR SHARE and volatile-function SELECT, after any leading comment
                 # or parenthesis) is never committed here, so the caller keeps its
-                # transaction and row locks.
-                if (_leading_word(query, backslash_escapes) != 'SELECT'
+                # transaction and row locks. An EXPLAIN that only plans (no active
+                # ANALYZE) is read-only even when its target carries write tokens
+                # (e.g. EXPLAIN INSERT ...), so it is not committed either; an
+                # EXPLAIN ANALYZE that actually runs the write still commits (#1855).
+                leading = _leading_word(query, backslash_escapes)
+                read_only_explain = (
+                    leading == 'EXPLAIN'
+                    and not _explain_executes(query, backslash_escapes)
+                )
+                if (leading != 'SELECT'
+                        and not read_only_explain
                         and _postgis_has_dml(query, backslash_escapes)):
                     self.connection.commit()
             elif sql_owned:

@@ -502,3 +502,31 @@ def test_r7_merge_without_returning_writes_durable_state(postgis_pair):
     with observer.cursor() as cursor:
         cursor.execute(f"SELECT id FROM {table} ORDER BY id")
         assert cursor.fetchall() == [(42,)]
+
+
+def test_1855_explain_without_analyze_does_not_commit_caller_write(postgis_pair):
+    """A plain EXPLAIN only plans its target; it carries INSERT tokens but runs
+    nothing, so it must NOT commit the caller's pending write (#1855)."""
+    connector, observer, table = postgis_pair
+    with connector.connection.cursor() as cursor:
+        cursor.execute(f"INSERT INTO {table} VALUES (99, ST_SetSRID(ST_Point(0,0),4326))")
+    connector.execute_spatial_query(
+        f"EXPLAIN INSERT INTO {table} VALUES (8, ST_SetSRID(ST_Point(3,4),4326))"
+    )
+    with observer.cursor() as cursor:
+        cursor.execute(f"SELECT id FROM {table}")
+        assert cursor.fetchall() == []   # read-only EXPLAIN committed nothing
+    connector.connection.rollback()
+
+
+def test_1855_explain_analyze_runs_and_commits_the_write(postgis_pair):
+    """EXPLAIN ANALYZE actually executes its target, so the write runs and is
+    committed like any other caller-owned write (#1855)."""
+    connector, observer, table = postgis_pair
+    connector.execute_spatial_query(
+        f"EXPLAIN ANALYZE INSERT INTO {table} VALUES (8, ST_SetSRID(ST_Point(3,4),4326))"
+    )
+    with observer.cursor() as cursor:
+        cursor.execute(f"SELECT id FROM {table}")
+        assert cursor.fetchall() == [(8,)]   # executed and committed
+    connector.connection.rollback()
