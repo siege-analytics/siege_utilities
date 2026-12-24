@@ -687,3 +687,115 @@ def test_nan_first_name_is_ignored_not_stringified():
     assert nan_first["name_candidate_id"].iloc[0] == str(uuid5_from_seed(CRM_NAMESPACE, "garcia"))
     # Surname-only is a weaker name candidate.
     assert nan_first["match_confidence"].iloc[0] == 0.25
+
+
+# --- #2033 item 2: bounded first pass is grouping-equivalent to all-pairs ----
+
+from siege_utilities.connectors import _dedup as _D  # noqa: E402
+
+
+def _reference_group_corroborated(records):
+    """All-pairs oracle: the pre-#2033 first pass (compare every pair in a key
+    group), with the unchanged second pass. The production _group_corroborated
+    must produce the same partition and group emails as this (#2033 item 2)."""
+    parent, emails, members_by_key = {}, {}, {}
+    for index, record in enumerate(records):
+        if not record["identifiers"]:
+            continue
+        parent[index] = index
+        emails[index] = dict(record["emails"])
+        for column, value in record["identifiers"].items():
+            members_by_key.setdefault((record["normalized"], column, value), []).append(index)
+    has_email = {index: bool(records[index]["emails"]) for index in parent}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(root, other):
+        parent[other] = root
+        for c, v in emails[other].items():
+            emails[root].setdefault(c, v)
+
+    for key in sorted(members_by_key):
+        members = sorted(members_by_key[key], key=lambda i: records[i]["order_key"])
+        for position, member in enumerate(members[1:], start=1):
+            for earlier in members[:position]:
+                if has_email[earlier] != has_email[member]:
+                    continue
+                root, other = find(earlier), find(member)
+                if root == other or _D._conflicts(emails[root], emails[other]):
+                    continue
+                union(root, other)
+    touched = {}
+    for members in members_by_key.values():
+        we = [i for i in members if has_email[i]]
+        for i in members:
+            if not has_email[i]:
+                touched.setdefault(find(i), set()).update(we)
+    ck = {}
+    for i in parent:
+        if not has_email[i]:
+            root, key = find(i), records[i]["order_key"]
+            ck[root] = min(ck.get(root, key), key)
+    for lr in sorted(touched, key=lambda root: ck[root]):
+        targets = sorted({find(i) for i in touched[lr]}, key=lambda root: records[root]["order_key"])
+        if not targets:
+            continue
+        if any(_D._conflicts(emails[a], emails[b]) for p, a in enumerate(targets) for b in targets[p + 1:]):
+            continue
+        anchor = targets[0]
+        for t in targets[1:]:
+            union(find(anchor), find(t))
+        union(find(anchor), find(lr))
+    ss = {}
+    for i in parent:
+        root, seed = find(i), records[i]["seed"]
+        ss[root] = min(ss.get(root, seed), seed)
+    return ({i: ss[find(i)] for i in parent}, {i: emails[find(i)] for i in parent})
+
+
+def _partition(group_seed):
+    groups = {}
+    for idx, gs in group_seed.items():
+        groups.setdefault(gs, set()).add(idx)
+    return frozenset(frozenset(v) for v in groups.values())
+
+
+def _random_records(n, rng):
+    names, emails_v, phones, addrs = (
+        ["ada", "grace", "lin"], ["", "a@x", "b@x", "c@x"], ["", "p1", "p2"], ["", "d1", "d2"])
+    recs = []
+    for i in range(n):
+        em, ph, ad = rng.choice(emails_v), rng.choice(phones), rng.choice(addrs)
+        idents = {}
+        if em:
+            idents["email"] = em
+        if ph:
+            idents["phone"] = ph
+        if ad:
+            idents["address"] = ad
+        recs.append({
+            "normalized": rng.choice(names), "identifiers": idents,
+            "emails": {"email": em} if em else {},
+            "seed": f"s{i}", "order_key": (f"s{i}",),
+            "source_system": "x", "source_id": str(i), "match_confidence": 1.0,
+        })
+    return recs
+
+
+def test_bounded_first_pass_matches_all_pairs_reference_on_fuzz():
+    """The O(k) bounded first pass must yield the same partition and group emails
+    as the O(k^2) all-pairs oracle (one conflicting member can't block two
+    compatible ones; a member can bridge two components). A regression that
+    breaks the refusal/bridging semantics diverges here -> RED (#2033 item 2)."""
+    import random
+    rng = random.Random(20261224)
+    for _ in range(3000):
+        recs = _random_records(rng.randint(0, 8), rng)
+        gs_prod, ge_prod, _ = _D._group_corroborated([dict(r) for r in recs])
+        gs_ref, ge_ref = _reference_group_corroborated([dict(r) for r in recs])
+        assert _partition(gs_prod) == _partition(gs_ref)
+        assert {k: dict(v) for k, v in ge_prod.items()} == {k: dict(v) for k, v in ge_ref.items()}
