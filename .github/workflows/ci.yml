@@ -591,7 +591,7 @@ jobs:
                         print(f"Unrelated optional module skipped during collection: {source}")
                         continue
             selected.append(case)
-        assert len(selected) >= 55, f"Expected at least 55 live PostGIS cases, got {len(selected)}"
+        assert len(selected) >= 67, f"Expected at least 67 live PostGIS cases, got {len(selected)}"
         skipped = [case.attrib.get("name") for case in selected if case.find("skipped") is not None]
         assert not skipped, f"PostGIS database tests must not skip: {skipped}"
         PY
