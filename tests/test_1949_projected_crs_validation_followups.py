@@ -27,8 +27,10 @@ from siege_utilities.geo.geocoding import (
 )
 
 
-def _mark(df, crs):
-    return mark_valid_geocode_data_pandas(df, "lat", "lon", crs=crs).is_valid.tolist()
+def _mark(df, crs, strict=False):
+    return mark_valid_geocode_data_pandas(
+        df, "lat", "lon", crs=crs, strict_area_of_use=strict
+    ).is_valid.tolist()
 
 
 # --- item 2: Null Island in world projections ------------------------------
@@ -56,15 +58,20 @@ def test_projected_origin_not_null_island_stays_valid():
 
 @pytest.mark.parametrize("epsg", [5070, 2263, 32615])
 def test_area_of_use_margin_is_about_one_hundredth_degree(epsg):
-    # A point 0.005 deg beyond the published east edge is inside the 0.01 deg
-    # margin (valid); 0.02 deg beyond is outside it (invalid). This fails if the
-    # margin were ~0 (rejects +0.005) or much larger (accepts +0.02).
+    # The 0.01 deg area-of-use margin only bites in strict mode (#1949 item 1
+    # made the box advisory by default). Under strict: a point 0.005 deg beyond
+    # the published east edge is inside the 0.01 deg margin (valid); 0.02 deg
+    # beyond is outside it (invalid). Fails if the margin were ~0 (rejects
+    # +0.005) or much larger (accepts +0.02).
     crs = CRS.from_epsg(epsg)
     aou = crs.area_of_use
     lat = (aou.south + aou.north) / 2.0
     fwd = Transformer.from_crs(4326, epsg, always_xy=True)
     xs, ys = fwd.transform([aou.east + 0.005, aou.east + 0.02], [lat, lat], errcheck=False)
-    assert _mark(pd.DataFrame({"lat": ys, "lon": xs}), epsg) == [True, False]
+    df = pd.DataFrame({"lat": ys, "lon": xs})
+    assert _mark(df, epsg, strict=True) == [True, False]
+    # Advisory default keeps both (out-of-area is not rejected).
+    assert _mark(df, epsg) == [True, True]
 
 
 def test_round_trip_tolerance_uses_foot_unit_scaling():
@@ -75,22 +82,33 @@ def test_round_trip_tolerance_uses_foot_unit_scaling():
     assert _metres_per_crs_unit(CRS.from_epsg(32615)) == pytest.approx(1.0, abs=1e-9)
 
 
-# --- item 5: narrowed claim + rejected rows are logged ---------------------
+# --- item 1: out-of-area is advisory (kept+warned) by default, strict rejects --
 
-def test_rejected_rows_are_logged(monkeypatch, caplog):
-    # A point well outside the area of use is rejected, and the count is logged
-    # so rejections are observable (part of the narrowed-claim fix).
+def test_out_of_area_rows_are_advisory_by_default_and_logged(monkeypatch, caplog):
+    # A point well outside the area of use is KEPT by default (advisory) with a
+    # warning naming the count; under strict it is rejected with an info log.
+    # Observability holds in both modes (#1949 items 1, 5).
     logger = logging.getLogger("siege_utilities.geo.geocoding")
     monkeypatch.setattr(logger, "disabled", False)
-    caplog.set_level(logging.INFO, logger="siege_utilities.geo.geocoding")
 
     fwd = Transformer.from_crs(4326, 5070, always_xy=True)
-    good = fwd.transform(-96.0, 39.0)          # central CONUS: valid
-    far = (good[0] + 5_000_000.0, good[1])     # 5000 km east: outside, rejected
+    good = fwd.transform(-96.0, 39.0)          # central CONUS: in area
+    far = (good[0] + 5_000_000.0, good[1])     # 5000 km east: out of area
     df = pd.DataFrame({"lat": [good[1], far[1]], "lon": [good[0], far[0]]})
-    assert _mark(df, 5070) == [True, False]
-    assert any("rejected" in r.message and "candidate row" in r.message
-               for r in caplog.records)
+
+    # Advisory default: both kept; a WARNING names the out-of-area count.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="siege_utilities.geo.geocoding"):
+        assert _mark(df, 5070) == [True, True]
+    assert any("outside" in r.message and "area of use" in r.message and "advisory" in r.message
+               for r in caplog.records), "advisory warning not logged"
+
+    # Strict: the out-of-area point is rejected and the count is logged.
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="siege_utilities.geo.geocoding"):
+        assert _mark(df, 5070, strict=True) == [True, False]
+    assert any("strict" in r.message and "rejected" in r.message
+               for r in caplog.records), "strict rejection not logged"
 
 
 def test_epsg_6316_interior_rejection_rate_stays_small():
