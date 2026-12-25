@@ -30,6 +30,7 @@ ROUNDTRIP_CASES = {
     "cousub": "0603791400",
     "puma": "0603700",
     "cbsa": "35620",
+    "urban_area": "51445",
     "region": "4",
     "division": "4",
     "tabblock20": "060371011001001",

@@ -764,8 +764,9 @@ _SLUG_LABEL_TO_LEVEL = {v: k for k, v in _SLUG_LEVEL_LABELS.items()}
 
 # Levels whose GEOID does not begin with a state FIPS, so their slug carries no
 # state abbreviation (e.g. CBSA 35620 is nationwide, not "nm-..."). They encode
-# as "<label>-<geoid>", like ZCTA (#1489).
-_NON_STATE_SLUG_LEVELS = frozenset({'cbsa', 'region', 'division', 'nation'})
+# as "<label>-<geoid>", like ZCTA (#1489). Urban Areas (UACE, 5 digits) cross
+# state lines and are nationwide too, so they belong here with CBSA (#2186).
+_NON_STATE_SLUG_LEVELS = frozenset({'cbsa', 'urban_area', 'region', 'division', 'nation'})
 
 
 def geoid_to_slug(geoid: str, geography_level: str) -> str:
