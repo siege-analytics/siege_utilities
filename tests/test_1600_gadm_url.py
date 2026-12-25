@@ -43,14 +43,30 @@ class TestGADMValidationAndErrors:
         with pytest.raises(ValueError):
             GADMProvider().get_boundary("admin1", country_code="DE")
 
+    @patch("siege_utilities.files.remote.download_file")
     @patch("geopandas.read_file")
-    def test_fetch_failure_wrapped_in_boundary_fetch_error(self, mock_read):
+    def test_fetch_failure_wrapped_in_boundary_fetch_error(self, mock_read, mock_download):
+        # Mock the bounded HTTP download (no live network) so this asserts the
+        # 404 -> BoundaryFetchError wrapping deterministically; the error is
+        # raised by the local read step.
         mock_read.side_effect = RuntimeError("HTTP 404")
         with pytest.raises(BoundaryFetchError):
             GADMProvider().get_boundary("admin1", country_code="DEU")
 
+    @patch("siege_utilities.files.remote.download_file")
     @patch("geopandas.read_file")
-    def test_success_still_returns(self, mock_read):
+    def test_success_still_returns(self, mock_read, mock_download):
+        # Mock BOTH the bounded HTTP download and the local parse so the success
+        # path is deterministic and offline (#2542). The pre-fix test patched
+        # only geopandas.read_file and left the real download_file to hit the
+        # live GADM host (geodata.ucdavis.edu), which flaked CI with a 60s
+        # ReadTimeout on the test(3.12) + geo-without-GDAL legs of unrelated PRs.
         mock_read.return_value = MagicMock(name="gdf")
         result = GADMProvider().get_boundary("country", country_code="FRA")
         assert result is not None
+        # The level-0 country fetch downloads the plain .json (no zip VFS) over
+        # the bounded request before the local read (#1600 URL shape).
+        mock_download.assert_called_once()
+        assert mock_download.call_args.args[0] == (
+            "https://geodata.ucdavis.edu/gadm/gadm4.1/json/gadm41_FRA_0.json"
+        )
