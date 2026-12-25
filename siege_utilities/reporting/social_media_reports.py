@@ -512,8 +512,9 @@ class SocialMediaReportGenerator:
                     avg_likes = known_likes.mean() if not known_likes.empty else None
                     insights.append(
                         f"{d['platform'].replace('_', ' ').title()}: average "
-                        f"{_format_metric(avg_likes, ',.0f')} likes per post among {len(posts)} analyzed posts "
-                        "(excluding missing like counts)."
+                        f"{_format_metric(avg_likes, ',.0f')} likes per post among "
+                        f"{len(known_likes)} of {len(posts)} analyzed posts "
+                        "with known like counts."
                     )
 
                     if known_likes.empty:

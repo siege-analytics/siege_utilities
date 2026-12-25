@@ -165,7 +165,7 @@ _1469_PATTERNS = (
      rf"\1 analyzed (up to {_POSTS_LIMIT} per platform within the reporting window). "
      "Post metrics describe this sample."),
     ("average likes insight", re.compile(r"^(.+): average (.+) likes per post across (\d+) posts\.$"),
-     r"\1: average \2 likes per post among \3 analyzed posts (excluding missing like counts)."),
+     r"\1: average \2 likes per post among \3 of \3 analyzed posts with known like counts."),
     ("top post insight", re.compile(r"^Top performing (\S+) post: "),
      r"Top performing \1 post among analyzed posts: "),
 )
