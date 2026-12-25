@@ -105,6 +105,26 @@ def test_b5_api_omitted_like_count_averages_known_only_end_to_end(assembler):
     assert "average 6" not in joined
 
 
+def test_b5_omitted_like_count_insight_states_k_of_m_known(assembler):
+    """#1877: the average-likes insight states how many posts had a KNOWN like
+    count alongside the analyzed total, not just the total. One post at 12 likes
+    and one that omits like_count -> K=1 of M=2 analyzed posts with known like
+    counts (the average is still 12, over the single known post)."""
+    posts = XTwitterConnector._tweets_to_dataframe([
+        {"id": "a", "text": "hi", "public_metrics": {"like_count": 12}},
+        {"id": "b", "text": "yo", "public_metrics": {}},
+    ])
+    data = [platform("x_twitter", followers=100, posts=posts)]
+    report = assembler._build_report_data(data, START, END)
+    joined = " ".join(report["insights"])
+    assert (
+        "average 12 likes per post among 1 of 2 analyzed posts "
+        "with known like counts."
+    ) in joined
+    # The analyzed total (2) and the known count (1) are distinct and both stated.
+    assert "among 2 analyzed posts" not in joined
+
+
 # Largest-audience insight: a comparison needs two known follower counts.
 def _audience_insights(assembler: SocialMediaReportGenerator, followers: list[object]) -> list[str]:
     data = [platform(f"platform{i}", value) for i, value in enumerate(followers)]
