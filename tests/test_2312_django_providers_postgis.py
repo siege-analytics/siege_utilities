@@ -21,7 +21,7 @@ pytest.importorskip("django", reason="Install siege-utilities[geodjango] to run 
 from django.core.exceptions import ImproperlyConfigured
 
 try:
-    from django.contrib.gis.geos import MultiPolygon, Point, Polygon
+    from django.contrib.gis.geos import MultiPolygon, Polygon
 except (ImportError, ImproperlyConfigured, OSError):
     pytest.skip(
         "Install GDAL/GEOS and configure GDAL_LIBRARY_PATH/GEOS_LIBRARY_PATH; "

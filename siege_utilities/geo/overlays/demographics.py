@@ -197,7 +197,14 @@ class DemographicsOverlay(PlaceHistoryOverlay):
 
     def _get_default_provider(self) -> Optional[DemographicsDataProvider]:
         try:
-            from siege_utilities.geo.django.providers import DjangoDemographicsProvider
+            from siege_utilities.geo.django.providers import (
+                DjangoDemographicsProvider,
+                django_backend_available,
+            )
+            # Default to the Django provider only when a backend is actually
+            # reachable; otherwise preserve the no-provider contract (#2312).
+            if not django_backend_available():
+                return None
             return DjangoDemographicsProvider()
         except ImportError:
             log.debug("Django demographics provider not available (Django not installed or not configured)")

@@ -189,7 +189,14 @@ class EventsOverlay(PlaceHistoryOverlay):
 
     def _get_default_provider(self) -> Optional[EventsDataProvider]:
         try:
-            from siege_utilities.geo.django.providers import DjangoEventsProvider
+            from siege_utilities.geo.django.providers import (
+                DjangoEventsProvider,
+                django_backend_available,
+            )
+            # Default to the Django provider only when a backend is actually
+            # reachable; otherwise preserve the no-provider contract (#2312).
+            if not django_backend_available():
+                return None
             return DjangoEventsProvider()
         except ImportError:
             log.debug("Django events provider not available (Django not installed or not configured)")

@@ -48,7 +48,33 @@ __all__ = [
     "DjangoEventsProvider",
     "DjangoSeatsProvider",
     "DjangoUrbanicityProvider",
+    "django_backend_available",
 ]
+
+
+def django_backend_available() -> bool:
+    """Return whether a Django database backend is actually reachable.
+
+    This gates the *default* (no explicit ``provider=``) resolution path only.
+    The Django-backed providers become the default exactly when a database
+    backend is genuinely usable; when none is configured or reachable —
+    including unit-test runs where database access is blocked — this returns
+    ``False`` so the default resolvers degrade to "no provider" and the
+    caller's existing no-provider error is preserved (the default-selection
+    contract). Explicitly passing ``provider=DjangoCrosswalkProvider()`` does
+    not go through this gate and is unaffected.
+
+    A boolean availability probe, not a data function: ``False`` is the
+    documented "no usable backend" answer, not a masked failure.
+    """
+    try:
+        from django.db import DEFAULT_DB_ALIAS, connections
+
+        connections[DEFAULT_DB_ALIAS].ensure_connection()
+        return True
+    except Exception:
+        # Not importable / not configured / not reachable / DB access blocked.
+        return False
 
 
 # ---------------------------------------------------------------------------

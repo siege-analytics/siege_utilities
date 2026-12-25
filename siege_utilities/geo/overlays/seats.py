@@ -257,7 +257,14 @@ class SeatsOverlay(PlaceHistoryOverlay):
 
     def _get_default_provider(self) -> Optional[SeatsDataProvider]:
         try:
-            from siege_utilities.geo.django.providers import DjangoSeatsProvider
+            from siege_utilities.geo.django.providers import (
+                DjangoSeatsProvider,
+                django_backend_available,
+            )
+            # Default to the Django provider only when a backend is actually
+            # reachable; otherwise preserve the no-provider contract (#2312).
+            if not django_backend_available():
+                return None
             return DjangoSeatsProvider()
         except ImportError:
             log.debug("Django seats provider not available (Django not installed or not configured)")

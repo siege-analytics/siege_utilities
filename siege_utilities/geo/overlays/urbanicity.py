@@ -184,7 +184,14 @@ class UrbanicityOverlay(PlaceHistoryOverlay):
 
     def _get_default_provider(self) -> Optional[UrbanicityDataProvider]:
         try:
-            from siege_utilities.geo.django.providers import DjangoUrbanicityProvider
+            from siege_utilities.geo.django.providers import (
+                DjangoUrbanicityProvider,
+                django_backend_available,
+            )
+            # Default to the Django provider only when a backend is actually
+            # reachable; otherwise preserve the no-provider contract (#2312).
+            if not django_backend_available():
+                return None
             return DjangoUrbanicityProvider()
         except ImportError:
             log.debug("Django urbanicity provider not available (Django not installed or not configured)")
