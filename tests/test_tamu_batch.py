@@ -164,7 +164,9 @@ class TestTAMUBatchGeocoderGeocode:
     @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
     def test_handles_exception(self, mock_request, mock_sleep):
-        mock_request.side_effect = Exception("API error")
+        # A real transient request failure; a bare Exception would now be
+        # treated as a programming error and propagate, not degrade (#1107).
+        mock_request.side_effect = OSError("API error")
         g = TAMUBatchGeocoder(api_key="k", rate_limit=0.0)
         result = g.geocode(["123 Main St"])
 
@@ -321,7 +323,7 @@ class TestTAMURequest:
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
     def test_retries_on_failure(self, mock_urlopen, mock_sleep):
         mock_urlopen.side_effect = [
-            Exception("timeout"),
+            OSError("timeout"),  # real transient: retried, then succeeds (#1107)
             _mock_urlopen(_tamu_response()),
         ]
         g = TAMUBatchGeocoder(api_key="test-key", rate_limit=0.0, max_retries=2)
@@ -337,14 +339,16 @@ class TestTAMURequest:
     @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
     def test_raises_after_max_retries(self, mock_urlopen, mock_sleep):
-        mock_urlopen.side_effect = Exception("persistent failure")
+        mock_urlopen.side_effect = OSError("persistent failure")
         g = TAMUBatchGeocoder(api_key="test-key", rate_limit=0.0, max_retries=1)
         from siege_utilities.geo.providers.batch_geocoder import AddressInput
         addr = AddressInput(
             street="123 Main St", city="Chicago", state="IL",
             zipcode="60601", input_id="0",
         )
-        with pytest.raises(Exception, match="persistent failure"):
+        # _tamu_request wraps the exhausted-retries failure in a redacted
+        # RuntimeError (#2039); the original message is preserved in it.
+        with pytest.raises(RuntimeError, match="persistent failure"):
             g._tamu_request(addr)
         assert mock_urlopen.call_count == 2
 

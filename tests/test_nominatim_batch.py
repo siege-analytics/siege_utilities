@@ -78,7 +78,10 @@ class TestNominatimBatchGeocoder:
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
     def test_handles_exception(self, mock_request, mock_sleep):
-        mock_request.side_effect = Exception("network error")
+        # A real transient request failure (OSError covers urllib
+        # URLError/HTTPError/timeout). A bare Exception would now be treated as
+        # a programming error and propagate, not degrade to an error row (#1107).
+        mock_request.side_effect = OSError("network error")
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["123 Main St"])
 
@@ -194,7 +197,7 @@ class TestNominatimRequest:
         mock_resp.__exit__ = MagicMock(return_value=False)
 
         mock_urlopen.side_effect = [
-            Exception("timeout"),
+            OSError("timeout"),  # real transient: retried, then succeeds (#1107)
             mock_resp,
         ]
         g = NominatimBatchGeocoder(rate_limit=0.0, max_retries=2)
@@ -206,8 +209,8 @@ class TestNominatimRequest:
     @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
     @patch("siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen")
     def test_raises_after_max_retries(self, mock_urlopen, mock_sleep):
-        mock_urlopen.side_effect = Exception("persistent failure")
+        mock_urlopen.side_effect = OSError("persistent failure")
         g = NominatimBatchGeocoder(rate_limit=0.0, max_retries=1)
-        with pytest.raises(Exception, match="persistent failure"):
+        with pytest.raises(OSError, match="persistent failure"):
             g._nominatim_request("test")
         assert mock_urlopen.call_count == 2
