@@ -74,9 +74,21 @@ def test_non_utc_offset_compares_the_instant(field, offset_hours, delta, expired
 
 @pytest.mark.parametrize("field", list(FIELDS))
 @pytest.mark.parametrize("delta, expired", [(timedelta(minutes=-30), True), (timedelta(minutes=30), False)])
-def test_naive_value_is_local_wall_clock_time(field, delta, expired):
+def test_naive_value_is_local_wall_clock_time(field, delta, expired, monkeypatch):
+    # Freeze the clock so the naive expiry and the comparison clock (utc_now)
+    # are read from one instant. With the real clock, a DST transition between
+    # the two reads can shift the naive wall-clock instant by an hour relative
+    # to utc_now and flip a ±30-minute result. The naive base is a fixed local
+    # wall-clock time and utc_now returns that same instant, which is exactly
+    # the convention as_utc applies to naive values.
+    from siege_utilities.config.models import actor_types, credential, oauth_integration
+
+    naive_now = datetime(2026, 6, 1, 12, 0, 0)
+    frozen_utc = naive_now.astimezone(timezone.utc)
+    for module in (credential, oauth_integration, actor_types):
+        monkeypatch.setattr(module, "utc_now", lambda: frozen_utc)
     build, is_expired = FIELDS[field]
-    assert is_expired(build(datetime.now() + delta)) is expired
+    assert is_expired(build(naive_now + delta)) is expired
 
 
 @pytest.mark.parametrize("delta", [timedelta(minutes=-30), timedelta(minutes=30)])
@@ -156,3 +168,20 @@ def test_filter_selection_leaves_out_expired_aware_items_without_crashing():
 
     assert [c.name for c in person.get_valid_credentials()] == ["current"]
     assert [o.name for o in person.get_valid_oauth_integrations()] == ["current"]
+
+
+def test_update_tokens_generates_aware_utc_expiry():
+    # #2056: OAuthIntegration.update_tokens derives expires_at from a duration.
+    # It must generate an aware UTC instant, not naive local wall-clock: adding
+    # a timedelta to datetime.now() crosses a DST boundary onto the wrong
+    # instant, whereas utc_now() has no such jump. as_utc leaves the aware value
+    # unchanged, so is_token_expired keeps comparing correctly.
+    integration = _oauth(None)
+    before = datetime.now(timezone.utc)
+    integration.update_tokens("new-access-token", expires_in=3600)
+    after = datetime.now(timezone.utc)
+
+    assert integration.expires_at.tzinfo is not None
+    assert integration.expires_at.utcoffset() == timedelta(0)
+    assert before + timedelta(seconds=3600) <= integration.expires_at <= after + timedelta(seconds=3600)
+    assert integration.is_token_expired() is False
