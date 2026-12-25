@@ -103,7 +103,7 @@ advisory step is itself an anti-pattern, #1986).
 - `python scripts/check_social_review_fidelity.py`
   - Fidelity oracle comparing the current social modules against PR #1812's
     reviewed baseline. Run with the repository on `PYTHONPATH`. Its guarded
-    behaviour runs in CI via `tests/test_1812_fidelity_oracle.py`
+    behaviour runs in CI via `tests/test_social_report_fidelity_oracle.py`
     (`test_unmutated_audit_is_green` executes the real `audit()` against the
     current modules), so the regression it protects against already fails CI.
 
