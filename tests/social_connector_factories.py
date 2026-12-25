@@ -1,8 +1,8 @@
 """Shared test helpers for the social-connector suites (#1878).
 
 The #1812 social-connector review rounds grew four drifted copies of a
-``response`` builder across ``test_1812_cumulative_wait_budget``,
-``test_1812_wait_budget_grid``, ``test_social_review_blockers`` and
+``response`` builder across ``test_social_retry_wait_budget``,
+``test_social_wait_budget_grid``, ``test_social_connector_hardening`` and
 ``test_social_connectors_cluster``. This module holds the single canonical
 version; each suite imports it instead of defining its own.
 
@@ -14,7 +14,7 @@ site keeps working with no behaviour change:
   keyword (``headers=...``).
 - ``body`` is positional-or-keyword and defaults to ``None`` → an empty JSON
   object; an explicit container (``[]``, ``{}``) is preserved verbatim.
-- ``text`` is keyword-only — only ``test_social_review_blockers`` sets raw
+- ``text`` is keyword-only — only ``test_social_connector_hardening`` sets raw
   (non-JSON) bodies with it.
 """
 import json
