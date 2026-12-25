@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
+- **PL 94-171 geo-header output columns renamed to the verified Census names**
+  (#1944). `get_pl_data` (and `PLFileDownloader.get_data`) previously emitted
+  three misspelled geographic-header fields — `CHAESSION`, `AIESSION`, `AESSION`
+  — that do not appear in the Census 2020 P.L. 94-171 field list. Verified
+  against the 2020 Census State Redistricting Data (P.L. 94-171) Summary File
+  States Technical Documentation, Ch. 2 "Geographic Header Record, Figure 2-4",
+  they are renamed to `CHARITER` (characteristic iteration), `AIANHH` (American
+  Indian Area/Alaska Native Area/Hawaiian Home Land, Census) and `AIHHTLI`
+  (American Indian Trust Land/Hawaiian Home Land Indicator). The parsed-cache
+  schema version is bumped (3 → 4), so previously cached PL parses are ignored
+  and re-parsed once. **Migration:** read `CHARITER`/`AIANHH`/`AIHHTLI` instead
+  of the old names. For one release the old names are still emitted as
+  deprecated alias columns (with a `DeprecationWarning`); pass
+  `include_deprecated_aliases=False` to `get_pl_data`/`get_data` to receive only
+  the corrected names now. The aliases will be removed in the next release.
+
 - The analytics Spark writers `FacebookBusinessConnector.save_as_spark` and
   `GoogleAnalyticsConnector.save_as_spark` no longer overwrite an existing path
   by default (#2008). They now take the same contract as the distributed Spark
