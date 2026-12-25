@@ -214,9 +214,23 @@ class _ScopeScanner(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         label = _check_call(node, self.aliases, self.receivers)
-        if label is not None:
+        if label is not None and not (
+            label.startswith("Popen.") and self._in_timeout_except(node)
+        ):
             self.hits.append((node.lineno, label))
         self.generic_visit(node)
+
+    def _in_timeout_except(self, node: ast.AST) -> bool:
+        """A Popen.communicate()/wait() inside an ``except (...)TimeoutExpired:``
+        handler is the correct no-timeout drain after the process was killed
+        (#2417); a timeout there would re-raise the very TimeoutExpired being
+        handled. Do not flag it."""
+        current = self.parent_map.get(node)
+        while current is not None:
+            if isinstance(current, ast.ExceptHandler) and _handler_catches_timeout_expired(current):
+                return True
+            current = self.parent_map.get(current)
+        return False
 
     def visit_Assign(self, node: ast.Assign) -> None:
         self.visit(node.value)
@@ -306,6 +320,17 @@ def _first_arg_remote(call: ast.Call) -> bool:
         return "http" in first.value.lower()
     chain = _attr_chain(first)
     return bool(chain) and "http" in chain.lower()
+
+
+def _handler_catches_timeout_expired(handler: ast.ExceptHandler) -> bool:
+    """True if an ``except`` handler catches (subprocess.)TimeoutExpired."""
+    caught = handler.type
+    candidates = caught.elts if isinstance(caught, ast.Tuple) else ([caught] if caught else [])
+    for node in candidates:
+        chain = _attr_chain(node)
+        if chain and chain.split(".")[-1] == "TimeoutExpired":
+            return True
+    return False
 
 
 def _check_call(call: ast.Call, aliases: dict[str, str] | None = None,

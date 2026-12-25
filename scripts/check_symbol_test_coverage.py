@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Per-symbol test coverage scanner (promise-audit Phase 6b tooling).
 
+STATUS (#2417): this is a REPORT, not a CI gate. It is NOT invoked in
+.github/workflows/ci.yml and it exits 0 even when symbols are uncovered (18
+uncovered/undocumented on develop as of this writing), so it certifies
+nothing on green. Do not mistake its presence for enforcement. Promoting it
+to a real gate (exit non-zero over a per-tier cap) is tracked in a follow-up
+that first drives the 18 uncovered symbols to covered; until then it is a
+human-run diagnostic only.
+
 Answers the question the promise-audit epic (#1178) originally asked:
 "for every public function the library claims, is there a test that
 verifies it does what it says?"
