@@ -267,9 +267,11 @@ def test_projected_extrema_inside_area_of_use_are_valid(
         (3413, 45.0, 50.0),    # south of the polar stereographic area
     ],
 )
-def test_projected_points_outside_area_of_use_are_invalid(
-    check_coordinates, epsg, longitude, latitude,
-):
+def test_projected_points_outside_area_of_use_are_advisory(epsg, longitude, latitude):
+    # #1949 item 1: a projected point outside the published area of use is a
+    # real-but-out-of-area location, so it is KEPT by default (advisory) and
+    # rejected only under strict_area_of_use=True. (Contrast the x-beyond-domain
+    # wrap-around case below, which is always rejected.)
     pyproj = pytest.importorskip("pyproj")
     crs = pyproj.CRS(epsg)
     area = crs.area_of_use
@@ -279,7 +281,15 @@ def test_projected_points_outside_area_of_use_are_invalid(
     )
     df = pd.DataFrame({"lat": [y], "lon": [x]})
 
-    check_coordinates(df, [False], crs=epsg)
+    # Advisory default: kept.
+    assert mark_valid_geocode_data_pandas(
+        df, "lat", "lon", crs=epsg)["is_valid"].tolist() == [True]
+    assert len(validate_geocode_data_pandas(df, "lat", "lon", crs=epsg)) == 1
+    # Strict: rejected.
+    assert mark_valid_geocode_data_pandas(
+        df, "lat", "lon", crs=epsg, strict_area_of_use=True)["is_valid"].tolist() == [False]
+    assert validate_geocode_data_pandas(
+        df, "lat", "lon", crs=epsg, strict_area_of_use=True).empty
 
 
 def test_projected_x_beyond_domain_does_not_wrap_into_area(check_coordinates):

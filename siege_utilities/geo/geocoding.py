@@ -118,7 +118,8 @@ def _validate_provider_coordinates(lat, lon, *, context: str) -> Tuple[float, fl
         raise GeocodingError(str(exc)) from exc
 
 
-def _pandas_coordinate_mask(df: pd.DataFrame, lat_col: str, lon_col: str, crs=None):
+def _pandas_coordinate_mask(df: pd.DataFrame, lat_col: str, lon_col: str, crs=None,
+                            strict_area_of_use: bool = False):
     lat_min, lat_max, lon_min, lon_max, is_geographic = (
         _get_crs_bounds(crs) if crs else (-90, 90, -180, 180, True)
     )
@@ -142,7 +143,9 @@ def _pandas_coordinate_mask(df: pd.DataFrame, lat_col: str, lon_col: str, crs=No
         # geographic coordinates; a projected CRS may have a valid origin.
         mask &= ~((lat_values == 0) & (lon_values == 0))
     else:
-        mask &= _projected_area_of_use_mask(crs, lon_values, lat_values, mask)
+        mask &= _projected_area_of_use_mask(
+            crs, lon_values, lat_values, mask, strict=strict_area_of_use,
+        )
     return mask
 
 
@@ -171,8 +174,18 @@ def _metres_per_crs_unit(crs) -> float:
 
 
 def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
-                                candidates: pd.Series) -> pd.Series:
-    """Return True where a projected (x, y) lies in the CRS area of use.
+                                candidates: pd.Series, strict: bool = False) -> pd.Series:
+    """Return True where a projected (x, y) is a valid coordinate for the CRS.
+
+    Area-of-use membership is ADVISORY by default (#1949 item 1): a projected
+    point outside the CRS's published area of use is KEPT, with the count logged
+    as a warning, because real locations legitimately fall outside it (Honolulu,
+    Anchorage and San Juan in EPSG:5070; statewide data in a single UTM/State
+    Plane zone). Pass ``strict=True`` to reject out-of-area points (the former
+    hard boundary). Structural invalidity -- a non-finite inverse, a failed
+    round-trip (so a point beyond the projection domain cannot pass through
+    longitude wrap-around), or a (0, 0) inverse (Null Island) -- is ALWAYS
+    rejected regardless of ``strict``.
 
     The area of use is a geographic lon/lat box. Each candidate point is
     inverse-projected to WGS84 lon/lat and tested for membership in that box,
@@ -186,9 +199,11 @@ def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
     6204/9945/6316 under PROJ 9.5.1) whose bundled datum round-trip misses by
     more than ``_ROUND_TRIP_TOLERANCE_M`` near an operation-area edge -- the
     separately selected inverse and forward datum operations disagree there, so
-    the round-trip rejects them. Points outside the widened area, or whose
-    inverse is not finite, are invalid, as is a (0, 0) inverse (Null Island).
-    The rejected count is logged so these are observable (#1949 items 2, 5).
+    the round-trip rejects them. A non-finite inverse and a (0, 0) inverse
+    (Null Island) are always invalid; a point outside the widened area is
+    advisory-kept by default and rejected only when ``strict`` (see above). The
+    out-of-area and structurally-rejected counts are logged so both are
+    observable (#1949 items 1, 2, 5).
 
     If the CRS, its area of use or the transformation is unavailable, log a
     warning and accept every candidate rather than comparing projected
@@ -244,19 +259,37 @@ def _projected_area_of_use_mask(crs, x_values: pd.Series, y_values: pd.Series,
     # must be rejected just as it is on the geographic path. The inverse is
     # already computed, so test it directly (#1949 item 2).
     not_null_island = ~((lon == 0.0) & (lat == 0.0))
-    inside = (
-        np.isfinite(lon) & np.isfinite(lat) & in_lat & in_lon & round_trip
-        & not_null_island
-    )
-    # A small fraction of genuinely interior points can still be rejected for a
-    # few CRSs where the bundled datum round-trip exceeds the tolerance near an
-    # operation-area edge (observed ~0.02-0.11% for EPSG 6204/9945/6316 under
-    # PROJ 9.5.1); log the rejected count so these are observable (#1949 item 5).
-    rejected = int((~inside).sum())
-    if rejected:
+    # Structural validity, always enforced: a finite inverse that round-trips
+    # (blocking longitude wrap-around) and is not the Null Island sentinel.
+    hard_valid = np.isfinite(lon) & np.isfinite(lat) & round_trip & not_null_island
+    in_area = in_lat & in_lon
+    # Area-of-use membership is advisory by default (#1949 item 1): out-of-area
+    # points are kept unless strict. (A small fraction of genuinely interior
+    # points for a few CRSs still fail the round-trip near an operation-area
+    # edge -- EPSG 6204/9945/6316, ~0.02-0.11% under PROJ 9.5.1 -- and so count
+    # as structurally rejected, not out-of-area; see #1949 item 5.)
+    out_of_area = hard_valid & ~in_area
+    inside = (hard_valid & in_area) if strict else hard_valid
+    total = int(len(inside))
+    n_out = int(out_of_area.sum())
+    if n_out:
+        if strict:
+            logger.info(
+                "Projected area-of-use check (strict) rejected %d of %d row(s) "
+                "outside the CRS %r published area of use.", n_out, total, crs,
+            )
+        else:
+            logger.warning(
+                "%d of %d row(s) fall outside the CRS %r published area of use; "
+                "kept (advisory). Pass strict_area_of_use=True to reject them.",
+                n_out, total, crs,
+            )
+    n_hard = int((~hard_valid).sum())
+    if n_hard:
         logger.info(
-            "Projected area-of-use check rejected %d of %d candidate row(s) for CRS %r.",
-            rejected, int(len(inside)), crs,
+            "Projected check rejected %d of %d row(s) for CRS %r as structurally "
+            "invalid (non-finite inverse, failed round-trip, or Null Island).",
+            n_hard, total, crs,
         )
     result.loc[candidates] = inside
     return result
@@ -632,6 +665,7 @@ def validate_geocode_data_pandas(
     lat_col: str,
     lon_col: str,
     crs=None,
+    strict_area_of_use: bool = False,
 ) -> pd.DataFrame:
     """Filter rows with invalid geographic or projected coordinates.
 
@@ -648,11 +682,19 @@ def validate_geocode_data_pandas(
              If the CRS has no area of use or the transformation fails,
              finite coordinates are accepted with a warning.
              Defaults to WGS84. Geographic (0, 0) is always invalid.
+        strict_area_of_use: for a projected CRS, when False (default) a point
+             outside the CRS's published area of use is KEPT (advisory) and the
+             count is logged as a warning -- real locations can fall outside it
+             (#1949). Set True to reject out-of-area points. A non-finite
+             inverse, a failed round-trip, and the (0, 0) Null Island sentinel
+             are rejected either way.
 
     Returns:
         DataFrame with only rows whose coordinates fall within the valid range.
     """
-    mask = _pandas_coordinate_mask(df, lat_col, lon_col, crs=crs)
+    mask = _pandas_coordinate_mask(
+        df, lat_col, lon_col, crs=crs, strict_area_of_use=strict_area_of_use,
+    )
     return df[mask].reset_index(drop=True)
 
 
@@ -662,6 +704,7 @@ def mark_valid_geocode_data_pandas(
     lon_col: str,
     output_col: str = "is_valid",
     crs=None,
+    strict_area_of_use: bool = False,
 ) -> pd.DataFrame:
     """Add a boolean validity column without removing rows.
 
@@ -679,12 +722,20 @@ def mark_valid_geocode_data_pandas(
              If the CRS has no area of use or the transformation fails,
              finite coordinates are accepted with a warning.
              Defaults to WGS84. Geographic (0, 0) is always invalid.
+        strict_area_of_use: for a projected CRS, when False (default) a point
+             outside the CRS's published area of use is marked valid (advisory)
+             and the count is logged as a warning (#1949). Set True to mark
+             out-of-area points invalid. A non-finite inverse, a failed
+             round-trip, and the (0, 0) Null Island sentinel are invalid either
+             way.
 
     Returns:
         Copy of *df* with *output_col* appended.
     """
     result = df.copy()
-    result[output_col] = _pandas_coordinate_mask(result, lat_col, lon_col, crs=crs)
+    result[output_col] = _pandas_coordinate_mask(
+        result, lat_col, lon_col, crs=crs, strict_area_of_use=strict_area_of_use,
+    )
     return result
 
 
