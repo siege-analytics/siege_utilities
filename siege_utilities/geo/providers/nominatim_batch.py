@@ -204,7 +204,15 @@ class NominatimBatchGeocoder(BatchGeocoder):
                     match_quality=quality,
                     backend=self.backend_name,
                 )
-        except Exception as exc:
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            # Confine the documented per-row failure modes to one row (#2039):
+            # OSError (urllib URLError/HTTPError, socket timeout), ValueError
+            # (JSONDecodeError, float() parse), KeyError (missing lat/lon in the
+            # hit) from _nominatim_request after its retries, and a TypeError
+            # from constructing the query of a malformed address (one_line). A
+            # pure programming error (NameError/AttributeError) is NOT a subclass
+            # of these, so it is NOT caught: it propagates instead of silently
+            # degrading to an "error" result (#1107).
             # Exception text may contain the address or request URL.
             error = f"Nominatim geocode failed for {addr.input_id}: {type(exc).__name__}"
             log.warning("%s", error)
@@ -252,9 +260,14 @@ class NominatimBatchGeocoder(BatchGeocoder):
                         lon = float(hit["lon"])
                         return (lat, lon, _nominatim_match_quality(hit))
                     return None
-            except Exception:
-                # Retry on any request/parse failure up to max_retries, then
-                # re-raise so the caller sees the underlying error.
+            except (OSError, ValueError, KeyError):
+                # Retry the documented transient/expected request-and-parse
+                # failures up to max_retries, then re-raise the underlying error
+                # unchanged: OSError (urllib URLError/HTTPError, socket timeout),
+                # ValueError (JSONDecodeError, float() parse), KeyError (missing
+                # lat/lon). A programming error (NameError/AttributeError/
+                # TypeError) is NOT caught, so it propagates immediately instead
+                # of being retried then swallowed (#1107).
                 if attempt == self._max_retries:
                     raise
                 time.sleep(self._rate_limit)

@@ -753,6 +753,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes for 9.0.0
 
+- The module-level `user_config` singleton is no longer a public symbol:
+  `from siege_utilities import user_config` now raises `AttributeError`
+  (#1065, #1107). It was removed from the lazy public registry because a
+  process-wide mutable config singleton is a footgun (import-time side effects,
+  cross-test bleed). **Migration:** call `get_user_config()` to obtain the
+  resolved config object at the point of use; `UserConfigManager`,
+  `get_user_config`, and `get_download_directory` remain public.
 - `get_best_dataset_for_use_case` no longer accepts `time_sensitivity=`
   (#2242, #2274). For `time_sensitivity="high"` (or another sensitivity
   label), omit the argument; it never enforced freshness. When you actually

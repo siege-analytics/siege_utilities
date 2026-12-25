@@ -1,4 +1,4 @@
-"""Deprecation shim — re-exports from :mod:`siege_utilities.engines.dataframe_engine`.
+"""Deprecation shim - re-exports from :mod:`siege_utilities.engines.dataframe_engine`.
 
 The multi-engine DataFrame abstraction moved to ``siege_utilities.engines``
 (engines are an execution concern, not a data-domain one). Update your imports;

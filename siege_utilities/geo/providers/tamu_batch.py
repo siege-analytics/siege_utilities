@@ -192,7 +192,16 @@ class TAMUBatchGeocoder(BatchGeocoder):
                         resp.block_geoid, "block", addr.input_id, errors,
                     )
                 return replace(resp, tract_geoid=tract_geoid, block_geoid=block_geoid)
-        except Exception as exc:
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+            # Confine the documented per-row failure modes to one row (#2039):
+            # RuntimeError is _tamu_request's exhausted-retries signal (already
+            # redacted of any URL-bearing secret, #2039); OSError/ValueError/
+            # KeyError cover request/parse failures from an alternate request
+            # path; and a TypeError from constructing the query of a malformed
+            # address (one_line). A pure programming error (NameError/
+            # AttributeError) is NOT a subclass of these, so it is NOT caught:
+            # it propagates instead of silently degrading to an "error" result
+            # (#1107).
             # Exception text may contain the address or request URL.
             error = f"TAMU geocode failed for {addr.input_id}: {type(exc).__name__}"
             log.warning("%s", error)
@@ -242,7 +251,16 @@ class TAMUBatchGeocoder(BatchGeocoder):
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     return self._parse_response(data, addr)
-            except Exception as exc:
+            except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                # Narrowed off bare ``except Exception`` so a pure programming
+                # error (NameError) propagates instead of being retried then
+                # swallowed into an "error" result (#1107). AttributeError/
+                # TypeError/KeyError/IndexError are RETAINED on purpose:
+                # _parse_response walks an untrusted nested JSON body with
+                # dict.get()/[0], so a malformed TAMU response surfaces as one of
+                # these and must stay a confined per-row failure, not crash the
+                # batch. OSError keeps #2039 URL-redaction over urllib's
+                # URL-bearing HTTPError/URLError.
                 # Preserve the failure message without retaining URL-bearing
                 # urllib errors, including HTTPError.url and URLError.reason.
                 # The reason prefix distinguishes an invalid key (HTTP 401)
