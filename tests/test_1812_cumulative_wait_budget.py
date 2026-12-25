@@ -5,7 +5,6 @@ all of its retries, not only each individual wait. Every test is offline: the
 session is mocked and ``time.sleep`` is recorded, never executed.
 """
 
-import json
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -20,12 +19,7 @@ from siege_utilities.analytics._social_protocol import (
 )
 
 
-def response(status=200, body=None, *, headers=None):
-    result = requests.Response()
-    result.status_code = status
-    result._content = json.dumps(body or {}).encode()
-    result.headers.update(headers or {})
-    return result
+from tests.social_connector_factories import response  # noqa: F401,E402  (shared #1878)
 
 
 @pytest.fixture
