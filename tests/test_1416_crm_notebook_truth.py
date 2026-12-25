@@ -38,3 +38,21 @@ def test_notebook_markdown_describes_review_gated_name_matches() -> None:
     assert "never merged" in section
     assert "name_candidate_id" in section
     assert "from normalized names." not in section
+
+
+def test_notebook_opportunity_probability_is_on_0_100_scale() -> None:
+    # #1859 (SU-4a): CRMOpportunity.probability is a documented 0-100 percentage
+    # scale (#1426: "80 means 80%"). The notebook must render it on that scale,
+    # never a raw 0-1 fraction (which is what HubSpot sends before the connector
+    # multiplies by 100). A fraction would be <= 1.0; the demo values are 45/70/50.
+    namespace = _run_dedup_cells()
+    probabilities = [
+        opp.probability
+        for opp in namespace["opportunities"]
+        if opp.probability is not None
+    ]
+    assert probabilities, "expected opportunities carrying a probability"
+    assert all(1.0 < p <= 100.0 for p in probabilities), (
+        "notebook opportunity probabilities must be on the 0-100 scale, not raw "
+        f"0-1 fractions (CRMOpportunity.probability contract, #1426/#1859); got {probabilities}"
+    )
