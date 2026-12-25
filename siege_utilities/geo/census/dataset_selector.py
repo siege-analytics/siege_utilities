@@ -20,6 +20,7 @@ class DatasetSelector:
     # Supported Census API geography levels
     API_SUPPORTED_GEOGRAPHIES = frozenset({
         'nation', 'state', 'county', 'tract', 'block_group', 'place', 'zcta',
+        'urban_area',
     })
 
     @staticmethod
@@ -29,7 +30,7 @@ class DatasetSelector:
 
         Args:
             year: Census year (e.g. 2020)
-            dataset: One of 'acs5', 'acs1', 'dec', 'pep'
+            dataset: One of 'acs5', 'acs1', 'dec', 'dhc', 'pep'
 
         Returns:
             URL path segment, e.g. '2020/acs/acs5'
@@ -40,7 +41,12 @@ class DatasetSelector:
         dataset_paths = {
             'acs5': f'{year}/acs/acs5',
             'acs1': f'{year}/acs/acs1',
+            # Decennial PL 94-171 Redistricting Summary File.
             'dec': f'{year}/dec/pl',
+            # Decennial Demographic and Housing Characteristics File. Unlike
+            # dec/pl, DHC publishes population for the ``urban area`` geography
+            # (the UA-population input NCES City/Suburb sizing needs; #2186).
+            'dhc': f'{year}/dec/dhc',
             'pep': f'{year}/pep/population',
         }
 
@@ -170,6 +176,21 @@ class DatasetSelector:
                     "crosswalk, or choose a state-nested geography."
                 )
             return "for=zip%20code%20tabulation%20area:*"
+
+        elif geography == 'urban_area':
+            # Urban Areas (UACs) cross county and state lines, so the Census
+            # API does not nest them under a state — there is no `in=state:`
+            # form. Refusing a state request rather than silently returning
+            # the ~2,600 nationwide UAs mislabelled as one state's pull keeps
+            # the geography honest (mirrors the zcta handling above).
+            if state_fips:
+                raise ValueError(
+                    "Urban Area data cannot be filtered by state in the Census "
+                    "API (UAs are not state-nested; they span state lines). "
+                    "Request urban_area without a state and filter with a "
+                    "UA-to-state crosswalk, or choose a state-nested geography."
+                )
+            return "for=urban%20area:*"
 
         raise ValueError(f"Unsupported geography: {geography}")
 

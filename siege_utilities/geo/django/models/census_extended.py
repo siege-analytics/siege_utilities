@@ -110,6 +110,19 @@ class UrbanArea(CensusTIGERBoundary):
         db_index=True,
         help_text="Urbanized Area or Urban Cluster",
     )
+    population = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text=(
+            "Total population of the Urban Area from the decennial census "
+            "(PL 94-171 / DHC), keyed by UACE. Required to size NCES Suburb "
+            "locale codes (21-23); nullable because TIGER boundaries carry no "
+            "population and it is loaded from the Census API (#2186). The "
+            "largest US Urban Area is well under the PositiveIntegerField "
+            "(32-bit) ceiling."
+        ),
+    )
 
     class Meta:
         verbose_name = "Urban Area"

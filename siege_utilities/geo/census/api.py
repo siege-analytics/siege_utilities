@@ -479,6 +479,17 @@ class CensusAPI:
             df['GEOID'] = df['state'] + df['county'] + df['tract'] + df['block group']
         elif geography == 'place':
             df['GEOID'] = df['state'] + df['place']
+        elif geography == 'urban_area':
+            # The API returns the 5-digit UACE under the lowercase geography
+            # component column named 'urban area'. UAs are not state-nested,
+            # so the UACE alone is the full GEOID.
+            if 'urban area' in df.columns:
+                df['GEOID'] = df['urban area']
+            else:
+                raise ValueError(
+                    f"Cannot construct GEOID for urban_area: no 'urban area' "
+                    f"column found in response columns {list(df.columns)}"
+                )
         elif geography == 'zcta':
             zcta_col = None
             for col in df.columns:
@@ -493,7 +504,7 @@ class CensusAPI:
                     f"'zip' or 'zcta' found in response columns {list(df.columns)}"
                 )
 
-        cols_to_drop = ['us', 'state', 'county', 'tract', 'block group', 'place']
+        cols_to_drop = ['us', 'state', 'county', 'tract', 'block group', 'place', 'urban area']
         cols_to_drop = [c for c in cols_to_drop if c in df.columns]
         df = df.drop(columns=cols_to_drop, errors='ignore')
 

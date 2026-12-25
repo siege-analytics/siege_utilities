@@ -1,6 +1,5 @@
 """Tests for NCES locale classifier module."""
 
-from unittest.mock import patch
 
 import pytest
 import geopandas as gpd
@@ -716,34 +715,28 @@ class TestSettingsOverride:
 
 
 class TestFromCensusYear:
-    """TIGER geometry alone cannot supply population or principal-city status."""
+    """from_census_year composes live sources (#2186); it fails loud on
+    unsupported inputs rather than guessing or approximating.
 
-    @pytest.mark.parametrize("year", [2010, 2020])
-    @pytest.mark.parametrize("population_joined", [False, True])
-    def test_missing_required_sources_raises(self, year, population_joined):
-        suffix = str(year)[-2:]
-        uac = gpd.GeoDataFrame(
-            {f"UACE{suffix}": ["00001"]},
-            geometry=[box(-78, 38, -76, 40)], crs="EPSG:4269",
-        )
-        if year == 2010:
-            uac["UATYP10"] = "U"
-        places = gpd.GeoDataFrame(
-            {"STATEFP": ["24"], "PLACEFP": ["00100"], "GEOID": ["2400100"]},
-            geometry=[box(-77.5, 38.5, -76.5, 39.5)], crs="EPSG:4269",
-        )
-        if population_joined:
-            # Even an external population join cannot substitute for OMB's
-            # principal-city designations; population thresholds are insufficient.
-            uac["population"] = 500_000
-            places["population"] = 300_000
-        with patch("siege_utilities.geo.spatial_data.CensusDataSource") as source:
-            source.return_value.get_geographic_boundaries.side_effect = [uac, places]
-            with pytest.raises(ValueError) as exc:
-                NCESLocaleClassifier.from_census_year(year=year)
+    The 2020 happy path reaches the network (TIGER + Census DHC) and GDAL, so
+    it is exercised at runtime, not here; the assembly+classify correctness is
+    covered offline by the direct-constructor tests below (no-GDAL shapely).
+    """
+
+    @pytest.mark.parametrize("year", [2000, 2010, 2019, 2021])
+    def test_unsupported_year_raises(self, year):
+        # Only the 2020 decennial vintage (DHC + 2020 UACs) is wired.
+        with pytest.raises(ValueError) as exc:
+            NCESLocaleClassifier.from_census_year(year=year, state_fips="06")
         message = str(exc.value)
-        for required in ("PL 94-171", "DHC", "PCICBSA", "OMB", "from_nces_boundaries"):
-            assert required in message
+        assert "2020" in message
+        assert "from_nces_boundaries" in message
+
+    def test_missing_state_fips_raises(self):
+        # TIGER Place boundaries are per-state, so a state scope is required.
+        with pytest.raises(ValueError) as exc:
+            NCESLocaleClassifier.from_census_year(year=2020)
+        assert "state_fips" in str(exc.value)
 
 
 class TestPlacePopulationGEOID:

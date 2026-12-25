@@ -888,34 +888,167 @@ class NCESLocaleClassifier:
         year: int = 2020,
         cache_dir: Optional[str] = None,
         projection_crs: Optional[int] = None,
+        *,
+        state_fips: Optional[str] = None,
+        principal_city_vintage: Optional[int] = None,
+        census_api_key: Optional[str] = None,
     ) -> "NCESLocaleClassifier":
-        """Reject construction from TIGER boundaries without required sources.
+        """Build a classifier from live Census (TIGER + DHC) and OMB sources.
 
-        TIGER UAC/PLACE shapefiles do not supply population counts. Correct
-        classification requires PL 94-171 / DHC population data joined by
-        UA ID and 7-digit place GEOID, plus PCICBSA / OMB principal-city
-        designations. These source integrations are not implemented here.
-        Population thresholds cannot substitute for principal-city status.
+        Assembles the membership/population inputs the NCES decision tree needs
+        by composing existing, tested providers — it does not substitute tract
+        population or distance for the real inputs (issues #1443, #2186):
 
-        Use ``from_nces_boundaries`` for published NCES classifications, or
-        the direct constructor with externally sourced populations and
-        principal-city boundaries. No downloads or approximations are made.
+        1. **Urban-Area geometry** — TIGER ``uac20`` boundaries
+           (:class:`siege_utilities.geo.spatial_data.CensusDataSource`), split
+           into Urbanized Areas and Urban Clusters by the ``uatyp`` column (the
+           2020 Census retains no Urban Clusters, so UC is typically empty).
+        2. **Principal-city geometry** — TIGER ``place`` boundaries for the
+           requested state, filtered to the OMB principal cities
+           (:class:`siege_utilities.geo.providers.omb_delineation.OMBDelineationProvider`).
+        3. **Populations** — ``dec/dhc`` population keyed by UACE (urban_area
+           geography) and by 7-digit place GEOID (place geography), via
+           :class:`siege_utilities.geo.census.api.CensusAPI`.
+
+        This is the *live* path: reading TIGER shapefiles needs the GDAL stack
+        (fiona/pyogrio), the Census API calls need a key, and Place boundaries
+        are published per state — so a ``state_fips`` is required to bound the
+        download. For pre-built or published data use
+        :meth:`from_nces_boundaries`, or construct
+        :class:`NCESLocaleClassifier` directly with in-memory layers (the path
+        exercised by the offline/no-GDAL tests).
 
         Args:
-            year: Requested Census year.
-            cache_dir: Retained for API compatibility.
-            projection_crs: Retained for API compatibility.
+            year: Census vintage year. Only ``2020`` is wired (DHC + 2020
+                UACs); other years raise rather than guess a mapping.
+            cache_dir: Cache directory for TIGER and OMB downloads.
+            projection_crs: EPSG code for distance computations.
+            state_fips: 2-digit state FIPS to scope the Place download
+                (required — UA/Place assembly is state-scoped).
+            principal_city_vintage: OMB delineation vintage for the
+                principal-cities list (defaults to the provider default).
+            census_api_key: Explicit Census API key; otherwise resolved from
+                the environment / user profile by ``CensusAPI``.
+
+        Returns:
+            An initialized ``NCESLocaleClassifier``.
 
         Raises:
-            ValueError: Always, until the required source integrations exist.
+            ValueError: If *year* is unsupported, *state_fips* is missing, a
+                required source returns no data, or no Census API key is
+                available. Correct data or raise — never an approximate build.
         """
-        raise ValueError(
-            f"Cannot construct an NCES locale classifier from {year} TIGER "
-            "boundaries alone: PL 94-171 / DHC population data (keyed by UA ID "
-            "and 7-digit place GEOID) and PCICBSA / OMB principal-city "
-            "designations are required but are not sourced by from_census_year. "
-            "Use from_nces_boundaries() or supply these data to the direct "
-            "NCESLocaleClassifier constructor."
+        if year != 2020:
+            raise ValueError(
+                f"from_census_year is wired only for the 2020 decennial vintage "
+                f"(DHC population + 2020 Urban Areas); got {year}. Use "
+                f"from_nces_boundaries() for a published NCES year, or construct "
+                f"NCESLocaleClassifier directly with sourced layers."
+            )
+        if not state_fips:
+            raise ValueError(
+                "state_fips is required: TIGER Place boundaries are published "
+                "per state, so the principal-city layer must be scoped to a "
+                "state. Pass a 2-digit state FIPS (e.g. state_fips='06')."
+            )
+
+        # File I/O on TIGER shapefiles needs the GDAL/fiona stack; surface the
+        # constraint explicitly rather than failing cryptically downstream.
+        import geopandas as gpd  # noqa: F401
+
+        from siege_utilities.geo.spatial_data import CensusDataSource
+        from siege_utilities.geo.census.api import CensusAPI
+        from siege_utilities.geo.providers.omb_delineation import OMBDelineationProvider
+
+        state_fips = str(state_fips).zfill(2)
+        log.info(
+            "Assembling NCES classifier for %d, state=%s, from TIGER + DHC + OMB.",
+            year, state_fips,
+        )
+
+        ds = CensusDataSource()
+
+        # 1. Urban-Area geometry (national uac20), split into UA / UC.
+        ua_result = ds.fetch_geographic_boundaries(geographic_level="uac20", year=year)
+        if not ua_result.success or ua_result.geodataframe is None or len(ua_result.geodataframe) == 0:
+            raise ValueError(
+                f"Could not fetch TIGER uac20 urban-area boundaries for {year} "
+                f"[{getattr(ua_result, 'error_stage', '?')}]: "
+                f"{getattr(ua_result, 'message', 'no data')}."
+            )
+        ua_gdf = ua_result.geodataframe
+        uatyp_col = next(
+            (c for c in ("uatyp20", "uatyp", "uatyp10") if c in ua_gdf.columns), None,
+        )
+        if uatyp_col is not None:
+            types = ua_gdf[uatyp_col].astype(str).str.upper().str[:1]
+            urbanized = ua_gdf[types == "U"]
+            clusters = ua_gdf[types == "C"]
+            urbanized_areas = urbanized if len(urbanized) else ua_gdf
+            urban_clusters = clusters if len(clusters) else None
+        else:
+            # 2020 UACs carry no UA/UC split; treat every row as a UA.
+            urbanized_areas = ua_gdf
+            urban_clusters = None
+
+        # 2. Principal-city geometry: state's places filtered to OMB list.
+        omb = OMBDelineationProvider(cache_dir=cache_dir)
+        pc_geoids = omb.principal_city_geoids(
+            principal_city_vintage or OMBDelineationProvider.DEFAULT_VINTAGE,
+        )
+        place_result = ds.fetch_geographic_boundaries(
+            geographic_level="place", year=year, state_fips=state_fips,
+        )
+        if not place_result.success or place_result.geodataframe is None:
+            raise ValueError(
+                f"Could not fetch TIGER place boundaries for state {state_fips}, "
+                f"{year} [{getattr(place_result, 'error_stage', '?')}]: "
+                f"{getattr(place_result, 'message', 'no data')}."
+            )
+        place_gdf = place_result.geodataframe
+        geoid_col = next((c for c in ("geoid", "geoid20", "GEOID", "GEOID20") if c in place_gdf.columns), None)
+        if geoid_col is None:
+            raise ValueError(
+                f"TIGER place frame for state {state_fips} has no GEOID column; "
+                f"columns were {list(place_gdf.columns)}."
+            )
+        principal_cities = place_gdf[place_gdf[geoid_col].astype(str).str.zfill(7).isin(pc_geoids)]
+
+        # 3. Populations from dec/dhc (UA keyed by UACE, place by 7-digit GEOID).
+        api = CensusAPI(api_key=census_api_key)
+        ua_pop_df = api.fetch_data(
+            "P1_001N", year=year, dataset="dhc", geography="urban_area",
+            include_moe=False,
+        )
+        ua_populations = {
+            str(g): int(p)
+            for g, p in zip(ua_pop_df["GEOID"], ua_pop_df["P1_001N"])
+            if p is not None and str(p) != "nan"
+        }
+        place_pop_df = api.fetch_data(
+            "P1_001N", year=year, dataset="dhc", geography="place",
+            state_fips=state_fips, include_moe=False,
+        )
+        place_populations = {
+            str(g).zfill(7): int(p)
+            for g, p in zip(place_pop_df["GEOID"], place_pop_df["P1_001N"])
+            if p is not None and str(p) != "nan"
+        }
+
+        log.info(
+            "Assembled classifier: %d UAs, %d UCs, %d principal cities "
+            "(state %s), %d UA pops, %d place pops.",
+            len(urbanized_areas), 0 if urban_clusters is None else len(urban_clusters),
+            len(principal_cities), state_fips, len(ua_populations), len(place_populations),
+        )
+
+        return cls(
+            urbanized_areas=urbanized_areas,
+            urban_clusters=urban_clusters,
+            principal_cities=principal_cities,
+            place_populations=place_populations,
+            ua_populations=ua_populations,
+            projection_crs=projection_crs,
         )
 
     @classmethod

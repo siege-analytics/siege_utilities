@@ -123,6 +123,8 @@ CANONICAL_GEOGRAPHIC_LEVELS: Dict[str, dict] = {
     "tabblock10":  {"aliases": [],                                               "geoid_length": 15},
     "zcta":        {"aliases": ["zip_code", "zcta5", "zipcode", "zip code"],      "geoid_length": 5},
     "cbsa":        {"aliases": [],                                               "geoid_length": 5},
+    "urban_area":  {"aliases": ["uac", "urban area", "urbanized_area",
+                                "urbanized area"],                              "geoid_length": 5},
     "puma":        {"aliases": [],                                               "geoid_length": 7},
     "vtd":         {"aliases": ["voting_district", "voting district"],            "geoid_length": 11},
     "vtd20":       {"aliases": [],                                               "geoid_length": 11},
@@ -171,6 +173,7 @@ class GeographyLevel(Enum):
     BLOCK = "block"
     ZCTA = "zcta"
     CBSA = "cbsa"
+    URBAN_AREA = "urban_area"
     PUMA = "puma"
     VTD = "vtd"
     VTD20 = "vtd20"
@@ -221,6 +224,7 @@ GEOGRAPHIC_LEVELS: Dict[str, str] = {
     "ZCTA": "zcta",
     "ZIP_CODE": "zcta",
     "CBSA": "cbsa",
+    "URBAN_AREA": "urban_area",
     "PUMA": "puma",
     "VTD": "vtd",
     "VTD20": "vtd20",

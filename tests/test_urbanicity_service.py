@@ -441,18 +441,20 @@ class TestUrbanicityClassificationService:
         assert "overwrite" in params
         assert "srid" in params
 
-    def test_classify_fails_loudly_pending_nces_sources(self):
-        """Issue #1443: deriving NCES codes from tract population and
-        distance-to-UA is wrong, so classify() raises rather than persisting
-        approximate codes. It raises before touching the database."""
-        import pytest
-
+    def test_accepts_injected_principal_city_geoids(self):
+        """#2186: the service takes an explicit principal-city set (keeping
+        tests offline) or fetches the OMB list when none is given."""
         from siege_utilities.geo.django.services.urbanicity_service import (
             UrbanicityClassificationService,
         )
 
-        with pytest.raises(NotImplementedError, match="1443"):
-            UrbanicityClassificationService().classify(year=2020)
+        svc = UrbanicityClassificationService(
+            principal_city_geoids={"0644000", "3651000"},
+        )
+        # Resolution returns the injected set without any network fetch.
+        assert svc._resolve_principal_city_geoids() == frozenset(
+            {"0644000", "3651000"}
+        )
 
 
 @pytest.mark.skipif(
@@ -484,8 +486,10 @@ class TestClassificationResult:
             skipped_no_population=3,
             skipped_no_urban_area=2,
             skipped_no_point=1,
+            skipped_no_ua_population=4,
+            skipped_no_city_population=5,
         )
-        assert result.total_processed == 16
+        assert result.total_processed == 25
 
     def test_errors_list_independence(self):
         """Each result has its own errors list (no shared default)."""
