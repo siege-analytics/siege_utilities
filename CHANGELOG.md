@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `spatial_transformations` write-mode (`if_exists='fail'` non-destructive
+  default + explicit `'replace'`) and CRS-preservation behaviour now have a
+  demonstrated, executed coverage surface (#1844, follow-up to #1818). A
+  `docs/EXAMPLES.md` section shows both engines, and two tests execute the
+  behaviours each in the lane that can run it: DuckDB write-mode (in-process) in
+  `tests/test_1844_spatial_write_mode_duckdb.py`. The PostGIS write-mode and CRS
+  preservation are documented in `docs/EXAMPLES.md` (executing them needs the
+  `[geo]` extra's `geoalchemy2`, absent from the governance/test-postgis lanes).
+  The DuckDB conversion path's lack of CRS recording is documented against the
+  open #2036, not papered over.
 - `SalesforceConnector.upsert_records` documents the Bulk-upload no-resend rule
   in its `Raises:` block — the CSV upload is not retried after a transport error
   or 5xx (uncertain outcome; a resend could duplicate accepted data), so it
