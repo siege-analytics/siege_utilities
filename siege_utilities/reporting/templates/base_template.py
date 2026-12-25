@@ -611,18 +611,29 @@ class BaseReportTemplate:
         than the box wrap inside it. Text whose wrapped height exceeds
         ``max_height`` (or the band between ``bottom_limit`` and
         ``top_limit``, when given) is cut and ends with an ellipsis; at least
-        one line is always drawn. When limits are given the block is moved,
-        as little as possible, to stay between them.
+        one line is drawn unless the band is too small to hold even one line,
+        in which case nothing is drawn. When limits are given the block is
+        moved, as little as possible, to stay between them.
 
         Returns:
-            ``(y, height)`` of the drawn block's bottom edge and height.
+            ``(y, height)`` of the drawn block's bottom edge and height;
+            ``(bottom_limit, 0.0)`` when the band is too small to draw into.
         """
         right_style = ParagraphStyle(name=f"{style.name}-right", parent=style,
                                      alignment=TA_RIGHT)
+        band = None
         if bottom_limit is not None and top_limit is not None:
-            max_height = min(max_height, top_limit - bottom_limit)
+            band = top_limit - bottom_limit
+            max_height = min(max_height, max(0.0, band))
         paragraph, height = cls._fit_paragraph(canvas, text, right_style,
                                                box_width, max_height)
+        if band is not None and height > band:
+            # The band between the limits is too small for even one line: a
+            # shallow footer (e.g. a 0.25-inch bottom margin) can leave the
+            # right footer almost no room above the page number. Drop this
+            # optional element rather than force it over the page number or
+            # the body frame by the clamps below.
+            return bottom_limit, 0.0
         y = center_y - height / 2
         if top_limit is not None:
             y = min(y, top_limit - height)

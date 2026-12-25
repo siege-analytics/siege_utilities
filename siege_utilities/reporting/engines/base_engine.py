@@ -652,6 +652,7 @@ class BaseChartEngine:
                                     title: str = "", width: float = 6.0,
                                     height: float = 4.0, *,
                                     geo_data: Union['gpd.GeoDataFrame', str, Path, Dict, None] = None,
+                                    key_on: str = None,
                                     x_label: str = None, y_label: str = None,
                                     x_tick_format: Any = None, y_tick_format: Any = None,
                                     value_labels: Any = "auto",
@@ -669,6 +670,9 @@ class BaseChartEngine:
             height: Chart height in inches
             geo_data: Geometry for choropleth maps (GeoDataFrame, GeoJSON path
                 or dictionary). Bivariate GeoDataFrames can supply their own geometry.
+            key_on: GeoJSON feature property that a choropleth joins the data on
+                (default ``feature.properties.geoid``); ignored for other chart
+                types. ``None`` keeps ``create_choropleth_map``'s own default.
             x_label, y_label, x_tick_format, y_tick_format, value_labels,
                 max_xticks: Presentation-standard options (#2044) forwarded to
                 bar and line charts only (ignored for other chart types);
@@ -699,8 +703,10 @@ class BaseChartEngine:
             elif chart_type == "heatmap":
                 return self.create_heatmap(**common)
             elif chart_type == "choropleth":
+                key_on_opt = {} if key_on is None else {"key_on": key_on}
                 return self.create_choropleth_map(
-                    geo_data=geo_data, location_column=x_column, value_column=value_column, **common
+                    geo_data=geo_data, location_column=x_column, value_column=value_column,
+                    **key_on_opt, **common
                 )
             elif chart_type == "bivariate_choropleth":
                 if y_columns and len(y_columns) >= 2:
@@ -726,7 +732,8 @@ class BaseChartEngine:
 
         Args:
             chart_config: Chart type, data, title, and engine column names.
-                Choropleth maps use geo_data, location_column and value_column;
+                Choropleth maps use geo_data, location_column and value_column,
+                plus an optional key_on GeoJSON join selector;
                 bivariate maps use geo_data, location_column and value_columns
                 (a list of two column names). Line charts use y_columns (a list).
             width: Chart width in inches
@@ -769,10 +776,12 @@ class BaseChartEngine:
                     value_column=chart_config.get('value_column'), **common
                 )
             elif chart_type == 'choropleth':
+                key_on_opt = ({} if chart_config.get('key_on') is None
+                              else {"key_on": chart_config['key_on']})
                 return self.create_choropleth_map(
                     geo_data=chart_config.get('geo_data'),
                     location_column=chart_config.get('location_column'),
-                    value_column=chart_config.get('value_column'), **common
+                    value_column=chart_config.get('value_column'), **key_on_opt, **common
                 )
             elif chart_type == 'bivariate_choropleth':
                 if 'location_column' in chart_config and 'value_columns' in chart_config and len(chart_config['value_columns']) >= 2:

@@ -985,7 +985,8 @@ class BarChartMixin:
         ``_PIE_TITLE_MIN_FONT_PT``, and then wrapped onto more lines.
 
         Returns:
-            The figure fraction below which the rest of the chart must stay.
+            The figure fraction below which the rest of the chart must stay,
+            never less than ``_PIE_MIN_AXES_SHARE`` so the geometry stays valid.
         """
         import textwrap
 
@@ -1010,7 +1011,12 @@ class BarChartMixin:
             title.set_text(textwrap.fill(text, width=chars, break_long_words=True))
             width = title.get_window_extent().width
         height = title.get_window_extent().height / (fig.get_figheight() * fig.dpi)
-        return 1.0 - 2 * margin - height
+        # Reserve space for the pie and its legend: a title tall enough to push
+        # this below the pie's minimum share would yield a negative top margin
+        # and invalid (negative) layout geometry downstream. The font is already
+        # shrunk and wrapped by this point, so flooring here degrades to a small
+        # title/pie overlap rather than a broken figure.
+        return max(self._PIE_MIN_AXES_SHARE, 1.0 - 2 * margin - height)
 
     def _draw_pie_legend_table(self, fig, ax, rows: List[List[str]],
                                swatch_colors: List[str],

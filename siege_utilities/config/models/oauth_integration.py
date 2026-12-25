@@ -218,7 +218,12 @@ class OAuthIntegration(BaseModel):
             self.refresh_token = refresh_token
         
         if expires_in:
-            self.expires_at = datetime.now() + timedelta(seconds=expires_in)
+            # Generate the expiry in aware UTC: a duration added to naive
+            # local wall-clock (``datetime.now()``) lands on the wrong instant
+            # across a DST transition, whereas ``utc_now()`` has no such jump.
+            # ``as_utc`` leaves the aware value unchanged, so every expiry
+            # comparison keeps working.
+            self.expires_at = utc_now() + timedelta(seconds=expires_in)
         
         self.last_refreshed = datetime.now()
         self.update_last_used()
