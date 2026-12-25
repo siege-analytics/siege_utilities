@@ -227,7 +227,12 @@ def _screenshot(size=(1440, 900)):
     arr = np.repeat(np.repeat(shade, w, axis=1)[:, :, None], 3, axis=2).astype(np.uint8)
     img = PIL_Image.fromarray(arr, "RGB")
     draw = ImageDraw.Draw(img)
-    font = ImageFont.load_default(size=14)
+    try:
+        font = ImageFont.load_default(size=14)
+    except TypeError:
+        # Pillow < 10.1.0 (the reporting extra's declared minimum is 10.0.0)
+        # has no size parameter on load_default (#2056 item 2).
+        font = ImageFont.load_default()
     for row in range(40):
         y = 20 + row * 22
         draw.text((24, y), f"Row {row:02d}  sessions 12,34{row}  bounce 41.{row}%",

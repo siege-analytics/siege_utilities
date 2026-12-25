@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Redacting an exact empty `SecretStr('')`/`SecretBytes(b'')` in a sensitive
+  position now returns a **fresh** wrapper when the instance carries any extra
+  attribute beyond `_secret_value` (#2056). A `SecretStr`/`SecretBytes` instance
+  has a writable `__dict__`, so an exact empty secret could smuggle an extra
+  attribute (e.g. a `client_secret`) that a downstream attribute-walking
+  conversion would expose; a genuinely clean empty is still returned unchanged
+  (same object), preserving the existing export→import round-trip contract.
 - The `spatial_transformations` write-mode (`if_exists='fail'` non-destructive
   default + explicit `'replace'`) and CRS-preservation behaviour now have a
   demonstrated, executed coverage surface (#1844, follow-up to #1818). A

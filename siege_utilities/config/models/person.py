@@ -694,6 +694,15 @@ def _redact_sensitive_value(value: Any) -> Any:
         raw = value.get_secret_value()
         expected = bytes if exact is SecretBytes else str
         if type(raw) is expected and len(raw) == 0:
+            # A SecretStr / SecretBytes instance has a writable ``__dict__``, so
+            # an exact empty secret can still smuggle an extra attribute (e.g. a
+            # ``client_secret``) that a downstream attribute-walking conversion
+            # would expose. If the instance carries anything beyond its own
+            # ``_secret_value``, return a fresh clean wrapper; a genuinely clean
+            # empty is returned unchanged (preserving the same-object contract
+            # for an untouched empty secret) (#2056).
+            if set(vars(value)) - {"_secret_value"}:
+                return SecretBytes(b"") if exact is SecretBytes else SecretStr("")
             return value
         return _REDACTED
     return _REDACTED

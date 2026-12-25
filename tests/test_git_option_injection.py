@@ -126,10 +126,14 @@ def test_every_ref_rejected_before_any_git(function, kwargs, argument, recorder,
 
 
 @pytest.mark.parametrize("namespace", ["refs/heads/", "refs/remotes/origin/"])
-def test_switch_requires_exact_ref_not_substring(namespace, recorder):
+def test_switch_requires_exact_ref_not_substring(namespace, recorder, tmp_path):
     recorder.refs = {namespace + "docs-update"}
+    # Use an isolated repo_path: from the repository root the branch name
+    # "docs" collides with the existing docs/ directory and trips
+    # GitSecurityError before the ref-substring check under test runs (#2056
+    # item 3). tmp_path has no docs/, so the exact-ref check is exercised.
     with pytest.raises(ValueError, match="does not exist"):
-        operations.switch_branch("docs")
+        operations.switch_branch("docs", repo_path=str(tmp_path))
     assert recorder.calls == [
         ("rev-parse", "--verify", "refs/heads/docs"),
         ("rev-parse", "--verify", "refs/remotes/origin/docs"),

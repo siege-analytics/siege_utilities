@@ -78,3 +78,20 @@ def test_empty_secret_subclass_is_redacted_without_being_unwrapped(base):
 @pytest.mark.parametrize("value", ["abc", b"abc", [1], {"k": "v"}, (1,), 1, 1.0, True])
 def test_non_empty_builtin_is_redacted(value):
     assert _redact_sensitive_value(value) == "***REDACTED***"
+
+
+def test_empty_secret_with_smuggled_attribute_is_not_exposed():
+    # #2056 item 1: a SecretStr/SecretBytes instance has a writable __dict__, so
+    # an exact empty secret can carry an extra attribute (e.g. a client_secret).
+    # The preserved value must NOT carry it — a downstream attribute-walking
+    # conversion would otherwise expose the smuggled secret.
+    for typ, empty in ((SecretBytes, b""), (SecretStr, "")):
+        polluted = typ(empty)
+        polluted.client_secret = "smuggled-topsecret"
+        result = _redact_sensitive_value(polluted)
+        assert type(result) is typ and len(result.get_secret_value()) == 0
+        assert "client_secret" not in vars(result)
+        assert "smuggled-topsecret" not in repr(vars(result))
+    # A genuinely clean empty secret is still returned unchanged (same object).
+    clean = SecretBytes(b"")
+    assert _redact_sensitive_value(clean) is clean
