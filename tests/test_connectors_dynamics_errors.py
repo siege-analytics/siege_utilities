@@ -30,11 +30,12 @@ from siege_utilities.connectors._protocol import (  # noqa: E402
     ConnectorRateLimitError,
 )
 from siege_utilities.connectors.dynamics import DynamicsConnector  # noqa: E402
+from tests.crm_connector_factories import record_test_thread_sleeps  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def no_retry_sleep(monkeypatch):
-    monkeypatch.setattr("time.sleep", lambda _: None)
+    record_test_thread_sleeps(monkeypatch)
 
 
 class _FakeResp:

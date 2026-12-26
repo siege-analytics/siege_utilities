@@ -9,7 +9,9 @@ a 429, a 5xx or a transport error. These tests use only the public
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -63,7 +65,13 @@ class _Transport:
 def _run(monkeypatch: pytest.MonkeyPatch, budget: float, replies: list[requests.Response | Exception]) -> tuple[Any, _Transport]:
     transport = _Transport(replies)
     transport.install(monkeypatch)
-    monkeypatch.setattr(x_twitter.time, "sleep", lambda seconds: None)
+    # Replace the module's own ``time`` binding, not the shared
+    # ``x_twitter.time.sleep`` (#1917). x_twitter.py uses the ``time`` module
+    # only for ``sleep`` and ``time()`` (retry backoff), so delegate real
+    # ``time()`` and no-op only ``sleep``.
+    monkeypatch.setattr(
+        x_twitter, "time", SimpleNamespace(sleep=lambda seconds: None, time=time.time)
+    )
     connector = x_twitter.XTwitterConnector(
         "DUMMY_TOKEN", user_id="123", budget_limit=budget, retry_attempts=3, retry_backoff=0,
     )

@@ -8,6 +8,7 @@ regardless of which endpoint paths Vista Social actually exposes.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -88,7 +89,10 @@ def test_5xx_retries_then_succeeds(_patch_requests, monkeypatch):
     from siege_utilities.analytics import vista_social as mod
     from siege_utilities.analytics.vista_social import VistaSocialConnector
 
-    monkeypatch.setattr(mod.time, "sleep", lambda *_: None)
+    # Replace the module's own ``time`` binding, not the shared
+    # ``vista_social.time.sleep`` (#1917); vista_social.py uses ``time`` only
+    # for ``sleep``.
+    monkeypatch.setattr(mod, "time", SimpleNamespace(sleep=lambda *_: None))
     fail = MagicMock(status_code=503, content=b"", text="upstream gone", headers={})
     ok = MagicMock(status_code=200, content=b'{"data":[{"id":"a"}]}', headers={})
     ok.json.return_value = {"data": [{"id": "a"}]}

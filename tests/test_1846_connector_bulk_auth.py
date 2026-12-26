@@ -128,7 +128,7 @@ def test_connector_dynamics_inner_401_refreshes(persistent):
 def test_connector_salesforce_results_cannot_report_success_without_ids(failure, monkeypatch):
     c = renewable("salesforce")
     c._retry_attempts = 1
-    monkeypatch.setattr("time.sleep", Mock())
+    record_test_thread_sleeps(monkeypatch)
     resp = response({"forbidden": 403, "throttle": 429}.get(failure, 200))
     resp._content = b"sf__Id,sf__Created\n" if failure == "empty" else b"sf__Id,sf__Created\n,true\n"
     c._session.get = Mock(return_value=resp)
