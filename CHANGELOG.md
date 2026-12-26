@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The root `conftest.py` PostGIS routing guard now classifies two more shapes of
+  unmarked live-DB test so they cannot silently run in the wrong lane (#1680,
+  follow-up to #1652): (B) a test whose fixture closure includes a *project*
+  fixture that requests `django_db_blocker` (pytest-django's own fixtures are
+  excluded by module), and (C) a `django.test.TransactionTestCase` subclass
+  (which includes `TestCase`). A new `local_db` marker exempts deliberate
+  non-PostGIS DB tests (in-memory SQLite); `tests/test_population_service_resilience.py`
+  and `tests/test_1630_loader_query_counts.py` carry it. A `pytester`-based
+  self-test (`tests/test_postgis_marker_guard.py`) pins shapes A/B/C and the
+  `local_db` exemption.
+
 - CI now has a `pandas floor (2.0.x)` lane that installs the declared
   dependency lower bounds (`pandas>=2.0.0` / `numpy>=1.24.0` and the
   reporting/survey numeric stack, via `uv --resolution lowest-direct`) and runs
