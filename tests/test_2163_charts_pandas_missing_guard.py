@@ -74,7 +74,16 @@ def test_chain_without_pandas_never_generic_failure(pandas_absent, label, call):
 @pytest.mark.parametrize("label,call", CHAINS, ids=[c[0] for c in CHAINS])
 def test_chain_with_pandas_present_still_renders(label, call):
     gen = ChartGenerator()
-    assert call(gen) is not None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = call(gen)
+    # pandas present → the REAL chart renders, NOT the pandas-missing
+    # placeholder (which the absent-path emits with a 'pandas' warning). A bare
+    # `is not None` passed for the placeholder too (#2538); assert no
+    # pandas-missing warning fired.
+    assert result is not None
+    assert not any("pandas" in str(w.message).lower() for w in caught), \
+        f"{label}: unexpected pandas-missing warning; {[str(w.message) for w in caught]}"
 
 
 @pytest.fixture
