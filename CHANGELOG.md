@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PyPI metadata now declares `Development Status :: 5 - Production/Stable`
   (was `4 - Beta`) to match the project's business-critical posture at the
   9.0.0 cut (#2438).
+- The unified grid API now reaches the signed (int64) S2 cell-ID form:
+  `grids.index_points`, `grids.index_polygon` and the engine
+  `DataFrameEngine.index_points` accept `as_signed=True` and thread it to the
+  S2 helpers (two's-complement int64 IDs for a signed `BIGINT` / Arrow `int64`
+  store). For grids with no signed form (H3) `as_signed=True` is rejected with
+  a clear message instead of a generic `unexpected keyword argument`
+  (#2017, follow-up to #1473/#1802).
 
 ### Deprecated
 

@@ -654,6 +654,7 @@ class DataFrameEngine(ABC):
         resolution: Optional[int] = None,
         level: Optional[int] = None,
         as_token: bool = True,
+        as_signed: bool = False,
     ) -> Any:
         """Compute a grid (H3 or S2) cell ID for each row.
 
@@ -665,12 +666,22 @@ class DataFrameEngine(ABC):
         inference rules -- pass ``resolution=`` for H3, ``level=`` for S2,
         or set ``grid=`` explicitly.
 
+        For the S2 grid, ``as_signed=True`` returns two's-complement int64
+        cell IDs that fit a signed ``BIGINT`` / Arrow ``int64`` store (it
+        requires ``as_token=False``, enforced by :func:`s2_index_points`).
+        H3 cell IDs are hex strings with no signed form, so ``as_signed=True``
+        is rejected for H3 (#2017).
+
         Returns the same engine-native frame type as ``df`` would have
         been augmented with -- for the default, that's a column appended
         to a pandas-converted copy. Engines that override return their
         native shape.
         """
-        from ..geo.grids import index_points as _index_points, infer_grid
+        from ..geo.grids import (
+            _AS_SIGNED_NON_S2_MESSAGE,
+            index_points as _index_points,
+            infer_grid,
+        )
         pdf = self.to_pandas(df).copy()
         if grid is None and resolution is None and level is None:
             # No hint at all -> default to S2 level 12 (the most useful
@@ -682,10 +693,12 @@ class DataFrameEngine(ABC):
         # matches what was computed (otherwise resolution=8 alone would
         # produce h3_index in the data but be labelled s2_index).
         chosen = infer_grid(grid, {"resolution": resolution, "level": level})
+        if as_signed and chosen != "s2":
+            raise TypeError(_AS_SIGNED_NON_S2_MESSAGE)
         cells = _index_points(
             pdf, lat_col, lon_col,
             grid=grid, resolution=resolution, level=level,
-            **({"as_token": as_token} if chosen == "s2" else {}),
+            **({"as_token": as_token, "as_signed": as_signed} if chosen == "s2" else {}),
         )
         col = "h3_index" if chosen == "h3" else "s2_index"
         pdf[col] = cells.values
