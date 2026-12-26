@@ -133,8 +133,11 @@ def create_default_profiles(profile_location: Optional[Path] = None) -> Tuple[Us
     # Ensure directory structure exists
     user_dir = profile_location / "users"
     client_dir = profile_location / "clients"
-    user_dir.mkdir(parents=True, exist_ok=True)
-    client_dir.mkdir(parents=True, exist_ok=True)
+    # Route the caller-suppliable profile_location through the files choke
+    # point so an unsafe new component is refused, not created (#2513).
+    from siege_utilities.files.operations import ensure_directory_exists
+    ensure_directory_exists(user_dir)
+    ensure_directory_exists(client_dir)
 
     # Create default user profile
     user_profile = UserProfile(username="default")
@@ -237,8 +240,11 @@ def migrate_profiles(
         shutil.copytree(target_location, backup_location)
         log.info(f"Created backup at {backup_location}")
     
-    # Ensure target directory exists
-    target_location.mkdir(parents=True, exist_ok=True)
+    # Ensure target directory exists. Route the caller-suppliable
+    # target_location through the files choke point so an unsafe new component
+    # is refused, not created (#2513).
+    from siege_utilities.files.operations import ensure_directory_exists
+    ensure_directory_exists(target_location)
     
     stats = {
         "users_migrated": 0,
@@ -252,7 +258,7 @@ def migrate_profiles(
         source_users = source_location / "users"
         if source_users.exists():
             target_users = target_location / "users"
-            target_users.mkdir(parents=True, exist_ok=True)
+            ensure_directory_exists(target_users)
             
             for user_file in source_users.glob("*.yaml"):
                 try:
@@ -267,7 +273,7 @@ def migrate_profiles(
         source_clients = source_location / "clients"
         if source_clients.exists():
             target_clients = target_location / "clients"
-            target_clients.mkdir(parents=True, exist_ok=True)
+            ensure_directory_exists(target_clients)
 
             for client_file in source_clients.glob("*.yaml"):
                 try:

@@ -91,6 +91,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Caller-supplied directory/file creators in `cache.ensure_sample_dataset`,
+  `admin.profile_manager` (`create_default_profiles`, `migrate_profiles`) and
+  `git.branch_analyzer.generate_branch_report` now route through the files
+  choke point (`ensure_directory_exists` / `reject_unsafe_new_file_path`), so a
+  control-character or otherwise unsafe new path component is refused instead of
+  created — draining the #1763 creator-guard allowlist for the non-GDAL modules
+  (#2513). The remaining internally-derived/tempfile/`atomic_write_path`
+  creators in those modules were re-justified in the allowlist; the GDAL-heavy
+  geo/reporting creators remain tracked on #2513 for a GDAL-capable pass.
 - The no-home fallback root and cache directories under it are now created and
   validated as private (`0o700`, owned by this uid, not group/other-writable,
   not a symlink, not under a non-sticky world-writable parent) via the shared

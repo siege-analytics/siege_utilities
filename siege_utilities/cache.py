@@ -144,7 +144,11 @@ def ensure_sample_dataset(
         )
 
     root = (cache_dir or _default_cache_dir()).expanduser()
-    root.mkdir(parents=True, exist_ok=True)
+    # Route the caller-suppliable cache_dir through the files choke point so a
+    # control-character / unsafe new component is refused rather than created
+    # (#2513, draining the #1763 creator-guard allowlist).
+    from siege_utilities.files.operations import ensure_directory_exists
+    ensure_directory_exists(root)
     target = root / name
 
     if target.exists():
