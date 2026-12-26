@@ -28,6 +28,7 @@ NOTEBOOK_ROOT = REPO_ROOT / "notebooks"
 
 
 RE_WRITTEN: list[str] = [
+    "e2e/01_geo_composition_chain.ipynb",
     "acceptance/release_seams.ipynb",
     "foundations/01_configuration.ipynb",
     "foundations/02_profiles_branding.ipynb",

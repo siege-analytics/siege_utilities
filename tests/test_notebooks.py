@@ -93,6 +93,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
     ],
     # Geo notebooks — require GDAL / GeoPandas / Shapely stack.
     "geo": [
+        "e2e/01_geo_composition_chain.ipynb",
         "spatial/01_boundaries.ipynb",
         "spatial/02_geocoding.ipynb",
         "spatial/03_choropleth_maps.ipynb",
