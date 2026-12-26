@@ -194,5 +194,12 @@ class TestValidateRemoteName:
 
 class TestValidateRepoPath:
     def test_current_dir(self):
+        from pathlib import Path
+
+        # "." is a legitimate repo path (#1580): accepted (not rejected) and
+        # returned faithfully as Path(".") — not resolved or mangled. A bare
+        # `result is not None` (#2538) passed even if the validator returned a
+        # wrong Path or over-resolved the input.
         result = validate_repo_path(".")
-        assert result is not None
+        assert isinstance(result, Path)
+        assert result == Path(".")
