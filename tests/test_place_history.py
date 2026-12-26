@@ -64,6 +64,7 @@ class TestLineageDataclasses:
         )
         assert step.weight == 1.0
         assert step.relationship == "IDENTICAL"
+        assert step.reverse_share is None
 
     def test_lineage_is_unchanged_true(self):
         lin = Lineage(

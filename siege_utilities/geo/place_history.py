@@ -129,6 +129,15 @@ class LineageStep:
             Reverse steps use the target's share from the ancestor when supplied.
             Otherwise, they retain the ancestor's forward allocation for
             compatibility, but no reverse terminal weights are published.
+        reverse_share: On a reverse step, the target's share of the ancestor
+            when it is known — the provider's ``reverse_weight``, or 1.0 for a
+            genuinely 1:1 IDENTICAL mapping. ``None`` on forward steps and on a
+            reverse step that fell back to the ancestor's forward allocation
+            (an unknown reverse share). This disambiguates the two meanings
+            ``weight`` can carry in one reverse lineage (#2016 item 1): a step
+            with ``reverse_share is not None`` reports a true reverse share,
+            while ``reverse_share is None`` means ``weight`` is a forward
+            allocation, not a share of the target.
         relationship: IDENTICAL, SPLIT, MERGED, PARTIAL, RENAMED.
     """
 
@@ -138,6 +147,7 @@ class LineageStep:
     target_year: int
     weight: float = 1.0
     relationship: str = "IDENTICAL"
+    reverse_share: Optional[float] = None
 
 
 @dataclass
@@ -439,6 +449,12 @@ def _build_lineage(
                     # unknown (preserving the missing-share-omits-totals
                     # contract).
                     weight = 1.0
+                # The reverse share is known only on a reverse step whose weight
+                # is the target's share (an explicit reverse_weight, or 1.0 from
+                # the IDENTICAL 1:1 case above). On a forward step, or a reverse
+                # step that falls back to the ancestor's forward allocation
+                # (weight is None here), it is unknown (#2016 item 1).
+                reverse_share = weight if (not forward and weight is not None) else None
                 step_weight = rec.weight if weight is None else weight
                 if step_weight <= 0 or not math.isfinite(step_weight):
                     # A degenerate provider row (nan/inf/zero/negative weight) is
@@ -474,6 +490,7 @@ def _build_lineage(
                     target_year=tgt_year,
                     weight=step_weight,
                     relationship=rec.relationship,
+                    reverse_share=reverse_share,
                 )
                 lineage.steps.append(step)
 
