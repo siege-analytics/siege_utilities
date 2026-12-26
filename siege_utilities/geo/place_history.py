@@ -423,8 +423,33 @@ def _build_lineage(
 
             for rec in records:
                 weight = rec.weight if forward else rec.reverse_weight
+                if (
+                    not forward
+                    and weight is None
+                    and rec.relationship == "IDENTICAL"
+                    and math.isclose(rec.weight, 1.0, rel_tol=1e-9, abs_tol=0.0)
+                ):
+                    # A genuinely 1:1 IDENTICAL mapping (forward weight 1.0, the
+                    # whole source became the whole target) contributes 100% of
+                    # the target, so the target's reverse share is trivially 1.0
+                    # even with no explicit reverse_weight — publish it rather
+                    # than leave terminal_weights empty (#2016 item 3). A
+                    # fractional-weight record defaulted to IDENTICAL is NOT
+                    # genuinely identical, so its missing reverse share stays
+                    # unknown (preserving the missing-share-omits-totals
+                    # contract).
+                    weight = 1.0
                 step_weight = rec.weight if weight is None else weight
                 if step_weight <= 0 or not math.isfinite(step_weight):
+                    # A degenerate provider row (nan/inf/zero/negative weight) is
+                    # dropped, but no longer silently: name the record so a bad
+                    # row leaves a trace (#2016 item 4).
+                    log.warning(
+                        "place_history: skipping crosswalk record %s->%s (%s->%s) "
+                        "with non-finite or non-positive weight %r",
+                        rec.source_geoid, rec.target_geoid, src_year, tgt_year,
+                        step_weight,
+                    )
                     continue
 
                 if weight is None:
@@ -488,6 +513,7 @@ def place_history(
     overlay_registry: Optional[Any] = None,
     *,
     allow_partial: bool = False,
+    min_weight: float = 0.01,
 ) -> PlaceHistoryResult:
     """Query the history of a geographic place over time.
 
@@ -512,6 +538,11 @@ def place_history(
             If None, attempts to use the Django-backed provider.
         overlay_registry: Registry for resolving overlay names to implementations.
             If None, overlays are skipped.
+        min_weight: Minimum cumulative path weight to keep tracking a branch,
+            forwarded to the lineage builder (#2016 item 2). It prunes in the
+            traversal direction; reverse pruning only takes effect for ancestors
+            that carry a reverse share (an unknown reverse share is kept, as
+            documented on the builder).
 
     Returns:
         PlaceHistoryResult with lineage and overlay data.
@@ -547,7 +578,7 @@ def place_history(
 
     try:
         result.lineage = _build_lineage(
-            geoid, from_year, to_year, provider, state_fips
+            geoid, from_year, to_year, provider, state_fips, min_weight=min_weight
         )
     except CTCrosswalkUnavailable:
         # A Connecticut 2020->2022 crossing the authoritative crosswalk cannot

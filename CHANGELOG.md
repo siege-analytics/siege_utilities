@@ -47,6 +47,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reverse `place_history` lineage (#2016, follow-up to #1434/#1772):
+  - `place_history()` now accepts and forwards `min_weight`, so reverse pruning
+    is reachable from the public entry point (it prunes branches whose
+    cumulative reverse share falls below the threshold when shares are present)
+    (item 2).
+  - A genuinely 1:1 IDENTICAL reverse step (forward weight 1.0) with no explicit
+    reverse share now publishes its trivial share of 1.0 in `terminal_weights`
+    instead of leaving it empty; a fractional record defaulted to IDENTICAL is
+    not treated as identical, so the missing-share-omits-totals contract is
+    preserved (item 3).
+  - A degenerate crosswalk record (nan/inf/zero/negative weight) is still
+    dropped, but now logs a warning naming the source/target GEOIDs, the years
+    and the weight, instead of being skipped silently (item 4).
+  - (Item 1 — the dual meaning of `LineageStep.weight` in reverse — is a
+    public-surface representation decision held pending a product ruling.)
 - Test isolation: ten test modules no longer fake the process-wide shared
   `time.sleep` (via a dotted `"<module>.time.sleep"` / bare `"time.sleep"` /
   object-form patch target). Each now replaces only the module's own `time`
