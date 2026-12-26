@@ -124,6 +124,7 @@
       "status": "demonstrated",
       "notebooks": [
         "e2e/01_geo_composition_chain.ipynb",
+        "e2e/06_redistricting_temporal.ipynb",
         "playground/00_public_api_contracts.ipynb",
         "playground/01_geocoding_data_quality.ipynb",
         "spatial/01_boundaries.ipynb",
@@ -181,6 +182,7 @@
       "status": "demonstrated",
       "notebooks": [
         "e2e/03_connector_to_report.ipynb",
+        "e2e/05_survey_to_banner_book.ipynb",
         "reports/01_charts_and_pdf.ipynb",
         "reports/02_slides_pptx_and_google.ipynb",
         "reports/04_survey_full_showcase.ipynb",
@@ -196,6 +198,7 @@
     "survey": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/05_survey_to_banner_book.ipynb",
         "reports/03_polling_survey_analysis.ipynb",
         "reports/04_survey_full_showcase.ipynb"
       ]
