@@ -334,7 +334,12 @@ class TestChartGenerator:
         df = pd.DataFrame({"category": ["A", "B", "C"], "value": [10, 20, 30]})
         img = cg.create_bar_chart(df, x_column="category", y_column="value",
                                   title="Test Bar")
-        assert img is not None
+        # A real rendered chart (#2538): a drawable ReportLab Image with
+        # positive dimensions whose data-URI payload is a PNG — not just
+        # non-None (which passed for a blank/garbage return).
+        assert hasattr(img, "drawOn")
+        assert img.drawWidth > 0 and img.drawHeight > 0
+        assert str(img.filename).startswith("data:image/png;base64,")
 
     @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
     def test_create_placeholder_chart(self, tmp_output):
@@ -417,7 +422,12 @@ class TestLegendManager:
     @pytest.mark.skipif(not REPORTLAB_AVAILABLE, reason="reportlab not installed")
     def test_create_heatmap_legend_table(self, legend_manager):
         table = legend_manager.create_heatmap_legend_table(0, 100, "Count")
-        assert table is not None
+        # Pin the real table shape and that the label + min/max thread through
+        # (#2538), not merely that a Table object exists.
+        assert (table._nrows, table._ncols) == (6, 3)
+        flat = [str(cell) for row in table._cellvalues for cell in row]
+        assert "Count Range" in flat          # the label argument
+        assert "Low: 0 - 20" in flat and "High: 80 - 100" in flat
 
     @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
     def test_create_heatmap_legend_elements(self, legend_manager):
@@ -462,7 +472,9 @@ class TestClientBrandingManager:
 
     def test_get_builtin_branding_hillcrest(self, branding_manager):
         config = branding_manager.get_client_branding("hillcrest")
-        assert config is not None
+        # The Hillcrest config specifically (#2538), not just any non-None dict.
+        assert config["name"] == "Hillcrest Children & Family Center"
+        assert "colors" in config and "fonts" in config
 
     def test_get_unknown_client_raises(self, branding_manager):
         # SU-1: get_client_branding raises for an unknown client (documented

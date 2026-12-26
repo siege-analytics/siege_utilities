@@ -103,8 +103,9 @@ class TestReportGeneratorErrors:
             client_name="nonexistent_client_xyz",
             output_dir=tmp_path,
         )
-        # Should have fallen back to empty config
-        assert gen.branding_config is not None
+        # Fell back to the documented EMPTY config (#2538) — not a leaked
+        # other-client config, which `is not None` would have allowed.
+        assert gen.branding_config == {}
 
     def test_generate_pdf_report_invalid_output_dir_raises(self, tmp_path):
         """Writing to an unwritable dir raises OSError (documented, SU-1)."""
@@ -185,7 +186,10 @@ class TestChartGeneratorErrors:
         """Empty data should produce a placeholder, not crash."""
         df = pd.DataFrame()
         result = generator.create_line_chart(df, title="Empty Line")
-        assert result is not None
+        # The placeholder is a drawable ReportLab Image with positive
+        # dimensions (#2538), not None/garbage — "produce a placeholder".
+        assert hasattr(result, "drawOn")
+        assert result.drawWidth > 0 and result.drawHeight > 0
 
     def test_save_figure_as_vector_invalid_format_raises(self, generator):
         """An unsupported vector format is invalid input -> ValueError (SU-1)."""
