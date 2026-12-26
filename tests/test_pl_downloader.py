@@ -102,12 +102,47 @@ class TestPLConvenienceFunctions:
 class TestPLDownloaderMethods:
     """Tests for PLFileDownloader methods (mocked network)."""
 
-    def test_get_data_method_exists(self, tmp_path):
-        from siege_utilities.geo.census_files.pl_downloader import PLFileDownloader
+    def test_get_data_merges_geo_and_data_and_builds_geoid(self, tmp_path, monkeypatch):
+        """get_data must merge the geo header with the data segment on LOGRECNO,
+        filter to the requested summary level, and construct the GEOID — not
+        merely exist. Seeds the parquet cache so no network is touched (any
+        download attempt is a bug), exercising the real post-parse path (#2538).
+        """
+        import pandas as pd
+        from siege_utilities.geo.census_files.pl_downloader import (
+            PLFileDownloader,
+            _PL_CACHE_SCHEMA_VERSION as V,
+        )
 
         dl = PLFileDownloader(cache_dir=tmp_path)
-        assert hasattr(dl, "get_data")
-        assert callable(dl.get_data)
+        # One tract row (SUMLEV 140) that must survive the filter, plus a state
+        # row (SUMLEV 040) that must be dropped for a tract request.
+        geo = pd.DataFrame(
+            {
+                "LOGRECNO": ["1", "2"],
+                "SUMLEV": ["140", "040"],
+                "STATE": ["44", "44"],
+                "COUNTY": ["001", "001"],
+                "TRACT": ["000100", "000000"],
+            }
+        )
+        geo.to_parquet(tmp_path / f"geo_v{V}_RI_2020.parquet", index=False)
+        pd.DataFrame({"LOGRECNO": ["1", "2"], "P1_001N": [1234, 9999]}).to_parquet(
+            tmp_path / f"data_v{V}_pl1_RI_2020.parquet", index=False
+        )
+
+        def no_network(*_a, **_k):
+            raise AssertionError("network must not be hit when the cache is valid")
+
+        monkeypatch.setattr(dl, "_download_archive", no_network)
+
+        out = dl.get_data(
+            "RI", 2020, "tract", tables=["P1"], include_deprecated_aliases=False
+        )
+
+        # Only the SUMLEV-140 row survives; GEOID = STATE+COUNTY+TRACT; P1 merged.
+        assert list(out["GEOID"]) == ["44001000100"]
+        assert out["P1_001N"].tolist() == [1234]
 
     def test_get_data_accepts_state_abbreviation(self, tmp_path):
         """Verify get_data signature accepts standard params."""
@@ -120,22 +155,65 @@ class TestPLDownloaderMethods:
         assert "year" in params
         assert "geography" in params
 
-    def test_cache_key_generation(self, tmp_path):
-        """Verify cache file naming is deterministic."""
-        from siege_utilities.geo.census_files.pl_downloader import PLFileDownloader
+    def test_cache_key_is_deterministic_across_equivalent_state_spellings(
+        self, tmp_path, monkeypatch
+    ):
+        """The cache filename is keyed on the NORMALIZED state (+year+schema
+        version), not the raw input string: 'RI', its FIPS '44', and the full
+        name all resolve to the single seeded RI/2020 cache file with no
+        download. The old test asserted only hasattr(dl, 'cache_dir') (#2538).
+        """
+        import pandas as pd
+        from siege_utilities.geo.census_files.pl_downloader import (
+            PLFileDownloader,
+            _PL_CACHE_SCHEMA_VERSION as V,
+        )
 
         dl = PLFileDownloader(cache_dir=tmp_path)
-        # The downloader generates cache paths from state+year
-        assert hasattr(dl, "cache_dir")
+        pd.DataFrame(
+            {
+                "LOGRECNO": ["1"],
+                "SUMLEV": ["140"],
+                "STATE": ["44"],
+                "COUNTY": ["001"],
+                "TRACT": ["000100"],
+            }
+        ).to_parquet(tmp_path / f"geo_v{V}_RI_2020.parquet", index=False)
+        pd.DataFrame({"LOGRECNO": ["1"], "P1_001N": [1234]}).to_parquet(
+            tmp_path / f"data_v{V}_pl1_RI_2020.parquet", index=False
+        )
+
+        def no_network(*_a, **_k):
+            raise AssertionError("network must not be hit; cache key must resolve")
+
+        monkeypatch.setattr(dl, "_download_archive", no_network)
+
+        for spelling in ("RI", "44", "Rhode Island"):
+            out = dl.get_data(
+                spelling, 2020, "tract", tables=["P1"],
+                include_deprecated_aliases=False,
+            )
+            assert list(out["GEOID"]) == ["44001000100"], spelling
 
 
 class TestPLTableDefinitions:
     """Tests for PL table column definitions."""
 
-    def test_table_definitions_exist(self):
-        from siege_utilities.geo.census_files import pl_downloader
+    def test_table_definitions_cover_p1_p5_and_h1_with_labelled_cells(self):
+        """PL_TABLES must actually define P1-P5 + H1, each mapping to a real PL
+        file segment and carrying labelled cell codes — not merely that the
+        attribute exists (#2538)."""
+        from siege_utilities.geo.census_files.pl_downloader import PL_TABLES
 
-        # Should have table column definitions for P1-P5, H1
-        assert hasattr(pl_downloader, "PL_TABLE_COLUMNS") or hasattr(
-            pl_downloader, "PL_TABLES"
-        )
+        for table in ("P1", "P2", "P3", "P4", "P5", "H1"):
+            assert table in PL_TABLES, f"missing table definition: {table}"
+            entry = PL_TABLES[table]
+            assert entry["file"] in {"pl1", "pl2", "pl3", "pl4"}
+            columns = entry["columns"]
+            assert isinstance(columns, dict) and columns, f"{table} has no columns"
+            # Every cell code is prefixed with its table name and carries a label.
+            assert all(code.startswith(f"{table}_") for code in columns)
+            assert all(isinstance(label, str) and label for label in columns.values())
+
+        # Spot-check a known total cell so a relabelling regression is caught.
+        assert PL_TABLES["P1"]["columns"]["P1_001N"] == "Total"
