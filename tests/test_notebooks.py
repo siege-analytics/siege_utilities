@@ -74,6 +74,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
         "e2e/04_census_classify.ipynb",
         "e2e/05_survey_to_banner_book.ipynb",
         "e2e/06_redistricting_temporal.ipynb",
+        "e2e/07_identifiers_fuzzy_seam.ipynb",
         "e2e/08_political_schema_fixture.ipynb",
         "foundations/01_configuration.ipynb",
         "foundations/02_profiles_branding.ipynb",

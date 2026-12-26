@@ -152,6 +152,7 @@
     "identifiers": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/07_identifiers_fuzzy_seam.ipynb",
         "foundations/entity_identification.ipynb"
       ]
     },
@@ -174,6 +175,7 @@
     "reference": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/07_identifiers_fuzzy_seam.ipynb",
         "engines/04_statistics_primitives.ipynb",
         "economic/economic_data_irs_bls.ipynb"
       ]
