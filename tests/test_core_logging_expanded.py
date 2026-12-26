@@ -59,7 +59,11 @@ class TestLoggerManager:
         mgr = LoggerManager()
         mgr.configure_shared_logging(level="DEBUG")
         logger = mgr.get_logger("console_test")
-        assert logger is not None
+        # Actually configured to DEBUG with a console (stream) handler (#2538),
+        # not just a non-None logger a no-op configure would also return.
+        import logging
+        assert logger.level == logging.DEBUG
+        assert any(isinstance(h, logging.StreamHandler) for h in logger.handlers)
 
     def test_configure_shared_logging_with_file(self):
         from siege_utilities.core.logging import LoggerManager
@@ -68,7 +72,10 @@ class TestLoggerManager:
             log_file = Path(tmpdir) / "test.log"
             mgr.configure_shared_logging(log_file_path=str(log_file), level="DEBUG")
             logger = mgr.get_logger("file_test")
-            assert logger is not None
+            # A record written through the logger lands in the configured file
+            # (#2538), not just a non-None logger.
+            logger.info("low3-file-probe")
+            assert log_file.exists() and log_file.stat().st_size > 0
             mgr.cleanup_all_loggers()
 
 

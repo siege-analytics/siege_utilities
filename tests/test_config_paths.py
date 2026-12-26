@@ -67,7 +67,9 @@ class TestGetProjectPath:
     def test_case_insensitive(self):
         from siege_utilities.config.paths import get_project_path
         result = get_project_path("SIEGE_UTILITIES")
-        assert result is not None
+        # Upper-case resolves to the SAME project path as lower-case (#2538),
+        # not just any non-None value.
+        assert result == get_project_path("siege_utilities")
 
 
 class TestGetCachePath:
