@@ -10,7 +10,7 @@ nested mapping the engines read) or ``Theme.to_branding_model()`` (the typed
     >>> from siege_utilities.reporting.theming import get_theme
     >>> theme = get_theme("storeminder")
     >>> theme.to_branding_config()["colors"]["primary"]
-    '#97C148'
+    '#1A2D7A'
 """
 
 from .registry import TOKENS_DIR, get_theme, list_themes
