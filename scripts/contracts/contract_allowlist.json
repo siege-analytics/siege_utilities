@@ -1,5 +1,5 @@
 {
-  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands. Also pins the branch_analyzer base-branch signature changes (#1575): analyze_branch_status, get_file_changes, get_file_stats each gain an optional base_branch param — transcribed from the Python 3.11.18 compare output. Pins the connectors import-hygiene relocation (#2295): ConnectorProtocol/UpsertResult/UpsertError and the ConnectorError hierarchy now resolve to the real class on a minimal install instead of an optional-dependency stub, so their signature/kind change vs the 8.0.0 stub (generated with --emit-pinned against PyPI 8.0.0). Also exempts geo:get_pl_data (#1944): it gains an optional, defaulted include_deprecated_aliases param (non-breaking additive) for the one-release PL field-rename soft landing; recorded as a legacy name-only entry because the pinned before/after must be emitted in the CI 8.0.0-baseline environment (--emit-pinned), which is not reproducible from a spoke worktree — safe to re-pin at 9.0.0 release-prep. Likewise exempts geo:validate_geocode_data_pandas and geo:mark_valid_geocode_data_pandas (#1949 item 1): each gains an optional, defaulted strict_area_of_use param (non-breaking additive) making the projected area-of-use check advisory-by-default; same legacy name-only rationale (pinned before/after needs the CI 8.0.0-baseline env). Also pins EnhancedUserProfile (#2523): its base class changes BaseModel -> SecretScrubModel to keep plaintext secrets out of ValidationError.errors()/.json(); only the static base-class token changes (the __init__/runtime signature is unchanged), generated with --emit-pinned against PyPI 8.0.0 on Python 3.11. Re-pinned EnhancedUserProfile for #2022: its preferred_download_directory default_factory lambda changed Path.home() -> _home_directory() (lazy no-home fallback); only the static source text changes, runtime stays <factory>. Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11. Also pins geo:index_polygon (#2017): it gains an optional, defaulted as_signed param that threads signed S2 cell IDs through the grid wrapper (non-breaking additive); generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.",
+  "_comment": "9.0.0 major impact (#2274). Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.18: UserProfile repr privacy (#2232) and the Census recommender migration (#2242). Also pins atomic_write_with_staging keep_backup (#2283), pre-added here so that PR merges clean after the 9.0.0 bump (#2291); it is a harmless unused-warning until #2283 lands. Also pins the branch_analyzer base-branch signature changes (#1575): analyze_branch_status, get_file_changes, get_file_stats each gain an optional base_branch param \u2014 transcribed from the Python 3.11.18 compare output. Pins the connectors import-hygiene relocation (#2295): ConnectorProtocol/UpsertResult/UpsertError and the ConnectorError hierarchy now resolve to the real class on a minimal install instead of an optional-dependency stub, so their signature/kind change vs the 8.0.0 stub (generated with --emit-pinned against PyPI 8.0.0). Also exempts geo:get_pl_data (#1944): it gains an optional, defaulted include_deprecated_aliases param (non-breaking additive) for the one-release PL field-rename soft landing; recorded as a legacy name-only entry because the pinned before/after must be emitted in the CI 8.0.0-baseline environment (--emit-pinned), which is not reproducible from a spoke worktree \u2014 safe to re-pin at 9.0.0 release-prep. Likewise exempts geo:validate_geocode_data_pandas and geo:mark_valid_geocode_data_pandas (#1949 item 1): each gains an optional, defaulted strict_area_of_use param (non-breaking additive) making the projected area-of-use check advisory-by-default; same legacy name-only rationale (pinned before/after needs the CI 8.0.0-baseline env). Also pins EnhancedUserProfile (#2523): its base class changes BaseModel -> SecretScrubModel to keep plaintext secrets out of ValidationError.errors()/.json(); only the static base-class token changes (the __init__/runtime signature is unchanged), generated with --emit-pinned against PyPI 8.0.0 on Python 3.11. Re-pinned EnhancedUserProfile for #2022: its preferred_download_directory default_factory lambda changed Path.home() -> _home_directory() (lazy no-home fallback); only the static source text changes, runtime stays <factory>. Generated with --emit-pinned against PyPI 8.0.0 on Python 3.11. Also pins geo:index_polygon (#2017): it gains an optional, defaulted as_signed param that threads signed S2 cell IDs through the grid wrapper (non-breaking additive); generated with --emit-pinned against PyPI 8.0.0 on Python 3.11.",
   "signature_changes": [
     "geo:get_pl_data",
     "geo:validate_geocode_data_pandas",
@@ -638,6 +638,162 @@
       "after": {
         "runtime": "(geometry, *, grid: 'Grid' = None, resolution: 'Optional[int]' = None, level: 'Optional[int]' = None, max_cells: 'Optional[int]' = None, min_level: 'Optional[int]' = None, max_level: 'Optional[int]' = None, refine: 'bool' = True, as_signed: 'bool' = False) -> \"'set | list'\"",
         "static": "(geometry, *, grid: Grid=None, resolution: Optional[int]=None, level: Optional[int]=None, max_cells: Optional[int]=None, min_level: Optional[int]=None, max_level: Optional[int]=None, refine: bool=True, as_signed: bool=False) -> 'set | list'"
+      }
+    },
+    {
+      "name": "GeocodingError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:BoundaryFetchError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:CensusAPIError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Exception]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError]{}"
+      }
+    },
+    {
+      "name": "geo:CensusGeocodeError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:CrosswalkUnavailable",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[ValueError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, ValueError]{}"
+      }
+    },
+    {
+      "name": "geo:EtterError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:EtterToGeometryError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:GazetteerError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:GeocodingError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[RuntimeError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, RuntimeError]{}"
+      }
+    },
+    {
+      "name": "geo:IsochroneError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Exception]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError]{}"
+      }
+    },
+    {
+      "name": "geo:NCESDownloadError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[Exception]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError]{}"
+      }
+    },
+    {
+      "name": "geo:PlanOverlapError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[ValueError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, ValueError]{}"
+      }
+    },
+    {
+      "name": "geo:PlanResolutionError",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": null,
+        "static": "class[LookupError]{}"
+      },
+      "after": {
+        "runtime": null,
+        "static": "class[SiegeGeoError, LookupError]{}"
       }
     }
   ],
