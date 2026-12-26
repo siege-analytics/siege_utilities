@@ -70,6 +70,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
     "release_acceptance": ["acceptance/release_seams.ipynb"],
     # Pure Python — no system libs, no external services. Always runnable.
     "pure": [
+        "e2e/03_connector_to_report.ipynb",
         "foundations/01_configuration.ipynb",
         "foundations/02_profiles_branding.ipynb",
         "foundations/entity_identification.ipynb",
@@ -107,6 +108,7 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
     "analytics_integration": [],
     # Spark / distributed — require pyspark + JVM.
     "spark": [
+        "e2e/02_engine_parity_pipeline.ipynb",
         "engines/02_distributed_spark.ipynb",
     ],
     # Databricks — require databricks-sdk + connection profile.
