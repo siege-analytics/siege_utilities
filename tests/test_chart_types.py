@@ -74,16 +74,17 @@ class TestChartTypeRegistry:
         assert "bar_chart" in stat_types
         assert "line_chart" in stat_types
 
-    def test_unimplemented_temporal_and_comparative_types_are_not_built_in(self):
-        # time_series and comparison_chart had no implementation, so
-        # create_chart always raised; they are no longer listed (#1608).
+    def test_temporal_category_lists_the_timeline_chart(self):
+        # The temporal category now carries the timeline chart (#2608); the
+        # old unimplemented time_series/comparison_chart remain unlisted (#1608),
+        # so comparative stays empty.
         registry = ChartTypeRegistry()
-        assert registry.list_chart_types(category="temporal") == []
+        assert registry.list_chart_types(category="temporal") == ["timeline_chart"]
         assert registry.list_chart_types(category="comparative") == []
 
     def test_get_chart_categories(self):
         registry = ChartTypeRegistry()
-        assert registry.get_chart_categories() == ["geographic", "statistical"]
+        assert registry.get_chart_categories() == ["geographic", "statistical", "temporal"]
 
     def test_register_custom_type(self):
         registry = ChartTypeRegistry()

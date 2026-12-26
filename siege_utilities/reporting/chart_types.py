@@ -125,6 +125,11 @@ def _create_sankey_diagram(**kwargs):
     return _chart_generator().create_sankey_diagram(**kwargs)
 
 
+def _create_timeline_chart(**kwargs):
+    """Draw ``timeline_chart`` with ``ChartGenerator.create_timeline_chart``."""
+    return _chart_generator().create_timeline_chart(**kwargs)
+
+
 def _create_bivariate_choropleth(*, data, geodata=None, **kwargs):
     """Draw ``bivariate_choropleth`` as a static map.
 
@@ -366,6 +371,25 @@ class ChartTypeRegistry:
                 'node_gap': 0.6,
             },
             create_function=_create_sankey_diagram,
+        ))
+
+        # Temporal Chart Types
+        self.register_chart_type(ChartType(
+            name='timeline_chart',
+            category='temporal',
+            description=(
+                'Timeline / temporal-event chart: dated events ordered along a '
+                'real time axis, one mark per event, optionally laned by category'
+            ),
+            required_parameters=['data', 'time_column'],
+            optional_parameters={
+                'label_column': None,
+                'category_column': None,
+                'title': 'Timeline',
+                'width': 10.0,
+                'height': 5.0,
+            },
+            create_function=_create_timeline_chart,
         ))
 
         # time_series, comparison_chart and sales_pipeline were listed here

@@ -72,6 +72,9 @@ MINIMAL = {
     "sankey_diagram": (False, lambda: dict(
         data=pd.DataFrame({"s": ["A", "A", "B"], "t": ["B", "C", "C"], "v": [3.0, 2.0, 1.0]}),
         source_column="s", target_column="t", value_column="v")),
+    "timeline_chart": (False, lambda: dict(
+        data=pd.DataFrame({"t": ["2020-01-01", "2020-06-01", "2021-03-01"]}),
+        time_column="t")),
 }
 
 # Advertised before #1608 with no implementation anywhere in the package.
