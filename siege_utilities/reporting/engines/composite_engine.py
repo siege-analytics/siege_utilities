@@ -14,11 +14,13 @@ from ..render_spec import RenderSpec
 try:
     import matplotlib.pyplot as plt
     import matplotlib.patches as mpatches
+    import matplotlib.dates as mdates
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
     plt = None
     mpatches = None
+    mdates = None
 
 try:
     import seaborn as sns
@@ -399,6 +401,109 @@ class CompositeChartMixin:
             if fig is not None:
                 plt.close(fig)
             raise RuntimeError(f"Sankey Diagram Error: {e}") from e
+
+    @_styled
+    def create_timeline_chart(self,
+                              data: Union['pd.DataFrame', Dict[str, Any]],
+                              time_column: str,
+                              label_column: Optional[str] = None,
+                              category_column: Optional[str] = None,
+                              title: str = "Timeline",
+                              width: float = 10.0,
+                              height: float = 5.0) -> Image:
+        """
+        Create a timeline / temporal-event chart.
+
+        Each row of *data* is one dated event. Events are parsed to datetimes,
+        ordered chronologically, and plotted along a real time axis — one mark
+        per event at its moment. Without *category_column* the marks alternate
+        above and below a baseline (a classic event timeline) so labels do not
+        collide; with it, each category gets its own horizontal lane. This is
+        the ordinary temporal-event timeline (natural inputs: geo place-history
+        ``LineageStep`` and ``geo/temporal/`` series), not the transit/"tube"
+        style tracked separately in #2590.
+
+        Args:
+            data: DataFrame or dict with one row per event.
+            time_column: Column of dates/timestamps (anything pandas parses).
+            label_column: Optional column labelling each event mark.
+            category_column: Optional column; each value becomes a lane.
+            title: Chart title.
+            width: Figure width in inches.
+            height: Figure height in inches.
+
+        Returns:
+            ReportLab Image object. Returns the missing-package placeholder
+            when matplotlib or numpy is unavailable, as the other chart paths
+            do; it never returns an empty-but-valid figure on failure.
+
+        Raises:
+            RuntimeError: If the chart cannot be built (missing column, empty
+                data, or unparseable times). The underlying cause is chained
+                via ``__cause__``.
+        """
+        if not MATPLOTLIB_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if np is None:
+            return self._create_placeholder_chart(width, height, missing="numpy")
+
+        fig = None
+        try:
+            df = pd.DataFrame(data) if isinstance(data, dict) else data.copy()
+            if time_column not in df.columns:
+                raise ValueError(f"column {time_column!r} not in data")
+            times = pd.to_datetime(df[time_column], errors="raise")
+            if len(times) == 0:
+                raise ValueError("timeline needs at least one event")
+
+            # Order events chronologically; carry labels/categories along.
+            order = np.argsort(times.to_numpy())
+            times = times.iloc[order].reset_index(drop=True)
+            labels = (df[label_column].iloc[order].reset_index(drop=True).tolist()
+                      if label_column is not None else None)
+            cats = (df[category_column].iloc[order].reset_index(drop=True).tolist()
+                    if category_column is not None else None)
+
+            x = mdates.date2num(times.to_numpy())
+
+            fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
+            primary = self.default_colors.get('primary', '#1f3a5f')
+            palette = self.color_palette
+
+            if cats is not None:
+                uniq = list(dict.fromkeys(cats))
+                lane = {c: i for i, c in enumerate(uniq)}
+                y = np.array([lane[c] for c in cats], dtype=float)
+                colours = [palette[lane[c] % len(palette)] for c in cats]
+                ax.hlines(range(len(uniq)), x.min(), x.max(),
+                          color=primary, alpha=0.15, zorder=1)
+                ax.scatter(x, y, c=colours, s=80, zorder=3, edgecolor='white')
+                ax.set_yticks(range(len(uniq)))
+                ax.set_yticklabels(uniq)
+                ax.set_ylim(-0.5, len(uniq) - 0.5)
+            else:
+                # Alternating stem heights keep event labels from colliding.
+                pattern = np.array([1, -1, 2, -2, 3, -3], dtype=float)
+                levels = np.tile(pattern, int(np.ceil(len(x) / len(pattern))))[:len(x)]
+                ax.axhline(0, color=primary, lw=1.0, zorder=1)
+                ax.vlines(x, 0, levels, color=primary, alpha=0.4, zorder=2)
+                ax.scatter(x, levels, c=primary, s=60, zorder=3, edgecolor='white')
+                if labels is not None:
+                    for xi, lv, lab in zip(x, levels, labels):
+                        ax.text(xi, lv, f"  {lab}", va='center', ha='left', fontsize=8)
+                ax.get_yaxis().set_visible(False)
+
+            # Real date axis so ticks read as time, not plain floats.
+            ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
+            fig.autofmt_xdate()
+            ax.set_title(title, fontsize=13, fontweight='bold')
+            return self._matplotlib_to_reportlab_image(fig, width, height)
+
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
+            raise RuntimeError(f"Timeline Chart Error: {e}") from e
 
     @_styled
     def create_dashboard(self, charts: List[Dict[str, Any]],
