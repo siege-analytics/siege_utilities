@@ -202,7 +202,9 @@ class TestCreateReportFromArguments:
         assert isinstance(pres_id, str)
 
     def test_creates_presentation(self, mock_client, simple_argument):
-        create_report_from_arguments(mock_client, "My Report", [simple_argument])
+        pres_id = create_report_from_arguments(mock_client, "My Report", [simple_argument])
+        # The real presentation id flows back (#2538), not just "create ran".
+        assert pres_id == "pres_abc123"
         mock_client.slides_service().presentations().create.assert_called()
 
     def test_one_slide_per_argument(self, mock_client):
@@ -232,7 +234,9 @@ class TestCreateReportFromArguments:
             mock_client, "Folder Report", [simple_argument],
             folder_id="folder_abc",
         )
-        mock_client.move_to_folder.assert_called()
+        # The created presentation is moved to the REQUESTED folder (#2538),
+        # with the real pres id — not just "move_to_folder was called".
+        mock_client.move_to_folder.assert_called_once_with("pres_abc123", "folder_abc")
 
     def test_empty_arguments_list(self, mock_client):
         pres_id = create_report_from_arguments(mock_client, "Empty", [])
