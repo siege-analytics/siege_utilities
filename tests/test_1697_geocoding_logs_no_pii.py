@@ -8,6 +8,7 @@ address, a recognisable part of it, or the coordinates.
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -52,7 +53,10 @@ def _hit():
 
 @pytest.fixture(autouse=True)
 def _no_sleep():
-    with patch.object(geocoding.time, "sleep"):
+    # Replace the module's own ``time`` binding, not ``geocoding.time.sleep``
+    # (the shared ``time`` module) (#1917). geocoding.py uses ``time`` only for
+    # ``sleep``.
+    with patch.object(geocoding, "time", SimpleNamespace(sleep=lambda *_a, **_k: None)):
         yield
 
 

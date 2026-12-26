@@ -12,6 +12,7 @@ All keys are synthetic.
 
 import logging
 import traceback
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -49,7 +50,9 @@ def make_client(tmp_path):
 
 def _install(monkeypatch, raiser):
     monkeypatch.setattr(census_api.requests, "get", raiser)
-    monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)
+    # Replace the module's own ``time`` binding, not the shared
+    # ``census_api.time.sleep`` (#1917); api.py uses ``time`` only for sleep.
+    monkeypatch.setattr(census_api, "time", SimpleNamespace(sleep=lambda seconds: None))
 
 
 def _surfaces(exc, caplog):

@@ -8,7 +8,9 @@ parse paths all run.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,9 +27,14 @@ from siege_utilities.geo.providers.nominatim_batch import NominatimBatchGeocoder
 from siege_utilities.geo.providers.tamu_batch import TAMUBatchGeocoder
 
 NOMINATIM_URLOPEN = "siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen"
-NOMINATIM_SLEEP = "siege_utilities.geo.providers.nominatim_batch.time.sleep"
+# Patch each batch module's OWN ``time`` binding, not the shared
+# ``time.sleep`` (#1917): the dotted "...time.sleep" target fakes sleep on the
+# shared ``time`` module for every thread in the process. ``_geocode_batch``
+# still needs real ``monotonic`` for rate-limit bookkeeping, so delegate it.
+NOMINATIM_TIME = "siege_utilities.geo.providers.nominatim_batch.time"
 TAMU_URLOPEN = "siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen"
-TAMU_SLEEP = "siege_utilities.geo.providers.tamu_batch.time.sleep"
+TAMU_TIME = "siege_utilities.geo.providers.tamu_batch.time"
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None, monotonic=time.monotonic)
 
 
 def _addr(input_id: str = "row-1") -> AddressInput:
@@ -76,9 +83,9 @@ def _tamu_body(*, tract: str = "010100", block: str = "1001") -> dict:
 # ---------------------------------------------------------------------------
 
 
-@patch(NOMINATIM_SLEEP)
+@patch(NOMINATIM_TIME, _NO_SLEEP_TIME)
 @patch(NOMINATIM_URLOPEN)
-def test_nominatim_transport_failure_is_error_not_no_match(mock_urlopen, _sleep):
+def test_nominatim_transport_failure_is_error_not_no_match(mock_urlopen):
     mock_urlopen.side_effect = urllib.error.URLError("connection refused")
     geocoder = NominatimBatchGeocoder(rate_limit=0.0, max_retries=1)
 
@@ -92,9 +99,9 @@ def test_nominatim_transport_failure_is_error_not_no_match(mock_urlopen, _sleep)
     assert any("row-1" in message for message in result.errors)
 
 
-@patch(NOMINATIM_SLEEP)
+@patch(NOMINATIM_TIME, _NO_SLEEP_TIME)
 @patch(NOMINATIM_URLOPEN)
-def test_nominatim_unparseable_response_is_error(mock_urlopen, _sleep):
+def test_nominatim_unparseable_response_is_error(mock_urlopen):
     mock_urlopen.return_value = _http_response([{"display_name": "no coordinates"}])
     geocoder = NominatimBatchGeocoder(rate_limit=0.0, max_retries=0)
 
@@ -115,9 +122,9 @@ def test_nominatim_empty_response_stays_no_match(mock_urlopen):
     assert result.errors == []
 
 
-@patch(TAMU_SLEEP)
+@patch(TAMU_TIME, _NO_SLEEP_TIME)
 @patch(TAMU_URLOPEN)
-def test_tamu_transport_failure_is_error_not_no_match(mock_urlopen, _sleep):
+def test_tamu_transport_failure_is_error_not_no_match(mock_urlopen):
     mock_urlopen.side_effect = urllib.error.URLError("connection refused")
     geocoder = TAMUBatchGeocoder(api_key="test-key", rate_limit=0.0, max_retries=1)
 
@@ -157,9 +164,9 @@ class _NoMatchBackend(BatchGeocoder):
         )
 
 
-@patch(NOMINATIM_SLEEP)
+@patch(NOMINATIM_TIME, _NO_SLEEP_TIME)
 @patch(NOMINATIM_URLOPEN)
-def test_composite_keeps_provider_error_visible_and_retryable(mock_urlopen, _sleep):
+def test_composite_keeps_provider_error_visible_and_retryable(mock_urlopen):
     mock_urlopen.side_effect = urllib.error.URLError("connection refused")
     composite = CompositeBatchGeocoder(
         [NominatimBatchGeocoder(rate_limit=0.0, max_retries=0), _NoMatchBackend()],
