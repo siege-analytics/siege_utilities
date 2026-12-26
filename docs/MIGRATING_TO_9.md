@@ -11,6 +11,13 @@ exactly what to do if a change touches you.
   - [Pluggable DataFrame executors](#pluggable-dataframe-executors)
   - [`query()` vs `query_to_pandas()`](#query-vs-query_to_pandas)
 - [Breaking changes from 8.0.0](#breaking-changes-from-800)
+  - [PL 94-171 geo-header columns renamed](#pl-94-171-geo-header-columns-renamed)
+  - [`user_config` module singleton removed](#user_config-module-singleton-removed)
+  - [Analytics Spark writers no longer overwrite by default](#analytics-spark-writers-no-longer-overwrite-by-default)
+  - [`get_best_dataset_for_use_case`](#get_best_dataset_for_use_case)
+  - [Internal module relocations](#internal-module-relocations)
+- [Behaviour changes worth knowing](#behaviour-changes-worth-knowing)
+  - [Connecticut 2020→2022 planning-region crosswalk](#connecticut-20202022-planning-region-crosswalk)
 
 ---
 
@@ -117,6 +124,92 @@ engine, switch that call site to `query_to_pandas()`.
 
 ## Breaking changes from 8.0.0
 
+### PL 94-171 geo-header columns renamed
+
+The P.L. 94-171 geographic-header parser previously emitted three **misspelled**
+field names — `CHAESSION`, `AIESSION`, `AESSION` — that do not appear in the
+Census 2020 P.L. 94-171 field list. Verified against the 2020 Census State
+Redistricting Data (P.L. 94-171) Summary File *States Technical Documentation*,
+Ch. 2 "Geographic Header Record, Figure 2-4", they are renamed to the real
+Census names (#1944):
+
+| Old (removed) | New (correct) | Meaning |
+|---|---|---|
+| `CHAESSION` | **`CHARITER`** | Characteristic iteration |
+| `AIESSION`  | **`AIANHH`**   | American Indian Area / Alaska Native Area / Hawaiian Home Land (Census) |
+| `AESSION`   | **`AIHHTLI`**  | American Indian Trust Land / Hawaiian Home Land Indicator |
+
+`get_pl_data` and `PLFileDownloader.get_data` are affected. The parsed-cache
+schema version is bumped (3 → 4), so previously cached PL parses are ignored and
+re-parsed once.
+
+**Migration:** read `CHARITER` / `AIANHH` / `AIHHTLI` instead of the old names.
+
+```python
+# 8.0.0:
+df["CHAESSION"]   # characteristic iteration (misspelled)
+
+# 9.0.0:
+df["CHARITER"]    # same column, corrected name
+```
+
+For **one release only**, the old names are still emitted as deprecated alias
+columns (each access path logs a `DeprecationWarning`). Both `get_pl_data` and
+`PLFileDownloader.get_data` take `include_deprecated_aliases: bool = True`
+(default). Pass `include_deprecated_aliases=False` to receive **only** the
+corrected names now:
+
+```python
+from siege_utilities.geo.census_files.pl_downloader import get_pl_data
+
+df = get_pl_data(..., include_deprecated_aliases=False)   # CHARITER/AIANHH/AIHHTLI only
+```
+
+The alias columns will be **removed in the next release** — migrate off them now.
+
+### `user_config` module singleton removed
+
+The module-level `user_config` singleton is no longer a public symbol:
+`from siege_utilities import user_config` now raises `AttributeError` (#1065,
+#1107). A process-wide mutable config singleton is a footgun — import-time side
+effects and cross-test bleed — so it was dropped from the lazy public registry.
+
+**Migration:** resolve the config object at the point of use with
+`get_user_config()`. `UserConfigManager`, `get_user_config` and
+`get_download_directory` remain public and unchanged.
+
+```python
+# 8.0.0:
+from siege_utilities import user_config
+path = user_config.download_directory
+
+# 9.0.0:
+from siege_utilities import get_user_config
+path = get_user_config().download_directory
+```
+
+### Analytics Spark writers no longer overwrite by default
+
+`FacebookBusinessConnector.save_as_spark` and
+`GoogleAnalyticsConnector.save_as_spark` previously overwrote an existing output
+path silently. They now take the same contract as the distributed Spark writers
+(#1838/#1839, #2008): the default `mode` is **`'errorifexists'`**, the `mode` is
+validated (case-insensitively) **before any write**, and an unrecognized mode
+raises `ValueError`. Recognized modes are `append`, `overwrite`, `ignore`,
+`error` and `errorifexists`.
+
+**Migration:** pass `mode='overwrite'` to restore the old replace-on-write
+behaviour; otherwise writing to an existing path now **raises** instead of
+silently replacing its contents.
+
+```python
+# 8.0.0 — silently overwrote an existing path:
+connector.save_as_spark(df, output_path)
+
+# 9.0.0 — raises if output_path exists; opt in to replace:
+connector.save_as_spark(df, output_path, mode="overwrite")
+```
+
 ### `get_best_dataset_for_use_case`
 
 ```python
@@ -146,6 +239,34 @@ public API exported from `siege_utilities` and its subpackages is unchanged and
 is enforced by the public-API contract gate. If you imported a private
 (`_`-prefixed) or deep-internal module path directly, prefer the public
 re-export instead.
+
+## Behaviour changes worth knowing
+
+These are not breaking in the API-signature sense, but they change what the
+library *does* for inputs that previously failed — worth knowing before you
+upgrade.
+
+### Connecticut 2020→2022 planning-region crosswalk
+
+Connecticut replaced its eight legacy counties with nine councils-of-government
+**planning regions** as county-equivalents for the 2022+ vintage, recoding the
+county-equivalent prefix of every descendant GEOID. 9.0.0 adds a crosswalk for
+this transition (#1795): `geo.crosswalk.ct_planning_region` resolves the
+county / county-subdivision / tract / block-group / block recode forward and
+reverse, composing with decennial transitions.
+
+As a result, `place_history` and `geo.timeseries.longitudinal_data` now
+**crosswalk** supported CT 2020↔2022 crossings instead of **raising** — land
+levels as 1:1 renames, county-equivalents apportioned population-weighted with a
+land-area fallback. They still raise where a mapping is genuinely unavailable
+(all-water tracts, uncovered GEOIDs, integer GEOIDs without a level, and
+county-level longitudinal frames, which need apportionment rather than a 1:1
+relabel).
+
+If you had code that caught the previous "CT crossing" error, that path may now
+return crosswalked data instead of raising. See
+[`docs/CT_2022_PLANNING_REGION_CROSSWALK.md`](CT_2022_PLANNING_REGION_CROSSWALK.md)
+for the derivation and the authoritative Census sources.
 
 ---
 
