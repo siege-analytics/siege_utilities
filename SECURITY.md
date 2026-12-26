@@ -37,7 +37,7 @@ Please include, as far as you can:
 
 ## What to expect
 
-- We aim to acknowledge a report within **3 business days**.
+- We aim to acknowledge reports as promptly as we can.
 - We will confirm the issue, determine affected versions, and keep you updated
   on remediation progress.
 - Once a fix is available we will coordinate a disclosure timeline with you and
