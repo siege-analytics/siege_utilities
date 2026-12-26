@@ -30,6 +30,12 @@ from shapely.geometry import Polygon
 from siege_utilities.geo.django.models import StateLegislativeLower
 from siege_utilities.geo.django.services.population_service import BoundaryPopulationService
 
+# A deliberate non-PostGIS DB test: boundary_table drives Django's real
+# in-memory SQLite backend via django_db_blocker (see module docstring), not a
+# live PostGIS server. Mark it local_db so the root conftest's PostGIS routing
+# guard treats it as an intentional non-PostGIS DB contract (#1680).
+pytestmark = pytest.mark.local_db
+
 
 @pytest.fixture
 def boundary_table(django_db_blocker):
