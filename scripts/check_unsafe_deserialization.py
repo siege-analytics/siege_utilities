@@ -17,6 +17,12 @@ deserializer that executes arbitrary code from its input, or of ``eval``/
   fine), ``yaml.unsafe_load``, ``yaml.full_load``
 * bare ``eval(...)`` / ``exec(...)`` (``ast.literal_eval`` and ``obj.eval`` are
   not flagged)
+* ``xml.etree`` parse entry points (``fromstring`` / ``parse`` / ``iterparse`` /
+  ``XML`` / ``fromstringlist``) — they expand internal entities (billion-laughs /
+  quadratic-blowup DoS on remote XML, #2600). Route XML parsing through
+  ``siege_utilities.core._xml_safety.parse_xml_no_dtd`` (forbids the DOCTYPE), the
+  one allow-listed sink. ``ET.tostring`` (serialization) and ``ET.ParseError``
+  (attribute access) are not flagged.
 
 Module aliases (``import pickle as pk``) and ``from yaml import load`` style
 imports are resolved within each file. ``yaml.safe_load`` and ``json`` are never
@@ -71,8 +77,33 @@ _DANGEROUS_IMPORTED_NAMES = {
     ("pandas", "read_pickle"),
 }
 
+# xml.etree parse entry points expand internal entities (billion-laughs /
+# quadratic-blowup DoS on remote or caller-influenced XML — #2600). The stdlib
+# does NOT resolve external entities, so this is a resource-exhaustion DoS, not
+# XXE. Every such site must route through siege_utilities.core._xml_safety
+# (parse_xml_no_dtd), which forbids the DOCTYPE and so cannot expand entities.
+_ETREE_MODULES = frozenset({
+    "xml.etree.ElementTree", "xml.etree.cElementTree",
+})
+_ETREE_SINKS = frozenset({
+    "fromstring", "fromstringlist", "parse", "iterparse", "XML",
+    "XMLPullParser",
+})
+
 # (package-relative path, qualified function, canonical expression): reason.
-ALLOWLIST: dict[tuple[str, str, str], str] = {}
+ALLOWLIST: dict[tuple[str, str, str], str] = {
+    (
+        "core/_xml_safety.py",
+        "parse_xml_no_dtd",
+        "xml.etree.ElementTree.fromstring()",
+    ): (
+        "The single hardened XML entry point (#2600): parse_xml_no_dtd runs a "
+        "standalone expat guard that raises at the DOCTYPE declaration start "
+        "(before any entity is defined or expanded) and only then calls "
+        "ElementTree.fromstring on a document proven to have no DTD. This is the "
+        "sanctioned sink every other XML boundary must route through."
+    ),
+}
 
 
 class _Finding:
@@ -97,6 +128,12 @@ class _Visitor(ast.NodeVisitor):
         self._module_alias: dict[str, str] = {}
         # bare name -> (module, func) for `from mod import func [as name]`
         self._imported_name: dict[str, tuple[str, str]] = {}
+        # dotted names / aliases that refer to an xml.etree module
+        # (e.g. {"ET", "xml.etree.ElementTree"})
+        self._etree_names: set[str] = set()
+        # bare names imported from an etree module that are themselves sinks
+        # (e.g. `from xml.etree.ElementTree import fromstring`)
+        self._etree_imported_sink: dict[str, str] = {}
 
     # --- scope tracking (for qualname) ---
     def _enter(self, node):
@@ -117,6 +154,9 @@ class _Visitor(ast.NodeVisitor):
             top = alias.name.split(".")[0]
             if top in _ALL_SINK_MODULES or top == "pandas":
                 self._module_alias[alias.asname or alias.name] = top
+            if alias.name in _ETREE_MODULES:
+                # `import xml.etree.ElementTree [as ET]`
+                self._etree_names.add(alias.asname or alias.name)
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom):
@@ -124,6 +164,17 @@ class _Visitor(ast.NodeVisitor):
         if mod in _ALL_SINK_MODULES or mod == "pandas":
             for alias in node.names:
                 self._imported_name[alias.asname or alias.name] = (mod, alias.name)
+        full = node.module or ""
+        if full in _ETREE_MODULES:
+            # `from xml.etree.ElementTree import fromstring / ElementTree`
+            for alias in node.names:
+                if alias.name in _ETREE_SINKS:
+                    self._etree_imported_sink[alias.asname or alias.name] = alias.name
+        elif full == "xml.etree":
+            # `from xml.etree import ElementTree [as ET]`
+            for alias in node.names:
+                if alias.name in ("ElementTree", "cElementTree"):
+                    self._etree_names.add(alias.asname or alias.name)
         self.generic_visit(node)
 
     # --- call detection ---
@@ -152,6 +203,11 @@ class _Visitor(ast.NodeVisitor):
                 if sinks and method in sinks:
                     self._record(node, f"{canonical}.{method}()")
                     return
+            # xml.etree parse sink via a tracked module alias or dotted path
+            # (#2600): e.g. ``ET.fromstring(...)`` / ``xml.etree.ElementTree.parse(...)``
+            if method in _ETREE_SINKS and _recv(recv) in self._etree_names:
+                self._record(node, f"xml.etree.ElementTree.{method}()")
+                return
         elif isinstance(func, ast.Name):
             name = func.id
             # bare eval()/exec() on data
@@ -162,6 +218,11 @@ class _Visitor(ast.NodeVisitor):
             origin = self._imported_name.get(name)
             if origin and origin in _DANGEROUS_IMPORTED_NAMES:
                 self._record(node, f"{origin[0]}.{origin[1]}() (imported as {name})")
+                return
+            # `from xml.etree.ElementTree import fromstring` used bare (#2600)
+            etree_sink = self._etree_imported_sink.get(name)
+            if etree_sink:
+                self._record(node, f"xml.etree.ElementTree.{etree_sink}()")
                 return
 
 
