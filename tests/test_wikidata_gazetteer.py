@@ -430,8 +430,11 @@ def test_admin_hint_matches_p131_region(wd_gaz):
     with patch.object(wd_gaz._session, "get", return_value=_sparql_response(bindings)):
         result = wd_gaz.lookup("Austin", admin_hint="Texas")
     assert isinstance(result, GazetteerResult)
-    # The Minnesota Austin was filtered out; the Texas one resolved.
-    assert result.geometry is not None
+    # The Minnesota Austin (-92.97, 43.67) must be filtered out and the TEXAS
+    # Austin (Q16559) resolved. `result.geometry is not None` (#2538) passed for
+    # EITHER candidate; pin the actual selection by its coordinate and QID.
+    assert (round(result.centroid.x, 2), round(result.centroid.y, 2)) == (-97.74, 30.27)
+    assert result.raw["item"].endswith("Q16559")
 
 
 def test_single_entity_multiple_bindings_not_ambiguous(wd_gaz):
