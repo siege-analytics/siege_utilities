@@ -54,8 +54,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raised `TypeError` on the declared floor `pandas>=2.0.0`. The grouping column
   is now excluded by selecting the needed columns before `apply`, which is
   equivalent on all supported pandas versions (#1958).
+- With no home directory, a cache creating the shared
+  `<tempdir>/siege_utilities-<uid>` fallback root first (under umask 002) could
+  leave it group-writable and make `UserConfigManager` refuse to start. Cache
+  and path defaults now create that root through
+  `config._home._ensure_cache_directory`, which makes it `0o700` and validates
+  it the same way the config manager does, so the outcome no longer depends on
+  which subsystem runs first. Seven modules
+  (`economic/irs/soi`, `economic/bls/qcew`, `education/nces/files`,
+  `geo/temporal/store`, `geo/providers/nlrb_cache`,
+  `geo/crosswalk/crosswalk_client`) and the `UserProfile`/`User`
+  download-directory default no longer call `Path.home()` at import time, so
+  they import and construct without a home (#2022, follow-up to #1448/#1800).
 
 ### Security
+
+- The no-home fallback root and cache directories under it are now created and
+  validated as private (`0o700`, owned by this uid, not group/other-writable,
+  not a symlink, not under a non-sticky world-writable parent) via the shared
+  `config._home._create_private_directory`, so on a host with a shared temp
+  directory another local user can no longer pre-create the predictable path to
+  read or replace this user's caches (#2022).
 
 - Extended the secret-name floor (`core._sensitivity`) to classify a tight set
   of clearly-secret value names it previously missed, closing #2011 item 4:

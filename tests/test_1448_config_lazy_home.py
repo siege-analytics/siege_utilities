@@ -64,9 +64,12 @@ def test_census_api_default_cache_without_home(monkeypatch):
 
         os.environ["SIEGE_CACHE"] = "/data/cache"
         from siege_utilities.config._home import _fallback_home_directory
+        import siege_utilities.geo.census.api as census_api
         from siege_utilities.geo.census.api import CensusAPI
 
-        with patch.object(Path, "mkdir"):
+        # Stub the directory creator (#2022) so the default-path assertion runs
+        # without touching disk; the value is set before the directory is made.
+        with patch.object(census_api, "_ensure_cache_directory"):
             api = CensusAPI()
         expected = _fallback_home_directory() / ".siege_utilities" / "cache" / "census_api"
         assert api.cache_dir == expected

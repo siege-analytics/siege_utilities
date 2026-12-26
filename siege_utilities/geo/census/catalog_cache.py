@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote as _quote
 
-from siege_utilities.config._home import _home_directory
+from siege_utilities.config._home import _ensure_cache_directory, _home_directory
 
 from .catalog import (
     CensusCatalog,
@@ -238,7 +238,7 @@ class CatalogCache:
     def put(
         self, dataset: str, year: Optional[int], catalog: CensusCatalog,
     ) -> None:
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(self.cache_dir)
         path = self._cache_path(dataset, year)
         try:
             data = _catalog_to_dict(catalog)

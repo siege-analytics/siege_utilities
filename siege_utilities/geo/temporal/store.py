@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from siege_utilities.config._home import _ensure_cache_directory, _home_directory
 from siege_utilities.files.operations import atomic_write_path
 
 if TYPE_CHECKING:
@@ -35,7 +36,13 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
-_DEFAULT_ROOT = Path.home() / ".siege_utilities" / "store" / "temporal"
+def _default_root() -> Path:
+    """Resolve the default store root lazily so importing this module does not
+    require a home directory (#2022); uses the no-home temp fallback when
+    ``Path.home()`` is unavailable."""
+    return _home_directory() / ".siege_utilities" / "store" / "temporal"
+
+
 _SINGLETON: Optional["TemporalDataStore"] = None
 _SINGLETON_LOCK = threading.Lock()
 
@@ -54,7 +61,7 @@ class TemporalDataStore:
         root_dir: str | Path | None = None,
         format: str = "parquet",
     ) -> None:
-        self.root = Path(root_dir) if root_dir else _DEFAULT_ROOT
+        self.root = Path(root_dir) if root_dir else _default_root()
         if format not in self.SUPPORTED_FORMATS:
             raise ValueError(
                 f"Unsupported format {format!r}; choose from {self.SUPPORTED_FORMATS}"
@@ -80,7 +87,7 @@ class TemporalDataStore:
     ) -> Path:
         """Persist a GeoDataFrame of boundaries."""
         dest = self._boundaries_path(geography_type, vintage_year)
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(dest.parent)
 
         if self.format == "gpkg":
             with atomic_write_path(dest) as tmp:
@@ -225,7 +232,7 @@ class TemporalDataStore:
                 raise ValueError("year must be provided or present in a non-empty DataFrame")
 
         dest = self._demographics_path(geography_type, dataset, year)
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(dest.parent)
         with atomic_write_path(dest) as tmp:
             snapshots.to_parquet(str(tmp), index=False)
         log.info("Saved %d demographic rows to %s", len(snapshots), dest)
@@ -286,7 +293,7 @@ class TemporalDataStore:
                 )
 
         dest = self._timeseries_path(geography_type, variable_code, dataset)
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(dest.parent)
         with atomic_write_path(dest) as tmp:
             series.to_parquet(str(tmp), index=False)
         log.info("Saved %d timeseries rows to %s", len(series), dest)

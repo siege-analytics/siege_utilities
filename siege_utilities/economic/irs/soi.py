@@ -18,6 +18,7 @@ from typing import Optional
 import pandas as pd
 import requests
 
+from siege_utilities.config._home import _ensure_cache_directory, _home_directory
 from siege_utilities.files.operations import atomic_write_path
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,23 @@ __all__ = [
     "IRSSOIFiles",
 ]
 
-DEFAULT_CACHE_DIR = Path.home() / ".siege_utilities" / "cache" / "irs_soi"
+# DEFAULT_CACHE_DIR is resolved lazily so importing this module never requires a
+# home directory (#2022); it falls back to the no-home temp root when
+# Path.home() is unavailable, and memoizes on first access.
+DEFAULT_CACHE_DIR: Path
+globals().pop("DEFAULT_CACHE_DIR", None)
+
+
+def _default_cache_dir() -> Path:
+    if "DEFAULT_CACHE_DIR" not in globals():
+        globals()["DEFAULT_CACHE_DIR"] = _home_directory() / ".siege_utilities" / "cache" / "irs_soi"
+    return globals()["DEFAULT_CACHE_DIR"]
+
+
+def __getattr__(name: str) -> Path:
+    if name == "DEFAULT_CACHE_DIR":
+        return _default_cache_dir()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The IRS publishes a single ALL-STATES ZIP-code file per tax year, named
 # with a TWO-DIGIT year, e.g. ``20zpallagi.csv`` for tax year 2020. There is
@@ -63,8 +80,8 @@ class IRSSOIFiles:
         cache_dir: Optional[Path] = None,
         timeout: int = 60,
     ):
-        self.cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir = Path(cache_dir) if cache_dir else _default_cache_dir()
+        _ensure_cache_directory(self.cache_dir)
         self.timeout = timeout
 
     def url_for(self, tax_year: int, url_override: Optional[str] = None) -> str:

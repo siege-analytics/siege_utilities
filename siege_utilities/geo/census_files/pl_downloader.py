@@ -40,7 +40,7 @@ import pandas as pd
 from .._parquet_engine import parquet_engine_available, read_cache_or_miss
 import requests
 
-from ...config._home import _home_directory
+from ...config._home import _ensure_cache_directory, _home_directory
 from ...config import (
     STATE_FIPS_CODES,
     FIPS_TO_STATE,
@@ -516,7 +516,7 @@ class PLFileDownloader:
             timeout: Request timeout in seconds
         """
         self.cache_dir = Path(cache_dir) if cache_dir else _default_cache_dir()
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(self.cache_dir)
         self.timeout = timeout
 
         log.info(f"Initialized PLFileDownloader (cache: {self.cache_dir})")
@@ -1088,7 +1088,7 @@ def download_pl_file(
     url = downloader._build_geo_url(state_abbr, year)
 
     output_dir = Path(output_dir) if output_dir else downloader.cache_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_cache_directory(output_dir)
 
     output_file = output_dir / f"{state_abbr.lower()}{year}.pl.zip"
 

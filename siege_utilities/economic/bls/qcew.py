@@ -24,6 +24,7 @@ from typing import Literal, Optional
 import pandas as pd
 import requests
 
+from siege_utilities.config._home import _ensure_cache_directory, _home_directory
 from siege_utilities.files.operations import atomic_write_path
 from siege_utilities.files.paths import _stream_zip_member
 
@@ -42,7 +43,23 @@ __all__ = [
 QCEW_FILE_URL = "https://data.bls.gov/cew/data/files/{year}/csv/{year}_qtrly_singlefile.zip"
 
 # Default cache location.
-DEFAULT_CACHE_DIR = Path.home() / ".siege_utilities" / "cache" / "qcew"
+# DEFAULT_CACHE_DIR is resolved lazily so importing this module never requires a
+# home directory (#2022); it falls back to the no-home temp root when
+# Path.home() is unavailable, and memoizes on first access.
+DEFAULT_CACHE_DIR: Path
+globals().pop("DEFAULT_CACHE_DIR", None)
+
+
+def _default_cache_dir() -> Path:
+    if "DEFAULT_CACHE_DIR" not in globals():
+        globals()["DEFAULT_CACHE_DIR"] = _home_directory() / ".siege_utilities" / "cache" / "qcew"
+    return globals()["DEFAULT_CACHE_DIR"]
+
+
+def __getattr__(name: str) -> Path:
+    if name == "DEFAULT_CACHE_DIR":
+        return _default_cache_dir()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The 20 NAICS sectors, excluding QCEW's total (10), supersectors (101x/
 # 102x), and unclassified (99). Manufacturing, retail, and transportation
@@ -77,8 +94,8 @@ class QCEWFiles:
     _CHUNK_SIZE = 64 * 1024
 
     def __init__(self, cache_dir: Optional[Path] = None, timeout: int = 120):
-        self.cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir = Path(cache_dir) if cache_dir else _default_cache_dir()
+        _ensure_cache_directory(self.cache_dir)
         self.timeout = timeout
 
     def _stream_download_to_file(self, url: str, dest: Path) -> None:

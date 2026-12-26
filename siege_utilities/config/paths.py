@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Dict, Optional, List
 
-from ._home import _home_directory
+from ._home import _ensure_cache_directory, _home_directory
 
 __all__ = [
     'BACKUP_DIR',
@@ -253,7 +253,12 @@ def ensure_directory_exists(path: Path) -> Path:
     """
     from siege_utilities.files.validation import reject_unsafe_new_directory_names
     reject_unsafe_new_directory_names(path)
-    path.mkdir(parents=True, exist_ok=True)
+    # Create via the shared helper so that, with no home directory, the shared
+    # <tempdir>/siege_utilities-<uid> fallback root is made private (0o700) and
+    # validated before the rest of the tree — a plain mkdir here under umask 002
+    # could leave that root group-writable and make the config manager refuse to
+    # start (#2022).
+    _ensure_cache_directory(path)
     return path
 
 def get_project_path(project_name: str) -> Optional[Path]:
