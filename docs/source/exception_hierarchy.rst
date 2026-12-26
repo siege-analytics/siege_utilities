@@ -31,6 +31,35 @@ Design principles
    see the underlying error (``JSONDecodeError``, ``OSError``,
    ``HTTPError``, etc.).
 
+Core exceptions
+---------------
+
+The base typed exceptions and the shared error-handling helper live in
+``siege_utilities.exceptions`` and are re-exported at the package top level.
+The domain errors below subclass these.
+
+.. autoexception:: siege_utilities.exceptions.SiegeError
+   :show-inheritance:
+
+.. autoexception:: siege_utilities.exceptions.SiegeConfigError
+   :show-inheritance:
+
+.. autoexception:: siege_utilities.exceptions.SiegeDataError
+   :show-inheritance:
+
+.. autoexception:: siege_utilities.exceptions.SiegeGeoError
+   :show-inheritance:
+
+.. autoexception:: siege_utilities.exceptions.SiegeSpatialError
+   :show-inheritance:
+
+.. autoexception:: siege_utilities.exceptions.SiegeAPIError
+   :show-inheritance:
+
+.. autofunction:: siege_utilities.exceptions.handle_error
+
+.. autodata:: siege_utilities.exceptions.OnErrorStrategy
+
 Reporting
 ---------
 
