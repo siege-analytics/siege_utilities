@@ -344,9 +344,10 @@ class DynamicsConnector(_SecretRedactionMixin):
         """
         import urllib.parse
         import xml.etree.ElementTree as ET
+        from siege_utilities.core._xml_safety import parse_xml_no_dtd
 
         self._ensure_connected()
-        root = ET.fromstring(fetch_xml)
+        root = parse_xml_no_dtd(fetch_xml)
         page = int(root.get("page", "1"))
         root.set("page", str(page))
         records = []
@@ -370,14 +371,14 @@ class DynamicsConnector(_SecretRedactionMixin):
                 raise ConnectorError("Dynamics FetchXML has more records but no new paging cookie.")
             seen_cookies.add(cookie)
             try:
-                wrapper = ET.fromstring(cookie)
+                wrapper = parse_xml_no_dtd(cookie)
                 next_page = int(wrapper.get("pagenumber", str(page + 1)))
                 encoded_cookie = wrapper.get("pagingcookie")
                 if encoded_cookie is not None:
                     cookie = urllib.parse.unquote(urllib.parse.unquote(encoded_cookie))
                 elif wrapper.get("page") is None:
                     raise ValueError("Missing paging cookie value")
-                if ET.fromstring(cookie).tag != "cookie" or next_page <= page:
+                if parse_xml_no_dtd(cookie).tag != "cookie" or next_page <= page:
                     raise ValueError("Invalid cookie or page")
             except (ET.ParseError, ValueError) as exc:
                 raise ConnectorError("Dynamics FetchXML returned an invalid paging cookie.") from exc

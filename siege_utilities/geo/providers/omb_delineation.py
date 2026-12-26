@@ -37,6 +37,8 @@ import os
 import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
+
+from siege_utilities.core._xml_safety import parse_xml_no_dtd
 from pathlib import Path
 from typing import Dict, FrozenSet, List, Optional
 
@@ -261,7 +263,7 @@ def _read_xlsx_rows(path: Path) -> List[List[str]]:
     with zipfile.ZipFile(path) as zf:
         shared: List[str] = []
         if "xl/sharedStrings.xml" in zf.namelist():
-            sst = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            sst = parse_xml_no_dtd(zf.read("xl/sharedStrings.xml"))
             for si in sst.findall(f"{_NS}si"):
                 shared.append("".join(t.text or "" for t in si.iter(f"{_NS}t")))
 
@@ -271,7 +273,7 @@ def _read_xlsx_rows(path: Path) -> List[List[str]]:
         if not sheet_names:
             raise KeyError("no worksheet part found in workbook")
         sheet_part = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in sheet_names else sorted(sheet_names)[0]
-        sheet = ET.fromstring(zf.read(sheet_part))
+        sheet = parse_xml_no_dtd(zf.read(sheet_part))
 
     rows: List[List[str]] = []
     for row_el in sheet.iter(f"{_NS}row"):
