@@ -90,6 +90,56 @@ reads it back — just not lane-executed here. The executed write-mode proof is
 the DuckDB test above; see also the live PostGIS transaction/CRS coverage in
 `tests/test_1818_spatial_review_postgis.py`.
 
+## ACS-safe crosswalk chaining (#2128)
+
+When you cross a dataset through more than one crosswalk (for example decennial
+2010→2020 then CT's 2020→2022 planning-region recode), chaining `apply_crosswalk`
+by hand **understates** the ACS margin of error: the second call treats the
+pieces a split produced as independent and combines their MOEs by
+root-sum-of-squares, when within one original source they are perfectly
+correlated and must add linearly (a 50/50 split rejoined gives 7.071 instead of
+10). `apply_crosswalk_chain` composes per-original-source lineage over the whole
+chain and applies the Census MOE rule once — linearly within an original source,
+RSS across sources.
+
+```python
+from siege_utilities.geo.crosswalk import apply_crosswalk_chain
+
+# crosswalks are applied left-to-right as an ordered chain
+result = apply_crosswalk_chain(
+    df,
+    [crosswalk_2010_to_2020, crosswalk_2020_to_2022],
+    geoid_column="GEOID",
+    value_columns=["population", "households"],
+)
+```
+
+Apply a single crosswalk with `apply_crosswalk` / `CrosswalkProcessor.transform`;
+their docstrings note the manual-chaining MOE limitation and point here. See the
+Connecticut 2020→2022 planning-region crosswalk in `docs/MIGRATING_TO_9.md`.
+
+## Re-branding one authored report (#2268/#2298)
+
+`ReportGenerator.rebrand(...)` and `PowerPointGenerator.rebrand(...)` re-apply a
+theme / branding on an **existing** generator so the same authored content
+renders under another client's brand without reconstructing the generator — the
+"one authored report → many branded outputs" path. `theme` is keyword-only;
+`rebrand` returns the same generator with the new branding applied.
+
+```python
+from siege_utilities.reporting import ReportGenerator, PowerPointGenerator
+
+report = ReportGenerator(branding_config=acme_branding)
+report.create_analytics_report(report_data)          # rendered as ACME
+
+# Same content, a different client's brand — no reconstruction:
+report.rebrand(theme=globex_theme)
+report.create_analytics_report(report_data)          # now rendered as Globex
+
+deck = PowerPointGenerator(theme=acme_theme)
+deck.rebrand(theme=globex_theme)                      # theme=None clears to unbranded
+```
+
 ## Scope Rule
 
 Examples are for demonstrations and integration guidance. Contributor-facing policy and operational workflow documentation should live in `docs/` and not inside ad hoc example markdown files.
