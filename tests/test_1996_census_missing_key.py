@@ -8,6 +8,7 @@ the page as JSON gave an opaque ``Expecting value: line 1 column 1`` error.
 
 import logging
 import traceback
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import quote
 
@@ -56,7 +57,9 @@ def calls(monkeypatch):
             made.append(url)
             return response
         monkeypatch.setattr(census_api.requests, "get", fake_get)
-        monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)
+        # Replace the module's own ``time`` binding, not the shared
+        # ``census_api.time.sleep`` (#1917); api.py uses ``time`` only for sleep.
+        monkeypatch.setattr(census_api, "time", SimpleNamespace(sleep=lambda seconds: None))
         return made
 
     return install
@@ -153,7 +156,9 @@ def test_a_key_with_a_question_mark_does_not_leak_through_fetch_data(tmp_path, m
     """
     key = MALFORMED_KEYS["inner_question_mark"]
     monkeypatch.setattr(census_api, "get_user_config", lambda: _NoProfileKey())
-    monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)
+    # Replace the module's own ``time`` binding, not the shared
+    # ``census_api.time.sleep`` (#1917); api.py uses ``time`` only for sleep.
+    monkeypatch.setattr(census_api, "time", SimpleNamespace(sleep=lambda seconds: None))
     made = []
 
     def fake_get(url, timeout=None, **kwargs):

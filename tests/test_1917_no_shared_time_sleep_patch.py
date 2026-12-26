@@ -52,15 +52,10 @@ _SANCTIONED = frozenset({"crm_connector_factories.py"})
 # Shrinking debt ledger: file -> the exact (stripped) offending source lines
 # still present today. #1917-b removes each entry as it fixes the site.
 _GRANDFATHERED: dict[str, list[str]] = {
-    "test_1411_geocode_match_quality.py": [
-        'NOMINATIM_SLEEP = "siege_utilities.geo.providers.nominatim_batch.time.sleep"',
-        'TAMU_SLEEP = "siege_utilities.geo.providers.tamu_batch.time.sleep"',
-    ],
     "test_1436_crm_token_lifecycle.py": ['monkeypatch.setattr("time.sleep", Mock())'],
     "test_1438_crm_upsert_indices_timeout.py": [
         'monkeypatch.setattr("time.sleep", lambda s: None)'
     ],
-    "test_1697_geocoding_logs_no_pii.py": ['with patch.object(geocoding.time, "sleep"):'],
     "test_1846_connector_bulk_auth.py": ['monkeypatch.setattr("time.sleep", Mock())'],
     "test_1846_connector_secret_redaction.py": ['monkeypatch.setattr("time.sleep", Mock())'],
     "test_1846_extra_boundaries.py": ["monkeypatch.setattr('time.sleep', Mock())"],
@@ -68,13 +63,6 @@ _GRANDFATHERED: dict[str, list[str]] = {
     "test_1846_r4_runtime_sinks.py": ["monkeypatch.setattr('time.sleep',Mock())"],
     "test_1846_r5_boundary_allmethods.py": ['monkeypatch.setattr("time.sleep", Mock())'],
     "test_1846_siblings.py": ["monkeypatch.setattr('time.sleep',Mock())"],
-    "test_1996_census_missing_key.py": [
-        'monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)',
-        'monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)',
-    ],
-    "test_2013_census_malformed_key_redaction.py": [
-        'monkeypatch.setattr(census_api.time, "sleep", lambda seconds: None)'
-    ],
     "test_2095_salesforce_composite_partial_and_gaps.py": [
         'monkeypatch.setattr("time.sleep", lambda _: None)'
     ],
