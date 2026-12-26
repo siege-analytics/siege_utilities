@@ -92,10 +92,27 @@ class TestGeocodeAddressesWithNominatim:
         assert result == [{"address": "nowhere", "lat": None, "lon": None}]
 
     @patch("siege_utilities.geo.geocoding.get_coordinates")
-    def test_error_yields_none_coords(self, mock_gc):
+    def test_hard_error_is_tagged_not_silent_no_match(self, mock_gc):
+        # SU-1 (#2595): a RAISED GeocodingError must NOT be indistinguishable
+        # from a genuine no-match. The row still carries None coords but gains
+        # a truthy "error" key naming the exception type.
         mock_gc.side_effect = GeocodingError("service down")
         result = geocode_addresses_with_nominatim(["broken"])
-        assert result == [{"address": "broken", "lat": None, "lon": None}]
+        assert result == [{
+            "address": "broken", "lat": None, "lon": None,
+            "error": "GeocodingError",
+        }]
+
+    @patch("siege_utilities.geo.geocoding.get_coordinates")
+    def test_error_row_is_distinguishable_from_no_match_row(self, mock_gc):
+        # The core #2595 contract: error and no-match both have None coords,
+        # but only the hard-error row is tagged, so a caller can tell them apart.
+        mock_gc.side_effect = [None, GeocodingError("timeout")]
+        no_match, hard_error = geocode_addresses_with_nominatim(["nope", "boom"])
+        assert no_match["lat"] is None and hard_error["lat"] is None
+        assert "error" not in no_match          # genuine no-match: untagged
+        assert hard_error.get("error") == "GeocodingError"  # hard failure: tagged
+        assert no_match != hard_error
 
     @patch("siege_utilities.geo.geocoding.get_coordinates")
     def test_mixed_success_and_failure(self, mock_gc):
@@ -107,7 +124,9 @@ class TestGeocodeAddressesWithNominatim:
         result = geocode_addresses_with_nominatim(["ok", "fail", "none"])
         assert result[0]["lat"] == 30.0
         assert result[1]["lat"] is None
+        assert result[1].get("error") == "GeocodingError"  # hard error tagged
         assert result[2]["lat"] is None
+        assert "error" not in result[2]  # no-match untagged
 
     def test_empty_list(self):
         result = geocode_addresses_with_nominatim([])
