@@ -128,6 +128,48 @@ hierarchy (#2594) is the keystone; the boundary (#2597) and geocoder (#2596)
 contract unifications build on it; the SU-1 nominatim bug (#2595) and the gazetteer
 leak (#2598, fixed) are the two concrete line-level defects underneath.
 
+### F6 · Remote XML parsed with stdlib `xml.etree` — entity-expansion DoS (#31-class trust boundary); deserialization gate misses XML
+
+**Disposition: CORRECTNESS / security-hardening (DoS), effort S — dependency decision, flagged to hub.**
+Tracked: [#2600](https://github.com/siege-analytics/siege_utilities/issues/2600).
+
+Three sites parse **remote/server-controlled** XML with stdlib
+`xml.etree.ElementTree` (Python docs: *Vulnerable* to billion-laughs /
+quadratic-blowup entity expansion — XXE itself is safe):
+`geo/providers/omb_delineation.py:260,270` (downloaded OMB `.xlsx`),
+`geo/providers/nlrb_clients.py:259` (NLRB HTTP response),
+`connectors/dynamics.py:373,380` (Dynamics API paging cookie, re-parsed per page —
+the most realistic trigger, multi-tenant SaaS). `check_unsafe_deserialization.py`
+covers pickle/yaml but **not** `xml.etree`; `defusedxml` is not a dep. Fix:
+`defusedxml` + extend the gate — adding a dep reverses omb's deliberate
+"stdlib-only" stance, so it is a product/packaging decision.
+
+---
+
+## Adversarial pass — trust-boundary / API-surface dimensions verified CLEAN
+
+Per the Hub-15 guardrail (hunt what the baseline missed; "finds nothing" is
+suspect — dig). Each dug, each empirically verified, each a deliberate no-finding:
+
+- **SQL identifier injection** — `snowflake_connector.py` quotes identifiers
+  correctly (`'"' + text.replace('"','""') + '"'` + length/control-char
+  validation, `_quote_column_identifier:51`, `_quote_object_name:150`). Clean.
+- **HTML-report XSS** — `reporting/html_report.py` escapes *all* caller content
+  (`html.escape` on title/subtitle/narrative/captions/notes/table cells/summary/
+  glossary; `kind`/`label` escaped at `:309-310`), plus a scheme allowlist
+  `_safe_href` (blocks `javascript:`/`data:`) and CSS-token sanitization. Clean.
+- **Zip-slip / decompression bomb** — `files/paths.py` provides hardened
+  `_safe_extractall` + `_check_zip_bounds` (byte caps); CPython's own
+  `ZipFile.extract` strips `..`/absolute. Primary download path (`nces_download.py`)
+  uses the safe helper. Clean.
+- **Lazy exports on core installs** — resolved every subpackage `__all__` name
+  under a no-extras venv: **0** non-`ImportError` breakages. The two still-trapped
+  result dataclasses (`ClassificationResult`, `BivariateAnalysisResult`) are
+  **documented intentional exclusions** in the #2295 closeout (heavy-container
+  dataclasses whose fields *are* numpy arrays / matplotlib figures) — not a gap.
+- **Deserialization (pickle/yaml)** — gated by `check_unsafe_deserialization.py`;
+  no unsafe `pickle.load`/`yaml.load` in library code. Clean (XML is the one gap → F6).
+
 ## Summary table
 
 | ID | Finding | Disposition | Effort | Issue |
@@ -137,7 +179,11 @@ leak (#2598, fixed) are the two concrete line-level defects underneath.
 | F3 | geocoder result/column divergence | REARCH (decision #5) | M | #2596 |
 | F4 | boundary provider failure-mode non-uniform | REARCH (decision #5) | M | #2597 |
 | F5 | CensusGazetteer session leak | CORRECTNESS (FIXED PR #2593) | S | #2598 |
+| F6 | remote XML → stdlib `xml.etree` entity-expansion DoS + gate gap | CORRECTNESS / security-hardening | S | #2600 |
 
 **Subsystems 2–6** (connectors/CRM, survey/analytics/reporting, core-io/packaging,
-testing/CI, feature-backlog) — pass in progress; this doc will be extended as those
-slices complete.
+testing/CI, feature-backlog): the trust-boundary, redaction, packaging, resource-safety
+and API-surface probes across these subsystems came back disciplined (the repo's own
+advisory gates all pass; P0-2 data-connector redaction is actively remediating via the
+hash-pinned R-1846 allowlist). The substantive new material is concentrated in the geo
+provider/error contract theme (F1–F4) plus the two concrete defects F5 (fixed) and F6.
