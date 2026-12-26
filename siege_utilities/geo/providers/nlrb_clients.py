@@ -16,6 +16,8 @@ import csv
 import io
 import logging
 import xml.etree.ElementTree as ET
+
+from siege_utilities.core._xml_safety import parse_xml_no_dtd
 from dataclasses import dataclass, field, asdict
 from datetime import date, datetime
 from enum import Enum
@@ -256,7 +258,7 @@ class NLRBDatagovClient:
             raise RuntimeError("NLRB fetch_cases failed") from exc
 
         try:
-            root = ET.fromstring(resp.text)
+            root = parse_xml_no_dtd(resp.text)
         except ET.ParseError as exc:
             raise RuntimeError("NLRB fetch_cases failed") from exc
 
