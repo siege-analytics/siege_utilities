@@ -119,6 +119,7 @@
     "geo": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/01_geo_composition_chain.ipynb",
         "playground/00_public_api_contracts.ipynb",
         "playground/01_geocoding_data_quality.ipynb",
         "spatial/01_boundaries.ipynb",
