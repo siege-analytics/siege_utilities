@@ -24,7 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declaration, so a regression needing a newer msal would not have been caught.
   The lane is advisory (not a required check) (#2031, follow-up to #1449).
 
+- `SECURITY.md` with a private vulnerability-disclosure policy (GitHub private
+  advisories plus an email contact) and a supported-version policy, for a
+  package that ships credential-handling and SQL-building code (#2438).
+
 ### Changed
+
+- PyPI metadata now declares `Development Status :: 5 - Production/Stable`
+  (was `4 - Beta`) to match the project's business-critical posture at the
+  9.0.0 cut (#2438).
 
 ### Deprecated
 
