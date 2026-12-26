@@ -62,7 +62,9 @@ class TestBuildChainLongitudinal:
     def test_delta_column_present(self, respondent_df):
         chain = build_chain(respondent_df, "party", ["year"],
                             table_type=TableType.LONGITUDINAL)
-        assert chain.delta_column is not None
+        # The longitudinal delta view is the Δ-change column specifically
+        # (#2538) — distinct from the sibling's `in views` membership check.
+        assert chain.delta_column == "Δ (change)"
 
     def test_delta_column_in_views(self, respondent_df):
         chain = build_chain(respondent_df, "party", ["year"],

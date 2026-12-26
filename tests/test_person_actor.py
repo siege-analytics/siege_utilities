@@ -561,7 +561,7 @@ class TestPersonValidators:
 
     def test_valid_linkedin(self):
         u = make_user(linkedin="https://linkedin.com/in/dheeraj-chand")
-        assert u.linkedin is not None
+        assert u.linkedin == "https://linkedin.com/in/dheeraj-chand"
 
     def test_invalid_linkedin(self):
         with pytest.raises(pydantic.ValidationError, match="linkedin"):

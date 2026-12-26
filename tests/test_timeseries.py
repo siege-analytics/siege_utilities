@@ -542,9 +542,13 @@ class TestThresholdPresets:
         assert sensitive.rapid_growth < THRESHOLD_PRESETS['default'].rapid_growth
 
     def test_all_presets_valid(self):
-        """Test all presets have required attributes."""
+        """Each preset's thresholds are numeric and correctly ordered:
+        rapid_growth > moderate_growth > stable_lower > moderate_decline (#2538)."""
         for name, preset in THRESHOLD_PRESETS.items():
-            assert hasattr(preset, 'rapid_growth')
-            assert hasattr(preset, 'moderate_growth')
-            assert hasattr(preset, 'stable_lower')
-            assert hasattr(preset, 'moderate_decline')
+            vals = (preset.rapid_growth, preset.moderate_growth,
+                    preset.stable_lower, preset.moderate_decline)
+            assert all(isinstance(v, (int, float)) for v in vals), name
+            assert (
+                preset.rapid_growth > preset.moderate_growth
+                > preset.stable_lower > preset.moderate_decline
+            ), name
