@@ -19,6 +19,7 @@ from .nlrb_clients import (
     ULPRecord,
 )
 
+from siege_utilities.config._home import _ensure_cache_directory, _home_directory
 from siege_utilities.files.operations import atomic_write_path
 
 log = logging.getLogger(__name__)
@@ -28,7 +29,13 @@ __all__ = [
     'NLRBLoader',
 ]
 
-_DEFAULT_CACHE_DIR = Path.home() / ".siege_utilities" / "cache" / "nlrb"
+def _default_cache_dir() -> Path:
+    """Resolve the default cache directory lazily so importing this module does
+    not require a home directory (#2022); uses the no-home temp fallback when
+    ``Path.home()`` is unavailable."""
+    return _home_directory() / ".siege_utilities" / "cache" / "nlrb"
+
+
 _DEFAULT_TTL_DAYS = 30
 
 
@@ -169,7 +176,7 @@ class NLRBCache:
         cache_dir: Optional[Path] = None,
         ttl_days: int = _DEFAULT_TTL_DAYS,
     ):
-        self._cache_dir = Path(cache_dir) if cache_dir else _DEFAULT_CACHE_DIR
+        self._cache_dir = Path(cache_dir) if cache_dir else _default_cache_dir()
         self._ttl = timedelta(days=ttl_days)
 
     def _cache_path(self, key: str) -> Path:
@@ -204,7 +211,7 @@ class NLRBCache:
 
     def put(self, key: str, result: NLRBFetchResult) -> None:
         """Write a result to the cache."""
-        self._cache_dir.mkdir(parents=True, exist_ok=True)
+        _ensure_cache_directory(self._cache_dir)
         data = _result_to_dict(result)
         path = self._cache_path(key)
         with atomic_write_path(path) as tmp:

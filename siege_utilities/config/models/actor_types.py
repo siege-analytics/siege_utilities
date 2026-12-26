@@ -17,6 +17,7 @@ from .branding_config import BrandingConfig
 from .report_preferences import ReportPreferences
 from ._expiry import as_utc, utc_now
 from ._secret_scrub import SecretScrubModel
+from .._home import _home_directory
 
 __all__ = ["Client", "Collaboration", "Collaborator", "Organization", "User"]
 
@@ -63,7 +64,7 @@ class User(SecretScrubModel, Person):
     
     # User preferences
     preferred_download_directory: Path = Field(
-        default_factory=lambda: Path.home() / "Downloads" / "siege_utilities",
+        default_factory=lambda: _home_directory() / "Downloads" / "siege_utilities",
         description="Default download directory"
     )
     default_output_format: str = Field(

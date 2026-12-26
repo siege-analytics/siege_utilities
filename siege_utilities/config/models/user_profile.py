@@ -8,6 +8,7 @@ from typing import Tuple
 import re
 
 from ._secret_scrub import SecretScrubModel
+from .._home import _home_directory
 
 __all__ = ["UserProfile"]
 
@@ -51,7 +52,7 @@ class UserProfile(SecretScrubModel):
     
     # Preferences with validation
     preferred_download_directory: Path = Field(
-        default_factory=lambda: Path.home() / "Downloads" / "siege_utilities",
+        default_factory=lambda: _home_directory() / "Downloads" / "siege_utilities",
         description="Default download directory"
     )
     default_output_format: str = Field(
