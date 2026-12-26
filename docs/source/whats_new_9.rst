@@ -98,6 +98,28 @@ engine, switch that call site to ``query_to_pandas()``.
 Breaking changes from 8.0.0
 ---------------------------
 
+PL 94-171 geo-header columns renamed
+  The misspelled geographic-header fields ``CHAESSION`` / ``AIESSION`` /
+  ``AESSION`` are renamed to their verified Census names ``CHARITER`` /
+  ``AIANHH`` / ``AIHHTLI`` (#1944). ``get_pl_data`` and
+  ``PLFileDownloader.get_data`` are affected; the parsed-cache schema is bumped
+  (3 → 4). Read the corrected names. For one release the old names are still
+  emitted as deprecated alias columns — pass ``include_deprecated_aliases=False``
+  to get only the corrected names now; the aliases are removed next release.
+
+``user_config`` module singleton removed
+  ``from siege_utilities import user_config`` now raises ``AttributeError``
+  (#1065, #1107). Call ``get_user_config()`` to resolve the config object at the
+  point of use; ``UserConfigManager``, ``get_user_config`` and
+  ``get_download_directory`` remain public.
+
+Analytics Spark writers no longer overwrite by default
+  ``FacebookBusinessConnector.save_as_spark`` and
+  ``GoogleAnalyticsConnector.save_as_spark`` now default to
+  ``mode='errorifexists'`` and validate the mode before any write (#2008); an
+  existing path is no longer silently overwritten. Pass ``mode='overwrite'`` to
+  restore the old behaviour.
+
 ``get_best_dataset_for_use_case``
   The ``time_sensitivity=`` argument is **gone** (it never enforced freshness);
   drop it, or pass ``time_period="2020-04-01"`` when you have a target date. The
