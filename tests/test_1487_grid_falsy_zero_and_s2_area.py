@@ -62,7 +62,7 @@ class TestFalsyZeroResolution:
     def test_index_polygon_level_zero_forwards_zero(self, monkeypatch):
         captured = {}
 
-        def fake_s2(geometry, level, refine=True):
+        def fake_s2(geometry, level, refine=True, as_signed=False):
             captured["level"] = level
             return set()
 

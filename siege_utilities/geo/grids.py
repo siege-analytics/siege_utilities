@@ -41,6 +41,15 @@ __all__ = [
 Grid = Optional[str]  # Literal["h3", "s2", None] in 3.8+ — staying loose for older callers
 
 _S2_ONLY_KWARGS = frozenset({"max_cells", "min_level", "max_level", "level"})
+
+# Only S2 cell IDs have a signed int64 form (they can exceed signed BIGINT);
+# H3 (and geohash) IDs are strings/hex with no signed representation, so
+# ``as_signed`` is rejected for them rather than silently ignored (#2017).
+_AS_SIGNED_NON_S2_MESSAGE = (
+    "as_signed=True is only supported for the S2 grid, whose cell IDs can "
+    "exceed signed BIGINT; H3/geohash cell IDs have no signed int64 form. "
+    "Drop as_signed, or switch to grid='s2'."
+)
 _H3_ONLY_KWARGS = frozenset({"resolution"})
 
 
@@ -102,8 +111,10 @@ def index_points(
     Dispatches to :func:`h3_index_points` or :func:`s2_index_points`
     based on the inference rules. Pass ``resolution=`` for H3 (default
     8) or ``level=`` for S2 (default 12). Extra keyword arguments are
-    forwarded to the underlying function (e.g. ``as_token=False`` for
-    S2).
+    forwarded to the underlying function (e.g. ``as_token=False`` and
+    ``as_signed=True`` for S2, which together return two's-complement int64
+    cell IDs for a signed ``BIGINT`` store). ``as_signed`` is rejected for
+    H3, which has no signed form (#2017).
 
     Returns:
         ``pd.Series`` of cell IDs (H3 hex strings or S2 cell tokens by
@@ -121,9 +132,14 @@ def index_points(
 
     chosen = infer_grid(grid, {"resolution": resolution, "level": level})
     if chosen == "h3":
-        from .h3_utils import h3_index_points
         # The "grid='h3' with level=" mismatch is now rejected by infer_grid,
         # so by the time we get here level is None on the H3 path.
+        if "as_signed" in kwargs:
+            # Clear, specific message (not the generic unexpected-kwarg one):
+            # as_signed only applies to S2. Checked before importing h3_utils so
+            # the contract error does not depend on the h3 extra (#2017).
+            raise TypeError(_AS_SIGNED_NON_S2_MESSAGE)
+        from .h3_utils import h3_index_points
         if kwargs:
             # Reject silent kwarg dropping — symmetric with the S2 path,
             # which forwards them. h3_index_points has no extra kwargs to
@@ -156,6 +172,7 @@ def index_polygon(
     min_level: Optional[int] = None,
     max_level: Optional[int] = None,
     refine: bool = True,
+    as_signed: bool = False,
 ) -> "set | list":
     """Cover a polygon with grid cells.
 
@@ -172,10 +189,10 @@ def index_polygon(
     which mode you got. For SQL-friendly cell-id ranges, see
     :func:`s2_cells_to_ranges`.
 
-    Raw S2 IDs can exceed signed BIGINT. Convert with
-    :func:`s2_cell_id_to_int64`, or call the S2 helpers directly with
-    ``as_signed=True``. Use ``s2_cells_to_ranges(..., as_signed=True)``
-    for queries against signed IDs.
+    Raw S2 IDs can exceed signed BIGINT. Pass ``as_signed=True`` (S2 only)
+    to get two's-complement int64 IDs that fit a signed ``BIGINT`` / Arrow
+    ``int64`` store; it is rejected for H3, which has no signed form. Use
+    ``s2_cells_to_ranges(..., as_signed=True)`` for queries against signed IDs.
     """
     kwargs_for_inference = {
         "resolution": resolution,
@@ -187,6 +204,10 @@ def index_polygon(
     chosen = infer_grid(grid, kwargs_for_inference)
 
     if chosen == "h3":
+        # H3 hex IDs have no signed int64 form; reject rather than ignore,
+        # before importing h3_utils so the error does not need the h3 extra.
+        if as_signed:
+            raise TypeError(_AS_SIGNED_NON_S2_MESSAGE)
         from .h3_utils import h3_index_polygon
         # `level` is rejected by infer_grid when grid='h3'; resolution is
         # the only path here. resolution=0 is valid — default only on None.
@@ -203,10 +224,12 @@ def index_polygon(
             min_level=min_level if min_level is not None else 0,
             max_level=max_level if max_level is not None else 30,
             max_cells=max_cells if max_cells is not None else 100,
+            as_signed=as_signed,
         )
     # Single-level coverage. `resolution` is rejected by infer_grid when
     # grid='s2', so only `level` reaches here. level=0 is valid — default
     # only on None.
     return s2_index_polygon(
-        geometry, level if level is not None else 12, refine=refine
+        geometry, level if level is not None else 12, refine=refine,
+        as_signed=as_signed,
     )
