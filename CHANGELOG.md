@@ -60,8 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A degenerate crosswalk record (nan/inf/zero/negative weight) is still
     dropped, but now logs a warning naming the source/target GEOIDs, the years
     and the weight, instead of being skipped silently (item 4).
-  - (Item 1 — the dual meaning of `LineageStep.weight` in reverse — is a
-    public-surface representation decision held pending a product ruling.)
+  - `LineageStep` now carries an additive optional `reverse_share: Optional[float]`
+    field, resolving the dual meaning of `weight` on reverse steps: it is set to
+    the target's known reverse share (the provider's `reverse_weight`, or 1.0 for
+    a genuine 1:1 IDENTICAL step) and left `None` on forward steps and on reverse
+    steps that fall back to the ancestor's forward allocation. `weight` is
+    unchanged, so callers that only read `weight` are unaffected (item 1).
 - Test isolation: ten test modules no longer fake the process-wide shared
   `time.sleep` (via a dotted `"<module>.time.sleep"` / bare `"time.sleep"` /
   object-form patch target). Each now replaces only the module's own `time`

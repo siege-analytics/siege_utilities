@@ -38,8 +38,8 @@ def test_reverse_step_years_match_geoid_vintages(from_year, to_year):
 
     assert result.errors == []
     assert result.lineage.steps == [
-        LineageStep("T20", "M10", source_year=2020, target_year=2010),
-        LineageStep("M10", "A00", source_year=2010, target_year=2000),
+        LineageStep("T20", "M10", source_year=2020, target_year=2010, reverse_share=1.0),
+        LineageStep("M10", "A00", source_year=2010, target_year=2000, reverse_share=1.0),
     ]
 
 
@@ -131,8 +131,8 @@ def test_reverse_step_weights_and_pruning_use_cumulative_reverse_shares():
     lineage = _build_lineage("T20", 2020, 2000, provider, min_weight=0.01)
 
     assert lineage.steps == [
-        LineageStep("T20", "M10", 2020, 2010, 0.1),
-        LineageStep("M10", "A00", 2010, 2000, 0.9),
+        LineageStep("T20", "M10", 2020, 2010, 0.1, reverse_share=0.1),
+        LineageStep("M10", "A00", 2010, 2000, 0.9, reverse_share=0.9),
     ]
     assert lineage.terminal_geoids == ["A00"]
     assert lineage.terminal_weights == pytest.approx({"A00": 0.09})
@@ -167,7 +167,7 @@ def test_reverse_skips_invalid_reverse_shares_without_using_forward_weights(weig
 
     lineage = _build_lineage("T20", 2020, 2010, provider, min_weight=0)
 
-    assert lineage.steps == [LineageStep("T20", "A10", 2020, 2010, 0.7)]
+    assert lineage.steps == [LineageStep("T20", "A10", 2020, 2010, 0.7, reverse_share=0.7)]
     assert lineage.terminal_geoids == ["A10"]
     assert lineage.terminal_weights == {"A10": 0.7}
 
@@ -217,6 +217,45 @@ def test_reverse_uses_target_share_and_min_weight_applies_to_it():
     p.add(2010, 2020, "D10", "T20", weight=0.9, reverse_weight=0.001)
     lin = _build_lineage("T20", 2020, 2010, p, min_weight=0.01)
     assert lin.terminal_weights == pytest.approx({"A10": 0.899, "B10": 0.1})
+
+
+def test_reverse_share_is_populated_only_when_the_target_share_is_known():
+    # A reverse lineage mixing all three cases for the new additive
+    # reverse_share field (#2016 item 1):
+    #   M10->T20 explicit reverse_weight 0.4 -> known share 0.4
+    #   A00->M10 genuine 1:1 IDENTICAL (weight 1.0, no reverse_weight) -> 1.0
+    #   B00->M10 fractional SPLIT, no reverse_weight -> forward-allocation
+    #            fallback, share unknown -> None
+    provider = DictCrosswalkProvider()
+    provider.add(2000, 2010, "A00", "M10", weight=1.0, reverse_weight=None)
+    provider.add(
+        2000, 2010, "B00", "M10", weight=0.6, reverse_weight=None,
+        relationship="SPLIT",
+    )
+    provider.add(2010, 2020, "M10", "T20", weight=0.5, reverse_weight=0.4)
+
+    lineage = _build_lineage("T20", 2020, 2000, provider, min_weight=0)
+
+    shares = {
+        (step.source_geoid, step.target_geoid): step.reverse_share
+        for step in lineage.steps
+    }
+    assert shares[("T20", "M10")] == 0.4
+    assert shares[("M10", "A00")] == 1.0
+    assert shares[("M10", "B00")] is None
+
+
+def test_forward_steps_never_carry_a_reverse_share():
+    provider = DictCrosswalkProvider()
+    provider.add(2000, 2010, "A00", "M10", weight=0.6, reverse_weight=1.0)
+    provider.add(2010, 2020, "M10", "T20", weight=0.5, reverse_weight=0.75)
+
+    result = place_history("A00", 2000, 2020, provider=provider)
+
+    assert result.errors == []
+    assert result.lineage.direction == "forward"
+    assert result.lineage.steps
+    assert all(step.reverse_share is None for step in result.lineage.steps)
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -0.5])
