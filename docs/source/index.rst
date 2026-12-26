@@ -49,8 +49,10 @@ The canonical composition chain::
    packages/databricks
    packages/trino
    packages/connectors
+   packages/integrations
    packages/config
    packages/conf
+   packages/runtime
    packages/oss_unity_catalog
 
 .. toctree::
