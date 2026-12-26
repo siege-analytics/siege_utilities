@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Test isolation: ten test modules no longer fake the process-wide shared
+  `time.sleep` (via a dotted `"<module>.time.sleep"` / bare `"time.sleep"` /
+  object-form patch target). Each now replaces only the module's own `time`
+  binding, so a test can no longer stop unrelated threads from waiting or
+  record their sleeps (#1906). `download_file_with_retry` imported `time`
+  inside the function, so `import time` was hoisted to module level to make the
+  wait patchable without touching the shared module. A new guard
+  (`tests/test_1917_no_shared_time_sleep_patch.py`) fails on any new such
+  patch target (#1917).
 - `survey.crosstab._weighted_counts` no longer passes `include_groups=False`
   to `DataFrameGroupBy.apply` — that keyword only exists on pandas >= 2.2 and
   raised `TypeError` on the declared floor `pandas>=2.0.0`. The grouping column
