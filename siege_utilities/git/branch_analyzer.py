@@ -458,8 +458,11 @@ This branch represents ongoing development work with **{ahead_display} commits a
 **Last Generated**: {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
 **Status**: {status_text}"""
 
-    # Save to file if specified
+    # Save to file if specified. output_file is caller-supplied, so refuse an
+    # unsafe new path component before creating it (#2513).
     if output_file:
+        from siege_utilities.files.validation import reject_unsafe_new_file_path
+        reject_unsafe_new_file_path(output_file)
         with open(output_file, 'w', encoding='utf-8') as f:
             f.write(report)
         log_info(f"Branch report saved to: {output_file}")
