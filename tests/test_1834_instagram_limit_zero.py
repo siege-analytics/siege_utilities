@@ -30,9 +30,15 @@ def test_limit_zero_returns_empty_and_does_not_fetch(monkeypatch):
 
 
 def test_limit_none_still_fetches(monkeypatch):
-    # Contrast: no limit must still page the API.
+    # Contrast: no limit must still page the API AND return the fetched rows
+    # (#2538) — the old test discarded the result, so a get_posts that paged
+    # but dropped the data still passed.
     c = _connector()
-    iter_pages = MagicMock(return_value=iter([]))
+    page = {"data": [
+        {"id": "p1", "timestamp": "2026-01-15T00:00:00+0000", "media_type": "IMAGE"},
+    ]}
+    iter_pages = MagicMock(return_value=iter([page]))
     monkeypatch.setattr(c, "_iter_pages", iter_pages)
-    c.get_posts(START, END, limit=None)
+    result = c.get_posts(START, END, limit=None)
     iter_pages.assert_called_once()
+    assert list(result["id"]) == ["p1"]
