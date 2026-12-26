@@ -19,7 +19,11 @@ __all__ = [
 ]
 
 
-class CensusAPIError(Exception):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class CensusAPIError(SiegeGeoError):
     """Base exception for Census API errors."""
     pass
 

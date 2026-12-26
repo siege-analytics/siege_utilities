@@ -70,7 +70,11 @@ DISTRICT_DATA_COLUMNS = {
 }
 
 
-class NCESDownloadError(Exception):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class NCESDownloadError(SiegeGeoError):
     """Raised when an NCES download fails."""
 
 

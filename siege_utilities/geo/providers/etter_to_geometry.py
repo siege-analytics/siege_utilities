@@ -67,7 +67,11 @@ class RelationSemantics(str, enum.Enum):
     CONTAINS_CENTROID = "contains_centroid"
 
 
-class EtterToGeometryError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class EtterToGeometryError(SiegeGeoError, RuntimeError):
     """Raised when an EtterFilter cannot be turned into a geometry.
 
     Carries the parsed filter and the failure reason. The most common

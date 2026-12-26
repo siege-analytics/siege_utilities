@@ -66,7 +66,11 @@ def log_error(message: str) -> None:
     logger.error(message)
 
 
-class CensusGeocodeError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class CensusGeocodeError(SiegeGeoError, RuntimeError):
     """Raised when the Census geocoder API call fails unexpectedly.
 
     Distinct from "no match" results (which return a CensusGeocodeResult with

@@ -35,7 +35,11 @@ FilePath = Union[str, Path]
 GeoDataFrame = gpd.GeoDataFrame if _GEOPANDAS_AVAILABLE else None
 
 
-class SpatialQueryError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeSpatialError  # noqa: E402
+
+
+class SpatialQueryError(SiegeSpatialError, RuntimeError):
     """Raised when a spatial SQL query fails.
 
     Use the ``__cause__`` attribute (set via ``raise ... from e``) to

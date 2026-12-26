@@ -37,7 +37,11 @@ __all__ = [
 # Exceptions
 # ---------------------------------------------------------------------------
 
-class GazetteerError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class GazetteerError(SiegeGeoError, RuntimeError):
     """Base class for all gazetteer failures."""
 
 

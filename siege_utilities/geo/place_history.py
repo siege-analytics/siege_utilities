@@ -36,7 +36,11 @@ __all__ = [
 ]
 
 
-class PlaceHistoryError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class PlaceHistoryError(SiegeGeoError, RuntimeError):
     """Lineage or overlay resolution failed during a place-history query and
     partial results were not opted into (#1708). Raised by
     :func:`place_history` when ``allow_partial`` is false and any error was
