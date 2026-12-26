@@ -115,6 +115,11 @@ def _create_scatter_plot(**kwargs):
     return _chart_generator().create_scatter_plot(**kwargs)
 
 
+def _create_rose_chart(**kwargs):
+    """Draw ``rose_chart`` with ``ChartGenerator.create_rose_chart`` (polar)."""
+    return _chart_generator().create_rose_chart(**kwargs)
+
+
 def _create_bivariate_choropleth(*, data, geodata=None, **kwargs):
     """Draw ``bivariate_choropleth`` as a static map.
 
@@ -320,6 +325,24 @@ class ChartTypeRegistry:
                 'color_column': None,
             },
             create_function=_create_scatter_plot,
+        ))
+
+        self.register_chart_type(ChartType(
+            name='rose_chart',
+            category='statistical',
+            description=(
+                'Rose / polar (nightingale) chart: each category is an '
+                'equal-angle wedge and its value is encoded by wedge area '
+                '(area_true, the default) or radius'
+            ),
+            required_parameters=['data', 'category_column', 'value_column'],
+            optional_parameters={
+                'title': '',
+                'width': 6.0,
+                'height': 6.0,
+                'area_true': True,
+            },
+            create_function=_create_rose_chart,
         ))
 
         # time_series, comparison_chart and sales_pipeline were listed here

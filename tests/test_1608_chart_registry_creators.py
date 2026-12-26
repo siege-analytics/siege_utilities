@@ -68,6 +68,7 @@ MINIMAL = {
     "bar_chart": (False, lambda: dict(data=CATEGORIES, x_column="x", y_column="y")),
     "line_chart": (False, lambda: dict(data=CATEGORIES, x_column="x", y_column="y")),
     "scatter_plot": (False, lambda: dict(data=POINTS, x_column="lon", y_column="lat")),
+    "rose_chart": (False, lambda: dict(data=CATEGORIES, category_column="x", value_column="y")),
 }
 
 # Advertised before #1608 with no implementation anywhere in the package.

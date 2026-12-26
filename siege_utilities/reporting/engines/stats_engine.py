@@ -1,5 +1,5 @@
 """
-Statistical chart mixins — heatmap, scatter plot, and text heatmap.
+Statistical chart mixins — heatmap, scatter plot, rose/polar, and text heatmap.
 """
 
 from __future__ import annotations
@@ -54,7 +54,97 @@ __all__ = [
 from .base_engine import _styled
 
 class StatsChartMixin:
-    """Statistical chart methods (heatmap, scatter plot, text heatmap)."""
+    """Statistical chart methods (heatmap, scatter plot, rose/polar, text heatmap)."""
+
+    def create_rose_chart(self, data: Union[pd.DataFrame, Dict[str, Any]],
+                          category_column: str, value_column: str,
+                          title: str = "", width: float = 6.0, height: float = 6.0,
+                          area_true: bool = True) -> Image:
+        """
+        Create a rose / polar (nightingale) chart.
+
+        Each category becomes an equal-angle wedge around the circle, running
+        clockwise from twelve o'clock, and the wedge's magnitude encodes its
+        value. In the historically-correct nightingale/coxcomb
+        (``area_true=True``, the default) the wedge *area* is proportional to
+        the value, so the radial length is ``sqrt(value)``; with
+        ``area_true=False`` the radial length is the value itself (a plain
+        polar bar chart). Values must be non-negative — a rose chart encodes
+        magnitudes, not signed deltas.
+
+        Args:
+            data: DataFrame or dictionary with one row per category.
+            category_column: Column naming each wedge (the angular axis).
+            value_column: Column holding each wedge's non-negative magnitude.
+            title: Chart title.
+            width: Chart width in inches.
+            height: Chart height in inches.
+            area_true: Encode value by wedge area (``sqrt`` radius) when True,
+                else by radius directly.
+
+        Returns:
+            ReportLab Image object.
+
+        Raises:
+            RuntimeError: If the chart cannot be drawn (missing column,
+                empty data, or a non-finite/negative magnitude). The
+                underlying cause is chained via ``__cause__``.
+        """
+        if not MATPLOTLIB_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
+
+        try:
+            # Convert data to DataFrame if needed
+            if isinstance(data, dict):
+                df = pd.DataFrame(data)
+            else:
+                df = data.copy()
+
+            categories = df[category_column].tolist()
+            values = df[value_column].to_numpy(dtype=float)
+
+            if values.size == 0:
+                raise ValueError("rose chart needs at least one category")
+            if not np.all(np.isfinite(values)):
+                raise ValueError(
+                    f"{value_column!r} has a non-finite value; a rose chart "
+                    f"needs a finite magnitude per category"
+                )
+            if np.any(values < 0):
+                raise ValueError(
+                    f"{value_column!r} has a negative value; a rose chart "
+                    f"encodes non-negative magnitudes"
+                )
+
+            # Equal-angle wedges, one per category, starting at twelve o'clock
+            # (N) and running clockwise so the chart reads like a clock face.
+            n = len(values)
+            theta = np.linspace(0.0, 2.0 * np.pi, n, endpoint=False)
+            bar_width = 2.0 * np.pi / n
+
+            # Nightingale/coxcomb encodes value by AREA (radius ∝ sqrt(value));
+            # area_true=False falls back to radius ∝ value.
+            radii = np.sqrt(values) if area_true else values
+
+            fig = plt.figure(figsize=(width, height), dpi=self.default_dpi)
+            ax = fig.add_subplot(projection="polar")
+            ax.set_theta_zero_location("N")
+            ax.set_theta_direction(-1)
+
+            colors = [self.color_palette[i % len(self.color_palette)]
+                      for i in range(n)]
+            ax.bar(theta, radii, width=bar_width, bottom=0.0, color=colors,
+                   edgecolor="white", align="edge")
+
+            # Label each wedge at its angular centre.
+            ax.set_xticks(theta + bar_width / 2.0)
+            ax.set_xticklabels([str(c) for c in categories])
+            ax.set_title(title or f"{value_column} by {category_column}")
+
+            return self._matplotlib_to_reportlab_image(fig, width, height)
+
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            raise RuntimeError(f"Rose Chart Error: {e}") from e
 
     @_styled
     def create_heatmap(self, data: Union[pd.DataFrame, Dict[str, Any]],
