@@ -124,6 +124,9 @@ jobs:
       - name: 'SQL interpolation class guard: Reject unvetted SQL built by f-string/%/concat'
         if: ${{ !cancelled() }}
         run: python scripts/check_sql_fstring.py
+      - name: 'coordinate vocab guard (#2596): Reject emitters shipping non-canonical coordinate columns (use lat/lon)'
+        if: ${{ !cancelled() }}
+        run: python scripts/check_coordinate_vocab.py
       - name: 'hollow-work scan (writing-code:19): Reject untracked TODO/FIXME, empty bodies, tautology asserts and ticketless NotImplementedError'
         if: ${{ !cancelled() }}
         # BLOCKING (#1991/#2282). #2114 first wired this into the advisory job
