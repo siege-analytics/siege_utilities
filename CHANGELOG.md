@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Extended the secret-name floor (`core._sensitivity`) to classify a tight set
+  of clearly-secret value names it previously missed, closing #2011 item 4:
+  `passcode`, `mnemonic`, `otp`, `totp`, `hotp`, `cvv`, `cvc` (whole tokens),
+  and the adjacent pairs `seed_phrase`, `recovery_phrase`, `recovery_code`,
+  `backup_code`. These are matched as whole tokens / ordered pairs — bare
+  `seed`/`code`/`recovery`/`backup` and ordinary neighbours (`options`,
+  `opts`, `output`) still survive, and every existing locked exclusion
+  (`code`/`key` alone, `public_key`, `username`, `email`, …) is unchanged.
+  Config export and URL/query redaction now mask these fields. (#2011)
+
 ## [9.0.0] - 2026-12-28
 
 ### BREAKING
