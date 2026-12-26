@@ -105,7 +105,18 @@ def test_hex_tile_map_renders_all_negative_series():
     layout = hex_tile_layout(gdf, code_col="code", algorithm="greedy")
     values = pd.Series({"A": -10.0, "B": -2.0})
     fig = hex_tile_map(values, layout, sizing="value_proportional")
-    assert fig is not None
+    # Proportional sizing uses |value| (#1540/#2538): the -10 hex must be
+    # LARGER than the -2 hex, area ratio |−10|/|−2| = 5 — not merely a non-None
+    # figure that could ignore the magnitudes/signs.
+    import numpy as np
+
+    areas = []
+    for patch in fig.axes[0].patches:
+        xy = patch.get_xy()
+        x, y = xy[:, 0], xy[:, 1]
+        areas.append(0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))))
+    assert len(areas) == 2
+    assert abs(max(areas) / min(areas) - 5.0) < 0.05
 
 
 # --- Item 4: advanced choropleth draws unmatched polygons -----------------

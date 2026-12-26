@@ -6,6 +6,29 @@ import pandas as pd
 import pytest
 
 
+def _sorted_norm_hex_areas(fig):
+    """Shoelace area of every hex patch, sorted ascending and normalised to the
+    largest — lets a test assert the SIZING MODE (equal vs linear vs sqrt),
+    not merely that a figure exists (#2538)."""
+    import numpy as np
+
+    areas = []
+    for patch in fig.axes[0].patches:
+        xy = patch.get_xy()
+        x, y = xy[:, 0], xy[:, 1]
+        areas.append(0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))))
+    top = max(areas)
+    return sorted(round(a / top, 3) for a in areas)
+
+
+def _hex_facecolors(fig):
+    from collections import Counter
+
+    return Counter(
+        tuple(round(c, 3) for c in p.get_facecolor()) for p in fig.axes[0].patches
+    )
+
+
 # ---------------------------------------------------------------------------
 # Fixtures: synthetic GeoDataFrame of contiguous + non-contiguous polygons
 # ---------------------------------------------------------------------------
@@ -242,7 +265,8 @@ class TestHexTileMap:
             hex_tile_map, Sizing,
         )
         fig = hex_tile_map(values, small_layout, sizing=Sizing.EQUAL)
-        assert fig is not None
+        # EQUAL ignores the value → all 9 hexes are exactly one size (#2538).
+        assert len(set(_sorted_norm_hex_areas(fig))) == 1
 
     def test_value_proportional_sizing(self, small_layout, values):
         pytest.importorskip("matplotlib")
@@ -250,7 +274,12 @@ class TestHexTileMap:
             hex_tile_map,
         )
         fig = hex_tile_map(values, small_layout, sizing="value_proportional")
-        assert fig is not None
+        norm = _sorted_norm_hex_areas(fig)
+        # Distinct area per value, scaling LINEARLY: the median hex (value 4 of
+        # 0..8) is ~half the max — distinct from sqrt's ~0.71 (#2538).
+        assert len(set(norm)) == 9
+        assert norm[-1] == 1.0
+        assert abs(norm[4] - 0.5) < 0.05
 
     def test_value_sqrt_sizing(self, small_layout, values):
         pytest.importorskip("matplotlib")
@@ -258,7 +287,12 @@ class TestHexTileMap:
             hex_tile_map,
         )
         fig = hex_tile_map(values, small_layout, sizing="value_sqrt")
-        assert fig is not None
+        norm = _sorted_norm_hex_areas(fig)
+        # Distinct area per value, scaling by SQRT (concave): the median hex is
+        # ~sqrt(4/8)=0.71 of the max, clearly larger than proportional's 0.5.
+        assert len(set(norm)) == 9
+        assert norm[-1] == 1.0
+        assert abs(norm[4] - 0.707) < 0.05
 
     def test_missing_values_render_as_missing_color(self, small_layout):
         pytest.importorskip("matplotlib")
@@ -268,7 +302,13 @@ class TestHexTileMap:
         # Provide values for only some codes.
         partial = pd.Series([1.0, 2.0], index=["r0c0", "r1c1"])
         fig = hex_tile_map(partial, small_layout)
-        assert fig is not None  # didn't crash
+        # The 7 unprovided codes render in the missing/no-data grey; the 2
+        # provided codes get real colormap colours (#2538) — not merely "didn't
+        # crash".
+        fcs = _hex_facecolors(fig)
+        missing_grey = (0.933, 0.933, 0.933, 1.0)
+        assert fcs[missing_grey] == 7
+        assert sum(n for c, n in fcs.items() if c != missing_grey) == 2
 
     def test_no_aligned_values_warns_but_renders(self, small_layout, caplog):
         pytest.importorskip("matplotlib")
