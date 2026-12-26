@@ -17,6 +17,12 @@ SECRET_NAMES = (
     "secretaccesskey", "awssecretaccesskey", "apikeyid", "xapikey",
     "googleapikey", "censusapikey", "privatekeypem", "privatekeyid",
     "secretkeyid", "clientsecretkey", "secretvalue", "tokenvalue", "passwordhash",
+    # Clearly-secret value types added to the name floor (#2011 item 4):
+    # single tokens and adjacent pairs, with tokenisation variants.
+    "passcode", "user_passcode", "mnemonic", "otp", "login_otp", "otp2",
+    "totp", "hotp", "cvv", "card_cvv", "cvv2", "cvc",
+    "seed_phrase", "seedPhrase", "recovery_phrase", "recoveryPhrase",
+    "recovery_code", "recoveryCode", "backup_code", "backupCode",
 )
 
 PUBLIC_NAMES = (
@@ -28,4 +34,9 @@ PUBLIC_NAMES = (
     "token.count", "password policy",
     "author", "turkey", "hockey",
     "secretariat", "tokenized",
+    # Ordinary neighbours of the #2011 item-4 additions — must NOT be flagged:
+    # substring/over-match guards, bare ambiguous tokens, and metadata.
+    "options", "opts", "snapshot_opts", "output",
+    "recovery_email", "backup_path", "seed_value",
+    "otp_count", "passcode_length", "backup_code_count",
 )
