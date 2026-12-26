@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI now has a `pandas floor (2.0.x)` lane that installs the declared
+  dependency lower bounds (`pandas>=2.0.0` / `numpy>=1.24.0` and the
+  reporting/survey numeric stack, via `uv --resolution lowest-direct`) and runs
+  the core, reporting and survey test selections against them, so behaviour
+  that differs at the supported floor is actually exercised. The lane is
+  advisory (not a required check) and keeps future dependency floors honest
+  (#1958).
+
 ### Changed
 
 ### Deprecated
@@ -16,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+
+- `survey.crosstab._weighted_counts` no longer passes `include_groups=False`
+  to `DataFrameGroupBy.apply` — that keyword only exists on pandas >= 2.2 and
+  raised `TypeError` on the declared floor `pandas>=2.0.0`. The grouping column
+  is now excluded by selecting the needed columns before `apply`, which is
+  equivalent on all supported pandas versions (#1958).
 
 ### Security
 

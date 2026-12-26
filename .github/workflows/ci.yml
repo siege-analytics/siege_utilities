@@ -625,6 +625,139 @@ jobs:
       run: |
         uv run pytest tests/test_backward_compat.py tests/test_pydantic_v1_compat.py tests/test_sql_safety.py -v --no-cov
 
+  test-pandas-floor:
+    # Exercise the DECLARED dependency floor (#1958). pyproject.toml declares
+    # `pandas>=2.0.0,<3.0` / `numpy>=1.24.0`, but every other lane installs the
+    # newest resolvable stack, so behaviour that differs at the floor is never
+    # tested. A concrete example surfaced in PR #1764 (nullable Int64 -> float64
+    # `to_numpy` raises on 2.0.x, returns NaN on 2.3.x) and again here: the
+    # survey crosstab used `groupby(...).apply(..., include_groups=False)`, a
+    # kwarg that only exists on pandas >= 2.2 and raises TypeError on the floor.
+    #
+    # This is intentionally NOT a required check in the develop ruleset: it
+    # keeps the declared floor honest without gating the merge queue. Raise the
+    # floor in pyproject.toml (with a CHANGELOG note) if it ever cannot pass,
+    # per the issue's "Done when".
+    runs-on: ubuntu-24.04
+    name: "pandas floor (2.0.x)"
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      # pandas 2.0.x ships no cp312+ wheels, so the floor can only be exercised
+      # on 3.11 (the project's `requires-python` minimum).
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install UV
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
+
+    - name: Install the declared dependency floor
+      run: |
+        uv venv --python 3.11
+        # Two steps on purpose. `--resolution lowest-direct` pins the DECLARED
+        # lower bound of each direct dependency (and lets transitive deps float
+        # up to stay mutually compatible), so this leg tracks the pyproject
+        # floors automatically instead of a hand-maintained version list. It is
+        # applied only to the numeric extras (data/reporting/survey): the same
+        # flag over `dev` would pin `psycopg2-binary==2.9.0`, which has no cp311
+        # wheel and fails to build. `dev` test tooling is therefore installed at
+        # its normal (highest) resolution afterwards; it declares no pandas/numpy
+        # bound, so it does not disturb the pinned numeric floor.
+        uv pip install --resolution lowest-direct -e '.[data,reporting,survey]'
+        uv pip install -e '.[dev]'
+
+    - name: Assert the floor is actually installed
+      # Tamper guard (#1958): if the resolver silently pulls a newer pandas, or a
+      # numpy that breaks the pandas-2.0.x ABI, the floor is not being tested and
+      # this leg must fail loudly rather than pass against the wrong stack.
+      run: |
+        uv run --no-sync python - <<'PY'
+        import pandas, numpy
+        nv = tuple(int(part) for part in numpy.__version__.split(".")[:2])
+        assert pandas.__version__.startswith("2.0."), f"expected pandas 2.0.x floor, got {pandas.__version__}"
+        assert (1, 24) <= nv < (2, 0), f"expected numpy >=1.24,<2 (pandas-2.0.x compatible), got {numpy.__version__}"
+        print("floor installed:", "pandas", pandas.__version__, "numpy", numpy.__version__)
+        PY
+
+    - name: Run core + reporting + survey selections against the floor
+      # Explicit module list (same style as the `test-core` lane): a curated,
+      # offline core/reporting/survey selection that exercises the pandas-
+      # sensitive paths without GDAL/Spark/PostGIS/network. Geo/Django/boundary
+      # modules are intentionally excluded (they need the GDAL runtime, which
+      # the required `test` and `test-postgis` lanes already cover).
+      run: |
+        uv run --no-sync pytest -o addopts= -p no:cacheprovider --no-cov -v \
+          -m "not integration and not postgis" \
+          tests/test_1147_chart_output_without_reportlab.py \
+          tests/test_1461_facade_chart_gaps.py \
+          tests/test_1469_social_media_report_totals.py \
+          tests/test_1602_table_sort.py \
+          tests/test_1608_chart_registry_creators.py \
+          tests/test_1615_chart_engine_resource_safety.py \
+          tests/test_1929_report_generator_followups.py \
+          tests/test_1933_pptx_map_slides.py \
+          tests/test_1934_pptx_chart_slides.py \
+          tests/test_1972_top_pages_tables.py \
+          tests/test_1988_facade_chart_edges.py \
+          tests/test_1993_table_fit_branding.py \
+          tests/test_2024_2038_chart_label_formatting.py \
+          tests/test_2028_report_layout_followups.py \
+          tests/test_2041_2042_reporting_optional_deps.py \
+          tests/test_2044_chart_presentation_standards.py \
+          tests/test_2056_reporting_minors.py \
+          tests/test_2090_report_builders.py \
+          tests/test_2136_ga4_batch_incomplete_report_nonfatal.py \
+          tests/test_2160_reporting_html_export.py \
+          tests/test_2163_charts_pandas_missing_guard.py \
+          tests/test_2298_report_spec.py \
+          tests/test_2404_2405_survey_longitudinal_and_render.py \
+          tests/test_3776_chart_design_language.py \
+          tests/test_analytics_reports_errors.py \
+          tests/test_chart_engines_labels_and_dashboard.py \
+          tests/test_chart_generator.py \
+          tests/test_chart_generator_wrapper_kwargs.py \
+          tests/test_chart_types.py \
+          tests/test_chart_types_errors.py \
+          tests/test_client_survey_registry.py \
+          tests/test_google_slides_argument.py \
+          tests/test_google_slides_public_figures.py \
+          tests/test_google_slides_render_consensus.py \
+          tests/test_report_generator_renders_sections.py \
+          tests/test_reporting_chart_type_registry_contract.py \
+          tests/test_reporting_chart_wrapper_contracts.py \
+          tests/test_reporting_config_contracts.py \
+          tests/test_reporting_config_exports.py \
+          tests/test_reporting_dashboard_wrapper_contracts.py \
+          tests/test_reporting_errors.py \
+          tests/test_reporting_examples.py \
+          tests/test_reporting_facade_content.py \
+          tests/test_reporting_facades_produce_pdf.py \
+          tests/test_reporting_factory_contracts.py \
+          tests/test_reporting_mapping_wrapper_contracts.py \
+          tests/test_reporting_markup_escaping.py \
+          tests/test_reporting_module.py \
+          tests/test_social_media_reports_errors.py \
+          tests/test_social_media_reports_nulls.py \
+          tests/test_social_report_fidelity_oracle.py \
+          tests/test_social_report_null_policy.py \
+          tests/test_survey_crosstab.py \
+          tests/test_survey_models.py \
+          tests/test_survey_render.py \
+          tests/test_survey_significance.py \
+          tests/test_survey_significance_weighting.py \
+          tests/test_survey_waves.py \
+          tests/test_survey_weight_and_metric_columns.py \
+          tests/test_survey_weight_dtypes.py \
+          tests/test_survey_weights.py \
+          tests/test_table_of_contents_template_errors.py \
+          tests/test_table_utils.py \
+          tests/test_sql_safety.py
+
   test-parsons:
     runs-on: ubuntu-24.04
     name: "parsons connector tests"
