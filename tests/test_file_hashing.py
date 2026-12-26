@@ -42,8 +42,10 @@ class TestGenerateSha256:
             generate_sha256_hash_for_file("/tmp/nonexistent_file_abc123.txt")
 
     def test_path_object(self, sample_file):
+        # A Path input must hash to the SAME correct SHA-256 as the bytes
+        # (#2538), not merely return something non-None.
         result = generate_sha256_hash_for_file(sample_file)
-        assert result is not None
+        assert result == hashlib.sha256(sample_file.read_bytes()).hexdigest()
 
 
 class TestGetFileHash:
