@@ -40,6 +40,7 @@ __all__ = [
 
 # 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
 from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+from siege_utilities.geo.boundary_result import BoundaryInputError  # noqa: E402
 
 
 class BoundaryFetchError(SiegeGeoError, RuntimeError):
@@ -251,11 +252,11 @@ class GADMProvider(BoundaryProvider):
         engine = kwargs.pop('engine', None)
         country_code = kwargs.pop('country_code', None) or identifier
         if country_code is None:
-            raise ValueError('GADMProvider.get_boundary() requires a country_code or identifier.')
+            raise BoundaryInputError('GADMProvider.get_boundary() requires a country_code or identifier.')
 
         numeric_level = _GADM_LEVEL_MAP.get(level)
         if numeric_level is None:
-            raise ValueError(
+            raise BoundaryInputError(
                 f"Unknown GADM level {level!r}. Choose from {_GADM_LEVELS}."
             )
 
@@ -319,7 +320,7 @@ class GADMProvider(BoundaryProvider):
         """
         iso3 = str(country_code).strip().upper()
         if not re.fullmatch(r'[A-Z]{3}', iso3):
-            raise ValueError(
+            raise BoundaryInputError(
                 f"GADMProvider requires an ISO-3 country code (three letters); "
                 f"got {country_code!r}."
             )
@@ -486,13 +487,13 @@ class RDHProvider(BoundaryProvider):
         """
         engine = kwargs.pop('engine', None)
         if level not in self._LEVELS:
-            raise ValueError(
+            raise BoundaryInputError(
                 f"Unknown RDH level {level!r}. Choose from {self._LEVELS}."
             )
 
         state = kwargs.pop('state', None) or identifier
         if not state:
-            raise ValueError(
+            raise BoundaryInputError(
                 "RDHProvider.get_boundary() requires a state abbreviation "
                 "(identifier or state= kwarg)."
             )
@@ -587,7 +588,7 @@ class RDHProvider(BoundaryProvider):
 
         district_type = self._LEVEL_TO_DISTRICT_TYPE.get(level)
         if district_type is None:
-            raise ValueError(
+            raise BoundaryInputError(
                 f"RDHProvider: when= keyword is not supported for level "
                 f"{level!r}. Only district levels "
                 f"{list(self._LEVEL_TO_DISTRICT_TYPE)} have plan-level "
@@ -597,7 +598,7 @@ class RDHProvider(BoundaryProvider):
         # Two-letter abbreviation -> 2-digit FIPS for registry lookup.
         state_fips = normalize_state_identifier(state)
         if not state_fips:
-            raise ValueError(
+            raise BoundaryInputError(
                 f"RDHProvider: could not resolve state {state!r} to a FIPS "
                 "code for plan-registry lookup."
             )
