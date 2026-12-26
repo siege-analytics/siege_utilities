@@ -1,115 +1,47 @@
 HDFS Operations
-==============
+===============
 
-The HDFS operations module provides utilities for working with Hadoop Distributed File System operations, including file management, configuration, and environment setup.
+The ``siege_utilities.distributed.hdfs_operations`` module builds a configured
+Spark session and stages data into HDFS for distributed processing. It is
+driven by an :class:`~siege_utilities.distributed.hdfs_config.HDFSConfig` and
+exposes an :class:`~siege_utilities.distributed.hdfs_operations.AbstractHDFSOperations`
+instance via the :func:`~siege_utilities.distributed.hdfs_operations.create_hdfs_operations`
+factory, with :func:`~siege_utilities.distributed.hdfs_operations.setup_distributed_environment`
+as a one-shot convenience.
+
+The pre-refactor module-level file helpers (``list_hdfs_files``,
+``copy_to_hdfs``, ``copy_from_hdfs``) were removed; stage data with
+``AbstractHDFSOperations.sync_directory_to_hdfs`` and compose over it with Spark.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.distributed.hdfs_operations
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Functions
----------
+Usage
+-----
 
-.. autofunction:: siege_utilities.distributed.hdfs_operations.create_hdfs_operations
-   :noindex:
+Construct a config, create the operations object, then build a Spark session or
+sync a directory into HDFS. ``setup_distributed_environment`` does the
+construct-stage-build sequence in one call.
 
-.. autofunction:: siege_utilities.distributed.hdfs_operations.setup_distributed_environment
-   :noindex:
+.. code-block:: python
 
-.. autofunction:: siege_utilities.distributed.hdfs_operations.list_hdfs_files
-   :noindex:
+   from siege_utilities.distributed.hdfs_config import HDFSConfig
+   from siege_utilities.distributed.hdfs_operations import create_hdfs_operations
 
-.. autofunction:: siege_utilities.distributed.hdfs_operations.copy_to_hdfs
-   :noindex:
+   config = HDFSConfig(master="local[*]", hdfs_base_directory="/data/")
+   hdfs_ops = create_hdfs_operations(config)
 
-.. autofunction:: siege_utilities.distributed.hdfs_operations.copy_from_hdfs
-   :noindex:
+   status = hdfs_ops.check_hdfs_status()          # probe the configured HDFS
+   spark = hdfs_ops.create_spark_session()        # configured SparkSession
+   hdfs_ops.sync_directory_to_hdfs("/local/data") # stage local data into HDFS
 
-Usage Examples
--------------
+.. code-block:: python
 
-Basic HDFS operations setup:
+   from siege_utilities.distributed.hdfs_operations import setup_distributed_environment
 
-.. code_block:: python
-
-   import siege_utilities
-   
-   # Create HDFS operations instance
-   hdfs_ops = siege_utilities.create_hdfs_operations()
-   
-   # Setup distributed environment
-   siege_utilities.setup_distributed_environment()
-   
-   print("HDFS operations initialized successfully")
-
-File operations:
-
-.. code_block:: python
-
-   # List files in HDFS directory
-   hdfs_path = '/user/data'
-   files = siege_utilities.list_hdfs_files(hdfs_path)
-   
-   print(f"Files in {hdfs_path}:")
-   for file_info in files:
-       print(f"  {file_info['name']} - {file_info['size']} bytes")
-
-File transfer operations:
-
-.. code_block:: python
-
-   # Copy local file to HDFS
-   local_file = '/local/path/file.txt'
-   hdfs_file = '/user/data/file.txt'
-   
-   siege_utilities.copy_to_hdfs(local_file, hdfs_file)
-   print(f"Copied {local_file} to HDFS")
-   
-   # Copy file from HDFS to local
-   siege_utilities.copy_from_hdfs(hdfs_file, '/local/download/file.txt')
-   print("File downloaded from HDFS")
-
-Batch operations:
-
-.. code_block:: python
-
-   import os
-   
-   # Process multiple files
-   local_dir = '/local/data'
-   hdfs_dir = '/user/data'
-   
-   for filename in os.listdir(local_dir):
-       if filename.endswith('.csv'):
-           local_path = os.path.join(local_dir, filename)
-           hdfs_path = f"{hdfs_dir}/{filename}"
-           
-           try:
-               siege_utilities.copy_to_hdfs(local_path, hdfs_path)
-               print(f"Uploaded {filename}")
-           except Exception as e:
-               print(f"Failed to upload {filename}: {e}")
-
-Unit Tests
-----------
-
-The HDFS operations module has comprehensive test coverage:
-
-.. code_block:: text
-
-   ✅ HDFS operations are thoroughly tested
-   
-   Test Coverage:
-   - HDFS operations instance creation
-   - Distributed environment setup
-   - File listing and discovery
-   - File upload and download operations
-   - Error handling for network issues
-   - Permission and authentication handling
-   - Large file transfer operations
-
-Test Results: All HDFS operations tests pass successfully with comprehensive coverage.
+   # one-shot: build HDFS ops + stage data + return a ready Spark session
+   result = setup_distributed_environment(config, data_path="/local/data")
