@@ -2,15 +2,17 @@
 Social media account model with comprehensive validation.
 """
 
-from pydantic import SecretStr, BaseModel, Field, field_validator
+from pydantic import SecretStr, Field, field_validator
 from typing import Optional
 from datetime import datetime
 import re
 
+from ._secret_scrub import SecretScrubModel
+
 __all__ = ["SocialMediaAccount"]
 
 
-class SocialMediaAccount(BaseModel):
+class SocialMediaAccount(SecretScrubModel):
     """
     Social media account configuration with comprehensive validation.
     

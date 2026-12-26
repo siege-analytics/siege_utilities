@@ -2,13 +2,14 @@
 OAuth integration model with comprehensive validation.
 """
 
-from pydantic import SecretStr, BaseModel, Field, field_validator, ConfigDict
+from pydantic import SecretStr, Field, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timedelta
 from enum import Enum
 import re
 
 from ._expiry import as_utc, utc_now
+from ._secret_scrub import SecretScrubModel
 
 __all__ = ["OAuthIntegration", "OAuthProvider", "OAuthScope"]
 
@@ -43,7 +44,7 @@ class OAuthScope(str, Enum):
     CONTACTS = "contacts"
 
 
-class OAuthIntegration(BaseModel):
+class OAuthIntegration(SecretScrubModel):
     """
     OAuth integration configuration with comprehensive validation.
     

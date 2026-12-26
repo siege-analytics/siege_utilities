@@ -16,11 +16,12 @@ from .person import Person, _convert_to_yaml_safe, _strip_sensitive_fields, _rej
 from .branding_config import BrandingConfig
 from .report_preferences import ReportPreferences
 from ._expiry import as_utc, utc_now
+from ._secret_scrub import SecretScrubModel
 
 __all__ = ["Client", "Collaboration", "Collaborator", "Organization", "User"]
 
 
-class User(Person):
+class User(SecretScrubModel, Person):
     """
     User actor - Siege/Masai team members and internal users.
 
