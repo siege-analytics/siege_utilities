@@ -288,5 +288,12 @@ def test_ga4_live_minimum_query(api_credentials):
         end_date="today",
         metrics=["sessions"],
     )
-    # An empty result is legal (e.g. zero traffic); the shape is what we pin.
-    assert df is not None
+    # An empty result is legal (e.g. zero traffic), but the SHAPE must hold: a
+    # DataFrame, and when it has rows it carries the requested 'sessions' metric
+    # column. get_ga4_data builds pd.DataFrame(rows), so an empty result has no
+    # columns — hence the `df.empty or` guard. A bare `df is not None` (#2538)
+    # passed for a dict or a frame missing the column entirely.
+    import pandas as pd
+
+    assert isinstance(df, pd.DataFrame)
+    assert df.empty or "sessions" in df.columns
