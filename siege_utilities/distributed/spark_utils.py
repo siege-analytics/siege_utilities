@@ -314,7 +314,7 @@ def flatten_json_column_and_join_back_to_df(df: "DataFrame", json_column: str,
     Args:
         df (DataFrame): The input Spark DataFrame.
         json_column (str): The name of the column containing JSON strings.
-        prefix (str, optional): Prefix to add to the flattened column names. Defaults to "json_column_".
+        prefix (str, optional): Prefix to add to the flattened column names. Defaults to ``"json_column_"``.
         logger (Optional[Any], optional): Logger object for logging messages. Defaults to None.
         drop_original (bool, optional): Whether to drop the original JSON column after flattening. Defaults to True.
         explode_arrays (bool, optional): Whether to explode array columns. Defaults to False.
@@ -503,6 +503,7 @@ def mark_valid_geocode_data(df, lat_col_name: str, lon_col_name: str,
     Adds a boolean flag column to the DataFrame indicating whether the geographic coordinates are valid.
 
     A set of coordinates is considered valid if:
+
     - The latitude and longitude columns are not null.
     - The latitude is between -90 and 90.
     - The longitude is between -180 and 180.
@@ -807,16 +808,20 @@ def export_pyspark_df_to_excel(df, file_name='output.xlsx', sheet_name='Sheet1'
 def pivot_summary_table_for_bools(df, columns, spark):
     """
     Generate a pivot table summary for given boolean flag columns in a DataFrame.
+
     The pivot table includes three metrics:
-       - "Count": Sum of rows where the flag is True.
-       - "Percentage (%)": Percentage relative to total records.
-       - "Total": The total number of records (repeated for each column).
+
+    - "Count": Sum of rows where the flag is True.
+    - "Percentage (%)": Percentage relative to total records.
+    - "Total": The total number of records (repeated for each column).
+
     All numeric values are converted to float to ensure a consistent type.
 
     Parameters:
       df (DataFrame): The source Spark DataFrame.
       columns (list): List of column names (assumed to be boolean flags) to summarize.
       spark (SparkSession): The active Spark session.
+
     Returns:
       DataFrame: A Spark DataFrame representing the pivot table.
     """
