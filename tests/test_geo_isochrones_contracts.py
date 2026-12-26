@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
@@ -91,7 +93,12 @@ def test_get_isochrone_returns_json_after_retryable_response(monkeypatch):
         return FakeResponse(503 if len(calls) == 1 else 200)
 
     monkeypatch.setattr("siege_utilities.geo.isochrones._dispatch_request", fake_dispatch)
-    monkeypatch.setattr("siege_utilities.geo.isochrones.time.sleep", lambda _seconds: None)
+    # Patch this module's own ``time`` binding, not the shared ``time.sleep``
+    # (#1917): isochrones.py uses ``time`` only for ``sleep``.
+    monkeypatch.setattr(
+        "siege_utilities.geo.isochrones.time",
+        SimpleNamespace(sleep=lambda _seconds: None),
+    )
 
     data = get_isochrone(
         38.9, -77.0, 5, provider="valhalla", max_retries=2, timeout_seconds=7
@@ -110,7 +117,12 @@ def test_get_isochrone_wraps_timeout_after_retries(monkeypatch):
         raise httpx.TimeoutException("slow")
 
     monkeypatch.setattr("siege_utilities.geo.isochrones._dispatch_request", fake_dispatch)
-    monkeypatch.setattr("siege_utilities.geo.isochrones.time.sleep", lambda _seconds: None)
+    # Patch this module's own ``time`` binding, not the shared ``time.sleep``
+    # (#1917): isochrones.py uses ``time`` only for ``sleep``.
+    monkeypatch.setattr(
+        "siege_utilities.geo.isochrones.time",
+        SimpleNamespace(sleep=lambda _seconds: None),
+    )
 
     with pytest.raises(IsochroneNetworkError, match="timed out"):
         get_isochrone(38.9, -77.0, 5, max_retries=2, timeout_seconds=3)

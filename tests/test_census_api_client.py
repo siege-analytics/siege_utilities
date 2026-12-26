@@ -7,9 +7,16 @@ Tests the CensusAPIClient class and convenience functions with mocked responses.
 import pytest
 import pandas as pd
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import tempfile
 import os
+
+# Patch only the census API module's own ``time`` binding; patching
+# "...census.api.time.sleep" fakes ``sleep`` on the shared ``time`` module for
+# the whole process and every thread (#1917). api.py uses ``time`` only for
+# ``sleep``.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None)
 
 
 def _has_pyarrow():
@@ -763,9 +770,9 @@ class TestDataFetching:
                 include_moe=False
             )
 
-    @patch('siege_utilities.geo.census.api.time.sleep')
+    @patch('siege_utilities.geo.census.api.time', _NO_SLEEP_TIME)
     @patch('siege_utilities.geo.census_api_client.requests.get')
-    def test_fetch_handles_rate_limit(self, mock_get, mock_sleep, census_client):
+    def test_fetch_handles_rate_limit(self, mock_get, census_client):
         """A 429 is retried then surfaced as CensusRateLimitError.
 
         time.sleep is mocked so the production 60s-per-attempt retry delay does

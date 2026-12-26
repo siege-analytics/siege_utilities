@@ -7,7 +7,15 @@ Tests the dynamic discovery system, data source functionality, and all new featu
 import pytest
 import sys
 import os
+import time
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+# Patch only spatial_data's own ``time`` binding; a bare @patch('time.sleep')
+# fakes ``sleep`` on the shared ``time`` module for the whole process and every
+# thread (#1917). spatial_data.py also calls ``time.time()`` for cache
+# bookkeeping, so delegate that to the real clock and no-op only ``sleep``.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None, time=time.time)
 
 # Add the project root to the path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -110,9 +118,9 @@ class TestCensusDirectoryDiscovery:
         assert 2020 in years
         assert len(years) > 0
     
-    @patch('time.sleep')
+    @patch('siege_utilities.geo.spatial_data.time', _NO_SLEEP_TIME)
     @patch('requests.get')
-    def test_get_available_years_fallback(self, mock_get, mock_sleep):
+    def test_get_available_years_fallback(self, mock_get):
         """Discovery falls back to the known-years range when every retry
         attempt fails with a real network error. The realistic failure
         mode is requests.exceptions.RequestException (or one of its

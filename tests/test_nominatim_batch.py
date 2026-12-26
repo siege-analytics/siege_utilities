@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -14,6 +16,13 @@ from siege_utilities.geo.providers.nominatim_batch import (
     PUBLIC_NOMINATIM_URL,
     SELF_HOSTED_RATE_LIMIT,
 )
+
+# Replace only this module's own ``time`` binding instead of patching
+# "...nominatim_batch.time.sleep": the dotted target resolves to the shared
+# ``time`` module and fakes ``sleep`` for every module and thread in the
+# process (#1917). ``_geocode_batch`` still needs real ``monotonic`` for its
+# rate-limit bookkeeping, so delegate that to the real clock and no-op sleep.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None, monotonic=time.monotonic)
 
 
 class TestNominatimBatchGeocoder:
@@ -38,9 +47,9 @@ class TestNominatimBatchGeocoder:
         result = g.geocode([])
         assert result.total == 0
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_geocode_single_match(self, mock_request, mock_sleep):
+    def test_geocode_single_match(self, mock_request):
         mock_request.return_value = (41.8781, -87.6298, MatchQuality.EXACT.value)
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["123 Main St, Chicago, IL"])
@@ -51,9 +60,9 @@ class TestNominatimBatchGeocoder:
         assert result.results[0].lon == -87.6298
         assert result.results[0].backend == "nominatim"
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_geocode_no_match(self, mock_request, mock_sleep):
+    def test_geocode_no_match(self, mock_request):
         mock_request.return_value = None
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["fake address nowhere"])
@@ -61,9 +70,9 @@ class TestNominatimBatchGeocoder:
         assert result.total == 1
         assert not result.results[0].matched
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_geocode_multiple(self, mock_request, mock_sleep):
+    def test_geocode_multiple(self, mock_request):
         mock_request.side_effect = [
             (41.8781, -87.6298, MatchQuality.EXACT.value),
             None,
@@ -75,9 +84,9 @@ class TestNominatimBatchGeocoder:
         assert result.total == 3
         assert result.matched_count == 2
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_handles_exception(self, mock_request, mock_sleep):
+    def test_handles_exception(self, mock_request):
         # A real transient request failure (OSError covers urllib
         # URLError/HTTPError/timeout). A bare Exception would now be treated as
         # a programming error and propagate, not degrade to an error row (#1107).
@@ -90,9 +99,9 @@ class TestNominatimBatchGeocoder:
         assert result.results[0].match_quality == MatchQuality.ERROR.value
         assert len(result.errors) == 1
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_match_quality_comes_from_the_hit_not_a_constant(self, mock_request, mock_sleep):
+    def test_match_quality_comes_from_the_hit_not_a_constant(self, mock_request):
         # Not every hit is "approximate" (#1411): a city centroid is "centroid"
         # and a mapped address point is "exact".
         mock_request.side_effect = [
@@ -105,9 +114,9 @@ class TestNominatimBatchGeocoder:
             MatchQuality.CENTROID.value, MatchQuality.EXACT.value,
         ]
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_no_block_geoid(self, mock_request, mock_sleep):
+    def test_no_block_geoid(self, mock_request):
         mock_request.return_value = (41.0, -87.0, MatchQuality.EXACT.value)
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode(["test"])
@@ -141,9 +150,9 @@ class TestNominatimBatchGeocoder:
         g = NominatimBatchGeocoder(country_codes=["de", "at"])
         assert g._country_codes == ["de", "at"]
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch.object(NominatimBatchGeocoder, "_nominatim_request")
-    def test_empty_query_returns_no_match(self, mock_request, mock_sleep):
+    def test_empty_query_returns_no_match(self, mock_request):
         g = NominatimBatchGeocoder(rate_limit=0.0)
         result = g.geocode([{"street": "", "city": "", "state": "", "zipcode": ""}])
         assert result.total == 1
@@ -186,9 +195,9 @@ class TestNominatimRequest:
         result = g._nominatim_request("nonexistent place")
         assert result is None
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen")
-    def test_retries_on_failure(self, mock_urlopen, mock_sleep):
+    def test_retries_on_failure(self, mock_urlopen):
         import json
         resp_data = json.dumps([{"lat": "41.0", "lon": "-87.0"}]).encode()
         mock_resp = MagicMock()
@@ -206,9 +215,9 @@ class TestNominatimRequest:
         assert result == (41.0, -87.0, MatchQuality.CENTROID.value)
         assert mock_urlopen.call_count == 2
 
-    @patch("siege_utilities.geo.providers.nominatim_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.nominatim_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.nominatim_batch.urllib.request.urlopen")
-    def test_raises_after_max_retries(self, mock_urlopen, mock_sleep):
+    def test_raises_after_max_retries(self, mock_urlopen):
         mock_urlopen.side_effect = OSError("persistent failure")
         g = NominatimBatchGeocoder(rate_limit=0.0, max_retries=1)
         with pytest.raises(OSError, match="persistent failure"):

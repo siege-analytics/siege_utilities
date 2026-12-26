@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -13,6 +15,13 @@ from siege_utilities.geo.providers.tamu_batch import (
     ENV_API_KEY,
     TAMUBatchGeocoder,
 )
+
+# Replace only this module's own ``time`` binding instead of patching
+# "...tamu_batch.time.sleep": the dotted target resolves to the shared ``time``
+# module and fakes ``sleep`` for every module and thread in the process
+# (#1917). ``_geocode_batch`` still needs real ``monotonic`` for its rate-limit
+# bookkeeping, so delegate that to the real clock and no-op sleep.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None, monotonic=time.monotonic)
 
 
 def _tamu_response(
@@ -111,9 +120,9 @@ class TestTAMUBatchGeocoderGeocode:
         assert len(result.errors) == 1
         assert "API key" in result.errors[0]
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
-    def test_single_match(self, mock_request, mock_sleep):
+    def test_single_match(self, mock_request):
         mock_request.return_value = GeocodingResult(
             input_address="123 Main St, Chicago, IL",
             input_id="0",
@@ -136,9 +145,9 @@ class TestTAMUBatchGeocoderGeocode:
         assert result.results[0].backend == "tamu"
         assert result.results[0].block_geoid == "170310101001001"
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
-    def test_no_match(self, mock_request, mock_sleep):
+    def test_no_match(self, mock_request):
         mock_request.return_value = None
         g = TAMUBatchGeocoder(api_key="k", rate_limit=0.0)
         result = g.geocode(["fake address"])
@@ -146,9 +155,9 @@ class TestTAMUBatchGeocoderGeocode:
         assert result.total == 1
         assert not result.results[0].matched
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
-    def test_multiple_results(self, mock_request, mock_sleep):
+    def test_multiple_results(self, mock_request):
         gr_match = GeocodingResult(
             input_address="a", input_id="0",
             lat=41.0, lon=-87.0,
@@ -161,9 +170,9 @@ class TestTAMUBatchGeocoderGeocode:
         assert result.total == 3
         assert result.matched_count == 2
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
-    def test_handles_exception(self, mock_request, mock_sleep):
+    def test_handles_exception(self, mock_request):
         # A real transient request failure; a bare Exception would now be
         # treated as a programming error and propagate, not degrade (#1107).
         mock_request.side_effect = OSError("API error")
@@ -175,9 +184,9 @@ class TestTAMUBatchGeocoderGeocode:
         assert result.results[0].match_quality == MatchQuality.ERROR.value
         assert len(result.errors) == 1
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch.object(TAMUBatchGeocoder, "_tamu_request")
-    def test_empty_query_returns_no_match(self, mock_request, mock_sleep):
+    def test_empty_query_returns_no_match(self, mock_request):
         g = TAMUBatchGeocoder(api_key="k", rate_limit=0.0)
         result = g.geocode([{"street": "", "city": "", "state": "", "zipcode": ""}])
         assert result.total == 1
@@ -319,9 +328,9 @@ class TestTAMURequest:
         assert result is not None
         assert result.lat == 41.8781
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_retries_on_failure(self, mock_urlopen, mock_sleep):
+    def test_retries_on_failure(self, mock_urlopen):
         mock_urlopen.side_effect = [
             OSError("timeout"),  # real transient: retried, then succeeds (#1107)
             _mock_urlopen(_tamu_response()),
@@ -336,9 +345,9 @@ class TestTAMURequest:
         assert result is not None
         assert mock_urlopen.call_count == 2
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_raises_after_max_retries(self, mock_urlopen, mock_sleep):
+    def test_raises_after_max_retries(self, mock_urlopen):
         mock_urlopen.side_effect = OSError("persistent failure")
         g = TAMUBatchGeocoder(api_key="test-key", rate_limit=0.0, max_retries=1)
         from siege_utilities.geo.providers.batch_geocoder import AddressInput
@@ -364,27 +373,27 @@ class TestTAMUErrorClassification:
         return AddressInput(street="123 Main St", city="Chicago", state="IL",
                             zipcode="60601", input_id="0")
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_http_401_reports_authentication(self, mock_urlopen, _sleep):
+    def test_http_401_reports_authentication(self, mock_urlopen):
         import urllib.error
         mock_urlopen.side_effect = urllib.error.HTTPError(
             "https://tamu/x", 401, "Unauthorized", {}, None)
         with pytest.raises(RuntimeError, match="authentication failed .HTTP 401."):
             self._geocoder()._tamu_request(self._addr())
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_http_429_reports_rate_limit(self, mock_urlopen, _sleep):
+    def test_http_429_reports_rate_limit(self, mock_urlopen):
         import urllib.error
         mock_urlopen.side_effect = urllib.error.HTTPError(
             "https://tamu/x", 429, "Too Many Requests", {}, None)
         with pytest.raises(RuntimeError, match="rate limited .HTTP 429."):
             self._geocoder()._tamu_request(self._addr())
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_socket_timeout_reports_timeout(self, mock_urlopen, _sleep):
+    def test_socket_timeout_reports_timeout(self, mock_urlopen):
         import socket
         # Message deliberately does NOT contain "timed out", so the assertion
         # pins the classifier's prefix, not the echoed exception text.
@@ -392,18 +401,18 @@ class TestTAMUErrorClassification:
         with pytest.raises(RuntimeError, match="TAMU request timed out"):
             self._geocoder()._tamu_request(self._addr())
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_urlerror_timeout_reason_reports_timeout(self, mock_urlopen, _sleep):
+    def test_urlerror_timeout_reason_reports_timeout(self, mock_urlopen):
         import socket
         import urllib.error
         mock_urlopen.side_effect = urllib.error.URLError(socket.timeout("_s_"))
         with pytest.raises(RuntimeError, match="TAMU request timed out"):
             self._geocoder()._tamu_request(self._addr())
 
-    @patch("siege_utilities.geo.providers.tamu_batch.time.sleep")
+    @patch("siege_utilities.geo.providers.tamu_batch.time", _NO_SLEEP_TIME)
     @patch("siege_utilities.geo.providers.tamu_batch.urllib.request.urlopen")
-    def test_generic_failure_distinct_from_the_above(self, mock_urlopen, _sleep):
+    def test_generic_failure_distinct_from_the_above(self, mock_urlopen):
         mock_urlopen.side_effect = ValueError("boom")
         with pytest.raises(RuntimeError, match="TAMU request failed: boom"):
             self._geocoder()._tamu_request(self._addr())
