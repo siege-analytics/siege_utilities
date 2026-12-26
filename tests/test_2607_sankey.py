@@ -12,7 +12,6 @@ drawn thing wrong — constant link widths, wrong node/link counts — turns the
 red; `test_tamper_*` pins that.
 """
 
-import numpy as np
 import pytest
 
 pytest.importorskip("matplotlib")
