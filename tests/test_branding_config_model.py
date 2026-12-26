@@ -93,7 +93,9 @@ class TestBrandingConfigLogoValidation:
 
     def test_valid_logo_extension(self):
         config = make_valid_config(logo_path="/path/to/logo.png")
-        assert config.logo_path is not None
+        # A valid .png path is accepted and preserved (coerced to Path) (#2538),
+        # not rejected or rewritten.
+        assert str(config.logo_path) == "/path/to/logo.png"
 
     def test_invalid_logo_extension(self):
         with pytest.raises(ValidationError):

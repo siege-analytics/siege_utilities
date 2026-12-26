@@ -264,12 +264,15 @@ class TestPublicApi:
     def test_schematic_returns_image(self, gen):
         pytest.importorskip("reportlab")
         f = polygon_frame({"a": [(0, 0), (1, 0), (1, 1)]})
-        assert gen.create_schematic_choropleth(f, {"a": 1.0}) is not None
+        img = gen.create_schematic_choropleth(f, {"a": 1.0})
+        # A drawable ReportLab Image with positive width (#2538), not just non-None.
+        assert hasattr(img, "drawOn") and img.drawWidth > 0
 
     def test_module_wrapper_schematic(self):
         pytest.importorskip("reportlab")
         f = grid_frame(1, 2)
-        assert create_schematic_choropleth(f, {"r0c0": 1, "r0c1": 2}) is not None
+        img = create_schematic_choropleth(f, {"r0c0": 1, "r0c1": 2})
+        assert hasattr(img, "drawOn") and img.drawWidth > 0
 
     def test_region_choropleth_from_dataframe(self):
         pytest.importorskip("reportlab")
@@ -277,7 +280,7 @@ class TestPublicApi:
         img = create_region_choropleth(
             df, region_column="r", value_column="v", weight_column="w"
         )
-        assert img is not None
+        assert hasattr(img, "drawOn") and img.drawWidth > 0
 
     def test_planogram_choropleth_from_dataframe(self):
         pytest.importorskip("reportlab")
@@ -293,7 +296,7 @@ class TestPublicApi:
             facings_column="facings", shelf_column="shelf",
             portfolio_column="portfolio",
         )
-        assert img is not None
+        assert hasattr(img, "drawOn") and img.drawWidth > 0
 
     def test_region_requires_columns(self, gen):
         df = pd.DataFrame({"r": ["a"], "v": [1.0]})
@@ -350,4 +353,5 @@ class TestOfflineRender:
 
         monkeypatch.setitem(sys.modules, "folium", None)
         img = gen.create_schematic_choropleth(cooler, {"Coke": 32, "Sprite": 9})
-        assert img is not None
+        # Degraded render (no folium) still yields a drawable Image (#2538).
+        assert hasattr(img, "drawOn") and img.drawWidth > 0

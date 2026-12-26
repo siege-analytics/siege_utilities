@@ -115,7 +115,8 @@ class TestSaveFoliumMap:
         result = chart_gen_custom._save_folium_map(
             mock_map, "mymap.html", "My Map", 6.0, 4.0
         )
-        assert result is not None
+        # A drawable ReportLab Image with positive width (#2538), not just non-None.
+        assert hasattr(result, "drawOn") and result.drawWidth > 0
 
 
 # =============================================================================
