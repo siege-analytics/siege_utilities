@@ -51,39 +51,12 @@ _SANCTIONED = frozenset({"crm_connector_factories.py"})
 
 # Shrinking debt ledger: file -> the exact (stripped) offending source lines
 # still present today. #1917-b removes each entry as it fixes the site.
-_GRANDFATHERED: dict[str, list[str]] = {
-    "test_1436_crm_token_lifecycle.py": ['monkeypatch.setattr("time.sleep", Mock())'],
-    "test_1438_crm_upsert_indices_timeout.py": [
-        'monkeypatch.setattr("time.sleep", lambda s: None)'
-    ],
-    "test_1846_connector_bulk_auth.py": ['monkeypatch.setattr("time.sleep", Mock())'],
-    "test_1846_connector_secret_redaction.py": ['monkeypatch.setattr("time.sleep", Mock())'],
-    "test_1846_extra_boundaries.py": ["monkeypatch.setattr('time.sleep', Mock())"],
-    "test_1846_new_adapter_boundaries.py": ["monkeypatch.setattr('time.sleep',Mock())"],
-    "test_1846_r4_runtime_sinks.py": ["monkeypatch.setattr('time.sleep',Mock())"],
-    "test_1846_r5_boundary_allmethods.py": ['monkeypatch.setattr("time.sleep", Mock())'],
-    "test_1846_siblings.py": ["monkeypatch.setattr('time.sleep',Mock())"],
-    "test_2095_salesforce_composite_partial_and_gaps.py": [
-        'monkeypatch.setattr("time.sleep", lambda _: None)'
-    ],
-    "test_2228_salesforce_composite_identifier.py": [
-        'monkeypatch.setattr("time.sleep", lambda _: None)'
-    ],
-    "test_connectors_dynamics_errors.py": ['monkeypatch.setattr("time.sleep", lambda _: None)'],
-    "test_connectors_hubspot_errors.py": ['monkeypatch.setattr("time.sleep", lambda _: None)'],
-    "test_connectors_salesforce_errors.py": ['monkeypatch.setattr("time.sleep", lambda _: None)'],
-    "test_connectors_zoho_errors.py": ['monkeypatch.setattr("time.sleep", lambda _: None)'],
-    "test_crm_short_credential_and_result_redaction.py": [
-        "monkeypatch.setattr('time.sleep',Mock())"
-    ],
-    "test_instagram_token_exchange_logging.py": [
-        'monkeypatch.setattr(instagram.time, "sleep", Mock())'
-    ],
-    "test_vista_social_connector.py": ['monkeypatch.setattr(mod.time, "sleep", lambda *_: None)'],
-    "test_x_budget_enforced_per_attempt.py": [
-        'monkeypatch.setattr(x_twitter.time, "sleep", lambda seconds: None)'
-    ],
-}
+# Fully drained as of #1917-c (#2572): every former site now patches its own
+# module ``time`` binding or routes through the sanctioned thread-aware helper.
+# The ledger is empty — the only remaining shared-``time.sleep`` patch in the
+# suite is the sanctioned exception in ``_SANCTIONED``. Keep it empty: a new
+# leak must be fixed, not re-added here.
+_GRANDFATHERED: dict[str, list[str]] = {}
 
 
 def _offending_lines_by_file() -> dict[str, list[str]]:

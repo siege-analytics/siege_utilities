@@ -19,7 +19,7 @@ import pytest
 from siege_utilities.connectors._protocol import ConnectorError
 from siege_utilities.connectors.salesforce import SalesforceConnector
 
-from tests.crm_connector_factories import connector
+from tests.crm_connector_factories import connector, record_test_thread_sleeps
 
 
 # --- item 1: HubSpot error maps to the real input row via context ----------
@@ -82,7 +82,7 @@ def test_bulk_timeout_configurable_and_aborts_job(monkeypatch):
     # start=0, first elapsed=0 (poll once, non-terminal), second elapsed=100 (> timeout)
     clock = iter([0.0, 0.0, 100.0])
     monkeypatch.setattr("time.monotonic", lambda: next(clock, 100.0))
-    monkeypatch.setattr("time.sleep", lambda s: None)
+    record_test_thread_sleeps(monkeypatch)
 
     def fake_request(method, path, **kw):
         calls.append((method, path, kw.get("json_body")))

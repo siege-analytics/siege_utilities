@@ -17,11 +17,12 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
+from types import SimpleNamespace
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 import urllib3
@@ -78,7 +79,13 @@ def graph_socket(monkeypatch: pytest.MonkeyPatch) -> Iterator[type[_GraphStandIn
     monkeypatch.setattr(urllib3.connectionpool.HTTPSConnectionPool, "ConnectionCls", LocalSocketConnection)
     for proxy in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(proxy, raising=False)
-    monkeypatch.setattr(instagram.time, "sleep", Mock())
+    # Replace the module's own ``time`` binding, not the shared
+    # ``instagram.time.sleep`` (#1917). instagram.py uses the ``time`` module
+    # only for ``sleep`` and ``time()`` (retry backoff); delegate real ``time()``
+    # and no-op ``sleep``.
+    monkeypatch.setattr(
+        instagram, "time", SimpleNamespace(sleep=lambda *_a, **_k: None, time=time.time)
+    )
     try:
         yield _GraphStandIn
     finally:

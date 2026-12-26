@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 import requests
 
-from tests.crm_connector_factories import connector
+from tests.crm_connector_factories import connector, record_test_thread_sleeps
 
 PROVIDERS = ["salesforce", "hubspot", "zoho", "dynamics"]
 LONG = "DUMMYCONFIGUREDSECRET7a4c"
@@ -36,7 +36,7 @@ CALLS = [
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setattr(requests.Session, "send", Mock(side_effect=AssertionError("NO NETWORK")))
-    monkeypatch.setattr("time.sleep", Mock())
+    record_test_thread_sleeps(monkeypatch)
 
 
 def configured(provider, secret):

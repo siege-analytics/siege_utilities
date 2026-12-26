@@ -25,11 +25,12 @@ from siege_utilities.connectors._protocol import (
     ConnectorRateLimitError,
 )
 from siege_utilities.connectors.hubspot import HubSpotConnector
+from tests.crm_connector_factories import record_test_thread_sleeps
 
 
 @pytest.fixture(autouse=True)
 def no_retry_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("time.sleep", lambda _: None)
+    record_test_thread_sleeps(monkeypatch)
 
 
 class _FakeResp:

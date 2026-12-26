@@ -6,14 +6,14 @@ import pandas as pd
 import pytest
 import requests
 from siege_utilities.connectors._protocol import ConnectorError
-from tests.crm_connector_factories import connector, response
+from tests.crm_connector_factories import connector, record_test_thread_sleeps, response
 
 SECRET = 'HOSTILE_SYNTHETIC_ONLY_9a7f'
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setattr(requests.Session, 'send', Mock(side_effect=AssertionError('NETWORK FORBIDDEN')))
-    monkeypatch.setattr('time.sleep', Mock())
+    record_test_thread_sleeps(monkeypatch)
 
 def configured(provider, secret=SECRET):
     c=connector(provider)

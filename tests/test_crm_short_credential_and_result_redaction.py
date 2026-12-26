@@ -19,7 +19,7 @@ import pytest
 import requests
 from siege_utilities.connectors._protocol import ConnectorError, _SECRET_COLLECTION_FAILED
 from siege_utilities.core._http import redact_secrets
-from tests.crm_connector_factories import connector, response, batch_response
+from tests.crm_connector_factories import batch_response, connector, record_test_thread_sleeps, response
 
 PROVIDERS=['salesforce','hubspot','zoho','dynamics']
 SECRET='R4_REVIEW_SYNTHETIC_ONLY_c18af7'
@@ -28,7 +28,7 @@ DETAIL='UPSTREAM_R4_DETAIL_ae71'
 @pytest.fixture(autouse=True)
 def no_network_or_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(requests.Session,'send',Mock(side_effect=AssertionError('NETWORK FORBIDDEN')))
-    monkeypatch.setattr('time.sleep',Mock())
+    record_test_thread_sleeps(monkeypatch)
 
 def configured(provider: str, secret: str = SECRET) -> Any:
     c=connector(provider);c._client_secret=c._access_token=secret

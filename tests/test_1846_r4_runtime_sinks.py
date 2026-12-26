@@ -3,13 +3,13 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest,requests
 from siege_utilities.connectors._protocol import ConnectorError,_SECRET_COLLECTION_FAILED
-from tests.crm_connector_factories import connector,response
+from tests.crm_connector_factories import connector, record_test_thread_sleeps, response
 PROVIDERS=['salesforce','hubspot','zoho','dynamics']
 LONG='DUMMYCONFIGUREDSECRET7a4c';SHORT='Z7q9xA'
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setattr(requests.Session,'send',Mock(side_effect=AssertionError('NO NETWORK')))
-    monkeypatch.setattr('time.sleep',Mock())
+    record_test_thread_sleeps(monkeypatch)
 def configured(provider,secret):
     c=connector(provider);c._client_secret=c._access_token=secret;c._refresh_token=None;c._retry_attempts=1
     c._session.headers['Authorization']='Bearer '+secret

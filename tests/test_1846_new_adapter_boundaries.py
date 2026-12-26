@@ -6,7 +6,7 @@ import pytest
 import requests
 from siege_utilities.connectors._protocol import ConnectorError, _SECRET_COLLECTION_FAILED
 from siege_utilities.connectors.salesforce import SalesforceConnector
-from tests.crm_connector_factories import connector, response
+from tests.crm_connector_factories import connector, record_test_thread_sleeps, response
 
 LONG='REVIEW_ONLY_LONG_CONFIGURED_SECRET_7a4c'
 SHORT='Z7q!9xA'
@@ -15,7 +15,7 @@ NEW='REVIEW_ONLY_ROTATED_CONFIGURED_SECRET_81bc'
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setattr(requests.Session,'send',Mock(side_effect=AssertionError('NO NETWORK')))
-    monkeypatch.setattr('time.sleep',Mock())
+    record_test_thread_sleeps(monkeypatch)
 
 def configured(provider,secret=LONG):
     c=connector(provider)

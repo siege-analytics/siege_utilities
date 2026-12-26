@@ -11,11 +11,12 @@ import pandas as pd
 import pytest
 
 from siege_utilities.connectors.salesforce import SalesforceConnector
+from tests.crm_connector_factories import record_test_thread_sleeps
 
 
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
-    monkeypatch.setattr("time.sleep", lambda _: None)
+    record_test_thread_sleeps(monkeypatch)
 
 
 def _sf():

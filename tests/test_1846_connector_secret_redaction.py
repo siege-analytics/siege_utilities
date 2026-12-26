@@ -10,7 +10,7 @@ import pytest
 import requests
 
 from siege_utilities.connectors._protocol import ConnectorError, UpsertError, UpsertResult
-from tests.crm_connector_factories import batch_response, connector, response
+from tests.crm_connector_factories import batch_response, connector, record_test_thread_sleeps, response
 
 
 SENTINEL = "crm-r2-secret-7e8b41"
@@ -75,7 +75,7 @@ def test_connector_secret_absence(provider, surface, target, failure, caplog, mo
         if failure == "non_json":
             resp._content = ("invalid JSON response: " + text).encode()
         c._session.request = Mock(return_value=resp)
-    monkeypatch.setattr("time.sleep", Mock())
+    record_test_thread_sleeps(monkeypatch)
     caplog.set_level(logging.DEBUG)
     with pytest.raises(ConnectorError) as caught:
         c.request("POST", f"/records?access_token={SENTINEL}",

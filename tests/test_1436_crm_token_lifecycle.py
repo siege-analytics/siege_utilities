@@ -10,6 +10,7 @@ import requests
 
 from siege_utilities.connectors import dynamics, hubspot, salesforce, zoho
 from siege_utilities.connectors._protocol import ConnectorAuthError, ConnectorError
+from tests.crm_connector_factories import record_test_thread_sleeps
 
 
 NOW = datetime(2026, 11, 1, 7, 0, tzinfo=timezone.utc)
@@ -76,7 +77,7 @@ def connector(request, monkeypatch):
         "issued_at": str(int(NOW.timestamp() * 1000)),
     }))
     c._session.request = Mock(return_value=response(body={"records": [1]}))
-    monkeypatch.setattr("time.sleep", Mock())
+    record_test_thread_sleeps(monkeypatch)
     yield provider, c
     c.close()
 
