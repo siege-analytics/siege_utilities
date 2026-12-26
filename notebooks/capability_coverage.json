@@ -95,9 +95,10 @@
       ]
     },
     "education": {
-      "status": "docs_tests",
-      "notebooks": [],
-      "rationale": "NCES/education readers are package functionality but do not yet have a dedicated governed notebook; coverage is tracked here explicitly until a user-facing education notebook is warranted."
+      "status": "demonstrated",
+      "notebooks": [
+        "e2e/04_census_classify.ipynb"
+      ]
     },
     "engines": {
       "status": "demonstrated",
@@ -164,9 +165,10 @@
       "rationale": "OSS Unity Catalog helpers are not currently a live governed notebook surface; keep explicit until Databricks/Unity Catalog notebook coverage is expanded."
     },
     "political": {
-      "status": "docs_tests",
-      "notebooks": [],
-      "rationale": "Current political-domain notebooks exercise survey, reporting, and geo/redistricting concepts but do not import or execute siege_utilities.political readers or schema migration helpers. Keep this explicit until a fixture-backed political reader/schema notebook is added."
+      "status": "demonstrated",
+      "notebooks": [
+        "e2e/08_political_schema_fixture.ipynb"
+      ]
     },
     "reference": {
       "status": "demonstrated",

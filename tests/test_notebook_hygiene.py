@@ -31,6 +31,8 @@ RE_WRITTEN: list[str] = [
     "e2e/01_geo_composition_chain.ipynb",
     "e2e/02_engine_parity_pipeline.ipynb",
     "e2e/03_connector_to_report.ipynb",
+    "e2e/04_census_classify.ipynb",
+    "e2e/08_political_schema_fixture.ipynb",
     "acceptance/release_seams.ipynb",
     "foundations/01_configuration.ipynb",
     "foundations/02_profiles_branding.ipynb",
