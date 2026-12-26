@@ -18,6 +18,9 @@ import pytest
 
 pytest.importorskip("matplotlib")
 pytest.importorskip("pandas")
+# reportlab ships in the reporting extra; the no-reporting CI leg lacks it, so
+# skip this whole module there rather than erroring at collection.
+pytest.importorskip("reportlab")
 
 from reportlab.platypus import Image  # noqa: E402
 
