@@ -128,15 +128,15 @@ def geocode_ga_cities(ga_city_data: List[Dict[str, Any]]) -> pd.DataFrame:
         # Check built-in lookup first
         if city_name in MAJOR_CITIES:
             info = MAJOR_CITIES[city_name]
-            result['latitude'] = info['lat']
-            result['longitude'] = info['lon']
+            result['lat'] = info['lat']
+            result['lon'] = info['lon']
             result['state'] = info['state']
             result['state_fips'] = info['state_fips']
             result['geocode_source'] = 'built-in'
         else:
             # Would use geocoding API here
-            result['latitude'] = None
-            result['longitude'] = None
+            result['lat'] = None
+            result['lon'] = None
             result['state'] = region
             result['state_fips'] = STATE_FIPS.get(region, None)
             result['geocode_source'] = 'not_found'
@@ -245,30 +245,30 @@ def create_city_heatmap(ga_city_df: pd.DataFrame, value_column: str = 'sessions'
             "Install with: pip install folium"
         )
 
-    valid = ga_city_df[ga_city_df['latitude'].notna()].copy()
+    valid = ga_city_df[ga_city_df['lat'].notna()].copy()
 
     if valid.empty:
         raise ValueError(
-            "No geocoded cities (rows with non-null latitude) found in ga_city_df; "
+            "No geocoded cities (rows with non-null lat) found in ga_city_df; "
             "cannot create heatmap"
         )
 
-    center_lat = valid['latitude'].mean()
-    center_lon = valid['longitude'].mean()
+    center_lat = valid['lat'].mean()
+    center_lon = valid['lon'].mean()
     m = folium.Map(location=[center_lat, center_lon], zoom_start=4)
 
     heat_data = []
     for _, row in valid.iterrows():
         col_max = valid[value_column].max()
         weight = (row[value_column] / col_max) if col_max else 0
-        heat_data.append([row['latitude'], row['longitude'], weight])
+        heat_data.append([row['lat'], row['lon'], weight])
 
     HeatMap(heat_data, radius=25, blur=15).add_to(m)
 
     top_cities = valid.nlargest(10, value_column)
     for _, row in top_cities.iterrows():
         folium.CircleMarker(
-            location=[row['latitude'], row['longitude']],
+            location=[row['lat'], row['lon']],
             radius=8,
             popup=f"{escape(str(row['city']))}: {row[value_column]:,} {escape(str(value_column))}",
             color='red',
@@ -484,7 +484,7 @@ def main():
 
     print("\n1. Geocoding GA city data...")
     ga_df = geocode_ga_cities(ga_cities)
-    print(f"   Geocoded {len(ga_df[ga_df['latitude'].notna()])} of {len(ga_df)} cities")
+    print(f"   Geocoded {len(ga_df[ga_df['lat'].notna()])} of {len(ga_df)} cities")
 
     print("\n2. Aggregating to state level...")
     state_df = aggregate_by_state(ga_df)
@@ -493,10 +493,10 @@ def main():
     # Synthetic rectangles and demographic values keep the demo offline.
     # These are illustrative data, not actual state boundaries or Census estimates.
     from shapely.geometry import box
-    centers = ga_df.groupby('state_fips')[['longitude', 'latitude']].mean().reset_index()
+    centers = ga_df.groupby('state_fips')[['lon', 'lat']].mean().reset_index()
     states_gdf = gpd.GeoDataFrame(
         {'STATEFP': centers['state_fips']},
-        geometry=[box(row.longitude - 1, row.latitude - 1, row.longitude + 1, row.latitude + 1)
+        geometry=[box(row.lon - 1, row.lat - 1, row.lon + 1, row.lat + 1)
                   for row in centers.itertuples()], crs='EPSG:4326',
     )
     demographics = pd.DataFrame({

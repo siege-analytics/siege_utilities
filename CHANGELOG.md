@@ -136,6 +136,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
+- **Coordinate columns are now canonical `lat`/`lon` library-wide (#2596).**
+  Every emitter that previously shipped `latitude`/`longitude` columns now emits
+  `lat`/`lon`, matching `geocoding.get_coordinates` (which returns `(lat, lon)`),
+  the `GeocodingResult` fields, and `BatchGeocodingResult.to_dataframe`. A
+  coordinate-vocab drift-guard (`scripts/check_coordinate_vocab.py`) now fails CI
+  if any emitter ships a non-canonical coordinate column name.
+  **Renamed output columns — migration map:**
+  - `geo.geocode_results_to_dataframe(...)` (a.k.a.
+    `geo.providers.census_geocoder.geocode_results_to_dataframe`): the output
+    DataFrame columns `latitude`/`longitude` → **`lat`/`lon`**. Migration:
+    read `df["lat"]` / `df["lon"]` (and update any `df[["latitude","longitude"]]`
+    selections).
+  - NCES school-location downloads (`geo.providers.nces_download`,
+    `SCHOOL_LOCATION_COLUMNS`): the emitted `latitude`/`longitude` columns →
+    **`lat`/`lon`**.
+  - `reference.sample_data` synthetic generators: emit `lat`/`lon` (were
+    `latitude`/`longitude`); the companion GeoDataFrame builder now **requires**
+    input columns `lat`/`lon` (was `latitude`/`longitude`).
+  **Explicitly out of this change (separately scoped, not renamed here):** the
+  `CensusGeocodeResult.match_type` ↔ `GeocodingResult.match_quality` status-field
+  divergence and the legacy `use_nominatim_geocoder` (`nominatim_lat`/
+  `nominatim_lng`) + `SpatiaLiteCache` outputs (tracked in #2619); and the
+  reporting-map reader *parameter* names `latitude_column`/`longitude_column`
+  (tracked in #2620 — unchanged here).
+
 - The module-level `user_config` singleton is no longer a public symbol:
   `from siege_utilities import user_config` now raises `AttributeError`
   (#1065, #1107). It was removed from the lazy public registry because a

@@ -18,8 +18,8 @@ EXPECTED_COLUMNS = [
     "matched",
     "match_type",
     "matched_address",
-    "latitude",
-    "longitude",
+    "lat",
+    "lon",
     "state_geoid",
     "county_geoid",
     "tract_geoid",
@@ -63,8 +63,8 @@ class TestGeocodeResultsToDataframe:
         assert len(df) == 1
         row = df.iloc[0]
         assert row["matched"] == True
-        assert row["latitude"] == 30.25
-        assert row["longitude"] == -97.75
+        assert row["lat"] == 30.25
+        assert row["lon"] == -97.75
         assert row["tract_geoid"] == "48453001234"
         assert row["block_geoid"] == "484530012341001"
         assert row["county_geoid"] == "48453"
@@ -81,8 +81,8 @@ class TestGeocodeResultsToDataframe:
         assert len(df) == 1
         row = df.iloc[0]
         assert row["matched"] == False
-        assert pd.isna(row["latitude"])
-        assert pd.isna(row["longitude"])
+        assert pd.isna(row["lat"])
+        assert pd.isna(row["lon"])
         assert row["tract_geoid"] == ""
         assert row["block_geoid"] == ""
 
@@ -117,13 +117,17 @@ class TestGeocodeResultsToDataframe:
         with pytest.raises(TypeError, match="results must be a list"):
             geocode_results_to_dataframe("not a list")
 
-    def test_lat_lon_renamed_to_latitude_longitude(self):
+    def test_coordinate_columns_are_canonical_lat_lon(self):
+        # #2596: coordinate columns are canonical lat/lon library-wide
+        # (no latitude/longitude rename).
         result = CensusGeocodeResult(matched=True, lat=40.0, lon=-74.0)
         df = geocode_results_to_dataframe([result])
-        assert "latitude" in df.columns
-        assert "longitude" in df.columns
-        assert "lat" not in df.columns
-        assert "lon" not in df.columns
+        assert "lat" in df.columns
+        assert "lon" in df.columns
+        assert "latitude" not in df.columns
+        assert "longitude" not in df.columns
+        assert df.iloc[0]["lat"] == 40.0
+        assert df.iloc[0]["lon"] == -74.0
 
     def test_importable_from_geo_init(self):
         """Verify the function is exported via geo/__init__.py."""

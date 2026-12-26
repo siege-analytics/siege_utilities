@@ -58,10 +58,10 @@ def create_sample_geographic_data():
                 'San Antonio', 'San Diego', 'Dallas', 'San Jose', 'Austin', 'Jacksonville',
                 'Fort Worth', 'Columbus', 'Charlotte', 'San Francisco', 'Indianapolis', 
                 'Seattle', 'Denver', 'Boston'],
-        'latitude': [40.7128, 34.0522, 41.8781, 29.7604, 33.4484, 39.9526, 29.4241, 
+        'lat': [40.7128, 34.0522, 41.8781, 29.7604, 33.4484, 39.9526, 29.4241, 
                     32.7157, 32.7767, 37.3382, 30.2672, 30.3322, 32.7555, 39.9612, 
                     35.2271, 37.7749, 39.7684, 47.6062, 39.7392, 42.3601],
-        'longitude': [-74.0060, -118.2437, -87.6298, -95.3698, -112.0740, -75.1652, 
+        'lon': [-74.0060, -118.2437, -87.6298, -95.3698, -112.0740, -75.1652, 
                       -98.4936, -117.1611, -96.7970, -121.8863, -97.7431, -81.6557, 
                       -97.3308, -82.9988, -80.8431, -122.4194, -86.1581, -122.3321, 
                       -104.9903, -71.0589],
@@ -185,8 +185,8 @@ def demonstrate_comprehensive_mapping():
     print("📍 Creating marker map...")
     marker_map = chart_gen.create_marker_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        latitude_column='lat',
+        longitude_column='lon',
         value_column='population',
         label_column='city',
         title="US Cities Population Map",
@@ -198,8 +198,8 @@ def demonstrate_comprehensive_mapping():
     print("🏔️  Creating 3D elevation map...")
     elevation_map = chart_gen.create_3d_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        latitude_column='lat',
+        longitude_column='lon',
         elevation_column='elevation',
         title="City Elevation 3D Visualization",
         width=12.0,
@@ -210,8 +210,8 @@ def demonstrate_comprehensive_mapping():
     print("🔥 Creating population heatmap...")
     heatmap = chart_gen.create_heatmap_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        latitude_column='lat',
+        longitude_column='lon',
         value_column='population',
         title="Population Density Heatmap",
         width=12.0,
@@ -222,8 +222,8 @@ def demonstrate_comprehensive_mapping():
     print("🔗 Creating cluster map...")
     cluster_map = chart_gen.create_cluster_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        latitude_column='lat',
+        longitude_column='lon',
         label_column='city',
         title="City Clusters",
         width=12.0,
