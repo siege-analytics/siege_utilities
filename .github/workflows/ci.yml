@@ -180,6 +180,10 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python scripts/check_error_path_coverage.py --report
+      - name: 'per-symbol test coverage (#1178/#2520, advisory): Report uncovered public symbols'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python scripts/check_symbol_test_coverage.py --full-report
 
   test-file-hygiene:
     runs-on: ubuntu-24.04
