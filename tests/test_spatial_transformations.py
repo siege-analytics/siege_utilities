@@ -515,7 +515,11 @@ class TestDuckDBConnector:
         import siege_utilities.geo.spatial_transformations as st_mod
         with patch.object(st_mod, "duckdb", mock_duckdb, create=True):
             connector.connect()
-            assert connector.connection is not None
+            # Pin the real wiring (#2538): connection is exactly what
+            # duckdb.connect returned, called once with the connector's
+            # db_path — a bare `is not None` passed for any MagicMock.
+            assert connector.connection is mock_duckdb.connect.return_value
+            mock_duckdb.connect.assert_called_once_with(connector.db_path)
 
     def test_connect_failure(self):
         connector = self._make_connector()

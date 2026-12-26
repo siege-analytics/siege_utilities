@@ -86,11 +86,21 @@ class TestHDFSConfigDefaults:
             assert config.yarn_queue == 'analytics'
 
     def test_log_funcs_default_to_core_logging(self):
-        """log_info_func and log_error_func get defaults if not provided."""
+        """log_info_func and log_error_func default to wrappers that ROUTE to
+        core logging — not merely non-None (#2538)."""
+        from unittest.mock import patch
+        import siege_utilities.distributed.hdfs_config as hc
         from siege_utilities.distributed.hdfs_config import HDFSConfig
         config = HDFSConfig()
         assert config.log_info_func is not None
         assert config.log_error_func is not None
+        # Calling the defaults delegates to core log_info / log_error.
+        with patch.object(hc, "log_info") as mock_info, \
+                patch.object(hc, "log_error") as mock_error:
+            config.log_info_func("hello-info")
+            config.log_error_func("hello-error")
+        mock_info.assert_called_once_with("hello-info")
+        mock_error.assert_called_once_with("hello-error")
 
     def test_explicit_cache_directory_not_overridden(self):
         """Explicitly set cache_directory is preserved."""
