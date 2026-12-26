@@ -9,6 +9,7 @@ from enum import Enum
 import re
 
 from ._expiry import as_utc, utc_now
+from ._secret_scrub import SecretScrubModel
 
 __all__ = ["OAuthIntegration", "OAuthProvider", "OAuthScope"]
 
@@ -43,7 +44,7 @@ class OAuthScope(str, Enum):
     CONTACTS = "contacts"
 
 
-class OAuthIntegration(BaseModel):
+class OAuthIntegration(SecretScrubModel):
     """
     OAuth integration configuration with comprehensive validation.
     

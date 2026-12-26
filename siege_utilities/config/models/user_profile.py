@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Tuple
 import re
 
+from ._secret_scrub import SecretScrubModel
+
 __all__ = ["UserProfile"]
 
 
-class UserProfile(BaseModel):
+class UserProfile(SecretScrubModel):
     """
     Enhanced user profile with comprehensive validation.
     

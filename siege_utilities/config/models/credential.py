@@ -9,6 +9,7 @@ from enum import Enum
 import re
 
 from ._expiry import as_utc, utc_now
+from ._secret_scrub import SecretScrubModel
 
 __all__ = ["Credential", "CredentialStatus", "CredentialType", "OnePasswordCredential"]
 
@@ -31,7 +32,7 @@ class CredentialStatus(str, Enum):
     PENDING = "pending"
 
 
-class Credential(BaseModel):
+class Credential(SecretScrubModel):
     """
     Credential management with comprehensive validation.
     
