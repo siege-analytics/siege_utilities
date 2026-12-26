@@ -474,9 +474,20 @@ def geocode_addresses_with_nominatim(addresses, country_codes=None,
 
     Returns:
         List of ``{"address": str, "lat": float, "lon": float}`` dicts.
-        Addresses that returned no match have ``lat`` and ``lon`` set to
-        ``None``.  Addresses that raised :class:`GeocodingError` are
-        logged and included with ``None`` coordinates.
+
+        A genuine **no-match** yields ``{"address": addr, "lat": None,
+        "lon": None}`` — unchanged.
+
+        A **hard failure** (a :class:`GeocodingError` raised after retries —
+        network, parse, server error) yields the same row **plus** a truthy
+        ``"error"`` key naming the exception type, e.g.
+        ``{"address": addr, "lat": None, "lon": None, "error": "GeocodingError"}``.
+        This makes a hard failure detectable and distinct from a legitimate
+        no-match (SU-1: "errors are not data", #2595). Callers can branch on
+        ``row.get("error")``; a no-match row has no ``"error"`` key, so existing
+        consumers that only read ``address``/``lat``/``lon`` are unaffected.
+        The exception text names the address, so only the *type* is recorded
+        (never the address, #1697).
     """
     results = []
     for position, addr in enumerate(addresses):
@@ -486,13 +497,18 @@ def geocode_addresses_with_nominatim(addresses, country_codes=None,
                 max_retries=max_retries, server_url=server_url,
             )
         except GeocodingError as exc:
-            # The exception text names the address; log its position instead
-            # (#1697).
+            # A raised error is NOT a no-match: tag the row so the caller can
+            # tell "the geocoder failed" from "this address has no match"
+            # (SU-1, #2595). Log the position, not the address (#1697).
             log_warning(
                 f"Geocoding failed for address at position {position}: "
                 f"{type(exc).__name__}"
             )
-            coords = None
+            results.append({
+                "address": addr, "lat": None, "lon": None,
+                "error": type(exc).__name__,
+            })
+            continue
         if coords is not None:
             results.append({"address": addr, "lat": coords[0], "lon": coords[1]})
         else:
