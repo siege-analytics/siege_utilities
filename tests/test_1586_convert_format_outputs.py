@@ -55,11 +55,19 @@ class TestPostGIS:
         assert "INSERT INTO spatial_table" in Path(out).read_text()
 
     def test_table_name_is_identifier_validated(self, transformer, gdf, tmp_path):
-        with pytest.raises(Exception):
+        out = tmp_path / "x.sql"
+        with pytest.raises(ValueError, match=r"Invalid SQL table name"):
             transformer._convert_to_postgis(
-                gdf, output_path=str(tmp_path / "x.sql"),
+                gdf, output_path=str(out),
                 table_name="t; DROP TABLE users;--",
             )
+        # Injection is rejected up front: no SQL file is written, and the
+        # "DROP TABLE" payload must not leak into any emitted artifact. A bare
+        # `pytest.raises(Exception)` passed even if an unrelated error fired or
+        # a half-written file carried the payload (#2538).
+        assert not out.exists()
+        written = [p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file()]
+        assert all("DROP TABLE" not in text for text in written)
 
 
 class TestWKBGeoParquet:
@@ -72,10 +80,16 @@ class TestWKBGeoParquet:
         assert list(loaded["GEOID"]) == ["01001"]
 
     def test_not_a_pickle(self, gdf, tmp_path):
+        import pickle
+
         import pandas as pd
         out = str(tmp_path / "x.parquet")
         convert_spatial_format(gdf, "wkb", output_path=out)
-        with pytest.raises(Exception):
+        # Parquet begins with the "PAR1" magic, so the unpickler hits a 'P'
+        # (PERSID) opcode and rejects it as a non-pickle stream. A bare
+        # `pytest.raises(Exception)` would also pass on an unrelated OSError
+        # (#2538); pin the unpickling failure specifically.
+        with pytest.raises(pickle.UnpicklingError):
             pd.read_pickle(out)   # it is parquet, not a pickle
 
 
