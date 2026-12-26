@@ -758,6 +758,88 @@ jobs:
           tests/test_table_utils.py \
           tests/test_sql_safety.py
 
+  test-msal-floor:
+    # Exercise the DECLARED MSAL floor (#2031, follow-up to #1449/#1828). The
+    # `crm` / `all` extras declare `msal>=1.27.0` — the release that first ships
+    # `remove_tokens_for_client`, which `DynamicsConnector.refresh_access_token`
+    # calls — but every other lane resolves the newest msal, so a regression
+    # that needs the floor would not be caught. This lane pins msal to the floor
+    # and runs the Dynamics/CRM selection, including a runtime guard
+    # (tests/test_1449_msal_extra.py) that asserts the INSTALLED msal exposes the
+    # APIs the connector uses (the static declaration checks pass regardless of
+    # what is installed).
+    #
+    # Advisory (not a required check), like `test-pandas-floor`: it keeps the
+    # declared floor honest without gating the merge queue.
+    runs-on: ubuntu-24.04
+    name: "msal floor (1.27.x)"
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install UV
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
+
+    - name: Install crm + dev, then pin the declared MSAL floor
+      run: |
+        uv venv --python 3.11
+        uv pip install -e '.[crm,dev]'
+        # msal is pure-Python (no compiled extensions), so forcing only msal to
+        # its floor is safe — there is no numpy-style ABI cascade, and the rest
+        # of the stack (incl. pandas) stays at its normal resolution. The pandas
+        # floor is covered separately by `test-pandas-floor` (#1958).
+        uv pip install 'msal==1.27.0'
+
+    - name: Assert the MSAL floor is actually installed
+      # Tamper guard (#2031): if the resolver silently keeps a newer msal, the
+      # floor is not being tested and this leg must fail loudly.
+      run: |
+        uv run --no-sync python - <<'PY'
+        import msal
+        assert msal.__version__.startswith("1.27."), f"expected msal 1.27.x floor, got {msal.__version__}"
+        print("floor installed: msal", msal.__version__)
+        PY
+
+    - name: Run the Dynamics/CRM selection against the MSAL floor
+      run: |
+        uv run --no-sync pytest -o addopts= -p no:cacheprovider --no-cov -v \
+          -m "not integration and not postgis" \
+          tests/test_1449_msal_extra.py \
+          tests/test_1416_crm_notebook_truth.py \
+          tests/test_1417_crm_retry_idempotency.py \
+          tests/test_1425_crm_missing_values.py \
+          tests/test_1426_crm_canonical_mapping.py \
+          tests/test_1427_dynamics_create_record_id.py \
+          tests/test_1428_salesforce_getobjects_casing.py \
+          tests/test_1429_crm_pagination.py \
+          tests/test_1431_crm_authorization_url.py \
+          tests/test_1436_crm_token_lifecycle.py \
+          tests/test_1438_crm_upsert_indices_timeout.py \
+          tests/test_1440_crm_regional_endpoints.py \
+          tests/test_1445_crm_adapters.py \
+          tests/test_1920_dynamics_batches_and_output.py \
+          tests/test_2095_salesforce_composite_partial_and_gaps.py \
+          tests/test_2120_salesforce_bulk_csv_nested_json.py \
+          tests/test_2227_dynamics_get_objects_validate.py \
+          tests/test_2228_salesforce_composite_identifier.py \
+          tests/test_connectors_dynamics_errors.py \
+          tests/test_connectors_hubspot_errors.py \
+          tests/test_connectors_salesforce_errors.py \
+          tests/test_connectors_zoho_errors.py \
+          tests/test_crm_api_key_and_client_secret_redaction.py \
+          tests/test_crm_configured_secret_echo_redaction.py \
+          tests/test_crm_dedup.py \
+          tests/test_crm_invocation_credential_redaction.py \
+          tests/test_crm_logging_and_parsing_robustness.py \
+          tests/test_crm_short_credential_and_result_redaction.py
+
   test-parsons:
     runs-on: ubuntu-24.04
     name: "parsons connector tests"

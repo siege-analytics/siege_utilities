@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that differs at the supported floor is actually exercised. The lane is
   advisory (not a required check) and keeps future dependency floors honest
   (#1958).
+- CI now has a `msal floor (1.27.x)` lane that pins msal to its declared floor
+  and runs the Dynamics/CRM test selection against it, including a runtime guard
+  in `tests/test_1449_msal_extra.py` that asserts the *installed* msal exposes
+  the APIs `DynamicsConnector` uses (notably `remove_tokens_for_client`, which
+  first ships in msal 1.27.0). The previous packaging test only checked the
+  declaration, so a regression needing a newer msal would not have been caught.
+  The lane is advisory (not a required check) (#2031, follow-up to #1449).
 
 ### Changed
 
