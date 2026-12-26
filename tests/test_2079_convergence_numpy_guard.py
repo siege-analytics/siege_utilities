@@ -54,7 +54,13 @@ def test_convergence_diagram_without_numpy_never_raises_nonetype(monkeypatch):
 
 
 def test_convergence_diagram_with_dependencies_present_draws():
-    # numpy present (normal install): the diagram renders without error.
+    # numpy present (normal install): the diagram renders for REAL, not the
+    # numpy-missing placeholder (which the absent-path emits with a 'numpy'
+    # warning). A bare `is not None` passed for the placeholder too (#2538).
     gen = ChartGenerator()
-    result = gen.create_convergence_diagram(SOURCES, title="t")
-    assert result is not None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = gen.create_convergence_diagram(SOURCES, title="t")
+    assert hasattr(result, "drawOn")
+    assert not any("numpy" in str(w.message).lower() for w in caught), \
+        [str(w.message) for w in caught]
