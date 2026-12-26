@@ -6,6 +6,7 @@ Provides clean, type-safe file download utilities.
 import logging
 import os
 import platform
+import time
 from pathlib import Path
 from typing import Union
 
@@ -356,8 +357,6 @@ def download_file_with_retry(url: str, local_filename: FilePath,
         >>> result = download_file_with_retry("https://example.com/file.zip", "file.zip")  # doctest: +SKIP
         >>> print(f"Downloaded to {result}")  # doctest: +SKIP
     """
-    import time
-
     last_error: Exception = RuntimeError("no attempts made")
     for attempt in range(max_retries + 1):
         try:

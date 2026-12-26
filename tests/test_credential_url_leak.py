@@ -4,6 +4,7 @@ import logging
 import traceback
 from io import BytesIO
 from datetime import date
+from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
@@ -56,7 +57,11 @@ def requests_mock():
 @pytest.fixture
 def census(tmp_path, monkeypatch):
     monkeypatch.setattr(census_api, "CENSUS_RETRY_ATTEMPTS", 2)
-    monkeypatch.setattr(census_api.time, "sleep", lambda _: None)
+    # Replace the module's own ``time`` binding, not ``census_api.time.sleep``:
+    # the latter is the shared ``time`` module, so faking ``sleep`` on it stops
+    # every other thread in the process from waiting (#1917). api.py uses
+    # ``time`` only for ``sleep``.
+    monkeypatch.setattr(census_api, "time", SimpleNamespace(sleep=lambda _: None))
     client = census_api.CensusAPI(api_key=SECRET, cache_dir=tmp_path)
     # Construction may initialize Django and disable pre-existing loggers.
     monkeypatch.setattr(census_api.log, "disabled", False)

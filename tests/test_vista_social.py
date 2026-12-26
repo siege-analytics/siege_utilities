@@ -9,7 +9,13 @@ real API.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+# Patch only this module's own ``time`` binding; "...vista_social.time.sleep"
+# fakes ``sleep`` on the shared ``time`` module for the whole process and every
+# thread (#1917). vista_social.py uses ``time`` only for ``sleep``.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None)
 
 import pytest
 
@@ -111,7 +117,7 @@ class TestRequest:
         )
         with patch.object(c._session, "request",
                           return_value=_ok_response(status=500)) as mock_req, \
-                patch("siege_utilities.analytics.vista_social.time.sleep"):
+                patch("siege_utilities.analytics.vista_social.time", _NO_SLEEP_TIME):
             with pytest.raises(VistaSocialError, match="500"):
                 c._request("GET", "/v1/accounts")
         assert mock_req.call_count == 2
@@ -132,7 +138,7 @@ class TestRequest:
         )
         with patch.object(c._session, "request",
                           side_effect=_r.exceptions.ConnectionError("nope")) as mock_req, \
-                patch("siege_utilities.analytics.vista_social.time.sleep"):
+                patch("siege_utilities.analytics.vista_social.time", _NO_SLEEP_TIME):
             with pytest.raises(VistaSocialError, match="3 attempts"):
                 c._request("GET", "/v1/accounts")
         assert mock_req.call_count == 3
@@ -145,7 +151,7 @@ class TestRequest:
         good = _ok_response({"data": [{"id": "ok"}]})
         with patch.object(c._session, "request",
                           side_effect=[bad, good]) as mock_req, \
-                patch("siege_utilities.analytics.vista_social.time.sleep"):
+                patch("siege_utilities.analytics.vista_social.time", _NO_SLEEP_TIME):
             resp = c._request("GET", "/v1/accounts")
         assert resp.data == {"data": [{"id": "ok"}]}
         assert mock_req.call_count == 2

@@ -2,6 +2,7 @@
 
 import hashlib
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -101,7 +102,10 @@ def test_download_file_with_retry_returns_after_retry_from_canonical_import(
         sleep_calls.append(seconds)
 
     monkeypatch.setattr(remote, "download_file", flaky_download)
-    monkeypatch.setattr("time.sleep", fake_sleep)
+    # Patch the remote module's own ``time`` binding, not the shared
+    # ``time.sleep`` (#1917): the bare target fakes sleep for every module and
+    # thread in the process. remote.py uses ``time`` only for ``sleep``.
+    monkeypatch.setattr(remote, "time", SimpleNamespace(sleep=fake_sleep))
 
     result = download_file_with_retry(
         "https://example.test/retry.bin",

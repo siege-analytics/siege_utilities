@@ -11,7 +11,13 @@ two geocoders document and enforce the same SU-1 contract:
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+# Patch only this module's own ``time`` binding; "...geocoding.time.sleep"
+# would fake ``sleep`` on the shared ``time`` module for the whole process and
+# every thread (#1917). geocoding.py uses ``time`` only for ``sleep``.
+_NO_SLEEP_TIME = SimpleNamespace(sleep=lambda *args, **kwargs: None)
 
 import pytest
 
@@ -58,7 +64,7 @@ class TestUseNominatimGeocoder:
         fake = _fake_geocoder_returning(None)
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             result = use_nominatim_geocoder(
                 "garbage address", server_url="http://x",
             )
@@ -68,7 +74,7 @@ class TestUseNominatimGeocoder:
         fake = _fake_geocoder_raising(GeocoderTimedOut("timeout"))
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             with pytest.raises(GeocodingError) as exc_info:
                 use_nominatim_geocoder(
                     "1600 Pennsylvania Ave", max_retries=2,
@@ -81,7 +87,7 @@ class TestUseNominatimGeocoder:
         fake = _fake_geocoder_raising(GeocoderServiceError("503"))
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             with pytest.raises(GeocodingError) as exc_info:
                 use_nominatim_geocoder(
                     "addr", max_retries=1, server_url="http://x",
@@ -92,7 +98,7 @@ class TestUseNominatimGeocoder:
         fake = _fake_geocoder_raising(RuntimeError("kaboom"))
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             with pytest.raises(GeocodingError) as exc_info:
                 use_nominatim_geocoder("addr", server_url="http://x")
         assert isinstance(exc_info.value.__cause__, RuntimeError)
@@ -105,7 +111,7 @@ class TestUseNominatimGeocoder:
         fake = _fake_geocoder_returning(match)
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             result = use_nominatim_geocoder(
                 "1600 Pennsylvania Ave", server_url="http://x",
             )
@@ -121,7 +127,7 @@ class TestGetCoordinates:
         fake = _fake_geocoder_raising(GeocoderTimedOut("timeout"))
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             with pytest.raises(GeocodingError):
                 get_coordinates(
                     "addr", max_retries=1, server_url="http://x",
@@ -131,7 +137,7 @@ class TestGetCoordinates:
         fake = _fake_geocoder_returning(None)
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             assert get_coordinates("garbage", server_url="http://x") is None
 
     def test_match_returns_tuple(self):
@@ -142,7 +148,7 @@ class TestGetCoordinates:
         fake = _fake_geocoder_returning(match)
         with patch(
             "siege_utilities.geo.geocoding.Nominatim", return_value=fake,
-        ), patch("siege_utilities.geo.geocoding.time.sleep"):
+        ), patch("siege_utilities.geo.geocoding.time", _NO_SLEEP_TIME):
             assert get_coordinates("addr", server_url="http://x") == (12.34, 56.78)
 
     def test_empty_address_raises_value_error(self):
