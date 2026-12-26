@@ -120,6 +120,11 @@ def _create_rose_chart(**kwargs):
     return _chart_generator().create_rose_chart(**kwargs)
 
 
+def _create_sankey_diagram(**kwargs):
+    """Draw ``sankey_diagram`` with ``ChartGenerator.create_sankey_diagram``."""
+    return _chart_generator().create_sankey_diagram(**kwargs)
+
+
 def _create_bivariate_choropleth(*, data, geodata=None, **kwargs):
     """Draw ``bivariate_choropleth`` as a static map.
 
@@ -343,6 +348,24 @@ class ChartTypeRegistry:
                 'area_true': True,
             },
             create_function=_create_rose_chart,
+        ))
+
+        self.register_chart_type(ChartType(
+            name='sankey_diagram',
+            category='statistical',
+            description=(
+                'Sankey / flow diagram (non-geographic): source->target flows '
+                'laid out in longest-path layers, each link a band whose '
+                'thickness encodes its value'
+            ),
+            required_parameters=['data', 'source_column', 'target_column', 'value_column'],
+            optional_parameters={
+                'title': 'Sankey Diagram',
+                'width': 10.0,
+                'height': 6.0,
+                'node_gap': 0.6,
+            },
+            create_function=_create_sankey_diagram,
         ))
 
         # time_series, comparison_chart and sales_pipeline were listed here

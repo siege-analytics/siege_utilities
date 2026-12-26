@@ -4,7 +4,7 @@ Composite chart mixins — convergence diagrams, dashboards, and subplot helpers
 
 import logging
 import math
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Union
 
 from .base_engine import _missing_modules, _styled
 from ..render_spec import RenderSpec
@@ -225,6 +225,180 @@ class CompositeChartMixin:
 
 
             ) from e
+
+    @_styled
+    def create_sankey_diagram(self,
+                              data: Union['pd.DataFrame', Dict[str, Any]],
+                              source_column: str,
+                              target_column: str,
+                              value_column: str,
+                              title: str = "Sankey Diagram",
+                              width: float = 10.0,
+                              height: float = 6.0,
+                              node_gap: float = 0.6) -> Image:
+        """
+        Create a sankey / flow diagram from an edge list.
+
+        Each row of *data* is one flow ``source -> target`` of magnitude
+        ``value``. Nodes are laid out in left-to-right layers — a node's layer
+        is the longest source->target path reaching it, so a chain A->B->C
+        strides across three columns. Within a layer nodes stack vertically
+        with a gap; a node's height is the larger of its total inflow and
+        outflow, and each link is a band whose thickness *equals* its value
+        (axis units are value units), so the flow structure is read directly
+        off the geometry rather than a colour legend.
+
+        This is the non-geographic data sankey; the geographic
+        origin->destination flow *map* is ``create_flow_map`` (Folium).
+
+        Args:
+            data: DataFrame or dict with one row per flow.
+            source_column: Column naming each flow's source node.
+            target_column: Column naming each flow's target node.
+            value_column: Column holding each flow's non-negative magnitude.
+            title: Diagram title.
+            width: Figure width in inches.
+            height: Figure height in inches.
+            node_gap: Vertical gap between stacked nodes, in value units.
+
+        Returns:
+            ReportLab Image object. Returns the missing-package placeholder
+            when matplotlib or numpy is unavailable, as the other chart paths
+            do; it never returns an empty-but-valid figure on failure.
+
+        Raises:
+            RuntimeError: If the diagram cannot be built (missing column,
+                empty data, a non-finite/negative value, or a cycle — a sankey
+                needs a DAG). The underlying cause is chained via ``__cause__``.
+        """
+        if not MATPLOTLIB_AVAILABLE:
+            return self._create_placeholder_chart(width, height, missing="matplotlib")
+        if np is None:
+            return self._create_placeholder_chart(width, height, missing="numpy")
+
+        fig = None
+        try:
+            df = pd.DataFrame(data) if isinstance(data, dict) else data.copy()
+            for col in (source_column, target_column, value_column):
+                if col not in df.columns:
+                    raise ValueError(f"column {col!r} not in data")
+
+            edges = []
+            for s, t, v in zip(df[source_column], df[target_column],
+                               df[value_column].to_numpy(dtype=float)):
+                if not np.isfinite(v):
+                    raise ValueError(f"flow {s!r}->{t!r} has a non-finite value")
+                if v < 0:
+                    raise ValueError(
+                        f"flow {s!r}->{t!r} is negative; a sankey encodes "
+                        f"non-negative magnitudes"
+                    )
+                edges.append((str(s), str(t), float(v)))
+            if not edges:
+                raise ValueError("sankey needs at least one flow")
+
+            # Node order: first appearance, sources before targets.
+            nodes = list(dict.fromkeys(
+                [s for s, _, _ in edges] + [t for _, t, _ in edges]))
+
+            # Longest-path layering (DAG). Relax layer[t] = max(layer[s] + 1);
+            # if an edge still violates after len(nodes) passes, there's a cycle.
+            layer = {n: 0 for n in nodes}
+            for _ in range(len(nodes)):
+                changed = False
+                for s, t, _v in edges:
+                    if layer[t] < layer[s] + 1:
+                        layer[t] = layer[s] + 1
+                        changed = True
+                if not changed:
+                    break
+            else:
+                for s, t, _v in edges:
+                    if layer[t] < layer[s] + 1:
+                        raise ValueError(
+                            "sankey requires an acyclic flow graph; a cycle was found"
+                        )
+
+            # Node throughput (height) and per-layer membership.
+            out_sum = {n: 0.0 for n in nodes}
+            in_sum = {n: 0.0 for n in nodes}
+            for s, t, v in edges:
+                out_sum[s] += v
+                in_sum[t] += v
+            node_h = {n: max(out_sum[n], in_sum[n]) for n in nodes}
+            # A node with throughput on only one side still shows; a stub keeps
+            # a zero-throughput node visible rather than collapsing it to a line.
+            busiest = max(node_h.values())
+            stub = busiest * 0.02 if busiest > 0 else 1.0
+            node_h = {n: (h if h > 0 else stub) for n, h in node_h.items()}
+
+            layers: Dict[int, List[str]] = {}
+            for n in nodes:
+                layers.setdefault(layer[n], []).append(n)
+            n_layers = max(layers) + 1
+
+            # Top-align every layer at the tallest stack so columns line up.
+            ymax = max(
+                sum(node_h[n] for n in members) + node_gap * (len(members) - 1)
+                for members in layers.values()
+            )
+
+            node_w = 0.3
+            x_gap = (10.0 - node_w) / (n_layers - 1) if n_layers > 1 else 0.0
+            node_x, node_bottom = {}, {}
+            for lyr, members in layers.items():
+                x = 0.5 + lyr * x_gap
+                y = ymax
+                for n in members:
+                    node_x[n] = x
+                    y -= node_h[n]
+                    node_bottom[n] = y
+                    y -= node_gap
+
+            fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
+            ax.axis('off')
+
+            primary = self.default_colors.get('primary', '#1f3a5f')
+            palette = self.color_palette
+
+            # Nodes first (rectangles), so later links overlay their edges.
+            for n in nodes:
+                ax.add_patch(mpatches.Rectangle(
+                    (node_x[n], node_bottom[n]), node_w, node_h[n],
+                    facecolor=primary, edgecolor='white', linewidth=1.0))
+                ax.text(node_x[n] + node_w / 2.0, node_bottom[n] + node_h[n] / 2.0,
+                        n, color='white', ha='center', va='center',
+                        fontsize=8, rotation=90)
+
+            # Links: a band per flow, thickness == value on both ends. Out-slots
+            # fill top-down on the source's right edge; in-slots on the target's
+            # left edge. Vertex order is fixed (src_bottom, tgt_bottom, tgt_top,
+            # src_top) so the source-side thickness is read as y[3] - y[0].
+            out_off = {n: 0.0 for n in nodes}
+            in_off = {n: 0.0 for n in nodes}
+            for i, (s, t, v) in enumerate(edges):
+                s_top = node_bottom[s] + node_h[s] - out_off[s]
+                s_bot = s_top - v
+                out_off[s] += v
+                t_top = node_bottom[t] + node_h[t] - in_off[t]
+                t_bot = t_top - v
+                in_off[t] += v
+                xs = node_x[s] + node_w   # source right edge
+                xt = node_x[t]            # target left edge
+                ax.add_patch(mpatches.Polygon(
+                    [(xs, s_bot), (xt, t_bot), (xt, t_top), (xs, s_top)],
+                    closed=True, facecolor=palette[i % len(palette)],
+                    edgecolor='none', alpha=0.6))
+
+            ax.set_xlim(0, 11)
+            ax.set_ylim(-0.05 * ymax, ymax * 1.05)
+            ax.set_title(title, fontsize=13, fontweight='bold')
+            return self._matplotlib_to_reportlab_image(fig, width, height)
+
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
+            raise RuntimeError(f"Sankey Diagram Error: {e}") from e
 
     @_styled
     def create_dashboard(self, charts: List[Dict[str, Any]],
