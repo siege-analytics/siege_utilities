@@ -1,114 +1,42 @@
-Remote Operations
-================
+Remote File Operations
+======================
 
-The remote operations module provides utilities for working with remote systems, SSH connections, and remote file operations.
+The ``siege_utilities.files.remote`` module fetches files from remote URLs over
+HTTP(S): download with a progress bar, probe a URL before downloading, and
+derive a local path from a URL. It is a download client, not an SSH/remote-shell
+client — the earlier ``ssh_connect`` / ``execute_remote_command`` /
+``copy_file_remote`` / ``list_remote_files`` helpers were removed.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.files.remote
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Functions
----------
+Usage
+-----
 
-.. autofunction:: siege_utilities.files.remote.ssh_connect
-   :noindex:
+``download_file`` streams a URL to a local path and returns the path;
+``download_file_with_retry`` wraps it with automatic retries. ``is_downloadable``
+and ``get_file_info`` inspect a URL (via a ``HEAD`` request) without downloading,
+and ``generate_local_path_from_url`` derives a local filename from a URL.
 
-.. autofunction:: siege_utilities.files.remote.execute_remote_command
-   :noindex:
+.. code-block:: python
 
-.. autofunction:: siege_utilities.files.remote.copy_file_remote
-   :noindex:
-
-.. autofunction:: siege_utilities.files.remote.list_remote_files
-   :noindex:
-
-Usage Examples
--------------
-
-Basic SSH connection:
-
-.. code_block:: python
-
-   import siege_utilities
-   
-   # Connect to remote server
-   connection = siege_utilities.ssh_connect(
-       hostname='server.example.com',
-       username='user',
-       password='password'
+   from siege_utilities.files.remote import (
+       download_file, download_file_with_retry, is_downloadable,
+       get_file_info, generate_local_path_from_url,
    )
-   
-   print("Connected to remote server")
 
-Remote command execution:
+   url = "https://example.com/data/export.csv"
 
-.. code_block:: python
+   if is_downloadable(url):
+       info = get_file_info(url)                     # {'content_type': ..., 'size': ...}
+       dest = generate_local_path_from_url(url, "downloads")
+       path = download_file_with_retry(url, dest, max_retries=3)
+       print(f"saved to {path} ({info})")
 
-   # Execute remote command
-   result = siege_utilities.execute_remote_command(
-       connection,
-       'ls -la /home/user'
-   )
-   
-   print(f"Command output: {result['stdout']}")
-   print(f"Exit code: {result['exit_code']}")
-
-File operations:
-
-.. code_block:: python
-
-   # Copy file to remote server
-   siege_utilities.copy_file_remote(
-       connection,
-       '/local/file.txt',
-       '/remote/file.txt'
-   )
-   
-   # List files on remote server
-   remote_files = siege_utilities.list_remote_files(
-       connection,
-       '/remote/directory'
-   )
-   
-   for file_info in remote_files:
-       print(f"  {file_info['name']} - {file_info['size']} bytes")
-
-Batch operations:
-
-.. code_block:: python
-
-   # Process multiple remote commands
-   commands = [
-       'df -h',
-       'free -m',
-       'uptime'
-   ]
-   
-   for cmd in commands:
-       result = siege_utilities.execute_remote_command(connection, cmd)
-       print(f"\n{cmd}:")
-       print(result['stdout'])
-
-Unit Tests
-----------
-
-The remote operations module has comprehensive test coverage:
-
-.. code_block:: text
-
-   ✅ test_remote.py - All remote operation tests pass
-   
-   Test Coverage:
-   - SSH connection establishment
-   - Remote command execution
-   - File transfer operations
-   - Remote file listing
-   - Connection error handling
-   - Authentication failures
-   - Network timeout handling
-
-Test Results: All remote operation tests pass successfully with comprehensive coverage.
+TLS verification is on by default (``verify_ssl=True``). Pass
+``allow_insecure_fallback=True`` only when you must retry an otherwise-failing
+host without verification, and know the risk.

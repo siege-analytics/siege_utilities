@@ -1,135 +1,41 @@
 Shell Operations
-===============
+================
 
-The shell operations module provides utilities for executing shell commands, managing processes, and working with the command line interface.
+The shell operations module runs external commands **safely**. Every command is
+validated by :func:`~siege_utilities.files.shell.validate_command_safety`
+before execution — the command name must be on an allow-list, and arguments are
+checked for shell metacharacters, path traversal, and known sensitive paths —
+so there is no "run an arbitrary shell string" entry point.
+
+The pre-refactor helpers (``execute_command``, ``execute_shell_command``,
+``run_background_process``, ``kill_process``, ``get_process_info``) were removed;
+use :func:`~siege_utilities.files.shell.run_subprocess`.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.files.shell
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Functions
----------
+Usage
+-----
 
-.. autofunction:: siege_utilities.files.shell.execute_command
-   :noindex:
+``run_subprocess`` takes an argv list (or a string, which is split), applies the
+safety validation, runs the command with a timeout, and returns its stdout as a
+string. Pass ``allow_list=`` to extend the default allowed-command set
+(:data:`~siege_utilities.files.shell.ALLOWED_COMMANDS`). A rejected command
+raises :class:`~siege_utilities.files.shell.SecurityError`.
 
-.. autofunction:: siege_utilities.files.shell.execute_shell_command
-   :noindex:
+.. code-block:: python
 
-.. autofunction:: siege_utilities.files.shell.run_background_process
-   :noindex:
+   from siege_utilities.files.shell import run_subprocess, SecurityError
 
-.. autofunction:: siege_utilities.files.shell.kill_process
-   :noindex:
-
-.. autofunction:: siege_utilities.files.shell.get_process_info
-   :noindex:
-
-Usage Examples
--------------
-
-Basic command execution:
-
-.. code_block:: python
-
-   import siege_utilities
-   
-   # Execute a simple command
-   result = siege_utilities.execute_command('ls -la')
-   
-   print(f"Command output: {result['stdout']}")
-   print(f"Exit code: {result['exit_code']}")
-   print(f"Error output: {result['stderr']}")
-
-Shell command execution:
-
-.. code_block:: python
-
-   # Execute shell command with environment variables
-   result = siege_utilities.execute_shell_command(
-       'echo $HOME && pwd',
-       env={'CUSTOM_VAR': 'value'}
-   )
-   
-   print(f"Output: {result['stdout']}")
-
-Background process management:
-
-.. code_block:: python
-
-   # Start a background process
-   process_id = siege_utilities.run_background_process(
-       'python long_running_script.py'
-   )
-   
-   print(f"Started background process with PID: {process_id}")
-   
-   # Get process information
-   process_info = siege_utilities.get_process_info(process_id)
-   print(f"Process status: {process_info['status']}")
-   
-   # Kill the process if needed
-   siege_utilities.kill_process(process_id)
-   print("Process terminated")
-
-Complex shell operations:
-
-.. code_block:: python
-
-   # Execute multiple commands in sequence
-   commands = [
-       'cd /tmp',
-       'mkdir test_dir',
-       'cd test_dir',
-       'echo "Hello World" > test.txt',
-       'cat test.txt',
-       'ls -la'
-   ]
-   
-   for cmd in commands:
-       result = siege_utilities.execute_shell_command(cmd)
-       if result['exit_code'] == 0:
-           print(f"✅ {cmd}: {result['stdout']}")
-       else:
-           print(f"❌ {cmd}: {result['stderr']}")
-
-Error handling:
-
-.. code_block:: python
+   # argv form (preferred) — no shell interpolation
+   out = run_subprocess(["git", "status", "--short"], timeout=30)
+   print(out)
 
    try:
-       # Try to execute a command that might fail
-       result = siege_utilities.execute_command('nonexistent_command')
-       
-       if result['exit_code'] != 0:
-           print(f"Command failed: {result['stderr']}")
-       else:
-           print(f"Command succeeded: {result['stdout']}")
-           
-   except Exception as e:
-       print(f"Execution error: {e}")
-
-Unit Tests
-----------
-
-The shell operations module has comprehensive test coverage:
-
-.. code_block:: text
-
-   ✅ test_shell.py - All shell operation tests pass
-   
-   Test Coverage:
-   - Command execution with various shells
-   - Output capture (stdout, stderr)
-   - Exit code handling
-   - Background process management
-   - Process information retrieval
-   - Process termination
-   - Error handling for invalid commands
-   - Environment variable handling
-
-Test Results: All shell operation tests pass successfully with comprehensive coverage.
+       run_subprocess("rm -rf /")        # not on the allow-list
+   except SecurityError as exc:
+       print(f"refused: {exc}")
