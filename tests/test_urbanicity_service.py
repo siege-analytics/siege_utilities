@@ -415,13 +415,13 @@ class TestUrbanicityClassificationService:
 
         assert UrbanicityClassificationService is not None
 
-    def test_instantiation(self):
-        from siege_utilities.geo.django.services.urbanicity_service import (
-            UrbanicityClassificationService,
-        )
-
-        svc = UrbanicityClassificationService()
-        assert hasattr(svc, "classify")
+    # test_instantiation (hasattr classify) removed in #2538: vacuous presence
+    # check whose real behaviour is already covered by
+    # test_2186_urbanicity_service_postgis.py, the test_2186_urbanicity_membership
+    # `classifier` fixture (point-in-principal-city / suburb / outside), and the
+    # sibling test_accepts_injected_principal_city_geoids below (offline
+    # _resolve_principal_city_geoids). classify() is ORM-heavy (needs PostGIS);
+    # a mocked-DB rewrite would re-hollow.
 
     def test_classify_method_signature(self):
         """classify() accepts year, state_fips, and other kwargs."""
