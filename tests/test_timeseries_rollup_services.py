@@ -6,6 +6,8 @@ without requiring a full Django database.
 """
 
 
+import os
+
 import pytest
 
 # Skip entire module if GDAL is not available (CI without geospatial libs)
@@ -201,13 +203,10 @@ class TestDemographicRollupService:
         assert "min_coverage" in sig.parameters
         assert sig.parameters["min_coverage"].default == 0.5
 
-    def test_build_crosswalk_map_exists(self):
-        """Verify _build_crosswalk_map helper is present."""
-        from siege_utilities.geo.django.services.rollup_service import DemographicRollupService
-
-        svc = DemographicRollupService()
-        assert hasattr(svc, "_build_crosswalk_map")
-        assert callable(svc._build_crosswalk_map)
+    # test_build_crosswalk_map behaviour (grouping of real TemporalCrosswalk
+    # rows) moved to TestDemographicRollupCrosswalkMapPostGIS below (#2538):
+    # _build_crosswalk_map hits the ORM, so it needs a live PostGIS DB and the
+    # @pytest.mark.postgis gate — a presence check here was vacuous.
 
 
 @pytest.mark.skipif(
@@ -226,3 +225,63 @@ class TestServiceExports:
         from siege_utilities.geo.django.services import DemographicRollupService
 
         assert DemographicRollupService is not None
+
+
+@pytest.mark.postgis
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not _DJANGO_AVAILABLE or os.environ.get("SIEGE_TEST_POSTGIS") != "1",
+    reason="Requires SIEGE_TEST_POSTGIS=1 and PostGIS; see docs/testing/postgis.md",
+)
+class TestDemographicRollupCrosswalkMapPostGIS:
+    """Exercise _build_crosswalk_map against real TemporalCrosswalk rows (#2538).
+
+    _build_crosswalk_map queries the ORM, so it needs a live PostGIS lane; the
+    old presence check (hasattr/callable) proved nothing about the grouping.
+    """
+
+    def test_build_crosswalk_map_groups_targets_by_source(self):
+        from decimal import Decimal
+
+        from siege_utilities.geo.django.models.crosswalks import TemporalCrosswalk
+        from siege_utilities.geo.django.services.rollup_service import (
+            DemographicRollupService,
+        )
+
+        base = dict(
+            source_type="block_group",
+            target_type="block_group",
+            source_vintage_year=2010,
+            target_vintage_year=2020,
+            weight_type="population",
+        )
+        TemporalCrosswalk.objects.create(
+            source_boundary_id="A", target_boundary_id="X",
+            weight=Decimal("0.6"), relationship="SPLIT", **base,
+        )
+        TemporalCrosswalk.objects.create(
+            source_boundary_id="A", target_boundary_id="Y",
+            weight=Decimal("0.4"), relationship="SPLIT", **base,
+        )
+        TemporalCrosswalk.objects.create(
+            source_boundary_id="B", target_boundary_id="Z",
+            weight=Decimal("1.0"), relationship="IDENTICAL", **base,
+        )
+        # A different-vintage row that must be excluded by the filter.
+        TemporalCrosswalk.objects.create(
+            source_boundary_id="A", target_boundary_id="OLD",
+            weight=Decimal("1.0"), relationship="IDENTICAL",
+            source_type="block_group", target_type="block_group",
+            source_vintage_year=2000, target_vintage_year=2010,
+            weight_type="population",
+        )
+
+        mapping = DemographicRollupService()._build_crosswalk_map(
+            "block_group", 2010, 2020,
+        )
+
+        assert set(mapping) == {"A", "B"}  # 2000->2010 row excluded
+        assert sorted((t, float(w)) for t, w in mapping["A"]) == [
+            ("X", 0.6), ("Y", 0.4),
+        ]
+        assert [(t, float(w)) for t, w in mapping["B"]] == [("Z", 1.0)]
