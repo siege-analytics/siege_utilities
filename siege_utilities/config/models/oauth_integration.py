@@ -2,7 +2,7 @@
 OAuth integration model with comprehensive validation.
 """
 
-from pydantic import SecretStr, BaseModel, Field, field_validator, ConfigDict
+from pydantic import SecretStr, Field, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timedelta
 from enum import Enum

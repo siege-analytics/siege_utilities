@@ -24,7 +24,7 @@ left on that path.
 
 from typing import Union, get_args, get_origin
 
-from pydantic import BaseModel, SecretStr, model_validator
+from pydantic import BaseModel, SecretStr, ValidationInfo, model_validator
 
 __all__ = ["SecretScrubModel"]
 
@@ -72,15 +72,20 @@ class SecretScrubModel(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _wrap_secret_inputs(cls, data):
+    def _wrap_secret_inputs(cls, data, info: ValidationInfo):
         """Wrap raw secret values before per-field validation records ``input``.
 
-        Only a mapping input is handled; pydantic passes other shapes (an
-        already-built instance, keyword construction) straight through. This
+        Only a mapping input in **python** mode is handled; pydantic passes
+        other shapes (an already-built instance, keyword construction) straight
+        through. JSON-mode validation (``model_validate_json``) is deliberately
+        left untouched: a ``SecretStr`` field rejects a ``SecretStr`` *object*
+        in JSON mode ("Input should be a valid string"), and a JSON payload
+        already arrives as plain strings a caller holds — so wrapping there
+        would break round-trip reloads without closing a new vector. This
         validator never raises, so it never captures the whole input mapping in
         an error.
         """
-        if isinstance(data, dict) and cls.__secret_fields__:
+        if isinstance(data, dict) and cls.__secret_fields__ and info.mode == "python":
             wrapped = dict(data)
             for name in cls.__secret_fields__:
                 if name in wrapped:
