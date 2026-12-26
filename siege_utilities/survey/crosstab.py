@@ -298,8 +298,15 @@ def _weighted_counts(
     """Return weighted sum (or unweighted count if metric absent)."""
     if metric in df.columns:
         if weight_var and weight_var in df.columns:
-            return df.groupby(group_col).apply(
-                lambda g: (g[metric] * g[weight_var]).sum(), include_groups=False
+            # Subset to the two columns the lambda needs *before* apply so the
+            # grouping column is never passed into it. This is the version-
+            # agnostic equivalent of ``apply(..., include_groups=False)``: the
+            # ``include_groups`` kwarg only exists on pandas >= 2.2 (on the
+            # declared floor ``pandas>=2.0.0`` it is forwarded to the lambda and
+            # raises TypeError, #1958), while the column subset both silences the
+            # grouping-column deprecation on >= 2.2 and runs on 2.0.x.
+            return df.groupby(group_col)[[metric, weight_var]].apply(
+                lambda g: (g[metric] * g[weight_var]).sum()
             )
         return df.groupby(group_col)[metric].sum()
     # Fall back to respondent count
