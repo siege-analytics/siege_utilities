@@ -346,7 +346,9 @@ class TestChartGenerator:
         from siege_utilities.reporting.chart_generator import ChartGenerator
         cg = ChartGenerator(output_dir=tmp_output)
         img = cg._create_placeholder_chart(4.0, 3.0, "Placeholder text")
-        assert img is not None
+        # A drawable ReportLab Image with a PNG data-URI (#2538), not just non-None.
+        assert hasattr(img, "drawOn") and img.drawWidth > 0
+        assert str(img.filename).startswith("data:image/png;base64,")
 
     def test_default_dpi(self):
         from siege_utilities.reporting.chart_generator import ChartGenerator
@@ -713,4 +715,8 @@ class TestConvenienceFunctions:
     def test_create_heatmap_legend_table_convenience(self):
         from siege_utilities.reporting.legend_manager import create_heatmap_legend_table
         table = create_heatmap_legend_table(0, 1000, "Donations", "green")
-        assert table is not None
+        # Pin the label + min/max thread through the convenience wrapper (#2538).
+        assert (table._nrows, table._ncols) == (6, 3)
+        flat = [str(cell) for row in table._cellvalues for cell in row]
+        assert "Donations Range" in flat
+        assert "Low: 0 - 200" in flat and "High: 800 - 1,000" in flat

@@ -45,7 +45,9 @@ class TestGetClientBranding:
     def test_get_predefined_case_insensitive(self, tmp_path):
         mgr = ClientBrandingManager(config_dir=tmp_path / "branding")
         branding = mgr.get_client_branding("SIEGE_ANALYTICS")
-        assert branding is not None
+        # Case-insensitive lookup resolves the real Siege Analytics entry
+        # (#2538), not just any non-None dict.
+        assert branding["name"] == "Siege Analytics"
 
     def test_get_nonexistent_raises(self, tmp_path):
         # SU-1 / ELE-2420: get_client_branding raises (documented contract),
