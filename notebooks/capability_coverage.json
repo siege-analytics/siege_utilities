@@ -49,7 +49,8 @@
       "notebooks": [
         "analytics/01_connectors.ipynb",
         "analytics/04_crm_pipeline.ipynb",
-        "analytics/05_crm_sales_reports.ipynb"
+        "analytics/05_crm_sales_reports.ipynb",
+        "e2e/03_connector_to_report.ipynb"
       ]
     },
     "core": {
@@ -83,7 +84,8 @@
     "distributed": {
       "status": "demonstrated",
       "notebooks": [
-        "distributed/01_hdfs_operations.ipynb"
+        "distributed/01_hdfs_operations.ipynb",
+        "e2e/02_engine_parity_pipeline.ipynb"
       ]
     },
     "economic": {
@@ -100,6 +102,7 @@
     "engines": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/02_engine_parity_pipeline.ipynb",
         "engines/01_multi_engine_dataframes.ipynb",
         "engines/02_distributed_spark.ipynb",
         "engines/03_databricks_geo.ipynb"
@@ -175,6 +178,7 @@
     "reporting": {
       "status": "demonstrated",
       "notebooks": [
+        "e2e/03_connector_to_report.ipynb",
         "reports/01_charts_and_pdf.ipynb",
         "reports/02_slides_pptx_and_google.ipynb",
         "reports/04_survey_full_showcase.ipynb",
