@@ -86,45 +86,51 @@ class TestConvertFormat:
         with pytest.raises(ValueError, match="Unsupported output format"):
             transformer.convert_format(sample_gdf, "xyz123")
 
+    # Each routing test pins the FORWARDED call, not just "a call happened":
+    # the exact gdf object is passed positionally and the output_path kwarg is
+    # forwarded unchanged to the correct converter. A bare assert_called_once()
+    # (#2538) stayed green if convert_format dropped/garbled the gdf or kwargs;
+    # these go RED on a dropped arg or a mis-route.
+
     def test_routes_to_shapefile(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_shapefile") as mock:
             transformer.convert_format(sample_gdf, "shp", output_path="/tmp/t.shp")
-            mock.assert_called_once()
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.shp")
 
     def test_routes_to_geojson(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_geojson") as mock:
-            transformer.convert_format(sample_gdf, "geojson")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "geojson", output_path="/tmp/t.geojson")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.geojson")
 
     def test_routes_to_gpkg(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_geopackage") as mock:
-            transformer.convert_format(sample_gdf, "gpkg")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "gpkg", output_path="/tmp/t.gpkg")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.gpkg")
 
     def test_routes_to_kml(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_kml") as mock:
-            transformer.convert_format(sample_gdf, "kml")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "kml", output_path="/tmp/t.kml")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.kml")
 
     def test_routes_to_gml(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_gml") as mock:
-            transformer.convert_format(sample_gdf, "gml")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "gml", output_path="/tmp/t.gml")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.gml")
 
     def test_routes_to_wkt(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_wkt") as mock:
-            transformer.convert_format(sample_gdf, "wkt")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "wkt", output_path="/tmp/t.wkt")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.wkt")
 
     def test_routes_to_wkb(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_wkb") as mock:
-            transformer.convert_format(sample_gdf, "wkb")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "wkb", output_path="/tmp/t.wkb")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.wkb")
 
     def test_routes_to_postgis(self, transformer, sample_gdf):
         with patch.object(transformer, "_convert_to_postgis") as mock:
-            transformer.convert_format(sample_gdf, "postgis")
-            mock.assert_called_once()
+            transformer.convert_format(sample_gdf, "postgis", output_path="/tmp/t.sql")
+            mock.assert_called_once_with(sample_gdf, output_path="/tmp/t.sql")
 
     def test_duckdb_unavailable_raises(self, transformer, sample_gdf):
         with patch("siege_utilities.geo.spatial_transformations.DUCKDB_AVAILABLE", False):
