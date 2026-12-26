@@ -161,7 +161,9 @@ class TestWaveChartsSmoke:
 
         chain = three_wave_set.compare_chain(row_var="party")
         fig = heatmap(chain)
-        assert fig is not None
+        # A rendered heatmap: the main axis carries one image (the matrix),
+        # not just a non-None figure (#2538).
+        assert len(fig.axes[0].images) == 1
 
     def test_rejects_non_longitudinal_chain(self):
         pytest.importorskip("matplotlib")
