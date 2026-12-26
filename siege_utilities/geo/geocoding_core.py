@@ -17,7 +17,11 @@ __all__ = [
 ]
 
 
-class GeocodingError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class GeocodingError(SiegeGeoError, RuntimeError):
     """Raised when Nominatim geocoding fails for reasons other than 'no match'.
 
     Covers network timeouts (after retries exhausted), service errors,

@@ -44,7 +44,11 @@ __all__ = [
 ]
 
 
-class ReconciliationError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class ReconciliationError(SiegeGeoError, RuntimeError):
     """A provider failed during reconciliation and partial results were not
     opted into (#1708). Raised by :meth:`PrecinctVTDReconciler.reconcile` when
     ``allow_partial`` is false and any provider recorded an error, so a caller

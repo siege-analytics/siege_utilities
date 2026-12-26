@@ -74,7 +74,11 @@ _CBSA_TITLE_HEADER = "CBSA Title"
 _CITY_NAME_HEADER = "Principal City Name"
 
 
-class OMBDelineationError(Exception):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class OMBDelineationError(SiegeGeoError):
     """Raised when an OMB delineation file cannot be fetched or parsed."""
 
 

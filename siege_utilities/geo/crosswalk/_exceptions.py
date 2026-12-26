@@ -14,7 +14,11 @@ from __future__ import annotations
 __all__ = ["CrosswalkUnavailable"]
 
 
-class CrosswalkUnavailable(ValueError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class CrosswalkUnavailable(SiegeGeoError, ValueError):
     """No crosswalk is configured for the requested years or geography.
 
     Remains a ValueError for existing callers, while allowing alignment to

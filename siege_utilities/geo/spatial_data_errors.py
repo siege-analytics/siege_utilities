@@ -12,7 +12,11 @@ from __future__ import annotations
 __all__ = ["SpatialDataError"]
 
 
-class SpatialDataError(RuntimeError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeSpatialError  # noqa: E402
+
+
+class SpatialDataError(SiegeSpatialError, RuntimeError):
     """Raised when a non-boundary spatial data fetch fails unexpectedly.
 
     Used by GovernmentDataSource and OpenStreetMapDataSource, which load

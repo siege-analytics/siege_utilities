@@ -35,11 +35,15 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 
-class PlanResolutionError(LookupError):
+# 9.0 (#2594): join the SiegeError hierarchy so `except SiegeError` catches geo failures.
+from siege_utilities.exceptions import SiegeGeoError  # noqa: E402
+
+
+class PlanResolutionError(SiegeGeoError, LookupError):
     """No plan covers the requested (state, district_type, date) tuple."""
 
 
-class PlanOverlapError(ValueError):
+class PlanOverlapError(SiegeGeoError, ValueError):
     """Two registered plans cover the same date for the same state+type.
 
     Raised by :meth:`PlanRegistry.resolve_plan_at_date` when the registry
