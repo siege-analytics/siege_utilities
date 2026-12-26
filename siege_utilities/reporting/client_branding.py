@@ -13,6 +13,7 @@ import json
 import shutil
 
 from siege_utilities.files.operations import atomic_write_path
+from siege_utilities.reporting.theming import get_theme, list_themes
 
 log = logging.getLogger(__name__)
 
@@ -272,6 +273,19 @@ class ClientBrandingManager:
                 },
             },
         }
+
+        # Design tokens are owned by the theming layer (``reporting/theming``),
+        # which is the single source of truth for brand colour/typography
+        # tokens (#2144). Every bundled theme is registered here as a branding
+        # template *derived from that artifact* via ``Theme.to_branding_config``,
+        # so a themed brand's colours and fonts are read from
+        # ``tokens/<name>.theme.json`` rather than hand-copied into this file.
+        # A token-backed entry takes precedence over any hand-maintained
+        # template of the same slug, so the token artifact — not a local copy —
+        # is authoritative. This is the clean brand source downstream profiles
+        # (e.g. the elect.info PDF profile, #1165) consume.
+        for theme_name in list_themes():
+            self.branding_templates[theme_name] = get_theme(theme_name).to_branding_config()
 
     def create_client_branding(self, client_name: str, branding_config: Dict[str, Any]) -> Path:
         """
