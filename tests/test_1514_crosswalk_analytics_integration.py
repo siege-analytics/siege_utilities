@@ -49,7 +49,18 @@ def test_boundary_stability_consumes_real_crosswalk():
 
 def test_reallocation_chain_consumes_real_crosswalk():
     chain = build_reallocation_chain([(2010, 2020, _real_crosswalk())], "A")
-    assert chain is not None  # no KeyError on 'weight'
+    # `assert chain is not None` (#2538) stayed green on an empty/degenerate
+    # chain. Source "A" splits 60/40 into X and Y (area_weight =
+    # overlap_area / source_area), so pin the real reallocation outcome.
+    assert chain.origin_geoid == "A"
+    assert chain.origin_year == 2010
+    weights = {link.target_geoid: round(link.weight, 4) for link in chain.links}
+    assert weights == {"X": 0.6, "Y": 0.4}
+    for link in chain.links:
+        assert (link.source_geoid, link.source_year, link.target_year) == (
+            "A", 2010, 2020,
+        )
+    assert sorted(chain.terminal_geoids) == ["X", "Y"]
 
 
 def test_missing_weight_column_raises_not_silent_zero():
