@@ -18,9 +18,8 @@ from __future__ import annotations
 import abc
 import logging
 import math
-import numbers
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
 
 log = logging.getLogger(__name__)
 
@@ -48,111 +47,68 @@ class PlaceHistoryError(RuntimeError):
 
 CENSUS_DECADE_YEARS = [1990, 2000, 2010, 2020, 2030]
 
-_CT_COUNTY_EQUIVALENTS = frozenset({
-    "09001", "09003", "09005", "09007", "09009", "09011", "09013", "09015",
-    "09110", "09120", "09130", "09140", "09150", "09160", "09170", "09180",
-    "09190",
-})
-
-# Canonical levels whose GEOIDs embed the recoded CT county code.
-_CT_RECODED_LEVELS = frozenset({
-    "county", "cousub", "tract", "block_group", "block", "tabblock20",
-    "tabblock10",
-})
-
-# GEOID lengths of those levels: county 5, cousub 10, tract 11,
-# block group 12, block 15.
-_CT_RECODED_GEOID_LENGTHS = frozenset({5, 10, 11, 12, 15})
-
-
-def _resolve_ct_recode_level(geography_level: Optional[str]) -> Optional[str]:
-    """Canonical level name, or None for an absent or unrecognized level."""
-    from siege_utilities.config.census_registry import (
-        resolve_geographic_level,
-        validate_geographic_level,
-    )
-
-    if not isinstance(geography_level, str):
-        return None
-    if not validate_geographic_level(geography_level):
-        return None
-    return resolve_geographic_level(geography_level)
-
-
-def _integer_geoid_value(geoid: Any) -> Optional[int]:
-    """The integer behind an integer-valued GEOID, or None for anything else.
-
-    Integer columns (and integer columns with missing values, which pandas
-    stores as floats) lose the GEOID's leading zero. Booleans, NaN, None and
-    non-integral floats are not GEOIDs.
-    """
-    if isinstance(geoid, bool):
-        return None
-    if isinstance(geoid, numbers.Integral):
-        return int(geoid)
-    if isinstance(geoid, numbers.Real):
-        value = float(geoid)
-        if value.is_integer():  # False for NaN and infinities.
-            return int(value)
-    return None
-
-
-def _is_ct_recoded_geoid(geoid: str) -> bool:
-    return (
-        len(geoid) in _CT_RECODED_GEOID_LENGTHS
-        and geoid.isdigit()
-        and geoid[:5] in _CT_COUNTY_EQUIVALENTS
-    )
+# Connecticut's 2020->2022 planning-region recode is implemented by the shared
+# transition in geo.crosswalk.ct_planning_region, used here and by
+# longitudinal_data._normalize_boundaries_multi_year. The CT module is imported
+# lazily (inside functions) so importing place_history stays lightweight and
+# does not pull the crosswalk/pandas stack -- PEP 562 lazy-loading (#6).
 
 
 def _raise_for_ct_2022_crossing(
-    geoids: Iterable[Any], from_year: int, to_year: int,
-    geography_level: Optional[str] = None,
+    geoids, from_year: int, to_year: int, geography_level: Optional[str] = None,
 ) -> None:
-    """Reject unsupported CT county/cousub/tract/block-group/block crossings.
+    """Lightweight CT 2020->2022 pre-check (backward-compatible alias).
 
-    A recognized ``geography_level`` outside those levels (for example
-    ``sldu`` or ``sldl``) is never checked. CT SLDU/SLDL GEOIDs are five digits
-    and collide with the county codes, so the level, not the GEOID shape,
-    decides. Without a level, a bare 5-digit CT GEOID is read as a county.
-
-    Integer-valued GEOIDs are zero-padded to the level's GEOID length and
-    checked. Without a recognized level they cannot be padded, so they raise.
+    Delegates to
+    :func:`geo.crosswalk.ct_planning_region.raise_for_unsupported_ct_crossing`.
+    Supported CT crossings are crosswalked by the caller; this only rejects an
+    integer GEOID crossing 2022 without a known level up front. longitudinal
+    normalization and this module both import this symbol.
     """
-    if not min(from_year, to_year) < 2022 <= max(from_year, to_year):
-        return
+    from .crosswalk.ct_planning_region import raise_for_unsupported_ct_crossing
 
-    canonical = _resolve_ct_recode_level(geography_level)
-    if canonical is not None and canonical not in _CT_RECODED_LEVELS:
-        return
+    raise_for_unsupported_ct_crossing(geoids, from_year, to_year, geography_level)
 
-    pad_to: Optional[int] = None
-    if canonical is not None:
-        from siege_utilities.config.census_registry import (
-            CANONICAL_GEOGRAPHIC_LEVELS,
-        )
 
-        pad_to = CANONICAL_GEOGRAPHIC_LEVELS[canonical]["geoid_length"]
+def _ct_recode_lineage_records(cur_geoid: str, forward: bool) -> list["CrosswalkRecord"]:
+    """CT recode records for one GEOID, in canonical earlier->later orientation.
 
-    for geoid in geoids:
-        if not isinstance(geoid, str):
-            value = _integer_geoid_value(geoid)
-            if value is None:
-                continue
-            if pad_to is None:
-                raise ValueError(
-                    "Integer GEOIDs cannot be checked against Connecticut's "
-                    "2022 county-to-planning-region recode without a known "
-                    f"geography level (got {geography_level!r}): the leading "
-                    "zero is lost. Pass GEOIDs as zero-padded strings, or "
-                    "pass a recognized geography level."
-                )
-            geoid = str(value).zfill(pad_to)
-        if _is_ct_recoded_geoid(geoid):
-            raise ValueError(
-                "Connecticut's 2022 county-to-planning-region recode requires "
-                "the CT 2020->2022 crosswalk, which is not yet supported."
-            )
+    Returns an empty list for a non-Connecticut GEOID (so the lineage passes it
+    through unchanged). Raises
+    :class:`geo.crosswalk.ct_planning_region.CTCrosswalkUnavailable` for a CT
+    GEOID the authoritative tables do not cover (water tract/descendant, unknown
+    GEOID, or the gated county level pending the #1795 ruling) -- the caller
+    lets that propagate.
+    """
+    from .crosswalk.ct_planning_region import (
+        ct_map_geoid,
+        infer_ct_level_from_geoid,
+        is_ct_geoid_for_level,
+    )
+
+    level = infer_ct_level_from_geoid(cur_geoid)
+    if level is None or not is_ct_geoid_for_level(cur_geoid, level):
+        return []  # not a CT county-equivalent-descended GEOID: no recode.
+
+    direction = "forward" if forward else "reverse"
+    records = []
+    for m in ct_map_geoid(cur_geoid, level, direction):
+        if forward:
+            records.append(CrosswalkRecord(
+                source_geoid=m.source_geoid, target_geoid=m.target_geoid,
+                weight=m.weight, reverse_weight=m.reverse_weight,
+                relationship=m.relationship,
+            ))
+        else:
+            # ct_map_geoid(reverse) yields source=new, target=old; re-orient to
+            # canonical earlier(old)->later(new) so the lineage loop's
+            # forward/reverse handling stays uniform.
+            records.append(CrosswalkRecord(
+                source_geoid=m.target_geoid, target_geoid=m.source_geoid,
+                weight=m.reverse_weight, reverse_weight=m.weight,
+                relationship=m.relationship,
+            ))
+    return records
 
 
 # ---------------------------------------------------------------------------
@@ -426,6 +382,18 @@ def _build_lineage(
     forward = from_year <= to_year
     transitions = _decade_transitions(from_year, to_year)
 
+    # Compose the decennial chain with Connecticut's mid-decade 2020->2022
+    # planning-region recode. The recode sits at the 2020<->2022 boundary:
+    # forward, it applies after the decennial chain lands on 2020 vintage;
+    # reverse, it applies first (2022->2020) before the decennial chain
+    # continues back. A step is ("decennial", src, tgt) or ("ct", src, tgt).
+    plan: list[tuple[str, int, int]] = [("decennial", s, t) for s, t in transitions]
+    if min(from_year, to_year) < 2022 <= max(from_year, to_year):
+        if forward:
+            plan.append(("ct", 2020, 2022))
+        else:
+            plan.insert(0, ("ct", 2022, 2020))
+
     lineage = Lineage(
         origin_geoid=geoid,
         origin_year=from_year,
@@ -434,11 +402,13 @@ def _build_lineage(
 
     current: list[tuple[str, Optional[float]]] = [(geoid, 1.0)]
 
-    for src_year, tgt_year in transitions:
+    for kind, src_year, tgt_year in plan:
         next_geoids = []
 
         for cur_geoid, cum_weight in current:
-            if forward:
+            if kind == "ct":
+                records = _ct_recode_lineage_records(cur_geoid, forward)
+            elif forward:
                 records = provider.get_forward_mappings(
                     cur_geoid, src_year, tgt_year, state_fips
                 )
@@ -553,6 +523,8 @@ def place_history(
             takes no geography level, so it cannot restore an integer GEOID's
             lost leading zero; pass the GEOID as a zero-padded string.
     """
+    from .crosswalk.ct_planning_region import CTCrosswalkUnavailable
+
     # Keep this outside the lineage error collector: callers must see the failure.
     _raise_for_ct_2022_crossing([geoid], from_year, to_year)
 
@@ -577,6 +549,12 @@ def place_history(
         result.lineage = _build_lineage(
             geoid, from_year, to_year, provider, state_fips
         )
+    except CTCrosswalkUnavailable:
+        # A Connecticut 2020->2022 crossing the authoritative crosswalk cannot
+        # resolve (water tract, unknown GEOID, or the gated county level): the
+        # caller must see this as a ValueError, not a collected partial-result
+        # error wrapped in PlaceHistoryError (#1795, preserving the #1437 guard).
+        raise
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
         result.errors.append(f"Lineage build failed: {exc}")
         log.error("Failed to build lineage for %s: %s", geoid, exc)

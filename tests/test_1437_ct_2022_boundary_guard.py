@@ -17,15 +17,44 @@ def test_place_history_ct_tract_crossing_raises():
         place_history("09001010100", 2020, 2023, provider=DictCrosswalkProvider())
 
 
-@pytest.mark.parametrize("county", [
+_OLD_CT_COUNTIES = [
     "09001", "09003", "09005", "09007", "09009", "09011", "09013", "09015",
+]
+_NEW_CT_REGIONS = [
     "09110", "09120", "09130", "09140", "09150", "09160", "09170", "09180",
     "09190",
-])
-@pytest.mark.parametrize("years", [(2021, 2022), (2022, 2021)])
-def test_place_history_ct_county_crossing_raises(county, years):
+]
+
+
+# #1795: CT county crossings are no longer blanket-guarded. In the supported
+# direction they crosswalk (population-weighted), with planning-region /
+# legacy-county terminals; the opposite direction (a code that does not exist
+# in the source vintage) still raises. A county crossing is never silently
+# returned unchanged.
+@pytest.mark.parametrize("county", _OLD_CT_COUNTIES)
+def test_place_history_old_county_forward_crosswalks(county):
+    result = place_history(county, 2021, 2022, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert not result.lineage.is_unchanged
+    assert result.lineage.terminal_geoids
+    assert all(g in _NEW_CT_REGIONS for g in result.lineage.terminal_geoids)
+
+
+@pytest.mark.parametrize("region", _NEW_CT_REGIONS)
+def test_place_history_new_region_reverse_crosswalks(region):
+    result = place_history(region, 2022, 2021, provider=DictCrosswalkProvider())
+    assert not result.errors
+    assert not result.lineage.is_unchanged
+    assert all(g in _OLD_CT_COUNTIES for g in result.lineage.terminal_geoids)
+
+
+@pytest.mark.parametrize("geoid,years", (
+    [(c, (2022, 2021)) for c in _OLD_CT_COUNTIES]      # old code absent post-2022
+    + [(r, (2021, 2022)) for r in _NEW_CT_REGIONS]     # new code absent pre-2022
+))
+def test_place_history_ct_county_unsupported_direction_raises(geoid, years):
     with pytest.raises(ValueError, match=CT_CROSSWALK_ERROR):
-        place_history(county, *years, provider=DictCrosswalkProvider())
+        place_history(geoid, *years, provider=DictCrosswalkProvider())
 
 
 @pytest.mark.parametrize("geoid", [

@@ -276,7 +276,10 @@ def _normalize_boundaries_multi_year(
             geography_level they cannot be padded and raise when the data
             crosses 2022.
     """
-    # Check before decennial-vintage equality can bypass normalization.
+    # Lightweight pre-check: reject an integer GEOID crossing 2022 without a
+    # known level up front (its lost leading zero cannot be restored). Per-GEOID
+    # CT coverage is resolved by the recode step below. Runs before
+    # decennial-vintage equality can bypass normalization.
     for year, df in yearly_data.items():
         _raise_for_ct_2022_crossing(
             df.get('GEOID', ()), year, target_year, geography_level,
@@ -292,67 +295,142 @@ def _normalize_boundaries_multi_year(
             normalized[year] = df
             continue
 
-        # Determine if crosswalk is needed
-        # Boundaries change in decennial years
-        source_boundary_year = _get_boundary_year(year)
-        target_boundary_year = _get_boundary_year(target_year)
-
-        if source_boundary_year == target_boundary_year:
-            # Same boundary vintage, no transformation needed
-            normalized[year] = df
-            continue
-
-        # Apply crosswalk
-        log.info(
-            f"  Normalizing {year} data from {source_boundary_year} to "
-            f"{target_boundary_year} boundaries"
-        )
-
-        if intensive_columns is None:
-            # ACS margins of error are combined by root-sum-of-squares, not
-            # summed (#1477), so they are not listed as extensive.
-            moe_columns = set(_acs_moe_columns(df.columns))
-            numeric = [
-                c for c in df.select_dtypes(include='number').columns
-                if c != 'GEOID' and c not in moe_columns
-            ]
-            if numeric:
-                log.warning(
-                    "Normalizing without intensive_columns: all numeric columns "
-                    "(%s) are treated as EXTENSIVE and allocated and summed. "
-                    "Pass intensive_columns=[...] to area-weight average "
-                    "rates/ratios/medians/densities.",
-                    numeric,
-                )
-
-        try:
-            normalized_df = apply_crosswalk(
-                df=df,
-                source_year=source_boundary_year,
-                target_year=target_boundary_year,
-                geography_level=geography_level,
-                state_fips=state_fips,
-                geoid_column='GEOID',
-                intensive_variables=intensive_columns,
+        # Connecticut's 2020->2022 planning-region recode composes with the
+        # decennial transition. Forward (year < target), the decennial step
+        # runs first (onto 2020 vintage) and the CT recode after (2020->2022+);
+        # reverse (year > target), the CT recode runs first (2022+ ->2020) and
+        # the decennial step after. Land levels (cousub/tract/block group/
+        # block) recode as a 1:1 GEOID relabel; the many-to-many county level
+        # and unsupported units raise (preserving the #1437/#1795 guard).
+        if year < target_year:
+            frame = _decennial_normalize(
+                df, year, target_year, geography_level, state_fips,
+                intensive_columns, _acs_moe_columns, apply_crosswalk,
             )
-            normalized[year] = normalized_df
-        except (ValueError, TypeError, KeyError, AttributeError, OSError) as e:
-            # SU-1: do not fall back to the original-vintage frame. The caller
-            # merges these years to wide format and attaches target-year
-            # geometry, so a silent fallback would place source-vintage values
-            # on target-vintage boundaries with no failure signal. Fail loudly.
-            raise ValueError(
-                f"Failed to normalize {year} data from {source_boundary_year} "
-                f"to {target_boundary_year} boundaries: {e}. Returning the "
-                f"original frame would mix {source_boundary_year}-vintage values "
-                f"onto {target_boundary_year} geometry. Pass "
-                f"normalize_boundaries=False to keep each year on its own "
-                f"boundaries (note: with include_geometry=True the geometry is "
-                f"still attached from target_year), or resolve the crosswalk "
-                f"failure."
-            ) from e
+            frame = _recode_ct_frame(frame, year, target_year, geography_level)
+        else:
+            frame = _recode_ct_frame(df, year, target_year, geography_level)
+            frame = _decennial_normalize(
+                frame, year, target_year, geography_level, state_fips,
+                intensive_columns, _acs_moe_columns, apply_crosswalk,
+            )
+
+        normalized[year] = frame
 
     return normalized
+
+
+def _recode_ct_frame(
+    df: pd.DataFrame,
+    year: int,
+    target_year: int,
+    geography_level: str,
+    geoid_column: str = 'GEOID',
+) -> pd.DataFrame:
+    """Relabel a frame's GEOID column across Connecticut's 2020<->2022 recode.
+
+    Returns the frame unchanged when the year span does not cross 2022, the
+    column is absent, the level is a recognized non-recoded level, or no CT
+    GEOID is present (preserving the original column dtype). Otherwise returns a
+    copy with CT GEOIDs relabeled onto the other vintage. Raises ``ValueError``
+    (``CTCrosswalkUnavailable``) for uncovered, water, or many-to-many county
+    GEOIDs, and fail-closed for an unknown level with CT-shaped GEOIDs.
+    """
+    if geoid_column not in df.columns:
+        return df
+    if not (min(year, target_year) < 2022 <= max(year, target_year)):
+        return df
+
+    from ..crosswalk.ct_planning_region import recode_geoid_values
+
+    direction = 'forward' if year < target_year else 'reverse'
+    new_values = recode_geoid_values(df[geoid_column], geography_level, direction)
+    if new_values is None:
+        return df
+
+    out = df.copy()
+    out[geoid_column] = new_values
+    # Prevent separate old/new rows for the same mapped identifier: a 1:1 recode
+    # of unique GEOIDs stays unique, so collisions mean a mapping defect.
+    if out[geoid_column].duplicated().any() and not df[geoid_column].duplicated().any():
+        raise ValueError(
+            f"Connecticut 2020->2022 recode produced duplicate {geoid_column} "
+            f"values from a frame with unique identifiers ({year}->{target_year}, "
+            f"{geography_level}); the CT crosswalk mapping is inconsistent."
+        )
+    return out
+
+
+def _decennial_normalize(
+    df: pd.DataFrame,
+    year: int,
+    target_year: int,
+    geography_level: str,
+    state_fips: Optional[str],
+    intensive_columns: Optional[List[str]],
+    _acs_moe_columns,
+    apply_crosswalk,
+    geoid_column: str = 'GEOID',
+) -> pd.DataFrame:
+    """Apply the decennial-vintage crosswalk, or return the frame unchanged.
+
+    Returns ``df`` unchanged when the source and target decennial boundary
+    vintages match (the CT mid-decade recode is handled separately by
+    :func:`_recode_ct_frame`). Fails loudly rather than falling back to the
+    source-vintage frame (SU-1).
+    """
+    source_boundary_year = _get_boundary_year(year)
+    target_boundary_year = _get_boundary_year(target_year)
+    if source_boundary_year == target_boundary_year:
+        return df
+
+    log.info(
+        f"  Normalizing {year} data from {source_boundary_year} to "
+        f"{target_boundary_year} boundaries"
+    )
+
+    if intensive_columns is None:
+        # ACS margins of error are combined by root-sum-of-squares, not
+        # summed (#1477), so they are not listed as extensive.
+        moe_columns = set(_acs_moe_columns(df.columns))
+        numeric = [
+            c for c in df.select_dtypes(include='number').columns
+            if c != geoid_column and c not in moe_columns
+        ]
+        if numeric:
+            log.warning(
+                "Normalizing without intensive_columns: all numeric columns "
+                "(%s) are treated as EXTENSIVE and allocated and summed. "
+                "Pass intensive_columns=[...] to area-weight average "
+                "rates/ratios/medians/densities.",
+                numeric,
+            )
+
+    try:
+        return apply_crosswalk(
+            df=df,
+            source_year=source_boundary_year,
+            target_year=target_boundary_year,
+            geography_level=geography_level,
+            state_fips=state_fips,
+            geoid_column=geoid_column,
+            intensive_variables=intensive_columns,
+        )
+    except (ValueError, TypeError, KeyError, AttributeError, OSError) as e:
+        # SU-1: do not fall back to the original-vintage frame. The caller
+        # merges these years to wide format and attaches target-year
+        # geometry, so a silent fallback would place source-vintage values
+        # on target-vintage boundaries with no failure signal. Fail loudly.
+        raise ValueError(
+            f"Failed to normalize {year} data from {source_boundary_year} "
+            f"to {target_boundary_year} boundaries: {e}. Returning the "
+            f"original frame would mix {source_boundary_year}-vintage values "
+            f"onto {target_boundary_year} geometry. Pass "
+            f"normalize_boundaries=False to keep each year on its own "
+            f"boundaries (note: with include_geometry=True the geometry is "
+            f"still attached from target_year), or resolve the crosswalk "
+            f"failure."
+        ) from e
 
 
 def _get_boundary_year(data_year: int) -> int:

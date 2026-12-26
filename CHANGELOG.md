@@ -34,6 +34,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behaviour; otherwise writing to an existing path now raises instead of
   silently replacing its contents.
 
+### Added
+
+- Connecticut 2020→2022 mid-decade planning-region crosswalk (#1795). CT's nine
+  councils-of-government planning regions replaced its eight legacy counties as
+  county-equivalents for the 2022+ vintage, recoding the county-equivalent
+  prefix of every descendant GEOID. New `geo.crosswalk.ct_planning_region`
+  resolves the county/county-subdivision/tract/block-group/block recode forward
+  and reverse, composing with decennial transitions. `place_history` and
+  `geo.timeseries.longitudinal_data` now crosswalk supported CT 2020↔2022
+  crossings instead of raising — land levels as 1:1 renames, county-equivalent
+  apportionment population-weighted with a land-area fallback (Dheeraj's
+  ruling; housing excluded) — while still raising where a mapping is genuinely
+  unavailable (all-water tracts, uncovered GEOIDs, integer GEOIDs without a
+  level, and county-level longitudinal frames, which need apportionment rather
+  than a 1:1 relabel). Data is derived from authoritative U.S. Census Bureau
+  files; see `docs/CT_2022_PLANNING_REGION_CROSSWALK.md`.
+
 ### Fixed
 
 - Redacting an exact empty `SecretStr('')`/`SecretBytes(b'')` in a sensitive

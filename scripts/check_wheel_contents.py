@@ -67,6 +67,11 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     "siege_utilities/reference/naics_soc_crosswalk.py": (
         "siege_utilities/reference/data/*.csv",
     ),
+    # geo.crosswalk.ct_planning_region loads the vendored CT 2020->2022
+    # planning-region crosswalk tables (#1795).
+    "siege_utilities/geo/crosswalk/ct_planning_region.py": (
+        "siege_utilities/geo/crosswalk/data/ct_planning_region_2022/*.csv",
+    ),
     # theming.assets.registry loads bundled <name>.assets.yaml catalogs.
     "siege_utilities/reporting/theming/assets/registry.py": (
         "siege_utilities/reporting/theming/assets/*.assets.yaml",
