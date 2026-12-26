@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [9.0.0] - 2026-12-28
+
 ### BREAKING
+
+- The module-level `user_config` singleton is no longer a public symbol:
+  `from siege_utilities import user_config` now raises `AttributeError`
+  (#1065, #1107). It was removed from the lazy public registry because a
+  process-wide mutable config singleton is a footgun (import-time side effects,
+  cross-test bleed). **Migration:** call `get_user_config()` to obtain the
+  resolved config object at the point of use; `UserConfigManager`,
+  `get_user_config`, and `get_download_directory` remain public.
+
+- `get_best_dataset_for_use_case` no longer accepts `time_sensitivity=`
+  (#2242, #2274). For `time_sensitivity="high"` (or another sensitivity
+  label), omit the argument; it never enforced freshness. When you actually
+  have a target date, use `time_period="2020-04-01"`. Do not pass the old
+  label positionally: the third argument now denotes a date.
+
+- The return annotation now matches the 8.0.0 runtime: a ranked list of
+  `CensusDataset`, not a dictionary. For a nonempty result, read
+  `ranked[0].dataset_id`. Rankings can change: `"income"` at `"tract"`
+  now recommends ACS 5-year first, rather than the Decennial Census.
 
 - **PL 94-171 geo-header output columns renamed to the verified Census names**
   (#1944). `get_pl_data` (and `PLFileDownloader.get_data`) previously emitted
@@ -36,6 +69,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ReportSpec` — a shared report content model promoting `Argument` to the
+  common currency so one authored spec renders to **HTML, CSV, XLSX, PDF and
+  PPTX** (`spec.to_html/to_tabular/to_pdf/to_pptx`), closing the fragmentation
+  where HTML/CSV/XLSX consumed `Argument`, PDF a bespoke `{'sections': …}` dict,
+  and PPTX its own `report_data`/`presentation_config` (#2298). The adapters sit
+  on top of the existing `render_html_report` / `export_arguments` /
+  `ReportGenerator` / `PowerPointGenerator` contracts (all untouched), so the
+  banner-book render path and every current caller are unaffected. `theme` is a
+  render-time choice on every format (a default on the spec, overridable per
+  render call) — matching HTML's per-call theme and `ReportGenerator`/
+  `PowerPointGenerator.rebrand`.
+
+- `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
+  render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
+  (#2298): re-apply a theme on an existing generator and re-run the same
+  `create_*_presentation` call to emit the same authored content under another
+  client's brand, without reconstruction. It re-resolves the theme's logo /
+  brand-mark assets through the same `resolve_theme_assets` path as `__init__`,
+  so a rebranded generator is indistinguishable from a freshly constructed one;
+  `theme=None` clears the themed assets (an unbranded deck).
+
+- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
+  theme on an existing generator so the SAME authored content can be
+  re-rendered under another client's brand without reconstructing the
+  generator — the first step of "one report spec → many branded outputs"
+  (#2268). Branding resolution (theme → branding → logo → validation →
+  chart generator) is factored into one `_apply_branding` path shared by
+  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
+  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
+  a single ReportSpec, and making theme a render-time param on PPTX too, remain
+  the larger tracked remainder of #2268.)
+
+- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
+  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
+  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
+  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
+  (#2269). `get_engine` resolves a registered custom name after the built-ins;
+  registration validates the class is a `DataFrameEngine` subclass and refuses
+  to shadow a built-in name. (Normalising the leaky `query()` return-type
+  contract across engines remains the tracked remainder of #2269.)
+
+- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
+  default is unchanged — a non-empty destination's backup
+  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
+  backup only after the new output has been promoted and verified; a failed or
+  refused promotion still restores it (the flag never leaves the destination
+  missing), and a removal failure keeps the published output and logs the
+  retained backup path instead of raising.
+
+- `apply_crosswalk_chain(df, [crosswalk1, crosswalk2, ...])` applies an ordered
+  chain of crosswalks and propagates ACS margins of error correctly across the
+  whole chain (#2128). Chaining `apply_crosswalk` yourself understates the MOE
+  because the second call treats the pieces of a source split by the first call
+  as independent (root-sum-of-squares) when they are perfectly correlated and
+  must add linearly — a 50/50 split rejoined gives 7.071 instead of 10. The new
+  entry composes per-original-source lineage over the chain and applies the
+  Census rule once (linear within an original source, RSS across sources),
+  reusing the same machinery as `LongitudinalAligner`. `apply_crosswalk` and
+  `CrosswalkProcessor.transform` now document the manual-chaining limitation and
+  point to it.
+
 - Connecticut 2020→2022 mid-decade planning-region crosswalk (#1795). CT's nine
   councils-of-government planning regions replaced its eight legacy counties as
   county-equivalents for the 2022+ vintage, recoding the county-equivalent
@@ -51,7 +145,703 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than a 1:1 relabel). Data is derived from authoritative U.S. Census Bureau
   files; see `docs/CT_2022_PLANNING_REGION_CROSSWALK.md`.
 
+- TMC Parsons integration substrate under `siege_utilities.integrations.parsons`
+  (#1148): Table↔DataFrame adapter, credential-profile→constructor-kwarg bridge,
+  and Parsons/transport exception mapping onto the siege `ConnectorError`
+  hierarchy. Install via the `parsons-*` extras. Lazy-imported, so it adds no
+  import cost until used.
+
+- `files.operations.sweep_orphaned_atomic_temps(directory, ...)` — an opt-in,
+  conservative sweeper for `atomic_<hex>` temp files orphaned by a SIGKILL
+  during an atomic write (nothing calls it automatically; only files older than
+  a configurable threshold and matching a prefix are removed) (#1707 item 3).
+
+### Changed
+
+- Connector HTTP error-detail extraction now funnels through a single shared
+  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
+  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
+  (the structural drift risk the connector review named — one copy could forget
+  to redact); only the per-API body→text navigation is overridable, via a new
+  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
+  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
+  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
+  locks the funnel shared and verifies override output is still value-redacted.
+  (The data-side connectors — Snowflake/spatial/Spark — were brought onto this
+  same enforced redaction boundary in #2296.)
+
+- **BREAKING:** `SalesforceConnector.upsert_records` Bulk API path now writes
+  nested dict/list cell values as **JSON text** instead of Python repr (#2120).
+  Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
+  sent JSON while the Bulk path (>2000 rows or `force_bulk=True`) wrote Python
+  text (`{'Ref__c': 'a', 'Other': None}`, `[1, None, None]`), which is not JSON
+  and whose missing values read as the text `None`, not `null`. A nested value
+  now reaches Salesforce as JSON (`{"Ref__c": "a", "Other": null}`,
+  `[1, null, null]`) on both paths, so the field receives the same bytes
+  regardless of how many rows were in the call. Callers that relied on the
+  Python-text form in a Bulk CSV cell must now read JSON. Plain scalar cells are
+  unchanged.
+
+- **BREAKING:** `convert_spatial_format(gdf, "wkb", ...)` now writes
+  **GeoParquet** (OGC Well-Known Binary geometry in a standard container, CRS
+  preserved in the file's `geo` metadata) instead of a pandas **pickle** named
+  `*.wkb` (#1586, #1590). The previous output was not WKB, dropped the CRS, and
+  could only be read with `pd.read_pickle`, which executes arbitrary code on a
+  tampered file. The default `output_path` is now `output.parquet`. Read the
+  output back with the new `read_wkb_geoparquet(path)` (or
+  `geopandas.read_parquet`). Files produced by the old behaviour are
+  intentionally **not** readable by the new reader — re-export them; no pickle
+  reader is kept, by design, so the unsafe-deserialization path is removed.
+
+- `convert_spatial_format(gdf, "postgis", ...)` now emits a loadable script —
+  `CREATE TABLE` plus one `INSERT` per row carrying **every** attribute column
+  and `ST_GeomFromText(wkt, <epsg>)` so the **SRID is preserved** — and honours
+  a `table_name` kwarg (identifier-validated; default `spatial_table`). It
+  previously wrote geometry-only `INSERT`s with SRID 0 into a hard-coded
+  `spatial_table`, dropping all attributes (#1586, the #516 defect on the
+  SQL-file path).
+
+- `convert_spatial_format(gdf, "duckdb", ...)` now takes an `if_exists`
+  (`"fail"` default / `"replace"` / `"append"`) and raises instead of silently
+  keeping the existing table while reporting success (#1586).
+
+- `convert_spatial_format(gdf, "wkt", ...)` now writes a `<output_path>.crs`
+  sidecar so the CRS is not silently lost in the CSV output (#1586).
+
+- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
+  `static guards` job (not the advisory one), after the 3 carried ticketless
+  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
+  uncovered #1148 case). It reds only on a new hollow-work regression; the
+  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
+
+- CI `test` lane now also runs the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
+  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
+  name-normalization spine and the migration-runner discovery tests ran in no
+  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
+  (#1551/#1653).
+
+- `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
+  completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
+  (dtype in str/string/int/float/bool) to coerce columns at parse time so
+  ID columns (ZIP/FIPS/GEOID) keep their leading zeros **identically** on
+  Pandas, DuckDB and Spark — previously only DuckDB preserved them, so a later
+  join to string keys matched on DuckDB and silently matched nothing on the
+  others. `DuckDBEngine.read_csv` accepts `schema` (other kwargs still raise);
+  `SparkEngine.read_csv` casts the named columns after the read.
+
+- **BREAKING (Spark):** `SparkEngine.read_csv` no longer forces
+  `inferSchema=True`; it now defaults to Spark's own `inferSchema=False`, so
+  every column reads as a string unless you pass `inferSchema=True` or a
+  `schema`. This stops ID columns silently losing their leading zeros. Callers
+  that relied on numeric auto-detection must pass `inferSchema=True` or a
+  `schema` (#1546).
+
+- Reporting chart engine: matplotlib/seaborn styling is now scoped per figure
+  via `plt.style.context` rather than mutated into the process-global
+  `plt.rcParams` in `BaseChartEngine.__init__`. Constructing a `ChartGenerator`
+  no longer clobbers a host notebook's style, and two differently-branded
+  generators no longer share one global style; rendered output is unchanged
+  (#2270, #1615).
+
+- The dual-source Census `Protocol` is renamed from `CensusDataSource` to
+  `CensusSourceProtocol` to disambiguate it from the unrelated TIGER boundary
+  downloader `siege_utilities.geo.spatial_data.CensusDataSource` (#1423). The
+  old name remains as a deprecation alias (in `geo.census.dual_source` and
+  `geo.census._dual_source_types`) for one minor release; prefer
+  `CensusSourceProtocol`.
+
+### Deprecated
+
+- The module-move deprecation shims that were mis-labelled "removed in v4.0.0"
+  (the release they still shipped in) now state a real future deadline,
+  **v10.0.0**, and keep emitting their `DeprecationWarning`: the
+  `siege_utilities.data.*`, `siege_utilities.geo.boundary_providers`,
+  `geo.census_geocoder`, `geo.nces_download`, `databricks.unity_catalog` and
+  `reporting.analytics.analytics_reports` shims (#1423). Update imports to the
+  new module locations before v10.0.0.
+
+- The pure state/FIPS input normalizers `normalize_state_input`,
+  `normalize_state_name`, `normalize_state_abbreviation` and
+  `normalize_fips_code` now import and work on a no-extras install (#1616).
+  They are pure string helpers but lived in `geo/spatial_data.py` (which imports
+  geopandas at module top), so a core install got a dependency stub
+  (`normalize_fips_code(6)` raised `ImportError` naming geopandas). They now
+  live in the dependency-free leaf `siege_utilities/geo/_fips_normalize.py`
+  (re-exported from `spatial_data` unchanged) and register with no deps. The
+  state *lookup* helpers (`validate_state_fips`, `get_state_abbreviation`, …)
+  delegate to the Census source and correctly stay gated behind `[geo]`.
+
 ### Fixed
+
+- Pie-legend values that are whole-number floats too large for fixed point are
+  now printed as grouped digits instead of scientific notation (#2024 item 2):
+  a pie holding `2**63` beside small values showed `9.223...e+18` in the legend;
+  it now shows `9,223,372,036,854,775,808`. Fractional floats (`88.0`) and ints
+  are unchanged.
+
+- `float32` column values are now labelled with the same decimals as the
+  equivalent `float64` (#2038 item 3): a `float32` 12.4 (stored as
+  12.399999618530273) was labelled `12.40` where float64 12.4 gives `12.4`. The
+  label-decimal minimiser now rounds a `float32` through its shortest
+  round-tripping decimal; float64 precision is unaffected.
+
+- Test suite: an autouse fixture now restores the shared `siege_utilities`
+  logger (level, handlers, LoggerManager default name) after every test, so a
+  test that mutates it can no longer silence later library records under the
+  suite's CRITICAL root — the cross-test contamination that made no-echo /
+  no-secret assertions pass vacuously (#2055). Restored mutations are printed
+  (non-failing) in the terminal summary so leaking tests stay visible. The
+  no-echo assertions in `test_1794_instagram_paging_origin.py` and
+  `test_1794_instagram_redirects.py` now pin their own `caplog` capture on the
+  `siege_utilities` logger so they are not vacuous when the logger was never
+  configured earlier in the run (#2068); verified against a seeded
+  token-logging mutant (caught with the pin, missed without it).
+
+- The plain-matplotlib heatmap fallback now picks annotation text colour from
+  the W3C relative luminance (sRGB channels linearised before the weighted
+  sum), matching seaborn (#2050 item 2). Previously it summed the raw sRGB
+  channels, so mid-range cells (e.g. the middle of `YlOrRd`) scored above the
+  0.408 threshold and got black text where seaborn uses white.
+
+- Pinned the chart-facade 64-bit range guard against a surviving mutant (#2024
+  item 1): `_fits_int64`'s per-value clause was untested because every existing
+  witness also had an out-of-range total, so dropping the per-value check (or
+  either bound) still passed. Added witnesses whose total fits but a single
+  value does not (`[2**63, -1]`, `[5, -(2**63) - 1]`), which a sum-only check
+  would wrongly keep as ints. Also assert the "too large to draw" error chains
+  its underlying `OverflowError` (#2024 item 3). Test-only; no library change.
+
+- `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
+  which dashboard panel (#2081). The two-chart check previously asserted only
+  that each half held some series-coloured pixels, so a legend swatch alone, the
+  bars copied into both panels, or a panel swap all passed. It now requires the
+  bars to fill the left panel, the right panel not to be a filled chart, and the
+  line to span the right panel's width (both quarters) — distinguishing a drawn
+  line from a legend swatch. Test-only; no library behaviour change.
+
+- `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
+  no longer flakes on an unrelated `ResourceWarning` captured during its block
+  (#2032). It asserted the full captured-warning list by exact equality, so an
+  unclosed-SQLite `ResourceWarning` finalized by GC during the call could fail
+  it (seen once on Python 3.14). The assertion is now scoped to the warnings
+  the test is responsible for — the non-request `UserWarning` passes through,
+  and the only surviving `InsecureRequestWarning` is the post-call one — which
+  still proves "suppresses only opt-in request warnings" while ignoring
+  unrelated warning categories.
+
+- `spark_utils` summary helpers now give correct results (#1591).
+  `pivot_summary_with_metrics` joins the per-group pivot to the per-group total
+  NULL-safe, so groups with a NULL grouping value are no longer dropped;
+  `pivot_summary_table_for_bools` no longer crashes on an empty DataFrame
+  (SUM over zero rows is NULL → treated as 0); `tabulate_null_vs_not_null`
+  returns one overall null/not-null tally instead of grouping by the very
+  column it counts; and `sanitise_dataframe_column_names` de-duplicates names
+  that normalise to the same string (`_2`, `_3`, …) instead of emitting a
+  DataFrame with ambiguous duplicate columns.
+
+- CRM upsert results now point to the right rows, and the Salesforce Bulk
+  timeout is configurable and aborts its job (#1438). HubSpot per-record errors
+  map to the real input row via the response `context` (they all reported the
+  batch's first row before); the Salesforce Bulk failure `code` now carries the
+  status-code prefix instead of duplicating the full `sf__Error` message; and
+  `SalesforceConnector` gains a `bulk_timeout` parameter (default unchanged) —
+  on a Bulk timeout it now issues `PATCH state=Aborted` before raising, so a
+  retry no longer re-ingests every record. (Items 3 and 4 of the issue —
+  Bulk success-swallow and composite partial-commit — were already fixed in
+  #2095.)
+
+- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
+  the availability guard is caught (#2080). The unpublished cases
+  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
+  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
+  read on an "unpublished" key — which writes no file and downloads nothing —
+  can no longer pass silently.
+
+- The crosswalk parquet cache now verifies an integrity checksum on read, so a
+  silently damaged cache file that still parses is no longer returned as valid
+  data (#2021). Each cache write stores a SHA-256 sidecar
+  (`<name>.parquet.sha256`); a read whose bytes do not match the sidecar, or a
+  legacy cache file with no sidecar, is treated as a miss — the caller
+  re-downloads and the file is rewritten with a checksum. `clear_cache` removes
+  the sidecar alongside each parquet. Without the check, a crosswalk with
+  altered GEOIDs or weights corrupted every downstream reallocation.
+
+- `HDFSConfig` no longer lets environment variables clobber explicit arguments
+  (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
+  `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
+  `create_yarn_config(master='yarn')` silently ran in local mode on any box
+  with `SPARK_MASTER=local[*]`. Precedence is now explicit argument >
+  environment variable > default: the env is consulted only when the field
+  still holds its dataclass default (mirroring the existing `num_executors` /
+  `executor_cores` guard). Env fallback for unset fields is unchanged.
+
+- `InterventionMapper` no longer blends unrelated outcomes or silently resolves
+  conflicting rules (#1511). `effectiveness()` now groups by
+  `(signal, action, overridden)` instead of by action alone — so a rule's
+  effectiveness is not pooled with human overrides or with a different signal
+  that shares the same action (`EffectivenessReport` gains `signal` and
+  `overridden` fields). And the constructor now emits a `UserWarning` when two
+  rules share a signal at equal priority with different actions (previously the
+  input order won silently); distinct priorities and identical actions stay
+  silent.
+
+- `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
+  Migrations recorded in the tracking table but no longer present on disk were
+  reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
+  docstring promised to expose. A new `MigrationStatus.ORPHANED` is reported for
+  applied-but-missing-from-disk versions; `APPLIED` now means applied **and**
+  still on disk. `APPLIED`/`PENDING` reporting for a healthy tree is unchanged.
+
+- `ConfigurationMigrator.migrate_all_configurations` / `backup_and_migrate` now
+  actually persist the profiles they migrate (#1531). They previously built the
+  `UserProfile`/`ClientProfile` objects, discarded them, and still reported
+  `migrated: True` — writing nothing to `new_config_dir`. Each migrated profile
+  is now dumped to YAML (`user_profile.yaml`, `clients/<code>.yaml`) with an
+  atomic temp-file + replace, and `migrated` is set only after the write
+  succeeds (a write failure is recorded as an error). Dry-run still writes
+  nothing; a profile that fails to parse is still an error, not migrated.
+
+- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
+  accept real identity role names and reject a doubled port (#1606). The `user`
+  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
+  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
+  shell metacharacters; and the `host` allow-list no longer accepts an embedded
+  `:port` (the builders append the port themselves, so `host:port` previously
+  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
+  via the `port` argument instead.
+
+- `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
+  state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
+  independent insertion/deletion regexes (it always returned 0/0 before);
+  `get_file_changes` reports renames/copies in a new `renamed` bucket (they were
+  silently dropped); a shared `resolve_base_branch` detects the real base
+  (explicit → remote `origin/HEAD` → first of main/master/develop) instead of
+  the hard-coded `main`, returning `None` (and a "BASE BRANCH UNKNOWN" report
+  status, `ahead`/`behind` of `None`) when none exists rather than a misleading
+  "READY FOR MERGE"; `categorize_commits` honours the conventional-commit type
+  prefix (with a word-boundary keyword fallback) so `docs: add …` is docs, not a
+  feature; and the imperative-mood check inspects the commit *description*'s
+  first word (with an `-ss` exception) instead of the type token, so a valid
+  `docs:`/`perf:` commit is no longer flagged and a real `feat: adds …` is.
+
+- `get_repository_status` / `get_file_status` now report detached HEAD,
+  merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
+  from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
+  check never matched); unmerged (conflict) and typechange entries are no
+  longer silently counted as nothing — a new `conflicted_files` count is folded
+  into `total_changes` / `working_directory_clean`; and `get_file_status`
+  classifies the index and worktree columns independently so an `MM` file
+  appears in both `staged` and `unstaged`, deletions populate the (previously
+  always-empty) `deleted` bucket, and conflicts populate a new `conflicted`
+  bucket.
+
+- Git input validation no longer rejects ordinary input (#1580). Because every
+  git command runs as an argv list with `cwd=` and no shell,
+  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
+  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
+  are rejected — and `validate_repo_path` accepts parent-relative paths and
+  expands a leading `~` instead of routing through the sandbox traversal guard,
+  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
+
+- `run_git_command` no longer kills slow network operations and no longer
+  lets timeouts or a missing `git` binary escape its error contract (#1561).
+  The timeout is now configurable and defaults by subcommand (30 s for local
+  operations, 600 s for network/long-running ones: push, pull, fetch, clone,
+  rebase, merge, submodule). `subprocess.TimeoutExpired`, `FileNotFoundError`
+  (git not on PATH) and other `OSError`s are wrapped as `GitError` when
+  `check=True` and swallowed to `""` when `check=False`, matching the existing
+  `CalledProcessError` behaviour instead of propagating raw.
+
+- A failed `update_census_inventory` refresh no longer overwrites the last
+  usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
+  restoring the #423 disk-backed fallback). The function now reads the previous
+  snapshot, carries forward years whose listing failed (flagging them under a
+  new `stale` key so retained entries are not presented as newly fetched), and
+  when every requested listing fails while a usable snapshot exists it leaves
+  the file untouched and returns the previous contents with `failed=True`.
+  A refresh records `complete` (and `stale` when partial); readers of
+  `tiger[year]` / `genz[year]` are unaffected (those stay lists).
+
+- `CrosswalkUnavailable` is now importable without pandas (#2074/#2266). The
+  exception moved to a dependency-free leaf module
+  (`geo/crosswalk/_exceptions.py`) and `geo/crosswalk/__init__.py` loads the
+  heavy client/processor lazily (PEP 562), so a caller can
+  `except CrosswalkUnavailable` on a minimal install. A new core-marked guard
+  (`tests/test_2266_core_import_hygiene.py`) asserts a bare
+  `import siege_utilities` pulls no optional-extra dependency and that public
+  exception types import with the heavy extras blocked.
+
+- Default-provider resolution in `place_history` and the geo overlays
+  (`events`, `demographics`, `seats`, `urbanicity`) now degrades gracefully
+  instead of crashing (#1457). The default imports the optional Django-backed
+  provider from `siege_utilities.geo.django.providers`; when Django is installed
+  but not configured, importing that chain raises `ImproperlyConfigured` —
+  neither `ImportError` nor a narrow type the handlers caught — so it escaped
+  and crashed any call made without an explicit `provider=`. All five resolvers
+  now catch any provider-init failure (BaseException still propagates), log at
+  WARNING, and return `None`, which callers already handle. (Building the actual
+  Django providers is tracked separately as forward-plan feature #2312.)
+
+- `SalesforceConnector.upsert_records` (Composite path) no longer discards the
+  batches already written when a later 25-record batch fails mid-run (#2095 b).
+  A session expiry, a 429, or a transport error on batch *k* previously left
+  `upsert_records` while batches 1..*k*-1 were already written in Salesforce but
+  their ids and per-record errors existed only in discarded local lists.
+  **BREAKING (Composite path):** such a mid-run failure now **returns** an
+  `UpsertResult` instead of raising — the completed batches are kept
+  (`success_count`, `created_ids`, `updated_ids`) and every row not sent (the
+  failing batch and any after it) is recorded in `errors` with `failure_count`,
+  so the result shows exactly what landed and is resumable. (Returning rather
+  than attaching the partial to the raised exception is required by the
+  connector's public-edge secret-redaction boundary, which rebuilds a raised
+  exception from a sanitized message and copies no attributes back. The Bulk
+  path is unchanged and still raises.)
+
+- `SalesforceConnector.soql` now flattens parent-relationship objects to dotted
+  columns and unions columns across all records (#2095 c). **BREAKING:** a
+  selected relationship field such as `Account.Name` now comes back as a flat
+  `"Account.Name"` column with the value, not a nested dict under `"Account"`;
+  and a field absent from the first record (null/omitted there) is no longer
+  dropped. `attributes` metadata is still excluded.
+
+- HubSpot CRM mapping edges (#2095 d): a blank numeric property (`""`, the value
+  HubSpot returns for an unset number) no longer raises `InvalidOperation` /
+  `ValueError` in `to_crm_accounts` / `to_crm_opportunities` — it becomes
+  `None`; a missing record id maps to `""` instead of the text `"None"` /
+  `"nan"`; and a contact's `associatedcompanyid` now maps to `CRMContact.account_id`
+  instead of always `None`.
+
+- `batch_retrieve_ga_data` no longer aborts the whole batch when one account's
+  GA4 report is incomplete (#2136). `get_ga4_data` raised a bare `RuntimeError`
+  when pagination hit an empty page before the advertised row count; the batch's
+  per-account handler did not catch it, so it propagated out — earlier accounts
+  had written their output files but the caller got no summary for them, and
+  later accounts were never processed. The incomplete report is now a dedicated
+  `IncompleteReportError` (a subclass of `RuntimeError`, so callers that catch
+  `RuntimeError` are unaffected), caught per account, recorded in `errors`, and
+  the batch continues (option a). The handler is not widened to a broad
+  `except`; only this specific class is added.
+
+- `DataFrameEngine`/`DuckDBEngine` spatial reads no longer break on DuckDB 2.0
+  (#2196). `_materialize_geometry_wkb` read a geometry column's CRS with
+  `con.sql(...).fetchone()`, but DuckDB 2.0 removed `Relation.fetchone()`, so
+  every CRS-qualified read raised `AttributeError` once the duckdb cap was
+  lifted to allow `>=2.0`. The lookup now uses `con.sql(...).fetchall()[0][0]`,
+  which exists on both 1.x and `>=2.0` and leaves no unfinished result on the
+  shared connection. A source guard keeps any `con.sql(...).fetchone()` from
+  returning even under the pinned (`<2.0`) stack. The duckdb pin itself is
+  unchanged.
+
+- `CensusCatalog` tables now carry their geography availability, so
+  `tables_for_geography()` / `geography_for_table()` return results instead of
+  always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
+  fetches the dataset's `geography.json` and sets each table's
+  `geography_levels` to the published level names (e.g. us/state/county/tract).
+  This is DATASET-level availability (not per-table — the API doesn't publish
+  per-table geography). The sub-fetch is resilient: a missing endpoint degrades
+  to `[]` with a WARN (an empty list ALWAYS means the fetch failed, never 'no
+  levels'), while a malformed `geography.json` raises rather than silently
+  shipping empty levels.
+
+- `CensusCatalogPopulator` now builds catalogs for decennial and 2010-SF
+  datasets (#1544 item 1b). `_build_tables` uses each variable's authoritative
+  Census `group` field as the table id — so 2020 `dec/pl` `P1_001N` and 2010
+  `dec/sf1` `P001001` both group under `P1` (the API's group, not the `P001`
+  that parsing the code would wrongly infer), and `populate('dec/pl', 2020)`
+  builds the P1/H1 tables instead of raising the item-1a zero-tables guard.
+  ACS behaviour is unchanged (group equals the parsed table id), and
+  `parse_table_id` / race-iteration family detection are untouched.
+
+- GeoDjango loaders no longer issue a query per input row (#1630). The
+  per-row existence SELECT in `BoundaryPopulationService.populate` /
+  `link_parent_relationships`, `DemographicPopulationService.populate`,
+  `CrosswalkPopulationService.populate` and `TimezonePopulationService` is
+  replaced by a single prefetch of existing identities (the `nces_service`
+  pattern), and parent links apply via one `bulk_update` — so a load is
+  O(N / batch_size) queries, not O(N) round-trips held open under one
+  transaction. (timeseries_service + nlrb_service share the pattern and are a
+  tracked fast-follow; the urbanicity distance-scan this issue also cited was
+  already removed when classify() began raising.)
+
+- `reference.naics_soc_crosswalk` is now backed by the full, bundled U.S.
+  Census NAICS concordances instead of a 5-entry hand-table (#1566).
+  `crosswalk_naics` loads diffable CSVs (`reference/data/naics_2017_to_2022.csv`,
+  `naics_2012_to_2017.csv`, generated by `scripts/regen_naics_concordance.py`
+  from the public-domain Census XLSX, read at runtime with the stdlib `csv`
+  module — no openpyxl dependency) so renumbered subsectors resolve correctly
+  (`511110`→`513110`, `452311`→`455211`) and splits are preserved as lists
+  (`517312`→`['517112','517122']`); an unknown code warns and passes through
+  rather than silently asserting "unchanged". `parse_soc` now distinguishes
+  minor groups (`XX-X000`) from broad groups, and `_get_naics` treats a missing
+  code (`None`/NaN) as `''` instead of grouping it under a phantom `"No"`
+  sector.
+
+- Areal interpolation now conserves extensive totals regardless of PROJ version
+  (#2188). Polygon boundaries are densified (`segmentize`) in EPSG:4326 before
+  the equal-area reprojection, via a shared `_to_area_crs` helper used by all
+  three backends (tobler/duckdb/shapely) and `compute_area_weights`. Without it,
+  long straight lon/lat edges became coarse chords of curved meridians/parallels
+  and a source split across target bands that tile it failed to nest after
+  reprojection, so the intersection dropped area — a latent bug that surfaced on
+  PROJ >= 9.8, where a 30-45 degN tiling split leaked ~40% of its mass
+  (606/1000). A tunable `densify_degrees` (default 0.05, `0` disables) is exposed
+  on `interpolate_areal` / `interpolate_extensive` / `interpolate_intensive` /
+  `compute_area_weights`.
+
+- GeoDjango loaders no longer stamp a constant SRID on geometries without
+  checking the source CRS (#1627). `RDHLoaderService.load_enacted_plan` /
+  `load_precinct_results`, `NCESPopulationService.populate_locale_boundaries` /
+  `populate_school_locations`, and `BoundaryManager.bulk_create_from_geodataframe`
+  now reproject the frame from its real `crs` to the SRID being stored (via the
+  new `geo.crs.reproject_to_epsg`, which raises on a missing CRS) instead of
+  labelling a constant — so a projected or NAD83 source is stored correctly
+  rather than as mislabelled/garbage coordinates.
+
+- The 2024/2025 `CPI_U_ANNUAL` inflation deflators are corrected to their
+  sourced BLS values (#1542). The table carried unsourced `2024: 313.2` /
+  `2025: 319.5` while citing a January-2024 PDF that cannot contain those
+  years; they are now `2024: 313.689` / `2025: 321.943` (BLS series
+  `CUUR0000SA0`, annual average, retrieved 2026-12-18), and the citation points
+  at the BLS series (which always contains the latest published year) rather
+  than a dated PDF. Every `inflation_factor` / `adjust_inflation` adjustment to
+  2024/2025 dollars is now accurate.
+
+- Temporal boundary queries now honour "valid at date D" semantics instead of
+  returning boundaries that were not valid (#1471). `temporal_filter` treats
+  `valid_from`/`valid_to` as authoritative — when no row covers the query date
+  it returns an **empty** frame rather than falling through to a vintage guess,
+  and the vintage fallback never selects a vintage later than the query year
+  (opt in with `allow_future_vintage=True`). `TemporalDataStore.query_boundaries_at_date`
+  raises `ValueError` for a date before the earliest stored vintage instead of
+  silently loading that (future) vintage. `load_boundaries` recognises the TIGER
+  `STATEFP`/`STATEFP20`/`STATEFP10` columns (and a GEOID prefix) for the
+  `state_fips` filter, and raises if a state is requested but no state column
+  exists — previously the filter was a silent no-op that returned national data.
+
+- `CensusCatalogPopulator` now recognises data-profile, subject and
+  Puerto-Rico variable codes, and fails loudly on an empty result (#1544,
+  item 1a). A new `catalog.parse_variable_code` accepts ACS detailed
+  (`B19001_001E`), race/PR iterations (`B05001PR_001E`), data profiles
+  (`DP02_0001E`, `DP1_0001C`) and subject tables (`S0101_C01_001E`), replacing
+  an ACS-only regex that silently dropped the rest; `CensusVariable.parse_code`
+  delegates to it. `populate` now raises `ValueError` when a year-based dataset
+  returns variables but yields zero tables, instead of logging success with a
+  silently-empty catalog. (Decennial / 2010-SF grammars — `P1_001N`,
+  `P001001` — are tracked as item 1b; catalog `geography_levels` population is
+  tracked in #2241.)
+
+- Census dataset recommenders (`census_dataset_mapper`, `census_data_selector`)
+  now give correct answers (#1555). Use-case scoring consults each dataset's
+  `variables`, so `get_best_dataset_for_analysis('income', 'tract')` recommends
+  ACS 5-year instead of the income-free Decennial Census. The reliability
+  filter/ranking keeps datasets **at least** as reliable as required (the
+  comparison was inverted, and `estimated` — modelled output — is now ranked
+  least-reliable, not most). A one-off `reliability_requirement` override is
+  applied to a copy instead of leaking into the shared analysis pattern.
+  "Prefer more reliable data" sorts by an ordinal rather than the reliability
+  string. The Decennial endpoint is `/2020/dec/pl` (not `dec/pl94`) and every
+  `alternatives` id resolves. Failure cases raise `ValueError` instead of
+  returning an `{"error": ...}` dict, and `get_best_dataset_for_use_case` no
+  longer feeds a time-sensitivity label into the `time_period` slot.
+
+- Census API convenience functions no longer request unpublished vintages,
+  mis-filter ZCTAs, or build invalid MOE variable names (#1587). `get_demographics`
+  / `get_population` / `get_income_data` / `get_education_data` / `get_housing_data`
+  default the year to the latest *published* vintage via a documented release-lag
+  rule (`latest_published_acs_year`: acs5 ≈ December of Y+1, acs1 ≈ September of
+  Y+1) instead of `now().year - 1`. A `zcta` request with a state now raises
+  `ValueError` (ACS ZCTAs are not state-nested since 2020) rather than silently
+  returning all national ZCTAs. MOE expansion only appends an `…M` variant to
+  real ACS estimate cells (`B`/`C`/`DP`/`S` tables), so `NAME` is no longer
+  turned into the API-rejected `NAMM`.
+
+- `NCESDownloader` no longer mis-reads XLSX archives or invents a phantom
+  locale (#1605). When an NCES archive ships only an `.xlsx`, it is now read
+  with `pd.read_excel` instead of `pd.read_csv` (which produced a raw
+  `UnicodeDecodeError`), and any parse failure is wrapped in
+  `NCESDownloadError`. Missing or unparseable locale codes are kept as a
+  nullable `Int64` `<NA>` rather than the integer `0`, so a blank LOCALE no
+  longer shows up as a real locale in a `groupby`. (The partial-extraction
+  cache defect was already fixed on develop.)
+
+- `UserProfile.duckdb_path` is no longer echoed in the dataclass repr
+  (`repr=False`, matching its sensitive siblings and the pydantic model's
+  `sensitive` marker, which already redacts it on export); it stays a plain
+  path `str` rather than `SecretStr` by design — it is a local DuckDB file
+  path, not a credential, and `SecretStr` would break str-path consumers
+  (#2230, sub-item of #1699). Note: pydantic `ValidationError.errors()`/`.json()`
+  still carry the raw `input`; pass `include_input=False` when serialising
+  validation errors into responses (e.g. API 422 bodies) to avoid echoing it.
+
+- `CRMDynamicsConnector.get_objects` now validates the OData entity set and
+  the `$select` columns with the shared `_validate_identifier` (#2227, sub-item
+  of #1699): an unmapped `object_type` previously fell through raw and
+  caller-supplied `$select` columns were interpolated unvalidated. Illegal
+  identifiers now raise `ValueError` instead of reaching the request.
+
+- `conf.settings` no longer advertises settings the library ignores, and the
+  Census default year is deterministic (#1538). The Census client's request
+  timeout and retry count, and the boundary cache timeout, are now read through
+  `settings` (`SIEGE_CENSUS_TIMEOUT` / `SIEGE_CENSUS_RETRY_ATTEMPTS` /
+  `SIEGE_CENSUS_CACHE_TIMEOUT` / `siege_utilities.yaml` / defaults) instead of
+  hard-coded module constants, so operators can actually tune them. The single
+  Census default year is `settings.CENSUS_DEFAULT_YEAR` (default 2023,
+  configurable) rather than two disagreeing sources, and the available-year
+  ranges (`AVAILABLE_CENSUS_YEARS`, `ACS_AVAILABLE_YEARS`) are deterministic
+  caps of the latest published vintages instead of `datetime.now().year`, so
+  they no longer shift every 1 January or advertise an unpublished current-year
+  vintage. The six never-read keys (`WEB_CRS`, `DISTANCE_UNITS`,
+  `CENSUS_DEFAULT_VINTAGE`, `SPATIAL_BACKEND`, `TABULAR_ENGINE`,
+  `DATABRICKS_SECRET_SCOPE`) are removed from `DEFAULTS`.
+
+- Place-history overlays are hardened against three weak spots (#1908, follow-up
+  to #1466): `SeatsOverlayResult.districts_as_of(year)` resolves "current"
+  against an explicit as-of year and returns the newest plan covering it, so a
+  stale open-ended seat no longer overrides a newer-enacted plan (the inferred
+  `current_districts` property keeps its documented behaviour); the
+  election-result and redistricting state filters now normalize **both** the
+  query and each row through `normalize_state_identifier`, so `"48"`, `"TX"` and
+  `"Texas"` are equivalent and an unrecognized identifier raises `ValueError`
+  instead of silently returning `[]`; and the redistricting error paths
+  (`RedistrictingOverlay.fetch` raising on an in-state inverted row with a state
+  filter, and `place_history` recording that failure in `result.errors` while
+  omitting the overlay) now have test coverage.
+
+- `core.logging` now behaves as a well-behaved library and stops mutating
+  process-wide logging (#1548). Unconfigured siege loggers attach only a
+  `NullHandler` and keep `propagate=True`, so under a host that configured the
+  root logger (Airflow, `logging.basicConfig`, Databricks) messages are no
+  longer emitted twice and siege DEBUG no longer leaks to the host's handlers.
+  `get_logger`/`_configure_logger` no longer clear handlers the host attached to
+  a shared stdlib logger (only siege-managed handlers are replaced), and an
+  unconfigured default logger is reset to the library default (`propagate=True`,
+  level `NOTSET`) so it is never left silenced by an earlier configuration.
+  `propagate` is kept `True` throughout (siege never forces it off) so
+  `caplog`-based tests and child loggers still reach the host root unchanged.
+  `init_logger(level=)` is honoured without a shared file;
+  `temporary_logging_config` now reconfigures existing loggers and restores
+  their prior level/propagate/handlers on exit; and `parse_log_level` validates
+  against the real level names and raises `ValueError` on unknown names (e.g.
+  `"BASIC_FORMAT"` or a typo like `"debg"`) instead of silently returning INFO.
+
+- `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
+  district ids (#1529): `register_plan` builds a new sorted list and swaps it in
+  under the lock (copy-on-write) instead of sorting the list a lock-free reader
+  may be iterating, removing a spurious `PlanResolutionError` race. Registry
+  keys are normalized (`state_fips` zero-padded to 2 chars, `district_type`
+  lower-cased) on both register and lookup, and district ids compare in
+  normalized form (`normalize_district_id` strips leading zeros for numeric
+  ids), so `("1", "CD")`/`("01", "cd")` and `"7"`/`"07"` no longer miss.
+  `resolve_district_at_date` now selects the district row whose own
+  `covers_date` includes the date, not merely the first id match.
+
+- `GoogleAnalyticsConnector` service-account auth now fails closed on an empty
+  or incomplete key file instead of silently falling back to the default
+  1Password item (#2137). Only `service_account_data=None` (genuinely not
+  provided) triggers the 1Password lookup; a provided mapping — including an
+  empty `{}` — is used directly and raises, so `batch_retrieve_ga_data` records
+  it as a per-account error (and never authenticates an account under a
+  credential its profile does not name). Direct callers fail closed too.
+
+- Removed the never-imported, un-entangled heavy packages `fonttools`
+  (`[reporting]`/`[all]`) and `hydra-zen` (`[config-extras]`/`[all]`) from the
+  optional-dependency extras (#1618). `pypdf2`, `osmnx` and `pysal` are
+  intentionally retained despite having no import site under `siege_utilities/`:
+  each is load-bearing for the test matrix rather than the library (`pypdf2`
+  drives reporting PDF-readback tests and is kept beside `reportlab`; `osmnx`
+  and `pysal` transitively provision `matplotlib` into the `[geo]` test
+  environment). Removing those three is a separate CI-environment-decoupling
+  follow-up.
+  `siege_utilities.examples.enhanced_features_demo` no longer calls
+  `logging.basicConfig()` at import — it moved under `if __name__ == "__main__"`,
+  so importing the module (Sphinx autodoc, package walkers) no longer
+  reconfigures the host application's root logger.
+
+- `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
+  as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
+  search no longer returns datasets from other states or vintages and can no
+  longer surface a wrong plan as the top hit; the relevance score only orders
+  the entries that already passed the filters, and `query` affects ranking only.
+  A search with no filter and no query now raises `ValueError`, as the docstring
+  already documented (#1534).
+
+- `admin.profile_manager` no longer stores profiles inside the installed
+  package (#1598). `get_default_profile_location()` now returns
+  `~/.siege_utilities/profiles` (the tree `enhanced_config` already saves
+  under) instead of `<site-packages>/profiles`, so `create_default_profiles()`
+  no longer writes into the interpreter tree or raises `PermissionError` on a
+  read-only install. `migrate_profiles()` writes a uniquely timestamped backup
+  and never deletes a previous one (it used to `rmtree` the single
+  `<target>.backup` before copying, destroying the only prior backup). And
+  `validate_profile_location()` is now a side-effect-free predicate — it no
+  longer creates the directory or writes/removes a `.write_test` probe.
+
+- `data.statistics` no longer returns silently wrong numbers (#1614):
+  `contingency_table`/`rate_table`/`chi_square_test` track margins through an
+  explicit flag instead of the `"Total"` label, so a real category named
+  "Total" survives a `margins=False` table; a misspelled `weight_var` raises
+  `KeyError`; empty cells under `aggfunc="mean"` are `NaN` (not an invented 0);
+  `chi_square_test` returns the p-value unrounded (p < 5e-7 no longer reads as
+  0.0); `moe_cross_tab` leaves a missing cell `NaN`; `Estimate` rejects negative
+  or ACS-sentinel MOEs; and `moe_sum` applies the Census zero-estimate rule
+  (the largest zero-estimate MOE is used once, so four zero estimates with
+  MOE 19 give 19, not 38).
+
+- `CredentialManager` no longer runs the 1Password or macOS keychain CLIs at
+  construction (#2134). External backends (`1password`, `keychain`) are now
+  detected lazily — the first time that backend's availability is read or it is
+  actually consulted for a credential — so constructing a manager, or an
+  env-only / file-only lookup, spawns no subprocess. A new env opt-out,
+  `SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS`, forces both external
+  backends off everywhere (including through the module-level helpers). The
+  lazy availability probe is now fail-safe: any `OSError`/`SubprocessError`
+  from the probe is treated as "backend unavailable" instead of escaping.
+  Explicitly assigning `available_backends['1password']`/`['keychain']` still
+  overrides detection. BREAKING for callers that read `available_backends`
+  immediately after construction expecting it to be fully populated — the
+  external entries are now resolved on first access.
+
+- Crosswalk relationship classification now ignores non-material (zero land
+  overlap) rows, so a tract that merely borders water or a lake is no longer
+  reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`
+  returns `RelationshipType.UNKNOWN` (not `ONE_TO_ONE`) for a GEOID absent from
+  the crosswalk or one with only zero-overlap rows, and returns
+  `PARTIAL_OVERLAP` for genuine many-to-many relationships. `get_crosswalk_metadata`
+  classifies each **source** unit into one of one-to-one / split / merged /
+  partial-overlap (mutually exclusive, partitioning the source units), so a
+  source that merged into a larger target is no longer double-counted as
+  "unchanged" and `change_rate` uses a single source-unit denominator.
+  `compute_boundary_stability` likewise ignores zero-weight rows.
+
+- `PageTemplateManager` no longer writes custom templates into its own
+  installed package directory (#1711). The default custom-template location is
+  now the library's config home (`get_file_path("home")/templates`, honouring
+  the `SIEGE_UTILITIES` override) instead of `site-packages/.../templates`, and
+  the directory is created lazily on the first save rather than at construction
+  — so merely constructing a manager has no filesystem side effects, and
+  read-only installs no longer raise `PermissionError`. Custom templates
+  previously saved inside the package are not auto-migrated; re-save them to
+  the new location.
+
+- IRS SOI and NCES loaders now build URLs that match published file names and
+  expose a `url_override` escape hatch (#1577). `IRSSOIFiles` downloads the IRS
+  all-states ZIP-code file (two-digit year, e.g. `20zpallagi.csv`) and filters
+  by `STATE` in data instead of fetching a non-existent per-state URL; `url_for`
+  / `download` / `load` all accept `url_override`. Every `NCESFiles` CCD/EDGE
+  loader accepts `url_override` (NCES file names carry an untemplatable
+  release-date suffix). CCD identifier columns with leading zeros — `FIPST`,
+  `CONUM`, `LZIP`, `MZIP`, `LZIP4`, `MZIP4`, `ST_LEAID` — are now read as `str`.
+
+- `census_registry.get_tiger_url` now builds TIGER/Line URLs that match the
+  names Census publishes (#1558). Block groups resolve to `BG/` (not
+  `BLOCK_GROUP/`); blocks use `TABBLOCK/tabblock10` before 2020 and
+  `TABBLOCK20/tabblock20` from 2020; ZCTAs use `ZCTA5/zcta510` before 2020 and
+  `ZCTA520/zcta520` from 2020; PUMAs flip to `puma20` at 2022. Congressional
+  districts take an optional `congress_number` (defaulting to the vintage
+  published for the year) instead of raising `KeyError`, and switch to the
+  per-state file from 2022. 2010 (nested per-vintage layout) raises a clear
+  error directing callers to the `TigerDiscovery` builder.
 
 - Redacting an exact empty `SecretStr('')`/`SecretBytes(b'')` in a sensitive
   position now returns a **fresh** wrapper when the instance carries any extra
@@ -60,6 +850,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attribute (e.g. a `client_secret`) that a downstream attribute-walking
   conversion would expose; a genuinely clean empty is still returned unchanged
   (same object), preserving the existing export→import round-trip contract.
+
 - The `spatial_transformations` write-mode (`if_exists='fail'` non-destructive
   default + explicit `'replace'`) and CRS-preservation behaviour now have a
   demonstrated, executed coverage surface (#1844, follow-up to #1818). A
@@ -70,6 +861,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `[geo]` extra's `geoalchemy2`, absent from the governance/test-postgis lanes).
   The DuckDB conversion path's lack of CRS recording is documented against the
   open #2036, not papered over.
+
 - `SalesforceConnector.upsert_records` documents the Bulk-upload no-resend rule
   in its `Raises:` block — the CSV upload is not retried after a transport error
   or 5xx (uncertain outcome; a resend could duplicate accepted data), so it
@@ -77,6 +869,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the no-resend rule is widened to more transport exceptions and each retryable
   5xx (S4-2), and `is_connected()` is now pinned on the refresh-token-present
   path (it is refresh-token-independent) (S4-4).
+
 - `DatabaseConnection` no longer echoes the stored password in validation
   error output (#1911, follow-up to #1490/#1808). A nested server connection
   with an invalid field (for example an out-of-range port) was rejected by a
@@ -92,6 +885,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test, stale password-strength references are removed from the configuration
   docs, and the server-field and database-length error tests assert their
   messages.
+
 - Salesforce Bulk API upload failures now name the open job so the "check or
   close the open job" migration advice is actionable (#2003 S3-1). Both the
   transport/5xx `ConnectorError` and the 4xx-status `ConnectorError` from
@@ -100,6 +894,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transfer pass(es)" instead of "after N attempts" — the count is retry passes
   through the loop, not HTTP sends (one pass can send twice via a 401 refresh
   replay) (#2003 S4-1).
+
 - New file/directory creators outside `siege_utilities.files` now refuse unsafe
   new component names, and a CI guard keeps it that way (#1763, follow-up to
   #1716/#1737). The seven caller-supplied-path writers the #1716/#1737 review
@@ -124,6 +919,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   class (tempfile random names; internally-derived cache/output dirs; the
   geo/reporting/analytics deferral the #1716 review explicitly accepted). The
   result is zero *unlisted*; draining the seed toward zero is tracked in #2513.
+
 - `atomic_write_with_staging` now rejects an over-long destination name early,
   before writing anything, with a `ValueError` naming the 255-character
   filesystem component limit (NAME_MAX), instead of running the Spark write and
@@ -133,6 +929,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (an existing empty destination is removed and replaced without a backup, so a
   reader can see it absent until publish completes) and pins that an unwritable
   destination parent surfaces as a `PermissionError` (an `OSError` subclass).
+
 - `atomic_write_with_staging` re-checks the destination immediately before
   publication under the refusing modes, not only before the Spark job (#2037,
   follow-up to #1840). A concurrent writer that creates the destination during
@@ -148,6 +945,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names the root so the caller can remove it; and the decision to raise
   `FileExistsError` here rather than leak Spark's `AnalysisException` like the
   sibling writers is recorded in the docstring.
+
 - DuckDB 2.0 compatibility restored and the `<2.0` stop-gap pin (#1861) lifted
   to `<3.0` (#1862). The split-out DuckDB Python client changed two internals
   the `DuckDBEngine` relied on: it now (a) enforces a stricter per-connection
@@ -159,6 +957,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skips comment tokens instead of assuming the name is `tokens[1]`. Both changes
   keep DuckDB 1.x working. The round7/8/9 class-hardening suite passes on both
   1.5.6 and 2.0.0.
+
 - `FacebookBusinessConnector.get_page_insights` is more diagnosable (#1918,
   follow-up to #1774/#1435). An unparseable `end_time` on a **requested** metric
   now raises a `ValueError` that names the page and metric instead of a bare
@@ -167,12 +966,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logged at warning level, naming the metrics — previously both were silent, so
   a misspelled or retired metric name produced an all-NaN column with nothing in
   the logs. No change to the returned DataFrame's shape or values.
+
 - `FacebookBusinessConnector.get_ad_insights` takes an optional `time_increment`
   (default `1` = daily, unchanged) so callers can request coarser granularity
   (an int number of days, or `'all_days'`/`'monthly'`) (#1918). The docstring
   now warns that `reach`, `frequency`, `cpm`, `cpc` and `ctr` are **not additive
   across days** — summing/averaging daily rows does not give the range-level
   figure; request a coarser `time_increment` so the API aggregates server-side.
+
 - `FacebookBusinessConnector` correctness follow-ups (#1918, cont.). (1)
   `get_ad_accounts` referenced `facebook_business.adobjects.user.User` while
   that submodule was never imported, so the SDK did not bind it transitively and
@@ -182,6 +983,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warning (naming the page and metric), instead of keying every such entry by
   `''` and collapsing them into one row where later values overwrote earlier
   ones.
+
 - Choropleth legends now make class-boundary inclusivity explicit (#1950).
   Adjacent classes printed shared endpoints as plain text (`0.0 – 2.0`,
   `2.0 – 32.0`), so a reader could not tell which class a value equal to the
@@ -194,6 +996,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text must strip the leading `[`/`(` and trailing `]` before reading the
   bounds. The heatmap legend is a continuous colour-gradient key (no discrete
   class assignment), so it is unchanged.
+
 - Geo parquet caches and stores no longer raise a bare `ImportError` on a
   `[geo]`-only install that has no parquet engine (#2006, extending the
   crosswalk-cache fix #1994). A new `siege_utilities.geo._parquet_engine`
@@ -206,6 +1009,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pyarrow or fastparquet, rather than failing deep inside `to_parquet` and
   risking silent data loss. The Spark staging path is unchanged (it writes
   parquet natively).
+
 - A broken PROJ install no longer surfaces as a bogus `spatial_join` CRS
   mismatch (#1921). When PROJ's data directory is missing or unreadable,
   pyproj can report even a known-good value such as `EPSG:4326` as a
@@ -216,6 +1020,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   actionable `RuntimeError` naming the PROJ data directory is raised; a
   genuinely unparseable value (with PROJ healthy) still reports a mismatch as
   before.
+
 - Report branding: headings now resolve to the correct bold face for every
   built-in ReportLab family (#2020 item 1). The heading font was built as
   `f"{family}-Bold"`, which is `Times-Roman-Bold` for `Times-Roman` (the real
@@ -224,6 +1029,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the standard-14 families to their real bold face (or the plain font where
   none exists) and keeps the `<family>-Bold` convention for registered custom
   fonts.
+
 - Report branding: body text and the table grid now get the same contrast
   floor/warning as the header row (#2020 item 2). A body `text_color` that
   fails the WCAG AA text floor on the table body (e.g. `'#FFFFFF'` on the white
@@ -236,6 +1042,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parses identically either way; the alpha forms and matplotlib-only names are
   documented as matplotlib-dependent rather than forcing a hard matplotlib
   dependency.
+
 - Batch geocoder follow-ups from the #1526 review (#2039). A numeric
   `street`/`city`/`state` on a directly-constructed `AddressInput`
   (e.g. `AddressInput(street=123)`) is now coerced to its text form instead of
@@ -247,6 +1054,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   distinct reason prefix instead of the same generic "TAMU request failed", so
   a caller can tell them apart (the underlying message and URL redaction are
   preserved).
+
 - `siege_utilities.testing` runner and environment helpers now behave as their
   docstrings describe (#1603). `build_pytest_command(module=...)` expands the
   module glob (anchored to the repo root) and appends real test files instead
@@ -264,6 +1072,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parses the Java major version numerically and checks it against the installed
   pyspark major, so Java 17 GA (`version "17"`) and Java 21 are accepted for
   Spark 4.x while Java 8/11 are no longer reported as compatible there.
+
 - Database config hardening follow-ups (#2018). `get_spark_database_options` no
   longer forwards the `timeout`/`pool_size` config-metadata defaults as JDBC
   options — no supported driver defines them, so they were inert and
@@ -275,12 +1084,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unbraced reference-shaped password (e.g. `$ecretX`) in its error — the value
   could be a literal password; braced `${VAR}` managed references still name
   the variable so it can be set.
+
 - `GoogleWorkspaceClient.from_account` now refuses a deactivated OAuth
   integration before starting any OAuth flow (#2014). When the account resolves
   credentials through a `Person`'s `OAuthIntegration`, an integration with
   `is_active=False` raises a named `ValueError` instead of launching a fresh
   OAuth flow. Token *expiry* is deliberately not gated here — an active
   integration with an expired token still reaches the refresh flow.
+
 - `UserConfigManager.export_config` is now secret-safe by an explicit allowlist
   instead of a denylist (#1658). It previously serialized the whole
   `UserProfile` and popped five known secret/path fields, so a future
@@ -290,6 +1101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   organization, and the non-secret preference/technical settings), so any newly
   added field — secret or not — is excluded by default. The `0600`/atomic POSIX
   write is unchanged.
+
 - `TemporalTimeseriesBuilder` no longer raises an internal pandas error for
   exotic `boundary_id` types (#1897). The single-pass grouping maps ids with
   `Index.get_indexer`, which raises `InvalidIndexError` for overlapping
@@ -298,6 +1110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (int64/`Int64`, float, `bool`, `object`/`string` with `pd.NA`, tz-naive and
   tz-aware datetimes, `category`, non-unique index; tuple ids grouped by
   equality) are now covered by the equivalence tests.
+
 - Network reads in the geo providers are now bounded by a timeout (#1572).
   `GADMProvider.get_boundary` previously handed a remote `/vsicurl` URL to
   `gpd.read_file`; GDAL has no overall timeout there, so a stalled server hung
@@ -310,12 +1123,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flags `psycopg2.connect` without `connect_timeout` and
   `read_file`/`read_csv`/… of a remote (http) argument, so the discipline can't
   regress.
+
 - The NLRB cache no longer serves a partial fetch as complete (#1610). Fetch
   `errors` now round-trip through the cache (so a partial result reports
   `success == False` instead of coming back with `errors == []` /
   `success == True`), and `NLRBLoader.load` caches only a fully-successful
   result — a partial (some records but one source errored, e.g. a data.gov
   503) is no longer pinned for the 30-day TTL and re-served as complete.
+
 - `NLRBDataClient._reconcile` no longer collapses distinct records (#1610).
   ULP charges were keyed on `case_number + allegation[:50]`, so two different
   charges on a case that shared a long allegation prefix merged to one, and
@@ -325,12 +1140,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fields; keys are claimed only after each source is processed, so records
   within one source are never deduped while cross-source duplicates still
   prefer the higher-priority source.
+
 - NLRB NxGen fetches are hardened (#1610). `NLRBNxGenClient.fetch_case` now
   rejects an empty case number and URL-encodes the case number it interpolates
   into the search URL (a `&` or `#` previously changed the query), and
   `NLRBDataClient.fetch_all` no longer calls NxGen with an empty case number —
   NxGen is a per-case search with no bulk endpoint, so the blind empty scrape
   that merged an unfiltered listing is dropped.
+
 - NLRB closed subregional case prefixes 33, 34 and 36 now roll up to their
   current parent regional office in `assign_region` / `region_summary` instead
   of resolving to "Unknown" (#1610). Per the NLRB 2012 field-restructuring
@@ -344,126 +1161,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pymysql` / `cx_oracle` / `pyodbc` (never dependencies) and now checks the real
   optional distributions, reconciled with `pyproject.toml` and guarded by a test
   that fails if the table drifts from the declared extras (#2394).
-### CI
-
-- The public API contract compare now tracks the public surface of subpackages
-  that re-export names through their own lazy registry, starting with
-  `siege_utilities.geo` (#2072). `generate_public_api_contract.py` merges each
-  tracked subpackage's public names into the manifest under `<subpackage>:<name>`
-  keys (e.g. `geo:CrosswalkUnavailable`), so they go through the same comparator,
-  allow-list and release-impact policy as top-level names. A name added to
-  `siege_utilities.geo.__all__` is now reported as an addition and fails a
-  patch-level release impact; previously the compare built a manifest for the
-  top-level package only and reported "Added symbols: 0". The tracked set is the
-  `_TRACKED_SUBPACKAGES` constant (shared by baseline and candidate), and a
-  subpackage absent from the published baseline is skipped there rather than
-  erroring, surfacing its surface as additions on the candidate side.
-- The `notebook-governance` job now EXECUTES the 11 governed notebooks that
-  previously ran in no lane (#2390, follow-up to the #2389 coverage map): the 6
-  geo notebooks (`requires_gdal`, excluded only by the pure lane's `-k` filter)
-  and the offline-heavy groups — spark (1), databricks (1), reports_integration
-  (3) — which are `integration`-marked and were dropped by the pure lane's
-  `-m "not integration"`. Two new steps (gated to Python 3.11, reusing this
-  job's existing GDAL + `--extra all` env and the `siege-notebook-ci` kernel)
-  run them offline/call-shape — no live Spark/Trino cluster, databricks
-  workspace, or Google Slides creds are faked. The `release_acceptance`
-  notebook (`release_seams.ipynb`) is a **documented runner gap**, not wired:
-  its test asserts `SU_RELEASE_ACCEPTANCE_*` built-wheel provenance and
-  fails-never-skips, so it belongs to the release pipeline, not a PR lane. The
-  pure lane is unchanged (still 3.11/3.13/3.14).
-  `tests/test_2390_notebook_execution_lanes.py` guards the wiring so a renamed
-  function, emptied group, deleted step, or dropped `addopts=''` cannot turn a
-  lane back into a green no-op, and pins the `release_acceptance` exclusion so a
-  naive "cover all 12" re-add can't red every PR.
-### Build
-
-- Exact-pinned the lint toolchain `flake8==7.5.0` in both places CI installs it
-  (the `dev` extra used by `uv run flake8`, and the lint-ratchet job's
-  `pip install`), so local verification and CI resolve the IDENTICAL flake8
-  instead of a floored moving target (#2396). Behaviour-neutral today — every
-  enforced rule is a stable pyflakes/pycodestyle check (`E9,F63,F7,F82` +
-  `E722,F601,F403,F405,F401,F841,F541`), and all lint lanes stay green (phase-4
-  ratchet: 0/0). `tests/test_2396_lint_toolchain_pinned.py` guards that both
-  pins stay exact and in lockstep. No `uv.lock` is added: the CI gdal-pin sed
-  rewrites pyproject and invalidates any committed lock on the gdal-bearing
-  lanes (documented at pyproject `[project.optional-dependencies].geo`), so a
-  lockfile gives no parity there; ruff/mypy are not wired as CI gates.
-### Tests
-
-- Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
-  guard that the required `test` lane keeps running the in-package unit dirs
-  (`siege_utilities/{identifiers,political,schema}/tests`), that each named dir
-  exists and holds at least one `test_*.py`, and that the heavy
-  `integration`/`postgis` cases stay deselected. Closes the vacuous-gate gap
-  left by #2364: nothing caught a revert/edit that re-stranded the identifier
-  UUID5/name-spine, political readers, and migration-runner tests in zero lanes
-  (#1551/#1653, #2390).
-
-### Security
-
-- `ZohoConnector.upsert_records` now rejects a null subform identity/control
-  field (`id` or `_delete`) with `ConnectorError` before any request. The
-  shared sanitizer preserves a nested explicit null, but for a Zoho subform a
-  null `id` makes the API append a new row instead of updating the existing
-  one, and a null `_delete` deletes the row — so a null that slipped in
-  silently changed update/delete intent. Ordinary nullable data leaves still
-  pass through as JSON null (#1816).
-- Third-party ZIP archives are now extracted through bounded, streaming helpers
-  so a zip bomb cannot fill the disk or exhaust RAM (#1583). `files.paths`
-  gains `_safe_extractall` (total-uncompressed-size + member-count bound, then
-  streams each member in bounded chunks) and `_stream_zip_member`
-  (bounded single-member stream); both cap the *real* decompressed stream, not
-  just the Zip header's declared `file_size`. The NCES (`geo.providers.nces_download`),
-  RDH (`geo.providers.redistricting_data_hub`) `extractall` sites and the QCEW
-  (`economic.bls.qcew`) / NCES (`education.nces.files`) whole-member
-  `dst.write(src.read())` reads now go through these helpers. The swmaps read
-  path was already fixed; the CI AST class-guard for extract/read sites remains
-  tracked (#2390 follow-up).
-- `files.operations` path-safety validation now fails **closed**: the per-call
-  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
-  and fell back from to a bare `Path(path)` (silently skipping traversal /
-  sensitive-path checks), is centralized in one `_require_path_validation()`
-  helper that **raises** when the validation module is unavailable instead of
-  operating on an unvalidated path (#2393).
-- CRM single-record write sinks now validate the identifiers they interpolate
-  into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
-  `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
-  `object_type` and `record_id` into the request path unvalidated, while the
-  bulk upsert sinks were hardened (#2227, #2228). A value carrying a path,
-  query or OData-navigation delimiter could retarget the request; these sinks
-  now call `_validate_identifier(object_type)` and the new
-  `_validate_record_id(record_id)` before building the path (#2386).
-- `HubSpotConnector` now validates the `object_type`, `record_id` and
-  association segments it interpolates into REST paths (`create_record`,
-  `update_record`, `upsert_records`, `get_associations`, `create_association`,
-  `remove_association`, list/search) via the new `_validate_path_segment`,
-  which rejects only breakout/navigation characters and so still admits the
-  varied HubSpot id forms (custom object-type ids like `2-12345`, public ids
-  like `Z7q!9xA`). Previously it imported no validator at all (#2408).
-
-- `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
-  `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
-  `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
-  slots-only objects. These shapes were not traversed, so a secret inside them
-  (a URL userinfo password, or a value under a sensitive key) was exported
-  verbatim while the same secret in a `list`/`tuple`/`dict` was redacted
-  (#2011 item 3). Set-like containers serialize to a list and a `MappingProxyType`
-  to a dict, matching the existing `list`/`dict` handling. Slot traversal
-  skips the serialization leaves `_convert_to_yaml_safe` handles by value
-  (`Path`/`datetime`/`Enum`/`SecretStr`/`SecretBytes`) so the export round-trip
-  is unchanged.
-### Documentation
-
-- The three CAGR paths now document their units explicitly (#1890):
-  `TimeseriesService._cagr` and `TemporalTimeseriesBuilder._cagr` return a
-  **fraction** (the unit stored in `DemographicTimeSeries.cagr`), while
-  `change_metrics._calculate_cagr` / the `*_cagr_<start>_<end>` column return a
-  **percentage** — a factor of 100 apart. The units are left as they are (each
-  is an established stored/column contract) but are now stated at every path and
-  pinned on a shared input by `tests/test_cagr_unit_contract.py`, so the 100×
-  footgun is documented and any future silent drift fails the test.
-
-### Fixed
 
 - `geo.s2_utils.s2_index_points` and `geo.h3_utils.h3_index_points` now
   range-validate each point's latitude/longitude (via the same
@@ -472,6 +1169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mislocated into a valid-looking wrong cell. `geo.spatial_runtime`'s Sedona
   availability flag is documented as advisory (import-only, not proof of
   `registerAll`) (#2407).
+
 - `analytics.scoring.HealthScorer.score` now derives the trend and its
   direction from the **reported (rounded) composite** and the rounded trend,
   so the direction can no longer contradict the displayed numbers (a reported
@@ -479,30 +1177,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raw difference). `previous_score` is also validated to `[0, 100]` (the idiom
   rejects NaN and inf), so a non-finite or out-of-range value raises instead of
   producing a garbage trend/direction (#2406).
+
 - `survey.crosstab` LONGITUDINAL `Δ (change)` column now carries the
   percentage-point change in `View.pct` (matching the percentage unit the
   period columns render in) with the raw-count delta kept in `View.count`,
   mirroring `survey.waves.compare_waves`. Previously the delta was a
   raw-count difference with `pct=None`, so it rendered on a different scale
   than the period columns it sat beside (#2404).
+
 - `survey.render._select_chart_type` switches a CROSS_TAB to a heatmap on the
   number of **row categories**, not the number of break-value columns
   (`len(chain.views)` counted columns), so a many-category question broken by
   a low-cardinality variable now flips to a heatmap as intended (#2405).
+
 - `survey.render._build_map` aggregates (row-sum) across **all** break columns
   for the choropleth value instead of using only the first column, which
   silently dropped every other break column from the map (#2405).
+
 - `survey.significance.column_proportion_test` no longer raises `IndexError`
   when a banner has 27+ break columns: column labels continue past `Z` as
   `AA`, `AB`, … (identical to the previous behaviour for the first 26
   columns) instead of indexing a 26-element letter list (#2386).
+
 - `analytics.forecast.ForecastAnalyzer.analyze` no longer raises `ValueError`
   when every actual is zero. It now returns an insufficient-data overall
   result (MAPE/bias `None`, grade "Insufficient data"), consistent with the
   per-category and per-period paths that already handle that condition (#2386).
+
 - `reporting.wave_charts.heatmap` no longer annotates a missing-in-wave cell
   with the literal "nan"; non-finite cells are left blank, matching the
   masking in `reporting._heatmap` (#2386).
+
 - `DynamicsConnector` batch upsert now reports the record **GUID** in
   `UpsertResult.created_ids` / `updated_ids` (extracted from each `$batch`
   response part's `OData-EntityId` / `@odata` link), matching the other
@@ -516,10 +1221,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   atomically so a pre-existing `requirements.txt` is never truncated to 0 bytes,
   and TOML-escape metadata so a quoted description no longer yields invalid TOML
   (#1594).
+
 - `distributed.hdfs_operations.sync_directory_to_hdfs` no longer nests a synced
   directory one level too deep (`<subdir>/<name>/<name>`), and verification now
   asserts the actual target path instead of a just-created directory, so a
   failed sync can report failure (#1601).
+
 - `config.models.person`: redacted exports (`to_dict(exclude_sensitive=True)`)
   now include `@computed_field` values (minus sensitive ones) instead of
   dropping them (#1857).
@@ -531,6 +1238,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numeric-aware sort by default, or an explicit `period_order=[...]` — mirroring
   the date-ordered `waves.compare_waves` path; an incomplete `period_order`
   raises `CrosstabInputError` (#2359).
+
 - `scripts/check_secure_writes.py` no longer over-matches the bare substring
   `refresh` when deciding whether a write scope is a credential write. Its
   SECRET regex `refresh` alternative matched benign identifiers
@@ -568,6 +1276,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `float` space, so a NumPy `float16` MAPE above ~655% round-trips instead of
   overflowing to `inf`, and the grade and bias direction are now derived from
   the reported (rounded) values rather than the unrounded ones (#1960, #1961).
+
 - `core.logging` no longer resets a managed logger's level on every
   `get_logger()`. The library-default setup (NullHandler + `propagate=True`,
   level left at the logger's own `NOTSET`) is now established only on first
@@ -577,83 +1286,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records before emission, so `caplog`/host handlers captured nothing. A leaked
   level/propagate from a cleared shared config is still restored by
   `temporary_logging_config` on exit (#1548/#2055 follow-up).
-### Security
-
-- CI workflow hardening (#1621): `ci.yml` now declares a top-level
-  `permissions: contents: read` (only the `documentation` gh-pages job elevates
-  to `contents: write`); third-party actions `codecov/codecov-action` and
-  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
-  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
-  instead of an unpinned `curl … | sh`.
-### Changed
-
-- CI `check_hollow_work.py --strict` is now a **blocking** guard in the hard
-  `static guards` job (not the advisory one), after the 3 carried ticketless
-  `NotImplementedError` refusals were ticket-ref'd (#1353/#1852/#1360, plus an
-  uncovered #1148 case). It reds only on a new hollow-work regression; the
-  advisory job keeps its #2214 never-fails-the-run invariant (#1991/#2282).
-
-- CI `test` lane now also runs the in-package unit dirs
-  (`siege_utilities/{identifiers,political,schema}/tests`). The bare `tests/`
-  arg overrode `pytest.ini` `testpaths`, so the identifier/UUID5 +
-  name-normalization spine and the migration-runner discovery tests ran in no
-  lane; they now execute in the required `test (3.11)`/`test (3.12)` checks
-  (#1551/#1653).
-- `read_csv(path, *, schema=...)` is now honoured by every engine (#1546,
-  completing the engine `read_csv` invariant). Pass `schema={col: dtype}`
-  (dtype in str/string/int/float/bool) to coerce columns at parse time so
-  ID columns (ZIP/FIPS/GEOID) keep their leading zeros **identically** on
-  Pandas, DuckDB and Spark — previously only DuckDB preserved them, so a later
-  join to string keys matched on DuckDB and silently matched nothing on the
-  others. `DuckDBEngine.read_csv` accepts `schema` (other kwargs still raise);
-  `SparkEngine.read_csv` casts the named columns after the read.
-- **BREAKING (Spark):** `SparkEngine.read_csv` no longer forces
-  `inferSchema=True`; it now defaults to Spark's own `inferSchema=False`, so
-  every column reads as a string unless you pass `inferSchema=True` or a
-  `schema`. This stops ID columns silently losing their leading zeros. Callers
-  that relied on numeric auto-detection must pass `inferSchema=True` or a
-  `schema` (#1546).
-
-### Security
-
-- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
-  validates `object_type` and `match_field` with the shared
-  `_validate_identifier` before interpolating them into the REST path
-  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
-  SOQL builder validated identifiers on the read path, but this write sink did
-  not, so a crafted value could break out of the path segment. Validation now
-  happens before any request is issued (#2228, the #1699 sub-item b sink;
-  sibling #2227 did the same for Dynamics).
-- Census API error paths no longer leak a malformed or pasted API key.
-  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
-  appended unencoded, so a `requests` exception's URL carried the key verbatim;
-  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
-  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
-  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
-  request/parse error paths now redact the configured key as a whole value
-  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
-- `core._http.redact_secrets` now masks two URL credential shapes it previously
-  echoed verbatim: plain (unencoded) URL userinfo
-  (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
-  (`...%3Fcode%3D<value>`, at every nesting depth). The userinfo pattern was
-  applied only inside percent-encoded layers, and the decoded query-layer scan
-  did not treat `code` as a credential name even though the top-level `?code=`
-  form already did. A connector error or log line echoing such a URL no longer
-  leaks the password or authorization code. Ordinary non-URL `code`/`key`
-  fields are unaffected (#1987).
-
-- `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
-  free-form SQL fragment (allowlist posture), not just the structural
-  DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
-  file and environment readers — `read_text`, `read_csv`, `read_parquet`,
-  `glob`, `getenv`, `pg_read_file`, `lo_import` — could previously pass the
-  denylist inside a WHERE fragment and act as a blind-exfiltration oracle
-  (the row returns or not), leaking any file or environment variable the
-  process can read. SQL keyword operators that legitimately precede `(`
-  (`IN`, `NOT IN`, `EXISTS`, …) are still accepted; parameter-bound structured
-  filters remain the preferred alternative to free-form fragments.
-
-### Fixed
 
 - `WikidataGazetteer` and `RDHClient` (redistricting data hub) no longer raise
   `AttributeError: '...' object has no attribute '_closed'` from `__del__` /
@@ -672,25 +1304,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. A new guard (`tests/test_1633_django_floor.py`) ties the declared floor
   to the `condition=` usage so it cannot silently drift below the code again
   (#1633).
+
 - `files.operations.atomic_write_shapefile` now removes stale companion files
   left by an earlier write of the same stem (e.g. a leftover `.cpg`/`.qix` the
   new write does not produce), so a reader never pairs fresh geometry with
   stale metadata; its docstring also documents the per-sidecar publish
   semantics (#1516). Only recognised Shapefile sidecar suffixes at the exact
   target stem are swept.
+
 - `files.operations.safe_json_write` now serializes to a string before touching
   the filesystem (#1516): a non-serializable value raises before any temp file
   is created, so the original is untouched and no partial temp is left behind.
+
 - Reporting chart engine: the >5 MB PNG "reduce quality" path re-rendered into a
   fresh buffer instead of overwriting the existing one, which left a corrupt
   double-PNG (trailing bytes after `IEND`) that was never smaller; the reduced
   render is kept only when it is genuinely smaller. Chart methods that open a
   matplotlib figure now close it on their error path, fixing a figure leak in
   long-running processes (#1615).
+
 - Reporting: `BaseReportTemplate` branding-logo disk cache is now keyed on the
   URL hash alone, so a cached logo is reused across report builds even when the
   response `Content-Type` disagrees with the URL suffix (previously re-fetched
   on the first page of every build); logo downloads are size-bounded (#1593).
+
 - CI now runs a class guard (`scripts/check_sql_fstring.py`, `static guards`
   job) that fails on any `.execute`/`.sql`/`.query`/`read_sql*` call whose first
   argument is an f-string, `%`-format or `+`-concatenation with an interpolated
@@ -699,10 +1336,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module constant). Existing audited sites are enumerated in a reviewed
   allow-list (`scripts/sql_fstring_allowlist.json`); the check asserts zero
   unlisted instances and also fails on a stale allow-list entry (#1563).
+
 - `distributed.spark_utils.reproject_geom_columns` now validates each geometry
   column name as a safe identifier present on the DataFrame before
   interpolating it into the Spark `expr()`, closing an injection via a crafted
   column name (#1563).
+
 - `geo.gazetteers.census_gazetteer.CensusGazetteer._fetch_polygon` now rejects a
   non-alphanumeric GEOID before building the TIGERWeb `where` clause (#1563).
 
@@ -715,35 +1354,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `siege_utilities/reference/_sample_catalog.py` (re-exported from
   `sample_data` unchanged) and register with no deps, resolving to the real
   dict/lists; the generator functions stay gated behind `[data]`.
-### Changed
-
-- Reporting chart engine: matplotlib/seaborn styling is now scoped per figure
-  via `plt.style.context` rather than mutated into the process-global
-  `plt.rcParams` in `BaseChartEngine.__init__`. Constructing a `ChartGenerator`
-  no longer clobbers a host notebook's style, and two differently-branded
-  generators no longer share one global style; rendered output is unchanged
-  (#2270, #1615).
-
-### Added
-
-- TMC Parsons integration substrate under `siege_utilities.integrations.parsons`
-  (#1148): Table↔DataFrame adapter, credential-profile→constructor-kwarg bridge,
-  and Parsons/transport exception mapping onto the siege `ConnectorError`
-  hierarchy. Install via the `parsons-*` extras. Lazy-imported, so it adds no
-  import cost until used.
-### Added
-
-- `files.operations.sweep_orphaned_atomic_temps(directory, ...)` — an opt-in,
-  conservative sweeper for `atomic_<hex>` temp files orphaned by a SIGKILL
-  during an atomic write (nothing calls it automatically; only files older than
-  a configurable threshold and matching a prefix are removed) (#1707 item 3).
-
-### Fixed
 
 - `distributed.spark_utils.export_pyspark_df_to_excel` now writes through
   `atomic_write_path`, so an interrupted export cannot leave a truncated
   `.xlsx` at the final path; its `scripts/atomic_write_allowlist.json` pin is
   removed (#1707 item 1).
+
 - Engine parity for `join` column collisions and `filter` NaN handling, per
   `docs/engines/INVARIANTS.md` (#1546):
   - `SparkEngine.join` renamed nothing on a non-key column collision, returning
@@ -769,683 +1385,178 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (PEP 562 `__getattr__`), and the pure helpers register with no deps; the
   Spark/pandas bridges and SDK features stay gated behind their extras.
 
-### Changed
+### Security
 
-- The dual-source Census `Protocol` is renamed from `CensusDataSource` to
-  `CensusSourceProtocol` to disambiguate it from the unrelated TIGER boundary
-  downloader `siege_utilities.geo.spatial_data.CensusDataSource` (#1423). The
-  old name remains as a deprecation alias (in `geo.census.dual_source` and
-  `geo.census._dual_source_types`) for one minor release; prefer
-  `CensusSourceProtocol`.
+- `ZohoConnector.upsert_records` now rejects a null subform identity/control
+  field (`id` or `_delete`) with `ConnectorError` before any request. The
+  shared sanitizer preserves a nested explicit null, but for a Zoho subform a
+  null `id` makes the API append a new row instead of updating the existing
+  one, and a null `_delete` deletes the row — so a null that slipped in
+  silently changed update/delete intent. Ordinary nullable data leaves still
+  pass through as JSON null (#1816).
 
-### Deprecated
+- Third-party ZIP archives are now extracted through bounded, streaming helpers
+  so a zip bomb cannot fill the disk or exhaust RAM (#1583). `files.paths`
+  gains `_safe_extractall` (total-uncompressed-size + member-count bound, then
+  streams each member in bounded chunks) and `_stream_zip_member`
+  (bounded single-member stream); both cap the *real* decompressed stream, not
+  just the Zip header's declared `file_size`. The NCES (`geo.providers.nces_download`),
+  RDH (`geo.providers.redistricting_data_hub`) `extractall` sites and the QCEW
+  (`economic.bls.qcew`) / NCES (`education.nces.files`) whole-member
+  `dst.write(src.read())` reads now go through these helpers. The swmaps read
+  path was already fixed; the CI AST class-guard for extract/read sites remains
+  tracked (#2390 follow-up).
 
-- The module-move deprecation shims that were mis-labelled "removed in v4.0.0"
-  (the release they still shipped in) now state a real future deadline,
-  **v10.0.0**, and keep emitting their `DeprecationWarning`: the
-  `siege_utilities.data.*`, `siege_utilities.geo.boundary_providers`,
-  `geo.census_geocoder`, `geo.nces_download`, `databricks.unity_catalog` and
-  `reporting.analytics.analytics_reports` shims (#1423). Update imports to the
-  new module locations before v10.0.0.
+- `files.operations` path-safety validation now fails **closed**: the per-call
+  `validate_*` import, which 15+ public ops wrapped in `try/except ImportError`
+  and fell back from to a bare `Path(path)` (silently skipping traversal /
+  sensitive-path checks), is centralized in one `_require_path_validation()`
+  helper that **raises** when the validation module is unavailable instead of
+  operating on an unvalidated path (#2393).
 
-- The pure state/FIPS input normalizers `normalize_state_input`,
-  `normalize_state_name`, `normalize_state_abbreviation` and
-  `normalize_fips_code` now import and work on a no-extras install (#1616).
-  They are pure string helpers but lived in `geo/spatial_data.py` (which imports
-  geopandas at module top), so a core install got a dependency stub
-  (`normalize_fips_code(6)` raised `ImportError` naming geopandas). They now
-  live in the dependency-free leaf `siege_utilities/geo/_fips_normalize.py`
-  (re-exported from `spatial_data` unchanged) and register with no deps. The
-  state *lookup* helpers (`validate_state_fips`, `get_state_abbreviation`, …)
-  delegate to the Census source and correctly stay gated behind `[geo]`.
+- CRM single-record write sinks now validate the identifiers they interpolate
+  into REST paths. `SalesforceConnector`/`DynamicsConnector`/`ZohoConnector`
+  `create_record`/`update_record` (and `ZohoConnector.upsert_records`) passed
+  `object_type` and `record_id` into the request path unvalidated, while the
+  bulk upsert sinks were hardened (#2227, #2228). A value carrying a path,
+  query or OData-navigation delimiter could retarget the request; these sinks
+  now call `_validate_identifier(object_type)` and the new
+  `_validate_record_id(record_id)` before building the path (#2386).
 
-## [9.0.0] - 2026-12-22
+- `HubSpotConnector` now validates the `object_type`, `record_id` and
+  association segments it interpolates into REST paths (`create_record`,
+  `update_record`, `upsert_records`, `get_associations`, `create_association`,
+  `remove_association`, list/search) via the new `_validate_path_segment`,
+  which rejects only breakout/navigation characters and so still admits the
+  varied HubSpot id forms (custom object-type ids like `2-12345`, public ids
+  like `Z7q!9xA`). Previously it imported no validator at all (#2408).
 
-### Breaking changes for 9.0.0
+- `config.models.person`'s export redactor (`_strip_sensitive_fields`, used by
+  `Person.to_dict(exclude_sensitive=True)` / `to_yaml`) now traverses
+  `set`/`frozenset`/`collections.deque`, `types.MappingProxyType`, and
+  slots-only objects. These shapes were not traversed, so a secret inside them
+  (a URL userinfo password, or a value under a sensitive key) was exported
+  verbatim while the same secret in a `list`/`tuple`/`dict` was redacted
+  (#2011 item 3). Set-like containers serialize to a list and a `MappingProxyType`
+  to a dict, matching the existing `list`/`dict` handling. Slot traversal
+  skips the serialization leaves `_convert_to_yaml_safe` handles by value
+  (`Path`/`datetime`/`Enum`/`SecretStr`/`SecretBytes`) so the export round-trip
+  is unchanged.
 
-- The module-level `user_config` singleton is no longer a public symbol:
-  `from siege_utilities import user_config` now raises `AttributeError`
-  (#1065, #1107). It was removed from the lazy public registry because a
-  process-wide mutable config singleton is a footgun (import-time side effects,
-  cross-test bleed). **Migration:** call `get_user_config()` to obtain the
-  resolved config object at the point of use; `UserConfigManager`,
-  `get_user_config`, and `get_download_directory` remain public.
-- `get_best_dataset_for_use_case` no longer accepts `time_sensitivity=`
-  (#2242, #2274). For `time_sensitivity="high"` (or another sensitivity
-  label), omit the argument; it never enforced freshness. When you actually
-  have a target date, use `time_period="2020-04-01"`. Do not pass the old
-  label positionally: the third argument now denotes a date.
-- The return annotation now matches the 8.0.0 runtime: a ranked list of
-  `CensusDataset`, not a dictionary. For a nonempty result, read
-  `ranked[0].dataset_id`. Rankings can change: `"income"` at `"tract"`
-  now recommends ACS 5-year first, rather than the Decennial Census.
+- CI workflow hardening (#1621): `ci.yml` now declares a top-level
+  `permissions: contents: read` (only the `documentation` gh-pages job elevates
+  to `contents: write`); third-party actions `codecov/codecov-action` and
+  `peaceiris/actions-gh-pages` are pinned to full commit SHAs; and uv is
+  installed via the SHA-pinned `astral-sh/setup-uv` with a pinned uv version
+  instead of an unpinned `curl … | sh`.
 
-### Fixed
+- `connectors.salesforce.SalesforceConnector`'s composite-upsert path now
+  validates `object_type` and `match_field` with the shared
+  `_validate_identifier` before interpolating them into the REST path
+  `/services/data/<ver>/composite/sobjects/{object_type}/{match_field}`. The
+  SOQL builder validated identifiers on the read path, but this write sink did
+  not, so a crafted value could break out of the path segment. Validation now
+  happens before any request is issued (#2228, the #1699 sub-item b sink;
+  sibling #2227 did the same for Dynamics).
 
-- Pie-legend values that are whole-number floats too large for fixed point are
-  now printed as grouped digits instead of scientific notation (#2024 item 2):
-  a pie holding `2**63` beside small values showed `9.223...e+18` in the legend;
-  it now shows `9,223,372,036,854,775,808`. Fractional floats (`88.0`) and ints
-  are unchanged.
-- `float32` column values are now labelled with the same decimals as the
-  equivalent `float64` (#2038 item 3): a `float32` 12.4 (stored as
-  12.399999618530273) was labelled `12.40` where float64 12.4 gives `12.4`. The
-  label-decimal minimiser now rounds a `float32` through its shortest
-  round-tripping decimal; float64 precision is unaffected.
-- Test suite: an autouse fixture now restores the shared `siege_utilities`
-  logger (level, handlers, LoggerManager default name) after every test, so a
-  test that mutates it can no longer silence later library records under the
-  suite's CRITICAL root — the cross-test contamination that made no-echo /
-  no-secret assertions pass vacuously (#2055). Restored mutations are printed
-  (non-failing) in the terminal summary so leaking tests stay visible. The
-  no-echo assertions in `test_1794_instagram_paging_origin.py` and
-  `test_1794_instagram_redirects.py` now pin their own `caplog` capture on the
-  `siege_utilities` logger so they are not vacuous when the logger was never
-  configured earlier in the run (#2068); verified against a seeded
-  token-logging mutant (caught with the pin, missed without it).
-- The plain-matplotlib heatmap fallback now picks annotation text colour from
-  the W3C relative luminance (sRGB channels linearised before the weighted
-  sum), matching seaborn (#2050 item 2). Previously it summed the raw sRGB
-  channels, so mid-range cells (e.g. the middle of `YlOrRd`) scored above the
-  0.408 threshold and got black text where seaborn uses white.
-- Pinned the chart-facade 64-bit range guard against a surviving mutant (#2024
-  item 1): `_fits_int64`'s per-value clause was untested because every existing
-  witness also had an out-of-range total, so dropping the per-value check (or
-  either bound) still passed. Added witnesses whose total fits but a single
-  value does not (`[2**63, -1]`, `[5, -(2**63) - 1]`), which a sum-only check
-  would wrongly keep as ints. Also assert the "too large to draw" error chains
-  its underlying `OverflowError` (#2024 item 3). Test-only; no library change.
-- `test_2063_dashboard_matplotlib_missing.py` now pins which chart is drawn in
-  which dashboard panel (#2081). The two-chart check previously asserted only
-  that each half held some series-coloured pixels, so a legend swatch alone, the
-  bars copied into both panels, or a panel swap all passed. It now requires the
-  bars to fill the left panel, the right panel not to be a filled chart, and the
-  line to span the right panel's width (both quarters) — distinguishing a drawn
-  line from a legend swatch. Test-only; no library behaviour change.
-- `test_geo_ssl_policy.py::test_discovery_suppresses_only_opt_in_request_warnings`
-  no longer flakes on an unrelated `ResourceWarning` captured during its block
-  (#2032). It asserted the full captured-warning list by exact equality, so an
-  unclosed-SQLite `ResourceWarning` finalized by GC during the call could fail
-  it (seen once on Python 3.14). The assertion is now scoped to the warnings
-  the test is responsible for — the non-request `UserWarning` passes through,
-  and the only surviving `InsecureRequestWarning` is the post-call one — which
-  still proves "suppresses only opt-in request warnings" while ignoring
-  unrelated warning categories.
-- `spark_utils` summary helpers now give correct results (#1591).
-  `pivot_summary_with_metrics` joins the per-group pivot to the per-group total
-  NULL-safe, so groups with a NULL grouping value are no longer dropped;
-  `pivot_summary_table_for_bools` no longer crashes on an empty DataFrame
-  (SUM over zero rows is NULL → treated as 0); `tabulate_null_vs_not_null`
-  returns one overall null/not-null tally instead of grouping by the very
-  column it counts; and `sanitise_dataframe_column_names` de-duplicates names
-  that normalise to the same string (`_2`, `_3`, …) instead of emitting a
-  DataFrame with ambiguous duplicate columns.
-- CRM upsert results now point to the right rows, and the Salesforce Bulk
-  timeout is configurable and aborts its job (#1438). HubSpot per-record errors
-  map to the real input row via the response `context` (they all reported the
-  batch's first row before); the Salesforce Bulk failure `code` now carries the
-  status-code prefix instead of duplicating the full `sf__Error` message; and
-  `SalesforceConnector` gains a `bulk_timeout` parameter (default unchanged) —
-  on a Bulk timeout it now issues `PATCH state=Aborted` before raising, so a
-  retry no longer re-ingests every record. (Items 3 and 4 of the issue —
-  Bulk success-swallow and composite partial-commit — were already fixed in
-  #2095.)
-- Hardened the unpublished-crosswalk tests so moving the cache lookup ahead of
-  the availability guard is caught (#2080). The unpublished cases
-  (`tests/test_1494_crosswalk_forward_fallback_real_client.py`) now trip an
-  assertion on any `_is_cache_valid` / `_load_from_cache` access, so a cache
-  read on an "unpublished" key — which writes no file and downloads nothing —
-  can no longer pass silently.
-- The crosswalk parquet cache now verifies an integrity checksum on read, so a
-  silently damaged cache file that still parses is no longer returned as valid
-  data (#2021). Each cache write stores a SHA-256 sidecar
-  (`<name>.parquet.sha256`); a read whose bytes do not match the sidecar, or a
-  legacy cache file with no sidecar, is treated as a miss — the caller
-  re-downloads and the file is rewritten with a checksum. `clear_cache` removes
-  the sidecar alongside each parquet. Without the check, a crosswalk with
-  altered GEOIDs or weights corrupted every downstream reallocation.
-- `HDFSConfig` no longer lets environment variables clobber explicit arguments
-  (#1596). `SPARK_MASTER`, `SPARK_EXECUTOR_MEMORY`, `SPARK_DRIVER_MEMORY` and
-  `YARN_QUEUE` were applied unconditionally in `__post_init__`, so
-  `create_yarn_config(master='yarn')` silently ran in local mode on any box
-  with `SPARK_MASTER=local[*]`. Precedence is now explicit argument >
-  environment variable > default: the env is consulted only when the field
-  still holds its dataclass default (mirroring the existing `num_executors` /
-  `executor_cores` guard). Env fallback for unset fields is unchanged.
-- `InterventionMapper` no longer blends unrelated outcomes or silently resolves
-  conflicting rules (#1511). `effectiveness()` now groups by
-  `(signal, action, overridden)` instead of by action alone — so a rule's
-  effectiveness is not pooled with human overrides or with a different signal
-  that shares the same action (`EffectivenessReport` gains `signal` and
-  `overridden` fields). And the constructor now emits a `UserWarning` when two
-  rules share a signal at equal priority with different actions (previously the
-  input order won silently); distinct priorities and identical actions stay
-  silent.
-- `MigrationRunner.status()` now surfaces orphaned migrations as drift (#1617).
-  Migrations recorded in the tracking table but no longer present on disk were
-  reported as plain `MigrationStatus.APPLIED`, hiding exactly the drift the
-  docstring promised to expose. A new `MigrationStatus.ORPHANED` is reported for
-  applied-but-missing-from-disk versions; `APPLIED` now means applied **and**
-  still on disk. `APPLIED`/`PENDING` reporting for a healthy tree is unchanged.
-- `ConfigurationMigrator.migrate_all_configurations` / `backup_and_migrate` now
-  actually persist the profiles they migrate (#1531). They previously built the
-  `UserProfile`/`ClientProfile` objects, discarded them, and still reported
-  `migrated: True` — writing nothing to `new_config_dir`. Each migrated profile
-  is now dumped to YAML (`user_profile.yaml`, `clients/<code>.yaml`) with an
-  atomic temp-file + replace, and `migrated` is set only after the write
-  succeeds (a write failure is recorded as an error). Dry-run still writes
-  nothing; a profile that fails to parse is still an error, not migrated.
-- LakeBase connection builders (`siege_utilities.databricks.lakebase`) now
-  accept real identity role names and reject a doubled port (#1606). The `user`
-  allow-list permits emails (`alice@example.com`) and service-principal UUIDs
-  (leading digit, hyphens) while still rejecting whitespace / `=` / quotes /
-  shell metacharacters; and the `host` allow-list no longer accepts an embedded
-  `:port` (the builders append the port themselves, so `host:port` previously
-  produced `host:port:port` in the JDBC URL and psql conninfo) — pass the port
-  via the `port` argument instead.
-- `branch_analyzer` and `enforce_commit_conventions` no longer misreport branch
-  state (#1575). `get_file_stats` parses the `git diff --stat` summary line with
-  independent insertion/deletion regexes (it always returned 0/0 before);
-  `get_file_changes` reports renames/copies in a new `renamed` bucket (they were
-  silently dropped); a shared `resolve_base_branch` detects the real base
-  (explicit → remote `origin/HEAD` → first of main/master/develop) instead of
-  the hard-coded `main`, returning `None` (and a "BASE BRANCH UNKNOWN" report
-  status, `ahead`/`behind` of `None`) when none exists rather than a misleading
-  "READY FOR MERGE"; `categorize_commits` honours the conventional-commit type
-  prefix (with a word-boundary keyword fallback) so `docs: add …` is docs, not a
-  feature; and the imperative-mood check inspects the commit *description*'s
-  first word (with an `-ss` exception) instead of the type token, so a valid
-  `docs:`/`perf:` commit is no longer flagged and a real `feat: adds …` is.
-- `get_repository_status` / `get_file_status` now report detached HEAD,
-  merge conflicts and typechanges correctly (#1568). Detached HEAD is derived
-  from an empty `git branch --show-current` (the old `"HEAD" in current_branch`
-  check never matched); unmerged (conflict) and typechange entries are no
-  longer silently counted as nothing — a new `conflicted_files` count is folded
-  into `total_changes` / `working_directory_clean`; and `get_file_status`
-  classifies the index and worktree columns independently so an `MM` file
-  appears in both `staged` and `unstaged`, deletions populate the (previously
-  always-empty) `deleted` bucket, and conflicts populate a new `conflicted`
-  bucket.
-- Git input validation no longer rejects ordinary input (#1580). Because every
-  git command runs as an argv list with `cwd=` and no shell,
-  `validate_commit_message` accepts shell metacharacters (`( ) & ; $ \` | < >`)
-  in commit/annotated-tag/stash messages — only NUL bytes (and empty/over-length)
-  are rejected — and `validate_repo_path` accepts parent-relative paths and
-  expands a leading `~` instead of routing through the sandbox traversal guard,
-  rejecting only NUL bytes. Ref-name validation (branch/tag/remote) is unchanged.
-- `run_git_command` no longer kills slow network operations and no longer
-  lets timeouts or a missing `git` binary escape its error contract (#1561).
-  The timeout is now configurable and defaults by subcommand (30 s for local
-  operations, 600 s for network/long-running ones: push, pull, fetch, clone,
-  rebase, merge, submodule). `subprocess.TimeoutExpired`, `FileNotFoundError`
-  (git not on PATH) and other `OSError`s are wrapped as `GitError` when
-  `check=True` and swallowed to `""` when `check=False`, matching the existing
-  `CalledProcessError` behaviour instead of propagating raw.
-- A failed `update_census_inventory` refresh no longer overwrites the last
-  usable TIGER directory list with an empty, fresh-looking snapshot (#2164,
-  restoring the #423 disk-backed fallback). The function now reads the previous
-  snapshot, carries forward years whose listing failed (flagging them under a
-  new `stale` key so retained entries are not presented as newly fetched), and
-  when every requested listing fails while a usable snapshot exists it leaves
-  the file untouched and returns the previous contents with `failed=True`.
-  A refresh records `complete` (and `stale` when partial); readers of
-  `tiger[year]` / `genz[year]` are unaffected (those stay lists).
-- `CrosswalkUnavailable` is now importable without pandas (#2074/#2266). The
-  exception moved to a dependency-free leaf module
-  (`geo/crosswalk/_exceptions.py`) and `geo/crosswalk/__init__.py` loads the
-  heavy client/processor lazily (PEP 562), so a caller can
-  `except CrosswalkUnavailable` on a minimal install. A new core-marked guard
-  (`tests/test_2266_core_import_hygiene.py`) asserts a bare
-  `import siege_utilities` pulls no optional-extra dependency and that public
-  exception types import with the heavy extras blocked.
-- Default-provider resolution in `place_history` and the geo overlays
-  (`events`, `demographics`, `seats`, `urbanicity`) now degrades gracefully
-  instead of crashing (#1457). The default imports the optional Django-backed
-  provider from `siege_utilities.geo.django.providers`; when Django is installed
-  but not configured, importing that chain raises `ImproperlyConfigured` —
-  neither `ImportError` nor a narrow type the handlers caught — so it escaped
-  and crashed any call made without an explicit `provider=`. All five resolvers
-  now catch any provider-init failure (BaseException still propagates), log at
-  WARNING, and return `None`, which callers already handle. (Building the actual
-  Django providers is tracked separately as forward-plan feature #2312.)
-- `SalesforceConnector.upsert_records` (Composite path) no longer discards the
-  batches already written when a later 25-record batch fails mid-run (#2095 b).
-  A session expiry, a 429, or a transport error on batch *k* previously left
-  `upsert_records` while batches 1..*k*-1 were already written in Salesforce but
-  their ids and per-record errors existed only in discarded local lists.
-  **BREAKING (Composite path):** such a mid-run failure now **returns** an
-  `UpsertResult` instead of raising — the completed batches are kept
-  (`success_count`, `created_ids`, `updated_ids`) and every row not sent (the
-  failing batch and any after it) is recorded in `errors` with `failure_count`,
-  so the result shows exactly what landed and is resumable. (Returning rather
-  than attaching the partial to the raised exception is required by the
-  connector's public-edge secret-redaction boundary, which rebuilds a raised
-  exception from a sanitized message and copies no attributes back. The Bulk
-  path is unchanged and still raises.)
-- `SalesforceConnector.soql` now flattens parent-relationship objects to dotted
-  columns and unions columns across all records (#2095 c). **BREAKING:** a
-  selected relationship field such as `Account.Name` now comes back as a flat
-  `"Account.Name"` column with the value, not a nested dict under `"Account"`;
-  and a field absent from the first record (null/omitted there) is no longer
-  dropped. `attributes` metadata is still excluded.
-- HubSpot CRM mapping edges (#2095 d): a blank numeric property (`""`, the value
-  HubSpot returns for an unset number) no longer raises `InvalidOperation` /
-  `ValueError` in `to_crm_accounts` / `to_crm_opportunities` — it becomes
-  `None`; a missing record id maps to `""` instead of the text `"None"` /
-  `"nan"`; and a contact's `associatedcompanyid` now maps to `CRMContact.account_id`
-  instead of always `None`.
-- `batch_retrieve_ga_data` no longer aborts the whole batch when one account's
-  GA4 report is incomplete (#2136). `get_ga4_data` raised a bare `RuntimeError`
-  when pagination hit an empty page before the advertised row count; the batch's
-  per-account handler did not catch it, so it propagated out — earlier accounts
-  had written their output files but the caller got no summary for them, and
-  later accounts were never processed. The incomplete report is now a dedicated
-  `IncompleteReportError` (a subclass of `RuntimeError`, so callers that catch
-  `RuntimeError` are unaffected), caught per account, recorded in `errors`, and
-  the batch continues (option a). The handler is not widened to a broad
-  `except`; only this specific class is added.
+- Census API error paths no longer leak a malformed or pasted API key.
+  `geo.census.api.CensusAPI` builds the request URL with `&key=<api_key>`
+  appended unencoded, so a `requests` exception's URL carried the key verbatim;
+  a key containing quotes, a leading/inner space or tab, `&`, `#`, `<>`, or a
+  `Bearer ` prefix made `redact_url_secrets` stop at the first delimiter and
+  leak the tail into the raised `CensusAPIError`/`CensusServerError`. The
+  request/parse error paths now redact the configured key as a whole value
+  (via `redact_secrets(values=...)`), whatever characters it contains (#2013).
 
-- `DataFrameEngine`/`DuckDBEngine` spatial reads no longer break on DuckDB 2.0
-  (#2196). `_materialize_geometry_wkb` read a geometry column's CRS with
-  `con.sql(...).fetchone()`, but DuckDB 2.0 removed `Relation.fetchone()`, so
-  every CRS-qualified read raised `AttributeError` once the duckdb cap was
-  lifted to allow `>=2.0`. The lookup now uses `con.sql(...).fetchall()[0][0]`,
-  which exists on both 1.x and `>=2.0` and leaves no unfinished result on the
-  shared connection. A source guard keeps any `con.sql(...).fetchone()` from
-  returning even under the pinned (`<2.0`) stack. The duckdb pin itself is
-  unchanged.
-- `CensusCatalog` tables now carry their geography availability, so
-  `tables_for_geography()` / `geography_for_table()` return results instead of
-  always `[]` (#2241, completing #1544 item 2). `CensusCatalogPopulator.populate`
-  fetches the dataset's `geography.json` and sets each table's
-  `geography_levels` to the published level names (e.g. us/state/county/tract).
-  This is DATASET-level availability (not per-table — the API doesn't publish
-  per-table geography). The sub-fetch is resilient: a missing endpoint degrades
-  to `[]` with a WARN (an empty list ALWAYS means the fetch failed, never 'no
-  levels'), while a malformed `geography.json` raises rather than silently
-  shipping empty levels.
-- `CensusCatalogPopulator` now builds catalogs for decennial and 2010-SF
-  datasets (#1544 item 1b). `_build_tables` uses each variable's authoritative
-  Census `group` field as the table id — so 2020 `dec/pl` `P1_001N` and 2010
-  `dec/sf1` `P001001` both group under `P1` (the API's group, not the `P001`
-  that parsing the code would wrongly infer), and `populate('dec/pl', 2020)`
-  builds the P1/H1 tables instead of raising the item-1a zero-tables guard.
-  ACS behaviour is unchanged (group equals the parsed table id), and
-  `parse_table_id` / race-iteration family detection are untouched.
-- GeoDjango loaders no longer issue a query per input row (#1630). The
-  per-row existence SELECT in `BoundaryPopulationService.populate` /
-  `link_parent_relationships`, `DemographicPopulationService.populate`,
-  `CrosswalkPopulationService.populate` and `TimezonePopulationService` is
-  replaced by a single prefetch of existing identities (the `nces_service`
-  pattern), and parent links apply via one `bulk_update` — so a load is
-  O(N / batch_size) queries, not O(N) round-trips held open under one
-  transaction. (timeseries_service + nlrb_service share the pattern and are a
-  tracked fast-follow; the urbanicity distance-scan this issue also cited was
-  already removed when classify() began raising.)
-- `reference.naics_soc_crosswalk` is now backed by the full, bundled U.S.
-  Census NAICS concordances instead of a 5-entry hand-table (#1566).
-  `crosswalk_naics` loads diffable CSVs (`reference/data/naics_2017_to_2022.csv`,
-  `naics_2012_to_2017.csv`, generated by `scripts/regen_naics_concordance.py`
-  from the public-domain Census XLSX, read at runtime with the stdlib `csv`
-  module — no openpyxl dependency) so renumbered subsectors resolve correctly
-  (`511110`→`513110`, `452311`→`455211`) and splits are preserved as lists
-  (`517312`→`['517112','517122']`); an unknown code warns and passes through
-  rather than silently asserting "unchanged". `parse_soc` now distinguishes
-  minor groups (`XX-X000`) from broad groups, and `_get_naics` treats a missing
-  code (`None`/NaN) as `''` instead of grouping it under a phantom `"No"`
-  sector.
-- Areal interpolation now conserves extensive totals regardless of PROJ version
-  (#2188). Polygon boundaries are densified (`segmentize`) in EPSG:4326 before
-  the equal-area reprojection, via a shared `_to_area_crs` helper used by all
-  three backends (tobler/duckdb/shapely) and `compute_area_weights`. Without it,
-  long straight lon/lat edges became coarse chords of curved meridians/parallels
-  and a source split across target bands that tile it failed to nest after
-  reprojection, so the intersection dropped area — a latent bug that surfaced on
-  PROJ >= 9.8, where a 30-45 degN tiling split leaked ~40% of its mass
-  (606/1000). A tunable `densify_degrees` (default 0.05, `0` disables) is exposed
-  on `interpolate_areal` / `interpolate_extensive` / `interpolate_intensive` /
-  `compute_area_weights`.
+- `core._http.redact_secrets` now masks two URL credential shapes it previously
+  echoed verbatim: plain (unencoded) URL userinfo
+  (`https://user:PASSWORD@host`), and a percent-encoded nested OAuth `code`
+  (`...%3Fcode%3D<value>`, at every nesting depth). The userinfo pattern was
+  applied only inside percent-encoded layers, and the decoded query-layer scan
+  did not treat `code` as a credential name even though the top-level `?code=`
+  form already did. A connector error or log line echoing such a URL no longer
+  leaks the password or authorization code. Ordinary non-URL `code`/`key`
+  fields are unaffected (#1987).
 
-### Added
+- `core.sql_safety.validate_sql_fragment` now rejects **any** function call in a
+  free-form SQL fragment (allowlist posture), not just the structural
+  DDL/DML/comment keywords of the old denylist (#1563). DuckDB/PostgreSQL
+  file and environment readers — `read_text`, `read_csv`, `read_parquet`,
+  `glob`, `getenv`, `pg_read_file`, `lo_import` — could previously pass the
+  denylist inside a WHERE fragment and act as a blind-exfiltration oracle
+  (the row returns or not), leaking any file or environment variable the
+  process can read. SQL keyword operators that legitimately precede `(`
+  (`IN`, `NOT IN`, `EXISTS`, …) are still accepted; parameter-bound structured
+  filters remain the preferred alternative to free-form fragments.
 
-- `ReportSpec` — a shared report content model promoting `Argument` to the
-  common currency so one authored spec renders to **HTML, CSV, XLSX, PDF and
-  PPTX** (`spec.to_html/to_tabular/to_pdf/to_pptx`), closing the fragmentation
-  where HTML/CSV/XLSX consumed `Argument`, PDF a bespoke `{'sections': …}` dict,
-  and PPTX its own `report_data`/`presentation_config` (#2298). The adapters sit
-  on top of the existing `render_html_report` / `export_arguments` /
-  `ReportGenerator` / `PowerPointGenerator` contracts (all untouched), so the
-  banner-book render path and every current caller are unaffected. `theme` is a
-  render-time choice on every format (a default on the spec, overridable per
-  render call) — matching HTML's per-call theme and `ReportGenerator`/
-  `PowerPointGenerator.rebrand`.
-- `PowerPointGenerator.rebrand(theme=…, asset_registry=…)` makes `theme` a
-  render-time choice for PowerPoint too, mirroring `ReportGenerator.rebrand`
-  (#2298): re-apply a theme on an existing generator and re-run the same
-  `create_*_presentation` call to emit the same authored content under another
-  client's brand, without reconstruction. It re-resolves the theme's logo /
-  brand-mark assets through the same `resolve_theme_assets` path as `__init__`,
-  so a rebranded generator is indistinguishable from a freshly constructed one;
-  `theme=None` clears the themed assets (an unbranded deck).
-- `ReportGenerator.rebrand(branding_config=…, theme=…)` re-applies branding/
-  theme on an existing generator so the SAME authored content can be
-  re-rendered under another client's brand without reconstructing the
-  generator — the first step of "one report spec → many branded outputs"
-  (#2268). Branding resolution (theme → branding → logo → validation →
-  chart generator) is factored into one `_apply_branding` path shared by
-  `__init__` and `rebrand`, so a rebranded generator is indistinguishable from
-  a freshly constructed one. (Unifying the PDF/PPTX/HTML content models behind
-  a single ReportSpec, and making theme a render-time param on PPTX too, remain
-  the larger tracked remainder of #2268.)
-- `register_engine(name, cls)` / `unregister_engine` / `available_engines()` on
-  `siege_utilities.engines` — a registration seam for out-of-tree DataFrame
-  executors (a lakehouse/Delta or Sedona-native engine) so a downstream project
-  can add one WITHOUT editing the closed `Engine` enum or `dataframe_engine.py`
-  (#2269). `get_engine` resolves a registered custom name after the built-ins;
-  registration validates the class is a `DataFrameEngine` subclass and refuses
-  to shadow a built-in name. (Normalising the leaky `query()` return-type
-  contract across engines remains the tracked remainder of #2269.)
-- `atomic_write_with_staging` accepts `keep_backup: bool = True` (#2059). The
-  default is unchanged — a non-empty destination's backup
-  (`<name>_backup_<uuid>`) is kept. Passing `keep_backup=False` removes that
-  backup only after the new output has been promoted and verified; a failed or
-  refused promotion still restores it (the flag never leaves the destination
-  missing), and a removal failure keeps the published output and logs the
-  retained backup path instead of raising.
-- `apply_crosswalk_chain(df, [crosswalk1, crosswalk2, ...])` applies an ordered
-  chain of crosswalks and propagates ACS margins of error correctly across the
-  whole chain (#2128). Chaining `apply_crosswalk` yourself understates the MOE
-  because the second call treats the pieces of a source split by the first call
-  as independent (root-sum-of-squares) when they are perfectly correlated and
-  must add linearly — a 50/50 split rejoined gives 7.071 instead of 10. The new
-  entry composes per-original-source lineage over the chain and applies the
-  Census rule once (linear within an original source, RSS across sources),
-  reusing the same machinery as `LongitudinalAligner`. `apply_crosswalk` and
-  `CrosswalkProcessor.transform` now document the manual-chaining limitation and
-  point to it.
+### CI
 
-### Changed
+- The public API contract compare now tracks the public surface of subpackages
+  that re-export names through their own lazy registry, starting with
+  `siege_utilities.geo` (#2072). `generate_public_api_contract.py` merges each
+  tracked subpackage's public names into the manifest under `<subpackage>:<name>`
+  keys (e.g. `geo:CrosswalkUnavailable`), so they go through the same comparator,
+  allow-list and release-impact policy as top-level names. A name added to
+  `siege_utilities.geo.__all__` is now reported as an addition and fails a
+  patch-level release impact; previously the compare built a manifest for the
+  top-level package only and reported "Added symbols: 0". The tracked set is the
+  `_TRACKED_SUBPACKAGES` constant (shared by baseline and candidate), and a
+  subpackage absent from the published baseline is skipped there rather than
+  erroring, surfacing its surface as additions on the candidate side.
 
-- Connector HTTP error-detail extraction now funnels through a single shared
-  `_SecretRedactionMixin._extract_error` (#2267). The four CRM connectors no
-  longer each reimplement the `resp.json()` → `_safe_upstream_detail` wrapper
-  (the structural drift risk the connector review named — one copy could forget
-  to redact); only the per-API body→text navigation is overridable, via a new
-  `_raw_error_detail` hook (Salesforce overrides for list bodies, Dynamics for
-  nested `error.message`; HubSpot/Zoho use the default). Behaviour is
-  unchanged; a new guard (`tests/test_2267_connector_error_redaction_funnel.py`)
-  locks the funnel shared and verifies override output is still value-redacted.
-  (The data-side connectors — Snowflake/spatial/Spark — were brought onto this
-  same enforced redaction boundary in #2296.)
-- **BREAKING:** `SalesforceConnector.upsert_records` Bulk API path now writes
-  nested dict/list cell values as **JSON text** instead of Python repr (#2120).
-  Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
-  sent JSON while the Bulk path (>2000 rows or `force_bulk=True`) wrote Python
-  text (`{'Ref__c': 'a', 'Other': None}`, `[1, None, None]`), which is not JSON
-  and whose missing values read as the text `None`, not `null`. A nested value
-  now reaches Salesforce as JSON (`{"Ref__c": "a", "Other": null}`,
-  `[1, null, null]`) on both paths, so the field receives the same bytes
-  regardless of how many rows were in the call. Callers that relied on the
-  Python-text form in a Bulk CSV cell must now read JSON. Plain scalar cells are
-  unchanged.
-- **BREAKING:** `convert_spatial_format(gdf, "wkb", ...)` now writes
-  **GeoParquet** (OGC Well-Known Binary geometry in a standard container, CRS
-  preserved in the file's `geo` metadata) instead of a pandas **pickle** named
-  `*.wkb` (#1586, #1590). The previous output was not WKB, dropped the CRS, and
-  could only be read with `pd.read_pickle`, which executes arbitrary code on a
-  tampered file. The default `output_path` is now `output.parquet`. Read the
-  output back with the new `read_wkb_geoparquet(path)` (or
-  `geopandas.read_parquet`). Files produced by the old behaviour are
-  intentionally **not** readable by the new reader — re-export them; no pickle
-  reader is kept, by design, so the unsafe-deserialization path is removed.
-- `convert_spatial_format(gdf, "postgis", ...)` now emits a loadable script —
-  `CREATE TABLE` plus one `INSERT` per row carrying **every** attribute column
-  and `ST_GeomFromText(wkt, <epsg>)` so the **SRID is preserved** — and honours
-  a `table_name` kwarg (identifier-validated; default `spatial_table`). It
-  previously wrote geometry-only `INSERT`s with SRID 0 into a hard-coded
-  `spatial_table`, dropping all attributes (#1586, the #516 defect on the
-  SQL-file path).
-- `convert_spatial_format(gdf, "duckdb", ...)` now takes an `if_exists`
-  (`"fail"` default / `"replace"` / `"append"`) and raises instead of silently
-  keeping the existing table while reporting success (#1586).
-- `convert_spatial_format(gdf, "wkt", ...)` now writes a `<output_path>.crs`
-  sidecar so the CRS is not silently lost in the CSV output (#1586).
+- The `notebook-governance` job now EXECUTES the 11 governed notebooks that
+  previously ran in no lane (#2390, follow-up to the #2389 coverage map): the 6
+  geo notebooks (`requires_gdal`, excluded only by the pure lane's `-k` filter)
+  and the offline-heavy groups — spark (1), databricks (1), reports_integration
+  (3) — which are `integration`-marked and were dropped by the pure lane's
+  `-m "not integration"`. Two new steps (gated to Python 3.11, reusing this
+  job's existing GDAL + `--extra all` env and the `siege-notebook-ci` kernel)
+  run them offline/call-shape — no live Spark/Trino cluster, databricks
+  workspace, or Google Slides creds are faked. The `release_acceptance`
+  notebook (`release_seams.ipynb`) is a **documented runner gap**, not wired:
+  its test asserts `SU_RELEASE_ACCEPTANCE_*` built-wheel provenance and
+  fails-never-skips, so it belongs to the release pipeline, not a PR lane. The
+  pure lane is unchanged (still 3.11/3.13/3.14).
+  `tests/test_2390_notebook_execution_lanes.py` guards the wiring so a renamed
+  function, emptied group, deleted step, or dropped `addopts=''` cannot turn a
+  lane back into a green no-op, and pins the `release_acceptance` exclusion so a
+  naive "cover all 12" re-add can't red every PR.
 
-### Fixed
+### Build
 
-- GeoDjango loaders no longer stamp a constant SRID on geometries without
-  checking the source CRS (#1627). `RDHLoaderService.load_enacted_plan` /
-  `load_precinct_results`, `NCESPopulationService.populate_locale_boundaries` /
-  `populate_school_locations`, and `BoundaryManager.bulk_create_from_geodataframe`
-  now reproject the frame from its real `crs` to the SRID being stored (via the
-  new `geo.crs.reproject_to_epsg`, which raises on a missing CRS) instead of
-  labelling a constant — so a projected or NAD83 source is stored correctly
-  rather than as mislabelled/garbage coordinates.
-- The 2024/2025 `CPI_U_ANNUAL` inflation deflators are corrected to their
-  sourced BLS values (#1542). The table carried unsourced `2024: 313.2` /
-  `2025: 319.5` while citing a January-2024 PDF that cannot contain those
-  years; they are now `2024: 313.689` / `2025: 321.943` (BLS series
-  `CUUR0000SA0`, annual average, retrieved 2026-12-18), and the citation points
-  at the BLS series (which always contains the latest published year) rather
-  than a dated PDF. Every `inflation_factor` / `adjust_inflation` adjustment to
-  2024/2025 dollars is now accurate.
-- Temporal boundary queries now honour "valid at date D" semantics instead of
-  returning boundaries that were not valid (#1471). `temporal_filter` treats
-  `valid_from`/`valid_to` as authoritative — when no row covers the query date
-  it returns an **empty** frame rather than falling through to a vintage guess,
-  and the vintage fallback never selects a vintage later than the query year
-  (opt in with `allow_future_vintage=True`). `TemporalDataStore.query_boundaries_at_date`
-  raises `ValueError` for a date before the earliest stored vintage instead of
-  silently loading that (future) vintage. `load_boundaries` recognises the TIGER
-  `STATEFP`/`STATEFP20`/`STATEFP10` columns (and a GEOID prefix) for the
-  `state_fips` filter, and raises if a state is requested but no state column
-  exists — previously the filter was a silent no-op that returned national data.
-- `CensusCatalogPopulator` now recognises data-profile, subject and
-  Puerto-Rico variable codes, and fails loudly on an empty result (#1544,
-  item 1a). A new `catalog.parse_variable_code` accepts ACS detailed
-  (`B19001_001E`), race/PR iterations (`B05001PR_001E`), data profiles
-  (`DP02_0001E`, `DP1_0001C`) and subject tables (`S0101_C01_001E`), replacing
-  an ACS-only regex that silently dropped the rest; `CensusVariable.parse_code`
-  delegates to it. `populate` now raises `ValueError` when a year-based dataset
-  returns variables but yields zero tables, instead of logging success with a
-  silently-empty catalog. (Decennial / 2010-SF grammars — `P1_001N`,
-  `P001001` — are tracked as item 1b; catalog `geography_levels` population is
-  tracked in #2241.)
-- Census dataset recommenders (`census_dataset_mapper`, `census_data_selector`)
-  now give correct answers (#1555). Use-case scoring consults each dataset's
-  `variables`, so `get_best_dataset_for_analysis('income', 'tract')` recommends
-  ACS 5-year instead of the income-free Decennial Census. The reliability
-  filter/ranking keeps datasets **at least** as reliable as required (the
-  comparison was inverted, and `estimated` — modelled output — is now ranked
-  least-reliable, not most). A one-off `reliability_requirement` override is
-  applied to a copy instead of leaking into the shared analysis pattern.
-  "Prefer more reliable data" sorts by an ordinal rather than the reliability
-  string. The Decennial endpoint is `/2020/dec/pl` (not `dec/pl94`) and every
-  `alternatives` id resolves. Failure cases raise `ValueError` instead of
-  returning an `{"error": ...}` dict, and `get_best_dataset_for_use_case` no
-  longer feeds a time-sensitivity label into the `time_period` slot.
-- Census API convenience functions no longer request unpublished vintages,
-  mis-filter ZCTAs, or build invalid MOE variable names (#1587). `get_demographics`
-  / `get_population` / `get_income_data` / `get_education_data` / `get_housing_data`
-  default the year to the latest *published* vintage via a documented release-lag
-  rule (`latest_published_acs_year`: acs5 ≈ December of Y+1, acs1 ≈ September of
-  Y+1) instead of `now().year - 1`. A `zcta` request with a state now raises
-  `ValueError` (ACS ZCTAs are not state-nested since 2020) rather than silently
-  returning all national ZCTAs. MOE expansion only appends an `…M` variant to
-  real ACS estimate cells (`B`/`C`/`DP`/`S` tables), so `NAME` is no longer
-  turned into the API-rejected `NAMM`.
-- `NCESDownloader` no longer mis-reads XLSX archives or invents a phantom
-  locale (#1605). When an NCES archive ships only an `.xlsx`, it is now read
-  with `pd.read_excel` instead of `pd.read_csv` (which produced a raw
-  `UnicodeDecodeError`), and any parse failure is wrapped in
-  `NCESDownloadError`. Missing or unparseable locale codes are kept as a
-  nullable `Int64` `<NA>` rather than the integer `0`, so a blank LOCALE no
-  longer shows up as a real locale in a `groupby`. (The partial-extraction
-  cache defect was already fixed on develop.)
-- `UserProfile.duckdb_path` is no longer echoed in the dataclass repr
-  (`repr=False`, matching its sensitive siblings and the pydantic model's
-  `sensitive` marker, which already redacts it on export); it stays a plain
-  path `str` rather than `SecretStr` by design — it is a local DuckDB file
-  path, not a credential, and `SecretStr` would break str-path consumers
-  (#2230, sub-item of #1699). Note: pydantic `ValidationError.errors()`/`.json()`
-  still carry the raw `input`; pass `include_input=False` when serialising
-  validation errors into responses (e.g. API 422 bodies) to avoid echoing it.
+- Exact-pinned the lint toolchain `flake8==7.5.0` in both places CI installs it
+  (the `dev` extra used by `uv run flake8`, and the lint-ratchet job's
+  `pip install`), so local verification and CI resolve the IDENTICAL flake8
+  instead of a floored moving target (#2396). Behaviour-neutral today — every
+  enforced rule is a stable pyflakes/pycodestyle check (`E9,F63,F7,F82` +
+  `E722,F601,F403,F405,F401,F841,F541`), and all lint lanes stay green (phase-4
+  ratchet: 0/0). `tests/test_2396_lint_toolchain_pinned.py` guards that both
+  pins stay exact and in lockstep. No `uv.lock` is added: the CI gdal-pin sed
+  rewrites pyproject and invalidates any committed lock on the gdal-bearing
+  lanes (documented at pyproject `[project.optional-dependencies].geo`), so a
+  lockfile gives no parity there; ruff/mypy are not wired as CI gates.
 
-- `CRMDynamicsConnector.get_objects` now validates the OData entity set and
-  the `$select` columns with the shared `_validate_identifier` (#2227, sub-item
-  of #1699): an unmapped `object_type` previously fell through raw and
-  caller-supplied `$select` columns were interpolated unvalidated. Illegal
-  identifiers now raise `ValueError` instead of reaching the request.
+### Tests
 
-- `conf.settings` no longer advertises settings the library ignores, and the
-  Census default year is deterministic (#1538). The Census client's request
-  timeout and retry count, and the boundary cache timeout, are now read through
-  `settings` (`SIEGE_CENSUS_TIMEOUT` / `SIEGE_CENSUS_RETRY_ATTEMPTS` /
-  `SIEGE_CENSUS_CACHE_TIMEOUT` / `siege_utilities.yaml` / defaults) instead of
-  hard-coded module constants, so operators can actually tune them. The single
-  Census default year is `settings.CENSUS_DEFAULT_YEAR` (default 2023,
-  configurable) rather than two disagreeing sources, and the available-year
-  ranges (`AVAILABLE_CENSUS_YEARS`, `ACS_AVAILABLE_YEARS`) are deterministic
-  caps of the latest published vintages instead of `datetime.now().year`, so
-  they no longer shift every 1 January or advertise an unpublished current-year
-  vintage. The six never-read keys (`WEB_CRS`, `DISTANCE_UNITS`,
-  `CENSUS_DEFAULT_VINTAGE`, `SPATIAL_BACKEND`, `TABULAR_ENGINE`,
-  `DATABRICKS_SECRET_SCOPE`) are removed from `DEFAULTS`.
-- Place-history overlays are hardened against three weak spots (#1908, follow-up
-  to #1466): `SeatsOverlayResult.districts_as_of(year)` resolves "current"
-  against an explicit as-of year and returns the newest plan covering it, so a
-  stale open-ended seat no longer overrides a newer-enacted plan (the inferred
-  `current_districts` property keeps its documented behaviour); the
-  election-result and redistricting state filters now normalize **both** the
-  query and each row through `normalize_state_identifier`, so `"48"`, `"TX"` and
-  `"Texas"` are equivalent and an unrecognized identifier raises `ValueError`
-  instead of silently returning `[]`; and the redistricting error paths
-  (`RedistrictingOverlay.fetch` raising on an in-state inverted row with a state
-  filter, and `place_history` recording that failure in `result.errors` while
-  omitting the overlay) now have test coverage.
-- `core.logging` now behaves as a well-behaved library and stops mutating
-  process-wide logging (#1548). Unconfigured siege loggers attach only a
-  `NullHandler` and keep `propagate=True`, so under a host that configured the
-  root logger (Airflow, `logging.basicConfig`, Databricks) messages are no
-  longer emitted twice and siege DEBUG no longer leaks to the host's handlers.
-  `get_logger`/`_configure_logger` no longer clear handlers the host attached to
-  a shared stdlib logger (only siege-managed handlers are replaced), and an
-  unconfigured default logger is reset to the library default (`propagate=True`,
-  level `NOTSET`) so it is never left silenced by an earlier configuration.
-  `propagate` is kept `True` throughout (siege never forces it off) so
-  `caplog`-based tests and child loggers still reach the host root unchanged.
-  `init_logger(level=)` is honoured without a shared file;
-  `temporary_logging_config` now reconfigures existing loggers and restores
-  their prior level/propagate/handlers on exit; and `parse_log_level` validates
-  against the real level names and raises `ValueError` on unknown names (e.g.
-  `"BASIC_FORMAT"` or a typo like `"debg"`) instead of silently returning INFO.
-- `PlanRegistry` is now safe for concurrent readers and normalizes its keys and
-  district ids (#1529): `register_plan` builds a new sorted list and swaps it in
-  under the lock (copy-on-write) instead of sorting the list a lock-free reader
-  may be iterating, removing a spurious `PlanResolutionError` race. Registry
-  keys are normalized (`state_fips` zero-padded to 2 chars, `district_type`
-  lower-cased) on both register and lookup, and district ids compare in
-  normalized form (`normalize_district_id` strips leading zeros for numeric
-  ids), so `("1", "CD")`/`("01", "cd")` and `"7"`/`"07"` no longer miss.
-  `resolve_district_at_date` now selects the district row whose own
-  `covers_date` includes the date, not merely the first id match.
-- `GoogleAnalyticsConnector` service-account auth now fails closed on an empty
-  or incomplete key file instead of silently falling back to the default
-  1Password item (#2137). Only `service_account_data=None` (genuinely not
-  provided) triggers the 1Password lookup; a provided mapping — including an
-  empty `{}` — is used directly and raises, so `batch_retrieve_ga_data` records
-  it as a per-account error (and never authenticates an account under a
-  credential its profile does not name). Direct callers fail closed too.
-- Removed the never-imported, un-entangled heavy packages `fonttools`
-  (`[reporting]`/`[all]`) and `hydra-zen` (`[config-extras]`/`[all]`) from the
-  optional-dependency extras (#1618). `pypdf2`, `osmnx` and `pysal` are
-  intentionally retained despite having no import site under `siege_utilities/`:
-  each is load-bearing for the test matrix rather than the library (`pypdf2`
-  drives reporting PDF-readback tests and is kept beside `reportlab`; `osmnx`
-  and `pysal` transitively provision `matplotlib` into the `[geo]` test
-  environment). Removing those three is a separate CI-environment-decoupling
-  follow-up.
-  `siege_utilities.examples.enhanced_features_demo` no longer calls
-  `logging.basicConfig()` at import — it moved under `if __name__ == "__main__"`,
-  so importing the module (Sphinx autodoc, package walkers) no longer
-  reconfigures the host application's root logger.
-- `RDHCatalog.search` now applies `state`, `year`, `chamber` and `dataset_type`
-  as **hard filters** (through `CatalogEntry.matches`), not score boosts, so a
-  search no longer returns datasets from other states or vintages and can no
-  longer surface a wrong plan as the top hit; the relevance score only orders
-  the entries that already passed the filters, and `query` affects ranking only.
-  A search with no filter and no query now raises `ValueError`, as the docstring
-  already documented (#1534).
-- `admin.profile_manager` no longer stores profiles inside the installed
-  package (#1598). `get_default_profile_location()` now returns
-  `~/.siege_utilities/profiles` (the tree `enhanced_config` already saves
-  under) instead of `<site-packages>/profiles`, so `create_default_profiles()`
-  no longer writes into the interpreter tree or raises `PermissionError` on a
-  read-only install. `migrate_profiles()` writes a uniquely timestamped backup
-  and never deletes a previous one (it used to `rmtree` the single
-  `<target>.backup` before copying, destroying the only prior backup). And
-  `validate_profile_location()` is now a side-effect-free predicate — it no
-  longer creates the directory or writes/removes a `.write_test` probe.
-- `data.statistics` no longer returns silently wrong numbers (#1614):
-  `contingency_table`/`rate_table`/`chi_square_test` track margins through an
-  explicit flag instead of the `"Total"` label, so a real category named
-  "Total" survives a `margins=False` table; a misspelled `weight_var` raises
-  `KeyError`; empty cells under `aggfunc="mean"` are `NaN` (not an invented 0);
-  `chi_square_test` returns the p-value unrounded (p < 5e-7 no longer reads as
-  0.0); `moe_cross_tab` leaves a missing cell `NaN`; `Estimate` rejects negative
-  or ACS-sentinel MOEs; and `moe_sum` applies the Census zero-estimate rule
-  (the largest zero-estimate MOE is used once, so four zero estimates with
-  MOE 19 give 19, not 38).
-- `CredentialManager` no longer runs the 1Password or macOS keychain CLIs at
-  construction (#2134). External backends (`1password`, `keychain`) are now
-  detected lazily — the first time that backend's availability is read or it is
-  actually consulted for a credential — so constructing a manager, or an
-  env-only / file-only lookup, spawns no subprocess. A new env opt-out,
-  `SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS`, forces both external
-  backends off everywhere (including through the module-level helpers). The
-  lazy availability probe is now fail-safe: any `OSError`/`SubprocessError`
-  from the probe is treated as "backend unavailable" instead of escaping.
-  Explicitly assigning `available_backends['1password']`/`['keychain']` still
-  overrides detection. BREAKING for callers that read `available_backends`
-  immediately after construction expecting it to be fully populated — the
-  external entries are now resolved on first access.
-- Crosswalk relationship classification now ignores non-material (zero land
-  overlap) rows, so a tract that merely borders water or a lake is no longer
-  reported as a split or a merge (#1508). `CrosswalkProcessor.get_relationship_type`
-  returns `RelationshipType.UNKNOWN` (not `ONE_TO_ONE`) for a GEOID absent from
-  the crosswalk or one with only zero-overlap rows, and returns
-  `PARTIAL_OVERLAP` for genuine many-to-many relationships. `get_crosswalk_metadata`
-  classifies each **source** unit into one of one-to-one / split / merged /
-  partial-overlap (mutually exclusive, partitioning the source units), so a
-  source that merged into a larger target is no longer double-counted as
-  "unchanged" and `change_rate` uses a single source-unit denominator.
-  `compute_boundary_stability` likewise ignores zero-weight rows.
-- `PageTemplateManager` no longer writes custom templates into its own
-  installed package directory (#1711). The default custom-template location is
-  now the library's config home (`get_file_path("home")/templates`, honouring
-  the `SIEGE_UTILITIES` override) instead of `site-packages/.../templates`, and
-  the directory is created lazily on the first save rather than at construction
-  — so merely constructing a manager has no filesystem side effects, and
-  read-only installs no longer raise `PermissionError`. Custom templates
-  previously saved inside the package are not auto-migrated; re-save them to
-  the new location.
-- IRS SOI and NCES loaders now build URLs that match published file names and
-  expose a `url_override` escape hatch (#1577). `IRSSOIFiles` downloads the IRS
-  all-states ZIP-code file (two-digit year, e.g. `20zpallagi.csv`) and filters
-  by `STATE` in data instead of fetching a non-existent per-state URL; `url_for`
-  / `download` / `load` all accept `url_override`. Every `NCESFiles` CCD/EDGE
-  loader accepts `url_override` (NCES file names carry an untemplatable
-  release-date suffix). CCD identifier columns with leading zeros — `FIPST`,
-  `CONUM`, `LZIP`, `MZIP`, `LZIP4`, `MZIP4`, `ST_LEAID` — are now read as `str`.
-- `census_registry.get_tiger_url` now builds TIGER/Line URLs that match the
-  names Census publishes (#1558). Block groups resolve to `BG/` (not
-  `BLOCK_GROUP/`); blocks use `TABBLOCK/tabblock10` before 2020 and
-  `TABBLOCK20/tabblock20` from 2020; ZCTAs use `ZCTA5/zcta510` before 2020 and
-  `ZCTA520/zcta520` from 2020; PUMAs flip to `puma20` at 2022. Congressional
-  districts take an optional `congress_number` (defaulting to the vintage
-  published for the year) instead of raising `KeyError`, and switch to the
-  per-state file from 2022. 2010 (nested per-vintage layout) raises a clear
-  error directing callers to the `TigerDiscovery` builder.
+- Added `tests/test_2364_inpackage_unit_dirs_in_required_lane.py`, a structural
+  guard that the required `test` lane keeps running the in-package unit dirs
+  (`siege_utilities/{identifiers,political,schema}/tests`), that each named dir
+  exists and holds at least one `test_*.py`, and that the heavy
+  `integration`/`postgis` cases stay deselected. Closes the vacuous-gate gap
+  left by #2364: nothing caught a revert/edit that re-stranded the identifier
+  UUID5/name-spine, political readers, and migration-runner tests in zero lanes
+  (#1551/#1653, #2390).
+
+### Documentation
+
+- The three CAGR paths now document their units explicitly (#1890):
+  `TimeseriesService._cagr` and `TemporalTimeseriesBuilder._cagr` return a
+  **fraction** (the unit stored in `DemographicTimeSeries.cagr`), while
+  `change_metrics._calculate_cagr` / the `*_cagr_<start>_<end>` column return a
+  **percentage** — a factor of 100 apart. The units are left as they are (each
+  is an established stored/column contract) but are now stated at every path and
+  pinned on a shared input by `tests/test_cagr_unit_contract.py`, so the 100×
+  footgun is documented and any future silent drift fails the test.
 
 ## [8.0.0] - 2026-12-17
 
