@@ -71,6 +71,8 @@ NOTEBOOK_GROUPS: dict[str, list[str]] = {
     # Pure Python — no system libs, no external services. Always runnable.
     "pure": [
         "e2e/03_connector_to_report.ipynb",
+        "e2e/04_census_classify.ipynb",
+        "e2e/08_political_schema_fixture.ipynb",
         "foundations/01_configuration.ipynb",
         "foundations/02_profiles_branding.ipynb",
         "foundations/entity_identification.ipynb",
