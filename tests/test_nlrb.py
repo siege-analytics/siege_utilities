@@ -102,13 +102,12 @@ class TestNLRBPopulationService:
 
         assert NLRB_REGIONS is provider_regions
 
-    def test_service_instantiation(self):
-        from siege_utilities.geo.django.services.nlrb_service import (
-            NLRBPopulationService,
-        )
-
-        svc = NLRBPopulationService()
-        assert hasattr(svc, "populate")
+    # test_service_instantiation (hasattr populate) removed in #2538: vacuous
+    # presence check whose real behaviour is already covered by
+    # TestNLRBPopulationPostGIS.test_default_command_on_empty_database (drives
+    # populate via the management command and asserts NLRBRegion.objects.count()
+    # == len(NLRB_REGIONS), region_office values, and without_geometry counts).
+    # populate() is ORM-only (needs PostGIS); a mocked-DB rewrite would re-hollow.
 
     def test_populate_method_signature(self):
         import inspect
