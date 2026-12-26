@@ -389,16 +389,21 @@ class TestTractUrbanicity:
         field = Tract._meta.get_field("urbanicity_code")
         assert field.db_index is True
 
-    def test_tract_has_urbanicity_category_property(self):
-        """Tract should have urbanicity_category property."""
+    def test_urbanicity_category_maps_code_to_nces_label(self):
+        """The property must map the stored NCES locale code to its category,
+        not merely exist: 11->city, 43->rural, and None->None (#2538).
+        Built in-memory (no DB); runs in the GeoDjango CI lane."""
         from siege_utilities.geo.django.models import Tract
 
-        assert hasattr(Tract, "urbanicity_category")
-        assert isinstance(Tract.__dict__["urbanicity_category"], property)
+        assert Tract(urbanicity_code=11).urbanicity_category == "city"
+        assert Tract(urbanicity_code=43).urbanicity_category == "rural"
+        assert Tract(urbanicity_code=None).urbanicity_category is None
 
-    def test_tract_has_urbanicity_subcategory_property(self):
-        """Tract should have urbanicity_subcategory property."""
+    def test_urbanicity_subcategory_maps_code_to_nces_label(self):
+        """The subcategory property maps the code to the fine-grained NCES
+        locale: 11->city_large, 43->rural_remote, None->None (#2538)."""
         from siege_utilities.geo.django.models import Tract
 
-        assert hasattr(Tract, "urbanicity_subcategory")
-        assert isinstance(Tract.__dict__["urbanicity_subcategory"], property)
+        assert Tract(urbanicity_code=11).urbanicity_subcategory == "city_large"
+        assert Tract(urbanicity_code=43).urbanicity_subcategory == "rural_remote"
+        assert Tract(urbanicity_code=None).urbanicity_subcategory is None
