@@ -118,6 +118,34 @@ class CensusGazetteer:
         self._cached_lookup = functools.lru_cache(maxsize=cache_size)(
             self._uncached_lookup
         )
+        self._closed = False
+
+    def close(self) -> None:
+        """Close the underlying HTTP session.
+
+        Mirrors the lifecycle every other session-holding gazetteer and
+        provider implements (``WikidataGazetteer``, ``RedistrictingDataHubClient``)
+        so a ``CensusGazetteer`` does not leak its ``requests.Session``
+        connection pool.
+        """
+        # Defensive against a half-built instance (a dependency guard in
+        # __init__ raised before _session/_closed were set): getattr fallbacks
+        # make close()/__del__ a no-op rather than an AttributeError.
+        if not getattr(self, "_closed", True):
+            session = getattr(self, "_session", None)
+            if session is not None:
+                session.close()
+            self._closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def __del__(self):
+        self.close()
 
     def is_available(self) -> bool:
         return REQUESTS_AVAILABLE and SHAPELY_AVAILABLE

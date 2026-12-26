@@ -219,3 +219,38 @@ def test_resolve_gazetteer_returns_census_when_preferred():
 
     gaz = resolve_gazetteer(prefer="census")
     assert isinstance(gaz, CensusGazetteer)
+
+
+# ---------------------------------------------------------------------------
+
+class TestCensusGazetteerSessionLifecycle:
+    """CensusGazetteer must manage its requests.Session lifecycle like every
+    other session-holding gazetteer/provider (WikidataGazetteer,
+    RedistrictingDataHubClient), so it does not leak connection-pool sockets."""
+
+    def test_close_closes_session(self, census_gaz):
+        census_gaz.close()
+        assert census_gaz._closed is True
+
+    def test_close_idempotent(self, census_gaz):
+        census_gaz.close()
+        census_gaz.close()
+        assert census_gaz._closed is True
+
+    def test_context_manager_closes_on_exit(self):
+        from siege_utilities.geo.gazetteers.census_gazetteer import CensusGazetteer
+        with CensusGazetteer() as gaz:
+            assert gaz._closed is False
+        assert gaz._closed is True
+
+    def test_context_manager_closes_on_exception(self):
+        from siege_utilities.geo.gazetteers.census_gazetteer import CensusGazetteer
+        with pytest.raises(RuntimeError):
+            with CensusGazetteer() as gaz:
+                raise RuntimeError("boom")
+        assert gaz._closed is True
+
+    def test_close_actually_calls_session_close(self, census_gaz):
+        with patch.object(census_gaz._session, "close") as mock_close:
+            census_gaz.close()
+            mock_close.assert_called_once()
