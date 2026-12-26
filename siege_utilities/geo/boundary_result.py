@@ -58,8 +58,14 @@ class BoundaryRetrievalError(SiegeGeoError):
         super().__init__(message)
 
 
-class BoundaryInputError(BoundaryRetrievalError):
-    """Invalid input parameters (state FIPS, year, geographic level)."""
+class BoundaryInputError(BoundaryRetrievalError, ValueError):
+    """Invalid input parameters (state FIPS, year, geographic level).
+
+    Also a :class:`ValueError` (invalid input is a ValueError by nature), so the
+    additive reparent is non-breaking: provider input failures that previously
+    raised a bare ``ValueError`` stay catchable by ``except ValueError`` while
+    now also being catchable by ``except SiegeGeoError`` / ``except SiegeError``
+    like the rest of the boundary error family (#2597, follows #2594)."""
 
     def __init__(self, message: str, context: Optional[Dict[str, Any]] = None):
         super().__init__(message, stage="input_validation", context=context)
