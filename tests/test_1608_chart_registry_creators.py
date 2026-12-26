@@ -69,6 +69,9 @@ MINIMAL = {
     "line_chart": (False, lambda: dict(data=CATEGORIES, x_column="x", y_column="y")),
     "scatter_plot": (False, lambda: dict(data=POINTS, x_column="lon", y_column="lat")),
     "rose_chart": (False, lambda: dict(data=CATEGORIES, category_column="x", value_column="y")),
+    "sankey_diagram": (False, lambda: dict(
+        data=pd.DataFrame({"s": ["A", "A", "B"], "t": ["B", "C", "C"], "v": [3.0, 2.0, 1.0]}),
+        source_column="s", target_column="t", value_column="v")),
 }
 
 # Advertised before #1608 with no implementation anywhere in the package.
