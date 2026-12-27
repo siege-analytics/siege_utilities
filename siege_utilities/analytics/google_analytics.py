@@ -487,6 +487,8 @@ class GoogleAnalyticsConnector:
             OSError: If the file cannot be written.
         """
         output_path = pathlib.Path(output_path)
+        from siege_utilities.files.validation import reject_unsafe_new_file_path
+        reject_unsafe_new_file_path(output_path)  # #2513: caller-supplied output_path + its new parents
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         from siege_utilities.files.operations import atomic_write_path
@@ -745,7 +747,9 @@ def batch_retrieve_ga_data(client_id: str, start_date: str, end_date: str,
             }
 
         # Setup output directory
+        from siege_utilities.files.validation import reject_unsafe_new_directory_names
         output_dir = pathlib.Path(output_directory)
+        reject_unsafe_new_directory_names(output_dir)  # #2513: caller-supplied output_directory + its new parents
         output_dir.mkdir(parents=True, exist_ok=True)
 
         results = {

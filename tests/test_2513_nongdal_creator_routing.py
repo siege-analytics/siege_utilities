@@ -91,3 +91,45 @@ def test_routed_dir_creators_still_work_on_safe_paths(tmp_path):
     create_default_profiles(profile_location=ok)
     assert (ok / "users").is_dir() and (ok / "clients").is_dir()
     shutil.rmtree(ok, ignore_errors=True)
+
+
+# --- analytics/ slice (#2513): the caller-supplied save/batch writers now route
+# the output path through reject_unsafe_new_file_path / reject_unsafe_new_directory_names
+# before the raw mkdir. save_as_pandas rejects the output_path up front, before it
+# touches the DataFrame or any API, so the check is reachable without network.
+
+def test_facebook_save_as_pandas_refuses_unsafe_output_path(tmp_path):
+    import pandas as pd
+
+    from siege_utilities.analytics.facebook_business import FacebookBusinessConnector
+
+    conn = FacebookBusinessConnector(access_token="tok")
+    bad = tmp_path / ESC / "out.parquet"
+    with pytest.raises(PathSecurityError):
+        conn.save_as_pandas(pd.DataFrame({"a": [1]}), str(bad), format="parquet")
+    assert os.listdir(tmp_path) == []
+
+
+def test_google_analytics_save_as_pandas_refuses_unsafe_output_path(tmp_path):
+    import pandas as pd
+
+    from siege_utilities.analytics.google_analytics import GoogleAnalyticsConnector
+
+    conn = GoogleAnalyticsConnector()
+    bad = tmp_path / ESC / "out.csv"
+    with pytest.raises(PathSecurityError):
+        conn.save_as_pandas(pd.DataFrame({"a": [1]}), str(bad), format="csv")
+    assert os.listdir(tmp_path) == []
+
+
+def test_save_as_pandas_still_writes_to_safe_paths(tmp_path):
+    """GREEN sibling: a clean output_path round-trips through atomic_write_path."""
+    import pandas as pd
+
+    from siege_utilities.analytics.google_analytics import GoogleAnalyticsConnector
+
+    conn = GoogleAnalyticsConnector()
+    out = tmp_path / "nested" / "out.csv"
+    conn.save_as_pandas(pd.DataFrame({"a": [1, 2]}), str(out), format="csv")
+    assert out.is_file()
+    assert pd.read_csv(out)["a"].tolist() == [1, 2]
