@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advisories plus an email contact) and a supported-version policy, for a
   package that ships credential-handling and SQL-building code (#2438).
 
+- Public API categorization batch 8 (#1176): 13 configuration and
+  profile-management symbols are now declared canonical in
+  `siege_utilities.__all__` — `ClientProfile`, `UserProfile`,
+  `UserConfigManager`, `load_user_profile`, `save_user_profile`,
+  `get_user_config`, `get_download_directory`, `create_database_config`,
+  `create_spark_session_with_databases`, `verify_connection_profile`,
+  `normalize_state_identifier`, `create_default_profiles` and
+  `get_default_profile_location`. These were already importable lazily; this
+  completes the configuration surface batch 4 deferred (the pydantic-backed
+  enhanced-config/user-profile aliases and the connection-verification helper).
+  Per-symbol decisions are recorded in `scripts/public_api_overrides.toml`;
+  `SiegeConfig` is intentionally held out as a future/nascent type (ADR 0004).
+  Promotion is public-API-contract-neutral — the lazy symbols were already in
+  the generated contract via `dir()`.
+
 ### Changed
 
 - PyPI metadata now declares `Development Status :: 5 - Production/Stable`

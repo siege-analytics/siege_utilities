@@ -554,6 +554,74 @@ class TestBatch7Promotions:
         assert "geopy" in str(exc_info.value)
 
 
+class TestBatch8Promotions:
+    """Verify #1176 batch 8 (configuration & profile-management foundation).
+
+    Completes the config surface #1176 batch 4 intentionally deferred (the
+    pydantic-backed enhanced-config / user-profile aliases and the connection
+    verification helper), plus the database-session config helpers, the
+    census-registry identifier normalizer, and the admin profile-manager
+    bootstrap. Resolution is keyed to each symbol's real ``__module__`` so a
+    future batch cannot silently rebind a name to a colliding sibling def.
+    """
+
+    # name -> the module its object must resolve to (real __module__, which for
+    # re-exported symbols differs from the lazy-registry source module).
+    EXPECTED_MODULE = {
+        "ClientProfile": "siege_utilities.config.models.client_profile",
+        "load_user_profile": "siege_utilities.config.enhanced_config",
+        "save_user_profile": "siege_utilities.config.enhanced_config",
+        "UserProfile": "siege_utilities.config.user_config",
+        "UserConfigManager": "siege_utilities.config.user_config",
+        "get_user_config": "siege_utilities.config.user_config",
+        "get_download_directory": "siege_utilities.config.user_config",
+        "create_database_config": "siege_utilities.config.databases",
+        "create_spark_session_with_databases": "siege_utilities.config.databases",
+        "verify_connection_profile": "siege_utilities.config.connections",
+        "normalize_state_identifier": "siege_utilities.config.census_registry",
+        "create_default_profiles": "siege_utilities.admin.profile_manager",
+        "get_default_profile_location": "siege_utilities.admin.profile_manager",
+    }
+    BATCH_8 = sorted(EXPECTED_MODULE)
+
+    @pytest.mark.parametrize("name", BATCH_8)
+    def test_batch_8_symbol_in_all(self, name):
+        assert name in siege_utilities.__all__, (
+            f"{name!r} promoted per #1176 batch 8 but missing from __all__"
+        )
+
+    @pytest.mark.parametrize("name", BATCH_8)
+    def test_batch_8_symbol_resolves_to_expected_module(self, name):
+        obj = getattr(siege_utilities, name)
+        module = getattr(obj, "__module__", "")
+        assert module == self.EXPECTED_MODULE[name], (
+            f"{name!r} resolves to {module!r}, expected "
+            f"{self.EXPECTED_MODULE[name]!r} — cross-module collision"
+        )
+
+    def test_siege_config_is_deferred_not_promoted(self):
+        """SiegeConfig is a nascent/future type (ADR 0004); batch 8 keeps it
+        out of the public contract even though it matches the Config$ heuristic."""
+        assert "SiegeConfig" not in siege_utilities.__all__
+        # still reachable lazily for backward compat
+        assert "SiegeConfig" in siege_utilities._LAZY_IMPORTS
+
+    def test_overrides_file_agrees_with_all(self):
+        """Every batch-8 promotion has a reviewed canonical override, and the
+        deferred SiegeConfig is marked internal — overrides stay in lockstep
+        with __all__ so the audit report reflects human decisions."""
+        import tomllib
+        from pathlib import Path
+
+        overrides = Path(__file__).resolve().parents[1] / "scripts" / "public_api_overrides.toml"
+        data = tomllib.loads(overrides.read_text(encoding="utf-8"))
+        canonical = data.get("canonical", {})
+        internal = data.get("internal", {})
+        for name in self.BATCH_8:
+            assert name in canonical, f"{name!r} promoted but not reviewed canonical in overrides"
+        assert "SiegeConfig" in internal, "SiegeConfig deferral not recorded in overrides"
+
+
 class TestLazyDependencyMetadata:
     """Verify lazy dependency metadata tracks migrated implementations."""
 

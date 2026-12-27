@@ -760,6 +760,26 @@ __all__ = [  # noqa: RUF022 -- grouped; inline NOTEs document symbol inclusion/e
     'get_country_name',
     'list_countries',
     'use_nominatim_geocoder',
+    # config & profile-management foundation (13 symbols, batch 8)
+    # Completes the config surface batch 4 deferred: the pydantic-backed
+    # enhanced-config/user-profile aliases, the database-session config
+    # helpers, the connection-verification helper, the census-registry
+    # identifier normalizer, and the admin profile-manager bootstrap.
+    # (SiegeConfig is NOT promoted here: ADR 0004 marks it a future/nascent
+    # config type — see scripts/public_api_overrides.toml.)
+    'ClientProfile',
+    'UserConfigManager',
+    'UserProfile',
+    'create_database_config',
+    'create_default_profiles',
+    'create_spark_session_with_databases',
+    'get_default_profile_location',
+    'get_download_directory',
+    'get_user_config',
+    'load_user_profile',
+    'normalize_state_identifier',
+    'save_user_profile',
+    'verify_connection_profile',
 ]
 
 
