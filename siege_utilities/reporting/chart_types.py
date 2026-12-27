@@ -172,6 +172,11 @@ def _create_flow_map(**kwargs):
     return _chart_generator().create_flow_map(**kwargs)
 
 
+def _create_layered_vector_map(**kwargs):
+    """Draw ``layered_vector_map`` with ``ChartGenerator.create_layered_vector_map``."""
+    return _chart_generator().create_layered_vector_map(**kwargs)
+
+
 class ChartTypeRegistry:
     """
     Registry for chart types and their implementations.
@@ -294,7 +299,25 @@ class ChartTypeRegistry:
             supports_interactive=True,
             create_function=_create_flow_map,
         ))
-        
+
+        self.register_chart_type(ChartType(
+            name='layered_vector_map',
+            category='geographic',
+            description=(
+                'Multi-geometry vector overlay: point, line and polygon layers '
+                'drawn on one static map (matplotlib + geopandas). Pass any of '
+                'polygons / lines / points (GeoDataFrame, path or GeoJSON); at '
+                'least one is required'
+            ),
+            required_parameters=[],
+            optional_parameters={
+                'title': '',
+                'width': 10.0,
+                'height': 8.0,
+            },
+            create_function=_create_layered_vector_map,
+        ))
+
         # Statistical Chart Types
         self.register_chart_type(ChartType(
             name='bar_chart',

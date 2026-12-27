@@ -9,7 +9,7 @@ from html import escape
 import logging
 
 from pathlib import Path
-from typing import Dict, Any, Union
+from typing import Dict, Any, Optional, Union
 
 from .._markup import _build_popup_html, _escape_folium_markup
 from .._range_labels import format_range_edges
@@ -1233,3 +1233,121 @@ class MapChartMixin:
 
 
             ) from e
+
+    @_styled
+    def create_layered_vector_map(self,
+                                  polygons: Optional[Union['gpd.GeoDataFrame', str, Path, Dict]] = None,
+                                  lines: Optional[Union['gpd.GeoDataFrame', str, Path, Dict]] = None,
+                                  points: Optional[Union['gpd.GeoDataFrame', str, Path, Dict]] = None,
+                                  title: str = "",
+                                  width: float = 10.0,
+                                  height: float = 8.0) -> Image:
+        """
+        Overlay point, line and polygon vector layers on one static map.
+
+        Each of *polygons*, *lines* and *points* is an independent vector layer
+        (a GeoDataFrame, a path/GeoJSON readable by geopandas, or a GeoJSON
+        mapping). Provided layers are drawn on one shared matplotlib axis in
+        z-order polygon -> line -> point, each in a distinct brand colour and
+        tagged with a ``gid`` (``"su-layer:polygon"`` / ``"su-layer:line"`` /
+        ``"su-layer:point"``) so the layers stay distinguishable. This is the
+        multi-geometry vector overlay (Theodolite PanelKind "layers"); the
+        single-geometry maps (``create_choropleth_map``, ``create_marker_map``,
+        ``create_flow_map`` ...) each draw one geometry kind only.
+
+        At least one layer must be supplied, and each layer's geometries must
+        match its slot (polygons: Polygon/MultiPolygon; lines: LineString/
+        MultiLineString; points: Point/MultiPoint) -- a mismatch raises rather
+        than silently drawing the wrong thing. Layers that declare a CRS are
+        reprojected to the first provided layer's CRS so they align.
+
+        Args:
+            polygons: Polygon layer (filled areas), or None to omit.
+            lines: Line layer (routes, boundaries), or None to omit.
+            points: Point layer (sites), or None to omit.
+            title: Map title.
+            width: Map width in inches.
+            height: Map height in inches.
+
+        Returns:
+            ReportLab Image object. Returns the missing-package placeholder
+            when matplotlib or geopandas is unavailable, as the other map
+            paths do; it never returns an empty-but-valid map on failure.
+
+        Raises:
+            RuntimeError: If no layer is supplied, a layer is empty, or a
+                layer's geometry type does not match its slot. The underlying
+                cause is chained via ``__cause__``.
+        """
+        if not MATPLOTLIB_AVAILABLE or not GEOPANDAS_AVAILABLE:
+            return self._create_placeholder_chart(
+                width, height,
+                missing=_missing_modules(matplotlib=MATPLOTLIB_AVAILABLE,
+                                         geopandas=GEOPANDAS_AVAILABLE),
+            )
+
+        fig = None
+        try:
+            def _as_gdf(obj):
+                if obj is None:
+                    return None
+                if isinstance(obj, gpd.GeoDataFrame):
+                    return obj.copy()
+                if isinstance(obj, (str, Path)):
+                    return gpd.read_file(obj)
+                if isinstance(obj, dict):
+                    return gpd.GeoDataFrame.from_features(obj.get('features', obj))
+                raise TypeError(f"unsupported layer type {type(obj)!r}")
+
+            primary = self.default_colors.get('primary', '#1f3a5f')
+            secondary = self.default_colors.get('secondary', '#7f9bb5')
+            accent = self.default_colors.get('accent', '#ed8936')
+            # kind -> (gdf, allowed geom types, plot style). Polygon first so
+            # lines and points draw on top of the filled areas.
+            specs = [
+                ("polygon", _as_gdf(polygons), {"Polygon", "MultiPolygon"},
+                 dict(color=secondary, edgecolor=primary, linewidth=0.8, alpha=0.6)),
+                ("line", _as_gdf(lines),
+                 {"LineString", "MultiLineString", "LinearRing"},
+                 dict(color=accent, linewidth=1.8)),
+                ("point", _as_gdf(points), {"Point", "MultiPoint"},
+                 dict(color=primary, markersize=28)),
+            ]
+            present = [(kind, gdf, allowed, style)
+                       for kind, gdf, allowed, style in specs if gdf is not None]
+            if not present:
+                raise ValueError(
+                    "a layered vector map needs at least one of polygons, "
+                    "lines or points"
+                )
+
+            # Common CRS = the first provided layer that declares one.
+            ref_crs = next(
+                (gdf.crs for _, gdf, _, _ in present if gdf.crs is not None), None)
+
+            fig, ax = plt.subplots(figsize=(width, height), dpi=self.default_dpi)
+            for kind, gdf, allowed, style in present:
+                if gdf.empty:
+                    raise ValueError(f"the {kind} layer has no geometries")
+                kinds = set(gdf.geom_type.dropna().unique())
+                if not kinds <= allowed:
+                    raise ValueError(
+                        f"the {kind} layer must hold {sorted(allowed)} "
+                        f"geometries, got {sorted(kinds)}"
+                    )
+                if ref_crs is not None and gdf.crs is not None and gdf.crs != ref_crs:
+                    gdf = gdf.to_crs(ref_crs)
+                gdf.plot(ax=ax, **style)
+                # Tag the collection this layer just added so a consumer can
+                # tell the layers apart and a dropped layer is detectable.
+                if ax.collections:
+                    ax.collections[-1].set_gid(f"su-layer:{kind}")
+
+            ax.set_axis_off()
+            ax.set_title(title or "Layered vector map")
+            return self._matplotlib_to_reportlab_image(fig, width, height)
+
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+            if fig is not None:
+                plt.close(fig)
+            raise RuntimeError(f"Layered Vector Map Error: {e}") from e

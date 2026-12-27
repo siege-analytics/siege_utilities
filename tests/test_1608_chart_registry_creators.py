@@ -65,6 +65,10 @@ MINIMAL = {
     "flow_map": (True, lambda: dict(
         data=FLOWS, origin_lat_column="o_lat", origin_lon_column="o_lon",
         dest_lat_column="d_lat", dest_lon_column="d_lon")),
+    "layered_vector_map": (False, lambda: dict(
+        polygons=gpd.GeoDataFrame(geometry=[shapely_geometry.box(0, 0, 1, 1)]),
+        lines=gpd.GeoDataFrame(geometry=[shapely_geometry.LineString([(0, 0), (1, 1)])]),
+        points=gpd.GeoDataFrame(geometry=[shapely_geometry.Point(0.5, 0.5)]))),
     "bar_chart": (False, lambda: dict(data=CATEGORIES, x_column="x", y_column="y")),
     "line_chart": (False, lambda: dict(data=CATEGORIES, x_column="x", y_column="y")),
     "scatter_plot": (False, lambda: dict(data=POINTS, x_column="lon", y_column="lat")),
