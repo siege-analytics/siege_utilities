@@ -11,7 +11,6 @@ import ast
 import importlib.util
 from pathlib import Path
 
-import pytest
 
 _REPO = Path(__file__).resolve().parents[1]
 _GUARD = _REPO / "scripts" / "check_coordinate_vocab.py"
