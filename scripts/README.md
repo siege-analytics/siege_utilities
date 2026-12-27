@@ -39,7 +39,7 @@ These scripts are part of the expected contributor workflow and are maintained.
 ### Source guards
 
 `.github/workflows/ci.yml` runs every `scripts/check_*.py` guard except the
-four local-only tools listed below. Blocking security/correctness guards run in
+three local-only tools listed below. Blocking security/correctness guards run in
 the `static guards` job (a failure there fails `ci` and blocks a `publish-tag`
 release); advisory robustness guards run in the `static guards (advisory)` job,
 where each step is `continue-on-error` so a carried red is recorded but never
@@ -75,12 +75,12 @@ blocks a release (#2214). The remaining guards run in `test file hygiene`,
 | `check_wheel_contents.py` | `api, security and build`, `publish-tag` build | yes |
 | `check_broad_except.py` | local-only (see below) | — |
 | `check_imports.py` | local-only (see below) | — |
-| `check_symbol_test_coverage.py` | local-only (see below) | — |
+| `check_symbol_test_coverage.py` | `static guards (advisory)` | no (advisory) |
 | `check_social_review_fidelity.py` | local-only (see below) | — |
 
 ### Local-only tools
 
-CI does not run these four. Each one duplicates a check CI already runs, is a
+CI does not run these three. Each one duplicates a check CI already runs, is a
 report with no failing mode, or has its guarded behaviour exercised by the test
 suite — so wiring it into CI would add nothing enforceable (and a can't-fail
 advisory step is itself an anti-pattern, #1986).
@@ -96,10 +96,6 @@ advisory step is itself an anti-pattern, #1986).
     and why. `main()` has no `sys.exit`, so it **always exits 0** — it cannot
     gate. Import integrity is enforced in CI by `check_lazy_imports` (`static
     guards`), the `core-only` job's import, and the test suite.
-- `python scripts/check_symbol_test_coverage.py`
-  - Per-symbol test and docstring coverage report (`--markdown`, `--json`,
-    `--csv`). **Always exits 0** by design (a report, not a ratchet); wiring it
-    would be a can't-fail advisory step.
 - `python scripts/check_social_review_fidelity.py`
   - Fidelity oracle comparing the current social modules against PR #1812's
     reviewed baseline. Run with the repository on `PYTHONPATH`. Its guarded
