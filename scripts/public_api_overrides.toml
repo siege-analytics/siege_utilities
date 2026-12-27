@@ -1,0 +1,42 @@
+# Public API surface — manual categorization overrides (#1176)
+#
+# `scripts/audit_public_api_surface.py` classifies each lazy symbol that is
+# outside `siege_utilities.__all__` into one tier (canonical / extension /
+# internal) by heuristic. Entries here are HUMAN-REVIEWED decisions that win
+# over the heuristic. Each value is the justification shown in the audit
+# report. A symbol listed under `[canonical]`/`[extension]` is expected to be
+# promoted to `__all__`; `[internal]` keeps it out of the public contract.
+#
+# Keep this file and `__all__` in agreement: every symbol promoted to `__all__`
+# in a batch should have a matching reviewed entry here.
+
+[canonical]
+# ── batch 8: configuration & profile-management foundation ──
+# The pydantic-backed enhanced-config / user-profile surface that #1176 batch 4
+# intentionally deferred ("excludes pydantic-backed enhanced config aliases and
+# connection verification helpers"), now reviewed and promoted. References are
+# in README / docs (incl. docs/source/*.rst) / notebooks.
+ClientProfile = "pydantic client profile; documented across README/docs/notebooks (22 refs); canonical config surface deferred by batch 4"
+UserProfile = "the user-architecture foundation type; most-referenced config symbol (28 refs); documented foundations surface"
+UserConfigManager ="manages the user config/profile store; documented config API (4 refs); pydantic v2 model cited in CONTRACT_REGRESSION_AUDIT"
+load_user_profile = "enhanced-config profile loader; documented config workflow (11 refs)"
+save_user_profile = "enhanced-config profile writer; documented config workflow (3 refs)"
+get_user_config = "resolves the active user config; documented config API (5 refs)"
+get_download_directory = "user-config download-dir resolver used in documented workflows (7 refs)"
+create_database_config = "database/session config builder; import+call example in docs/source/mapping_and_reporting.rst"
+create_spark_session_with_databases = "builds a Spark session wired to configured databases; documented example in mapping_and_reporting.rst (#1483/#1804)"
+verify_connection_profile = "connection-profile verifier; completes the .config.connections surface batch 4 landed without it (4 refs)"
+normalize_state_identifier = "canonicalizes a state identifier via the census registry; documented config helper (4 refs)"
+create_default_profiles = "admin bootstrap that seeds the default profile set; documented ('from siege_utilities import create_default_profiles', 4 refs)"
+get_default_profile_location = "resolves the default profile store location; documented admin helper (2 refs)"
+
+[extension]
+# (no new extension-tier promotions in batch 8)
+
+[internal]
+# SiegeConfig matched the Config$ extension heuristic, but ADR 0004
+# (docs/adr/0004-dataclass-vs-pydantic.md) lists it as a *future* user-facing
+# config type, and its only other "references" are a contract-audit mention and
+# a spurious `SiegeConfigError` substring. Promoting a nascent type to the
+# stable public contract is premature — defer until it stabilizes (#1176).
+SiegeConfig = "ADR 0004 marks SiegeConfig a future/nascent config type; defer promotion until stabilized"
