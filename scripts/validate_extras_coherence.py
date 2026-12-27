@@ -65,16 +65,12 @@ UNCONSUMED_ALLOWED: Dict[str, str] = {
     "lxml": "parser engine for beautifulsoup4 and pandas.read_html",
     "soupsieve": "security floor for beautifulsoup4's CSS selector engine (#1895)",
     "google-auth-httplib2": "auth transport googleapiclient uses with google-auth credentials",
-    "numba": "version floor forced by pysal's transitive chain (#1618)",
-    "pysal": "no direct import, but transitively provisions matplotlib into the [geo] "
-             "test env where reporting tests are collected; removing it needs a CI-env "
-             "decoupling (deferred follow-up to #1618)",
-    "osmnx": "no direct import, but transitively provisions matplotlib into the [geo] "
-             "test env where reporting tests are collected; removing it needs a CI-env "
-             "decoupling (deferred follow-up to #1618)",
-    "pypdf": "test-only (reporting PDF-readback tests); kept in "
-              "[reporting] alongside reportlab so those tests skip together where the "
-              "reporting extra is absent (deferred follow-up to #1618)",
+    # osmnx/pysal/numba/pypdf were removed from the shipped extras in #2224:
+    # matplotlib (needed by reporting tests collected in the [geo] leg) is now a
+    # direct `dev` dependency, so osmnx/pysal (and numba, pysal's transitive
+    # floor) no longer need to be declared to pull it in, and pypdf moved to
+    # `dev` as the test-only PDF-readback dep. None is imported by the library,
+    # so none remains declared here.
     "google-analytics-admin": "no consumer; to be removed or used (follow-up to #1612)",
 }
 

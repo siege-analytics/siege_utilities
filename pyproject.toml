@@ -70,15 +70,11 @@ geo = [
     "rtree>=1.0.0",
     "mapclassify>=2.5.0",
     "tobler>=0.11.0",
-    "osmnx>=1.9.4",
-    "pysal>=24.1",
-    # pysal pulls segregation -> numba -> llvmlite transitively. Floor numba to
-    # a release with cp312/cp313 wheels: the CI gdal pin edits pyproject (to
-    # match the runner's libgdal), which invalidates uv.lock and forces a fresh
-    # resolve; without this floor that resolve backtracks to segregation 2.5.4
-    # -> numba 0.53.1 -> llvmlite 0.36.0, which has no 3.12/3.13 wheel and fails
-    # to build. numba>=0.61 forces segregation 2.5.5 + llvmlite 0.44+ (wheels).
-    "numba>=0.61",
+    # osmnx/pysal/numba were dropped from this extra (#2224): the library does
+    # not import them; they existed only to pull matplotlib transitively into
+    # the [geo] test env (and numba floored pysal's segregation->llvmlite
+    # chain). matplotlib is now provisioned into the `dev` extra for the test
+    # legs, so these three left the shipped extras.
     "censusgeocode>=0.5.2",
     "topojson>=1.8",
     # Required by PostGISConnector.upload_spatial_data for full-column
@@ -138,7 +134,6 @@ reporting = [
     "branca>=0.5.0",
     "plotly>=6.3.0",
     "reportlab>=4.4.3",
-    "pypdf>=4.0.0",
     "pillow>=10.0.0",
     "python-pptx>=1.0.0",
     "google-cloud-storage>=2.18.0",
@@ -262,6 +257,14 @@ dev = [
     "pytest-django>=4.5.0",
     "pytest-randomly>=3.15.0",
     "pytest-timeout>=2.1.0",
+    # Reporting-chart engine + PDF readback used by reporting tests that are
+    # collected in test envs WITHOUT the [reporting] extra (e.g. the geo leg).
+    # Provision them directly here instead of relying on osmnx/pysal to pull
+    # matplotlib transitively, so those deps could leave the shipped extras
+    # (#2224). matplotlib stays a direct runtime dep of [reporting]/[all] too;
+    # pypdf is test-only and moved here from [reporting]/[all].
+    "matplotlib>=3.7.5",
+    "pypdf>=4.0.0",
     "pglast>=8.4",
     "hypothesis>=6.100.0",
     "nbmake>=1.5.0",
@@ -367,11 +370,7 @@ all = [
     "rtree>=1.0.0",
     "mapclassify>=2.5.0",
     "tobler>=0.11.0",
-    "osmnx>=1.9.4",
-    "pysal>=24.1",
-    # See the geo extra: floor numba so the CI-gdal-pin's fresh resolve does
-    # not pull the unbuildable llvmlite 0.36.0 on Python 3.12/3.13.
-    "numba>=0.61",
+    # osmnx/pysal/numba dropped (#2224) — see the [geo] extra.
     "censusgeocode>=0.5.2",
     # h3
     "h3>=4.0.0",
@@ -390,7 +389,6 @@ all = [
     "branca>=0.5.0",
     "plotly>=6.3.0",
     "reportlab>=4.4.3",
-    "pypdf>=4.0.0",
     "pillow>=10.0.0",
     "python-pptx>=1.0.0",
     "google-cloud-storage>=2.18.0",
