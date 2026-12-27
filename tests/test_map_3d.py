@@ -37,8 +37,8 @@ needs_geopandas = pytest.mark.skipif(not HAS_GEOPANDAS, reason="geopandas not in
 def sample_df():
     """Small DataFrame with lat/lon/value columns."""
     return pd.DataFrame({
-        "latitude": [38.9, 38.91, 38.92, 38.93, 38.94],
-        "longitude": [-77.03, -77.04, -77.05, -77.06, -77.07],
+        "lat": [38.9, 38.91, 38.92, 38.93, 38.94],
+        "lon": [-77.03, -77.04, -77.05, -77.06, -77.07],
         "value": [100, 200, 300, 400, 500],
     })
 
