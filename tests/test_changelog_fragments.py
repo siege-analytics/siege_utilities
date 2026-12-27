@@ -286,6 +286,29 @@ def test_guard_docs_only_change_is_exempt(tmp_path):
     assert _run_guard(repo, base, head) == 0
 
 
+def test_guard_tests_only_change_is_exempt(tmp_path):
+    repo = _init_repo(tmp_path)
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "test_x.py").write_text("def test_x():\n    assert True\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "tests only")
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    assert _run_guard(repo, base, head) == 0
+
+
+def test_guard_data_file_only_change_is_exempt(tmp_path):
+    # The guard is .py-only: a non-.py data file under siege_utilities/ does
+    # not require a fragment (avoids false reds).
+    repo = _init_repo(tmp_path)
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "siege_utilities" / "data.sql").write_text("SELECT 1;\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "data file only")
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    assert _run_guard(repo, base, head) == 0
+
+
 def test_guard_malformed_fragment_does_not_satisfy(tmp_path):
     repo = _init_repo(tmp_path)
     base = _git(repo, "rev-parse", "HEAD").strip()
