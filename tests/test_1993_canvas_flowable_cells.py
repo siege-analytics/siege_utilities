@@ -19,6 +19,7 @@ Two code paths are pinned:
 import pytest
 
 pytest.importorskip("reportlab")
+pytest.importorskip("pypdf")
 import requests
 from pypdf import PdfReader
 from reportlab.lib.styles import getSampleStyleSheet

@@ -15,6 +15,8 @@ import logging
 import pytest
 
 pytest.importorskip("reportlab")
+pytest.importorskip("matplotlib")
+pytest.importorskip("pypdf")
 import requests
 from matplotlib import colors as mcolors
 from pypdf import PdfReader
