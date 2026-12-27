@@ -16,8 +16,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 DOCS_SOURCE = Path(__file__).resolve().parents[1] / "docs" / "source"
 
 # The reStructuredText section-adornment characters (a title underline/overline
