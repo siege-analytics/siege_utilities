@@ -7,7 +7,7 @@ Overview
 The siege_utilities mapping and reporting system provides enterprise-grade capabilities for geographic data visualization and professional document generation. This system goes far beyond basic mapping to offer multiple visualization types, sophisticated document structures, and professional output formats.
 
 Key Features
------------
+------------
 
 - **7+ Map Types**: Choropleth, marker, 3D, heatmap, cluster, and flow maps
 - **Professional Reports**: PDF generation with TOC, sections, and appendices
@@ -16,7 +16,7 @@ Key Features
 - **Multiple Data Sources**: Integration with external APIs and databases
 
 Installation
------------
+------------
 
 Install the required dependencies:
 
@@ -66,7 +66,7 @@ Basic Bivariate Choropleth Map
     )
 
 Marker Map with Geographic Data
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -81,7 +81,7 @@ Marker Map with Geographic Data
     )
 
 3D Elevation Visualization
-~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -95,10 +95,10 @@ Marker Map with Geographic Data
     )
 
 Comprehensive Report Generation
-------------------------------
+-------------------------------
 
 Creating Professional PDF Reports
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -127,7 +127,7 @@ Creating Professional PDF Reports
     report_gen.generate_pdf_report(report_content, "report.pdf")
 
 PowerPoint Presentation Creation
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -154,7 +154,7 @@ PowerPoint Presentation Creation
     ppt_gen.generate_powerpoint_presentation(presentation, "presentation.pptx")
 
 Map Types Reference
-------------------
+-------------------
 
 Bivariate Choropleth Maps
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -312,7 +312,7 @@ Report Structure
 ----------------
 
 PDF Report Components
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
 
 1. **Title Page**: Cover with metadata and branding
 2. **Table of Contents**: Automated with page numbers
@@ -323,7 +323,7 @@ PDF Report Components
 7. **Professional Features**: Page numbering, headers, footers
 
 PowerPoint Structure
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 1. **Title Slide**: Presentation header
 2. **Table of Contents**: Navigation overview
@@ -332,7 +332,7 @@ PowerPoint Structure
 5. **Summary**: Key points and next steps
 
 Section Types
-~~~~~~~~~~~~
+~~~~~~~~~~~~~
 
 - **Text Sections**: Rich text with formatting
 - **Chart Sections**: Multiple chart layouts
@@ -341,10 +341,10 @@ Section Types
 - **Appendix Sections**: Supporting materials
 
 Integration Examples
--------------------
+--------------------
 
 Google Analytics Integration
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -375,7 +375,7 @@ Google Analytics Integration
     )
 
 Database Integration
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -416,7 +416,7 @@ Database Integration
     )
 
 Custom API Integration
-~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -445,7 +445,7 @@ Best Practices
 --------------
 
 Data Preparation
-~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~
 
 1. **Clean Data**: Remove duplicates and handle missing values
 2. **Coordinate Systems**: Ensure consistent geographic projections
@@ -461,7 +461,7 @@ Map Design
 4. **Scale and Projection**: Appropriate for geographic scope
 
 Report Organization
-~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~
 
 1. **Logical Flow**: Organize content in logical sequence
 2. **Consistent Formatting**: Maintain professional appearance
@@ -469,7 +469,7 @@ Report Organization
 4. **Appropriate Detail**: Match detail level to audience
 
 Performance Optimization
-~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. **Data Sampling**: Use sampling for large datasets
 2. **Caching**: Cache frequently used geographic data
@@ -480,7 +480,7 @@ Troubleshooting
 ---------------
 
 Common Issues
-~~~~~~~~~~~~
+~~~~~~~~~~~~~
 
 1. **"GeoPandas not available"**: Install required dependencies
 2. **"Location column not found"**: Check column names in data
@@ -488,7 +488,7 @@ Common Issues
 4. **Memory issues**: Use data sampling or optimization
 
 Performance Issues
-~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 1. **Large Datasets**: Implement data aggregation
 2. **Complex Geometries**: Simplify geographic boundaries
@@ -496,7 +496,7 @@ Performance Issues
 4. **Rendering Quality**: Adjust DPI and figure sizes
 
 Error Handling
-~~~~~~~~~~~~~
+~~~~~~~~~~~~~~
 
 1. **API Failures**: Implement retry logic
 2. **Data Mismatches**: Validate geographic identifiers
@@ -512,7 +512,7 @@ For comprehensive examples, see:
 - ``docs/EXAMPLES.md`` - canonical maintained examples index
 
 Additional Resources
--------------------
+--------------------
 
 - **API Reference**: Complete method documentation
 - **Recipe Guides**: Step-by-step implementation

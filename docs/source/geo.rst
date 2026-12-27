@@ -84,10 +84,10 @@ The geographic utilities package offers a complete solution for geographic data 
 * **Data Integration**: Seamless integration with external data sources and analytics platforms
 
 Key Features
------------
+------------
 
 Census Data Intelligence
-~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 The new Census Data Intelligence system makes Census data human-comprehensible by:
 
@@ -115,7 +115,7 @@ The new Census Data Intelligence system makes Census data human-comprehensible b
    print(f"Use {primary_dataset} for your analysis")
 
 Enhanced Census Utilities
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 * **Dynamic Discovery**: Automatically discovers available Census years and boundary types
 * **SSL Fallback**: Robust handling of network issues with automatic fallback mechanisms
@@ -132,7 +132,7 @@ Spatial Data Processing
 * **Optional DuckDB Support**: Lightweight spatial operations with optional DuckDB integration
 
 Geocoding Services
-~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 * **Address Geocoding**: Convert addresses to geographic coordinates
 * **Reverse Geocoding**: Convert coordinates to addresses
@@ -140,7 +140,7 @@ Geocoding Services
 * **Multiple Providers**: Support for various geocoding services
 
 Installation
------------
+------------
 
 .. code-block:: bash
 
@@ -154,7 +154,7 @@ Installation
    pip install siege-utilities[geo,dev]
 
 Quick Start
-----------
+-----------
 
 1. **Get Census Data Intelligence**:
 
@@ -193,7 +193,7 @@ Quick Start
       print(f"Use {result['recommendations']['primary_recommendation']['dataset']}")
 
 Analysis Types Supported
------------------------
+------------------------
 
 The intelligent data selection system recognizes these analysis types:
 
@@ -206,7 +206,7 @@ The intelligent data selection system recognizes these analysis types:
 * **poverty** - Poverty status, public assistance, income
 
 Geography Levels Supported
--------------------------
+--------------------------
 
 * **nation** - Country-level data
 * **state** - State-level data
@@ -228,7 +228,7 @@ Census Survey Types
 * **Population Estimates** - Annual estimates between decennial censuses
 
 Data Quality and Reliability
----------------------------
+----------------------------
 
 * **HIGH** - Decennial Census, Economic Census (100% counts)
 * **MEDIUM** - ACS 5-year estimates (sample-based with margins of error)
@@ -236,7 +236,7 @@ Data Quality and Reliability
 * **ESTIMATED** - Population estimates (modeled from administrative records)
 
 Best Practices
--------------
+--------------
 
 * Always check margins of error for ACS estimates
 * Use consistent survey types for comparisons

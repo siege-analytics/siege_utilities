@@ -1,10 +1,10 @@
 Spark Utilities
-==============
+===============
 
 The Spark utilities module provides a comprehensive collection of PySpark functions for data manipulation, mathematical operations, and data processing.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.distributed.spark_utils
    :members:
@@ -12,10 +12,10 @@ Module Overview
    :show-inheritance:
 
 Functions by Category
---------------------
+---------------------
 
 Mathematical Functions
-~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 .. autofunction:: siege_utilities.distributed.spark_utils.abs
    :noindex:
@@ -30,7 +30,7 @@ Mathematical Functions
    :noindex:
 
 Array Functions
-~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~
 
 .. autofunction:: siege_utilities.distributed.spark_utils.array
    :noindex:
@@ -66,7 +66,7 @@ Array Functions
    :noindex:
 
 Aggregation Functions
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
 
 .. autofunction:: siege_utilities.distributed.spark_utils.aggregate
    :noindex:
@@ -90,7 +90,7 @@ Cryptographic Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic mathematical operations:
 

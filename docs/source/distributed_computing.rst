@@ -1,10 +1,10 @@
 Distributed Computing
-====================
+=====================
 
 The distributed computing module provides utilities for working with Hadoop Distributed File System (HDFS) and Apache Spark.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.distributed
    :members:
@@ -12,7 +12,7 @@ Module Overview
    :show-inheritance:
 
 HDFS Configuration
------------------
+------------------
 
 .. automodule:: siege_utilities.distributed.hdfs_config
    :members:
@@ -35,7 +35,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic HDFS configuration:
 
@@ -62,7 +62,7 @@ Basic HDFS configuration:
    )
 
 HDFS Operations
---------------
+---------------
 
 .. automodule:: siege_utilities.distributed.hdfs_operations
    :members:
@@ -79,7 +79,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 HDFS operations:
 
