@@ -136,12 +136,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### BREAKING
 
-- **Coordinate columns are now canonical `lat`/`lon` library-wide (#2596).**
-  Every emitter that previously shipped `latitude`/`longitude` columns now emits
-  `lat`/`lon`, matching `geocoding.get_coordinates` (which returns `(lat, lon)`),
-  the `GeocodingResult` fields, and `BatchGeocodingResult.to_dataframe`. A
-  coordinate-vocab drift-guard (`scripts/check_coordinate_vocab.py`) now fails CI
-  if any emitter ships a non-canonical coordinate column name.
+- **Coordinate-vocabulary standardization (BREAKING).** Coordinate columns are
+  now canonical `lat`/`lon` library-wide (#2596), matching
+  `geocoding.get_coordinates` (which returns `(lat, lon)`), the `GeocodingResult`
+  fields, and `BatchGeocodingResult.to_dataframe`. This is the single unified
+  migration section for the coordinate-vocabulary sweep. A coordinate-vocab
+  drift-guard (`scripts/check_coordinate_vocab.py`) now fails CI if any emitter
+  ships a non-canonical coordinate column name.
   **Renamed output columns — migration map:**
   - `geo.geocode_results_to_dataframe(...)` (a.k.a.
     `geo.providers.census_geocoder.geocode_results_to_dataframe`): the output
@@ -154,12 +155,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `reference.sample_data` synthetic generators: emit `lat`/`lon` (were
     `latitude`/`longitude`); the companion GeoDataFrame builder now **requires**
     input columns `lat`/`lon` (was `latitude`/`longitude`).
-  **Explicitly out of this change (separately scoped, not renamed here):** the
+  **Reader parameters (#2620) — same section, separate PR.** The reporting-map
+  reader *parameter* names/defaults (`map_engine`/`chart_generator`
+  `latitude_column`/`longitude_column`, `map_3d` `lat_col`/`lon_col` defaults)
+  are also being aligned to canonical `lat`/`lon`, tracked in #2620. That lands
+  as its own PR but its renames are appended to **this** "Coordinate-vocabulary
+  standardization (BREAKING)" section, so external consumers get one complete
+  migration map.
+  **Genuinely out of scope (tracked in #2619):** the
   `CensusGeocodeResult.match_type` ↔ `GeocodingResult.match_quality` status-field
   divergence and the legacy `use_nominatim_geocoder` (`nominatim_lat`/
-  `nominatim_lng`) + `SpatiaLiteCache` outputs (tracked in #2619); and the
-  reporting-map reader *parameter* names `latitude_column`/`longitude_column`
-  (tracked in #2620 — unchanged here).
+  `nominatim_lng`) + `SpatiaLiteCache` row outputs.
 
 - The module-level `user_config` singleton is no longer a public symbol:
   `from siege_utilities import user_config` now raises `AttributeError`
