@@ -63,7 +63,8 @@ class TestConfigurationAsserts:
 
     def test_env_override_roundtrip_asserted(self, src: str) -> None:
         assert "Path(overridden_cache) == Path.cwd() / 'tmp_electinfo_cache'" in src
-        assert "Path(restored_cache) == Path(default_cache)" in src
+        assert "'SIEGE_UTILITIES_CACHE_DIR' not in os.environ" in src
+        assert "Path(restored_cache) != Path(overridden_cache)" in src
 
     def test_pydantic_valid_and_invalid_asserted(self, src: str) -> None:
         assert "good.chart_dpi == 300" in src
