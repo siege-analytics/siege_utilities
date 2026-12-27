@@ -98,37 +98,49 @@ def test_routed_dir_creators_still_work_on_safe_paths(tmp_path):
 # before the raw mkdir. save_as_pandas rejects the output_path up front, before it
 # touches the DataFrame or any API, so the check is reachable without network.
 
-def test_facebook_save_as_pandas_refuses_unsafe_output_path(tmp_path):
+def test_facebook_save_as_pandas_refuses_unsafe_output_path(tmp_path, monkeypatch):
     import pandas as pd
 
-    from siege_utilities.analytics.facebook_business import FacebookBusinessConnector
+    from unittest.mock import MagicMock
 
-    conn = FacebookBusinessConnector(access_token="tok")
+    from siege_utilities.analytics import facebook_business as mod
+
+    # save_as_pandas needs no facebook-business libs (pandas + atomic_write_path
+    # only), but __init__ gates on the availability flag and eagerly builds a
+    # FacebookAdsApi(FacebookSession(...)). Patch the flag True and stub the two
+    # SDK symbols so this routing check runs in the minimal-deps
+    # (geo-without-GDAL) lane too, where facebook-business is absent.
+    monkeypatch.setattr(mod, "FACEBOOK_BUSINESS_AVAILABLE", True)
+    monkeypatch.setattr(mod, "FacebookAdsApi", MagicMock(), raising=False)
+    monkeypatch.setattr(mod, "FacebookSession", MagicMock(), raising=False)
+    conn = mod.FacebookBusinessConnector(access_token="tok")
     bad = tmp_path / ESC / "out.parquet"
     with pytest.raises(PathSecurityError):
         conn.save_as_pandas(pd.DataFrame({"a": [1]}), str(bad), format="parquet")
     assert os.listdir(tmp_path) == []
 
 
-def test_google_analytics_save_as_pandas_refuses_unsafe_output_path(tmp_path):
+def test_google_analytics_save_as_pandas_refuses_unsafe_output_path(tmp_path, monkeypatch):
     import pandas as pd
 
-    from siege_utilities.analytics.google_analytics import GoogleAnalyticsConnector
+    from siege_utilities.analytics import google_analytics as mod
 
-    conn = GoogleAnalyticsConnector()
+    monkeypatch.setattr(mod, "GOOGLE_ANALYTICS_AVAILABLE", True)
+    conn = mod.GoogleAnalyticsConnector()
     bad = tmp_path / ESC / "out.csv"
     with pytest.raises(PathSecurityError):
         conn.save_as_pandas(pd.DataFrame({"a": [1]}), str(bad), format="csv")
     assert os.listdir(tmp_path) == []
 
 
-def test_save_as_pandas_still_writes_to_safe_paths(tmp_path):
+def test_save_as_pandas_still_writes_to_safe_paths(tmp_path, monkeypatch):
     """GREEN sibling: a clean output_path round-trips through atomic_write_path."""
     import pandas as pd
 
-    from siege_utilities.analytics.google_analytics import GoogleAnalyticsConnector
+    from siege_utilities.analytics import google_analytics as mod
 
-    conn = GoogleAnalyticsConnector()
+    monkeypatch.setattr(mod, "GOOGLE_ANALYTICS_AVAILABLE", True)
+    conn = mod.GoogleAnalyticsConnector()
     out = tmp_path / "nested" / "out.csv"
     conn.save_as_pandas(pd.DataFrame({"a": [1, 2]}), str(out), format="csv")
     assert out.is_file()
