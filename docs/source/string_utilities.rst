@@ -1,10 +1,10 @@
 String Utilities
-===============
+================
 
 The string utilities module provides helpful functions for string manipulation and processing.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.core.string_utils
    :members:
@@ -18,7 +18,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic string processing:
 

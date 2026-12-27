@@ -4,7 +4,7 @@ File Hashing
 The file hashing module provides utilities for generating various types of file hashes and checksums for data integrity verification.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.files.hashing
    :members:
@@ -24,7 +24,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic file hashing:
 

@@ -4,7 +4,7 @@ Geocoding
 The geocoding module provides utilities for geographic data processing, address geocoding, and coordinate manipulation.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.geo.geocoding
    :members:
@@ -21,7 +21,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic geocoding:
 
@@ -57,7 +57,7 @@ Batch geocoding:
        print(f"{result['address']}: ({result['lat']}, {result['lon']})")
 
 Match quality by provider
-------------------------
+-------------------------
 
 ``GeocodingResult.match_quality`` says how precisely a point was placed,
 from ``"exact"`` (rooftop or parcel) through ``"interpolated"``,

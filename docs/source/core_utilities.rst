@@ -4,7 +4,7 @@ Core Utilities
 The core utilities provide fundamental functionality for the Siege Utilities package, including logging, string manipulation, and package initialization.
 
 Package Discovery
-----------------
+-----------------
 
 .. automodule:: siege_utilities.core
    :members:
@@ -22,7 +22,7 @@ Functions
 .. autofunction:: siege_utilities.core.__init__
 
 Usage Examples
--------------
+--------------
 
 Basic package usage:
 

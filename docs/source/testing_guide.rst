@@ -1,5 +1,5 @@
 Testing Guide
-============
+=============
 
 This guide covers testing the Siege Utilities package, including running tests, writing new tests, and understanding the test architecture.
 
@@ -40,7 +40,7 @@ Running Tests
 -------------
 
 Basic Test Execution
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 Run all tests:
 
@@ -63,7 +63,7 @@ Run specific test modules:
    pytest tests/test_file_operations.py -v
 
 Common Invocations
-~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 Run the test suite with pytest:
 
@@ -93,7 +93,7 @@ View coverage in browser:
    start htmlcov/index.html      # Windows
 
 Parallel Execution
-~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 Run tests in parallel for faster execution:
 
@@ -145,10 +145,10 @@ Run tests by marker:
    pytest -m "client or connection"  # Client or connection tests
 
 Writing New Tests
-----------------
+-----------------
 
 Test File Structure
-~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~
 
 Create new test files following this pattern:
 
@@ -199,7 +199,7 @@ Automated hygiene check:
    python scripts/check_test_file_hygiene.py
 
 Example Test Patterns
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
 
 Testing with fixtures:
 
@@ -248,7 +248,7 @@ Testing with mocks:
        assert result["data"] == "test"
 
 Test Fixtures
-------------
+-------------
 
 Shared test fixtures are defined in `tests/conftest.py`:
 
@@ -288,10 +288,10 @@ Using fixtures in tests:
        assert (temp_workspace / "output.txt").exists()
 
 Test Configuration
------------------
+------------------
 
 Pytest Configuration
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 The package includes `pytest.ini` with optimized settings:
 
@@ -313,7 +313,7 @@ The package includes `pytest.ini` with optimized settings:
        --cov-fail-under=85
 
 Coverage Configuration
-~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 Coverage settings live in `pyproject.toml`. coverage.py does not read
 `pytest.ini`, so `[coverage:*]` sections there have no effect:
@@ -339,7 +339,7 @@ The `--cov-fail-under` value passed on the command line (in `pytest.ini`
 and in CI) overrides `fail_under`.
 
 Continuous Integration
----------------------
+----------------------
 
 GitHub Actions automatically run tests on:
 
@@ -382,10 +382,10 @@ CI Pipeline
          uses: codecov/codecov-action@v3
 
 Debugging Tests
---------------
+---------------
 
 Verbose Output
-~~~~~~~~~~~~~
+~~~~~~~~~~~~~~
 
 Get detailed test information:
 
@@ -406,7 +406,7 @@ Run tests with debugger:
    pytest --pdbcls=IPython.terminal.debugger:Pdb  # Use IPython debugger
 
 Single Test Execution
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
 
 Run specific tests for debugging:
 
@@ -416,7 +416,7 @@ Run specific tests for debugging:
    pytest tests/test_file.py::test_function -v -s
 
 Test Isolation
-~~~~~~~~~~~~~
+~~~~~~~~~~~~~~
 
 Ensure tests don't interfere with each other:
 
@@ -427,10 +427,10 @@ Ensure tests don't interfere with each other:
    pytest --lf                    # Run only failed tests from last run
 
 Performance Testing
-------------------
+-------------------
 
 Benchmark Tests
-~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~
 
 Measure function performance:
 
@@ -450,7 +450,7 @@ Measure function performance:
        assert result is not None
 
 Load Testing
-~~~~~~~~~~~
+~~~~~~~~~~~~
 
 Test with large datasets:
 
@@ -466,10 +466,10 @@ Test with large datasets:
        assert all(item.processed for item in result)
 
 Test Data Management
--------------------
+--------------------
 
 Test Data Generation
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 Generate test data programmatically:
 
@@ -496,7 +496,7 @@ Generate test data programmatically:
        assert len(result) == 1000
 
 Data Cleanup
-~~~~~~~~~~~
+~~~~~~~~~~~~
 
 Ensure test data is cleaned up:
 
@@ -522,10 +522,10 @@ Ensure test data is cleaned up:
            shutil.rmtree(temp_dir)
 
 Best Practices
--------------
+--------------
 
 Test Organization
-~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
 
 1. **Group related tests** in test classes
 2. **Use descriptive test names** that explain the expected behavior
@@ -534,7 +534,7 @@ Test Organization
 5. **Test both success and failure cases**
 
 Test Independence
-~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
 
 1. **Each test should be independent** and not rely on other tests
 2. **Use fresh data** for each test
@@ -542,7 +542,7 @@ Test Independence
 4. **Avoid test ordering dependencies**
 
 Test Coverage
-~~~~~~~~~~~~
+~~~~~~~~~~~~~
 
 1. **Aim for high coverage** (85%+ minimum)
 2. **Test edge cases** and error conditions
@@ -550,7 +550,7 @@ Test Coverage
 4. **Test integration points** between modules
 
 Performance Considerations
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. **Keep unit tests fast** (< 1 second each)
 2. **Use markers** to categorize slow tests
@@ -561,7 +561,7 @@ Common Patterns
 ---------------
 
 Configuration Testing
-~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~
 
 Test configuration management:
 
@@ -586,7 +586,7 @@ Test configuration management:
            validate_config(invalid_config)
 
 File Operation Testing
-~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 Test file operations:
 
@@ -622,10 +622,10 @@ Test API interactions:
        mock_post.assert_called_once()
 
 Troubleshooting
---------------
+---------------
 
 Common Issues
-~~~~~~~~~~~~
+~~~~~~~~~~~~~
 
 **Import errors**: Ensure package is installed in development mode
    .. code-block:: bash
@@ -648,7 +648,7 @@ Common Issues
       pytest --cov=siege_utilities --cov-report=term
 
 Getting Help
------------
+------------
 
 - **Test failures**: Check the test output and traceback
 - **Coverage issues**: Review coverage reports in `htmlcov/`

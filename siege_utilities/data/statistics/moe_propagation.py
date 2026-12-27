@@ -70,7 +70,7 @@ class Estimate:
 
     @property
     def cv(self) -> float:
-        """Coefficient of variation (SE / |estimate|), as a proportion."""
+        """Coefficient of variation (SE / abs(estimate)), as a proportion."""
         if self.value == 0:
             return float("inf")
         return abs(self.se / self.value)

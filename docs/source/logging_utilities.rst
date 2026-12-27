@@ -1,10 +1,10 @@
 Logging Utilities
-================
+=================
 
 The logging module provides comprehensive logging functionality with automatic configuration and file rotation support.
 
 Module Overview
---------------
+---------------
 
 .. automodule:: siege_utilities.core.logging
    :members:
@@ -39,7 +39,7 @@ Functions
    :noindex:
 
 Usage Examples
--------------
+--------------
 
 Basic logging setup:
 

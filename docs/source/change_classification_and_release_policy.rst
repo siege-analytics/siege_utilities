@@ -1,5 +1,5 @@
 Change Classification and Release Policy
-=======================================
+========================================
 
 The bug/feature/release policy is maintained in:
 
