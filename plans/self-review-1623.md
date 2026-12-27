@@ -70,3 +70,37 @@ Hostile-review-artifact for this section: https://github.com/siege-analytics/sie
 - Approach fit (data engineer, Lead): this follows the 0019 data-check precedent. Reporting rather than repairing is the right boundary, because seat foreign keys cascade on delete.
 - Completeness (data engineer, Lead): only the singleton can newly reject rows that were valid under 0019, so a single-condition check is complete for this migration.
 - Blast radius (data engineer, Lead): any database applying `siege_geo` migrations. With 0 or 1 PRESIDENT seats the behavior is unchanged; with more, the migration stops cleanly instead of raising a raw error.
+
+## Post-merge corrections (#1910)
+
+#1755 merged, and the independent follow-up review (#1910) found the record
+above stale on three points. These corrections layer on top of the original
+record rather than rewriting it; the dates and commit hashes below are the
+#1910 review's findings (siege-analytics/siege_utilities#1910 "Evidence" item
+(d)), recorded here so the in-repo record is accurate.
+
+- **Head integration round was unrecorded.** The "Current integration round"
+  section above records only the develop `79f37f4d` merge (five branch files,
+  +130/-7). The merged head `65efb377` is in fact the merge of develop
+  `f22dce96` into the branch (`git diff --stat f22dce96 65efb377`: 9 files,
+  +550/-8). That later round was recorded only in a ticket comment, not in this
+  file.
+
+- **Exact-head CI has since completed.** The precheck section lists F6 ("no
+  completed exact-head CI run yet") as open and line "Tests for this commit:
+  none were executed locally" leaned on the exact-final-head CI as the evidence.
+  Exact-head CI runs have since completed for `1ec40fee` and `65efb377`, so F6
+  is closed.
+
+- **Red-on-revert evidence disagreement.** The #1755 PR body reported an
+  executed red-on-revert run ("3 failed, 10 passed" on PostgreSQL 17 / PostGIS
+  3.6) with no linked log, whereas this file records red-on-revert as inferred,
+  not executed (section "Precheck change", "Red-on-revert is inferred, not
+  executed"). This file's record is the accurate one: red-on-revert was
+  inferred. The PR-body claim is corrected by a comment on the merged #1755.
+
+The PRESIDENT Django-singleton ↔ SQL-schema uniqueness alignment that #1910
+also tracks is implemented in this PR
+(`V0005__president_singleton_uniqueness.sql`). The `senate_class` constraint
+*semantics* raised by #1910 are deliberately left unchanged here; that is a
+domain-modeling decision held for a separate ruling.
