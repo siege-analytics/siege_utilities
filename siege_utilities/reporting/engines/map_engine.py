@@ -656,7 +656,7 @@ class MapChartMixin:
             ) from e
 
     def create_marker_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
-                          latitude_column: str, longitude_column: str,
+                          lat_col: str, lon_col: str,
                           value_column: str = None, label_column: str = None,
                           title: str = "", width: float = 10.0, height: float = 8.0,
                           map_style: str = "OpenStreetMap", zoom_level: int = 10) -> Image:
@@ -665,8 +665,8 @@ class MapChartMixin:
 
         Args:
             data: DataFrame or dictionary with data
-            latitude_column: Column name for latitude values
-            longitude_column: Column name for longitude values
+            lat_col: Column name for latitude values
+            lon_col: Column name for longitude values
             value_column: Column name for marker size/color values
             label_column: Column name for marker labels
             title: Map title
@@ -692,8 +692,8 @@ class MapChartMixin:
                 df = data.copy()
 
             # Calculate center point for map
-            center_lat = df[latitude_column].mean()
-            center_lon = df[longitude_column].mean()
+            center_lat = df[lat_col].mean()
+            center_lon = df[lon_col].mean()
 
             # Create base map
             m = folium.Map(
@@ -704,8 +704,8 @@ class MapChartMixin:
 
             # Add markers
             for idx, row in df.iterrows():
-                lat = row[latitude_column]
-                lon = row[longitude_column]
+                lat = row[lat_col]
+                lon = row[lon_col]
 
                 # Create popup content
                 popup_content = []
@@ -758,7 +758,7 @@ class MapChartMixin:
 
     @_styled
     def create_3d_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
-                      latitude_column: str, longitude_column: str, elevation_column: str,
+                      lat_col: str, lon_col: str, elevation_column: str,
                       title: str = "", width: float = 12.0, height: float = 10.0,
                       view_angle: int = 45, elevation_scale: float = 1.0) -> Image:
         """
@@ -766,8 +766,8 @@ class MapChartMixin:
 
         Args:
             data: DataFrame or dictionary with data
-            latitude_column: Column name for latitude values
-            longitude_column: Column name for longitude values
+            lat_col: Column name for latitude values
+            lon_col: Column name for longitude values
             elevation_column: Column name for elevation/height values
             title: Map title
             width: Map width in inches
@@ -794,8 +794,8 @@ class MapChartMixin:
             ax = fig.add_subplot(111, projection='3d')
 
             # Extract coordinates and elevation
-            x = df[longitude_column].values
-            y = df[latitude_column].values
+            x = df[lon_col].values
+            y = df[lat_col].values
             z = df[elevation_column].values * elevation_scale
 
             # Create 3D surface plot
@@ -841,7 +841,7 @@ class MapChartMixin:
             ) from e
 
     def create_heatmap_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
-                           latitude_column: str, longitude_column: str, value_column: str,
+                           lat_col: str, lon_col: str, value_column: str,
                            title: str = "", width: float = 10.0, height: float = 8.0,
                            grid_size: int = 50, blur_radius: float = 0.5) -> Image:
         """
@@ -849,8 +849,8 @@ class MapChartMixin:
 
         Args:
             data: DataFrame or dictionary with data
-            latitude_column: Column name for latitude values
-            longitude_column: Column name for longitude values
+            lat_col: Column name for latitude values
+            lon_col: Column name for longitude values
             value_column: Column name for intensity values
             title: Map title
             width: Map width in inches
@@ -873,8 +873,8 @@ class MapChartMixin:
                 df = data.copy()
 
             # Calculate center point for map
-            center_lat = df[latitude_column].mean()
-            center_lon = df[longitude_column].mean()
+            center_lat = df[lat_col].mean()
+            center_lon = df[lon_col].mean()
 
             # Create base map
             m = folium.Map(
@@ -886,7 +886,7 @@ class MapChartMixin:
             # Prepare data for heatmap
             heat_data = []
             for idx, row in df.iterrows():
-                heat_data.append([row[latitude_column], row[longitude_column], row[value_column]])
+                heat_data.append([row[lat_col], row[lon_col], row[value_column]])
 
             # Add heatmap layer
             plugins.HeatMap(
@@ -914,7 +914,7 @@ class MapChartMixin:
             ) from e
 
     def create_cluster_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
-                           latitude_column: str, longitude_column: str,
+                           lat_col: str, lon_col: str,
                            cluster_column: str = None, label_column: str = None,
                            title: str = "", width: float = 10.0, height: float = 8.0,
                            max_cluster_radius: int = 80) -> Image:
@@ -923,8 +923,8 @@ class MapChartMixin:
 
         Args:
             data: DataFrame or dictionary with data
-            latitude_column: Column name for latitude values
-            longitude_column: Column name for longitude values
+            lat_col: Column name for latitude values
+            lon_col: Column name for longitude values
             cluster_column: Column name for clustering values
             label_column: Column name for marker labels
             title: Map title
@@ -947,8 +947,8 @@ class MapChartMixin:
                 df = data.copy()
 
             # Calculate center point for map
-            center_lat = df[latitude_column].mean()
-            center_lon = df[longitude_column].mean()
+            center_lat = df[lat_col].mean()
+            center_lon = df[lon_col].mean()
 
             # Create base map
             m = folium.Map(
@@ -967,8 +967,8 @@ class MapChartMixin:
 
             # Add individual markers
             for idx, row in df.iterrows():
-                lat = row[latitude_column]
-                lon = row[longitude_column]
+                lat = row[lat_col]
+                lon = row[lon_col]
 
                 # Create popup content
                 popup_content = []
@@ -1009,8 +1009,8 @@ class MapChartMixin:
             ) from e
 
     def create_flow_map(self, data: Union[pd.DataFrame, Dict[str, Any]],
-                        origin_lat_column: str, origin_lon_column: str,
-                        dest_lat_column: str, dest_lon_column: str,
+                        origin_lat_col: str, origin_lon_col: str,
+                        dest_lat_col: str, dest_lon_col: str,
                         flow_value_column: str = None, title: str = "",
                         width: float = 12.0, height: float = 10.0) -> Image:
         """
@@ -1018,10 +1018,10 @@ class MapChartMixin:
 
         Args:
             data: DataFrame or dictionary with data
-            origin_lat_column: Column name for origin latitude
-            origin_lon_column: Column name for origin longitude
-            dest_lat_column: Column name for destination latitude
-            dest_lon_column: Column name for destination longitude
+            origin_lat_col: Column name for origin latitude
+            origin_lon_col: Column name for origin longitude
+            dest_lat_col: Column name for destination latitude
+            dest_lon_col: Column name for destination longitude
             flow_value_column: Column name for flow intensity values
             title: Map title
             width: Map width in inches
@@ -1044,8 +1044,8 @@ class MapChartMixin:
             if df.empty:
                 raise ValueError("Cannot create flow map from empty DataFrame")
 
-            all_lats = df[origin_lat_column].tolist() + df[dest_lat_column].tolist()
-            all_lons = df[origin_lon_column].tolist() + df[dest_lon_column].tolist()
+            all_lats = df[origin_lat_col].tolist() + df[dest_lat_col].tolist()
+            all_lons = df[origin_lon_col].tolist() + df[dest_lon_col].tolist()
             center_lat = sum(all_lats) / len(all_lats)
             center_lon = sum(all_lons) / len(all_lons)
 
@@ -1058,8 +1058,8 @@ class MapChartMixin:
 
             # Add flow lines
             for idx, row in df.iterrows():
-                origin = [row[origin_lat_column], row[origin_lon_column]]
-                destination = [row[dest_lat_column], row[dest_lon_column]]
+                origin = [row[origin_lat_col], row[origin_lon_col]]
+                destination = [row[dest_lat_col], row[dest_lon_col]]
 
                 # Determine line weight based on flow value
                 if flow_value_column and flow_value_column in row:

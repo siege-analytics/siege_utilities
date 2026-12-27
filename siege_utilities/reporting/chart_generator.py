@@ -478,8 +478,8 @@ def create_planogram_choropleth(data: Union['pd.DataFrame', Dict[str, Any]],
 
 
 def create_marker_map(data: Union['pd.DataFrame', Dict[str, Any]],
-                     latitude_column: str = None,
-                     longitude_column: str = None,
+                     lat_col: str = None,
+                     lon_col: str = None,
                      value_column: str = None,
                      label_column: str = None,
                      title: str = "",
@@ -493,8 +493,8 @@ def create_marker_map(data: Union['pd.DataFrame', Dict[str, Any]],
 
     Args:
         data: DataFrame or dictionary with data
-        latitude_column: Column name for latitude values
-        longitude_column: Column name for longitude values
+        lat_col: Column name for latitude values
+        lon_col: Column name for longitude values
         value_column: Column name for values (optional)
         label_column: Column name for labels (optional)
         title: Chart title
@@ -511,7 +511,7 @@ def create_marker_map(data: Union['pd.DataFrame', Dict[str, Any]],
     _image_output = kwargs.pop("output", "reportlab")
     generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_marker_map(
-        data=data, latitude_column=latitude_column, longitude_column=longitude_column,
+        data=data, lat_col=lat_col, lon_col=lon_col,
         value_column=value_column, label_column=label_column,
         title=title, width=width, height=height,
         map_style=map_style, zoom_level=zoom_level, **kwargs
@@ -519,10 +519,10 @@ def create_marker_map(data: Union['pd.DataFrame', Dict[str, Any]],
 
 
 def create_flow_map(data: Union['pd.DataFrame', Dict[str, Any]],
-                   origin_lat_column: str = None,
-                   origin_lon_column: str = None,
-                   dest_lat_column: str = None,
-                   dest_lon_column: str = None,
+                   origin_lat_col: str = None,
+                   origin_lon_col: str = None,
+                   dest_lat_col: str = None,
+                   dest_lon_col: str = None,
                    flow_value_column: str = None,
                    title: str = "",
                    width: float = 12.0,
@@ -533,10 +533,10 @@ def create_flow_map(data: Union['pd.DataFrame', Dict[str, Any]],
 
     Args:
         data: DataFrame or dictionary with data
-        origin_lat_column: Column name for origin latitude
-        origin_lon_column: Column name for origin longitude
-        dest_lat_column: Column name for destination latitude
-        dest_lon_column: Column name for destination longitude
+        origin_lat_col: Column name for origin latitude
+        origin_lon_col: Column name for origin longitude
+        dest_lat_col: Column name for destination latitude
+        dest_lon_col: Column name for destination longitude
         flow_value_column: Column name for flow values (optional)
         title: Chart title
         width: Chart width in inches
@@ -550,8 +550,8 @@ def create_flow_map(data: Union['pd.DataFrame', Dict[str, Any]],
     _image_output = kwargs.pop("output", "reportlab")
     generator = ChartGenerator() if _image_output == "reportlab" else ChartGenerator(image_output=_image_output)
     return generator.create_flow_map(
-        data=data, origin_lat_column=origin_lat_column, origin_lon_column=origin_lon_column,
-        dest_lat_column=dest_lat_column, dest_lon_column=dest_lon_column,
+        data=data, origin_lat_col=origin_lat_col, origin_lon_col=origin_lon_col,
+        dest_lat_col=dest_lat_col, dest_lon_col=dest_lon_col,
         flow_value_column=flow_value_column, title=title, width=width, height=height, **kwargs
     )
 

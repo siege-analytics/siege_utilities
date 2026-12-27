@@ -155,13 +155,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `reference.sample_data` synthetic generators: emit `lat`/`lon` (were
     `latitude`/`longitude`); the companion GeoDataFrame builder now **requires**
     input columns `lat`/`lon` (was `latitude`/`longitude`).
-  **Reader parameters (#2620) — same section, separate PR.** The reporting-map
-  reader *parameter* names/defaults (`map_engine`/`chart_generator`
-  `latitude_column`/`longitude_column`, `map_3d` `lat_col`/`lon_col` defaults)
-  are also being aligned to canonical `lat`/`lon`, tracked in #2620. That lands
-  as its own PR but its renames are appended to **this** "Coordinate-vocabulary
-  standardization (BREAKING)" section, so external consumers get one complete
-  migration map.
+  **Reader parameters (#2620).** The reporting-map reader *parameters* are now
+  canonical `lat_col`/`lon_col` too, matching `DataFrameEngine.load_points`
+  (`lat_col="lat"`). A param-coherence signature test
+  (`tests/test_2620_coordinate_param_coherence.py`) now fails if a divergent
+  coordinate parameter name/default reappears. **Renamed parameters — migration map:**
+  - `reporting.engines.map_engine.MapChartMixin` map methods
+    (`create_marker_map`, `create_3d_map`, `create_heatmap_map`,
+    `create_cluster_map`, `create_choropleth_map`, `create_flow_map`, …) and the
+    `reporting.chart_generator` wrappers (`create_marker_map`, `create_heatmap`,
+    `create_choropleth_map`, `create_flow_map`): the keyword parameters
+    `latitude_column`/`longitude_column` → **`lat_col`/`lon_col`**; flow-map
+    `origin_lat_column`/`origin_lon_column`/`dest_lat_column`/`dest_lon_column` →
+    **`origin_lat_col`/`origin_lon_col`/`dest_lat_col`/`dest_lon_col`**. Callers
+    passing these by keyword must rename them; the `chart_types` registry
+    `required_parameters` are updated to match.
+  - `reporting.map_3d` (`create_3d_hexbin`, `create_3d_columns`,
+    `ThreeDMapRenderer.create_hexagon_layer`/`create_column_layer`): the
+    `lat_col`/`lon_col` parameter **defaults** changed from
+    `"latitude"`/`"longitude"` → **`"lat"`/`"lon"`**.
   **Genuinely out of scope (tracked in #2619):** the
   `CensusGeocodeResult.match_type` ↔ `GeocodingResult.match_quality` status-field
   divergence and the legacy `use_nominatim_geocoder` (`nominatim_lat`/

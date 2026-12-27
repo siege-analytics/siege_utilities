@@ -185,8 +185,8 @@ def demonstrate_comprehensive_mapping():
     print("📍 Creating marker map...")
     marker_map = chart_gen.create_marker_map(
         data=cities_df,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         value_column='population',
         label_column='city',
         title="US Cities Population Map",
@@ -198,8 +198,8 @@ def demonstrate_comprehensive_mapping():
     print("🏔️  Creating 3D elevation map...")
     elevation_map = chart_gen.create_3d_map(
         data=cities_df,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         elevation_column='elevation',
         title="City Elevation 3D Visualization",
         width=12.0,
@@ -210,8 +210,8 @@ def demonstrate_comprehensive_mapping():
     print("🔥 Creating population heatmap...")
     heatmap = chart_gen.create_heatmap_map(
         data=cities_df,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         value_column='population',
         title="Population Density Heatmap",
         width=12.0,
@@ -222,8 +222,8 @@ def demonstrate_comprehensive_mapping():
     print("🔗 Creating cluster map...")
     cluster_map = chart_gen.create_cluster_map(
         data=cities_df,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         label_column='city',
         title="City Clusters",
         width=12.0,
@@ -234,10 +234,10 @@ def demonstrate_comprehensive_mapping():
     print("🌊 Creating flow map...")
     flow_map = chart_gen.create_flow_map(
         data=flow_df,
-        origin_lat_column='origin_lat',
-        origin_lon_column='origin_lon',
-        dest_lat_column='dest_lat',
-        dest_lon_column='dest_lon',
+        origin_lat_col='origin_lat',
+        origin_lon_col='origin_lon',
+        dest_lat_col='dest_lat',
+        dest_lon_col='dest_lon',
         flow_value_column='flow_volume',
         title="Migration Flows Between Cities",
         width=14.0,

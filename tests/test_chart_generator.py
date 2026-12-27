@@ -170,7 +170,7 @@ class TestFoliumMethodsUseOutputDir:
     def test_create_marker_map_uses_helper(self, _mock_map, _mock_lc, patched_chart_gen, point_data):
         """create_marker_map should call _save_folium_map."""
         patched_chart_gen.create_marker_map(
-            point_data, latitude_column="lat", longitude_column="lon"
+            point_data, lat_col="lat", lon_col="lon"
         )
         patched_chart_gen._save_folium_map.assert_called_once()
         call_args = patched_chart_gen._save_folium_map.call_args
@@ -180,7 +180,7 @@ class TestFoliumMethodsUseOutputDir:
     def test_create_heatmap_map_uses_helper(self, _mock_lc, patched_chart_gen, point_data):
         """create_heatmap_map should call _save_folium_map."""
         patched_chart_gen.create_heatmap_map(
-            point_data, latitude_column="lat", longitude_column="lon",
+            point_data, lat_col="lat", lon_col="lon",
             value_column="value"
         )
         patched_chart_gen._save_folium_map.assert_called_once()
@@ -191,7 +191,7 @@ class TestFoliumMethodsUseOutputDir:
     def test_create_cluster_map_uses_helper(self, _mock_lc, patched_chart_gen, point_data):
         """create_cluster_map should call _save_folium_map."""
         patched_chart_gen.create_cluster_map(
-            point_data, latitude_column="lat", longitude_column="lon"
+            point_data, lat_col="lat", lon_col="lon"
         )
         patched_chart_gen._save_folium_map.assert_called_once()
         call_args = patched_chart_gen._save_folium_map.call_args
@@ -202,8 +202,8 @@ class TestFoliumMethodsUseOutputDir:
         """create_flow_map should call _save_folium_map."""
         patched_chart_gen.create_flow_map(
             flow_data,
-            origin_lat_column="origin_lat", origin_lon_column="origin_lon",
-            dest_lat_column="dest_lat", dest_lon_column="dest_lon",
+            origin_lat_col="origin_lat", origin_lon_col="origin_lon",
+            dest_lat_col="dest_lat", dest_lon_col="dest_lon",
         )
         patched_chart_gen._save_folium_map.assert_called_once()
         call_args = patched_chart_gen._save_folium_map.call_args

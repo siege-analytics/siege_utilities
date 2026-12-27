@@ -221,7 +221,7 @@ class ChartTypeRegistry:
             name='marker_map',
             category='geographic',
             description='Point-based map with a marker per row (Folium)',
-            required_parameters=['data', 'latitude_column', 'longitude_column'],
+            required_parameters=['data', 'lat_col', 'lon_col'],
             optional_parameters={
                 'value_column': None,
                 'label_column': None,
@@ -239,7 +239,7 @@ class ChartTypeRegistry:
             name='3d_map',
             category='geographic',
             description='Three-dimensional elevation visualization',
-            required_parameters=['data', 'latitude_column', 'longitude_column', 'elevation_column'],
+            required_parameters=['data', 'lat_col', 'lon_col', 'elevation_column'],
             optional_parameters={
                 'title': '',
                 'width': 12.0,
@@ -255,7 +255,7 @@ class ChartTypeRegistry:
             name='heatmap_map',
             category='geographic',
             description='Density and intensity heatmap over a map (Folium)',
-            required_parameters=['data', 'latitude_column', 'longitude_column', 'value_column'],
+            required_parameters=['data', 'lat_col', 'lon_col', 'value_column'],
             optional_parameters={
                 'title': '',
                 'width': 10.0,
@@ -271,7 +271,7 @@ class ChartTypeRegistry:
             name='cluster_map',
             category='geographic',
             description='Clustered point data visualization (Folium MarkerCluster)',
-            required_parameters=['data', 'latitude_column', 'longitude_column'],
+            required_parameters=['data', 'lat_col', 'lon_col'],
             optional_parameters={
                 'cluster_column': None,
                 'label_column': None,
@@ -288,8 +288,8 @@ class ChartTypeRegistry:
             name='flow_map',
             category='geographic',
             description='Movement and connection flow visualization (Folium)',
-            required_parameters=['data', 'origin_lat_column', 'origin_lon_column',
-                                 'dest_lat_column', 'dest_lon_column'],
+            required_parameters=['data', 'origin_lat_col', 'origin_lon_col',
+                                 'dest_lat_col', 'dest_lon_col'],
             optional_parameters={
                 'flow_value_column': None,
                 'title': '',
