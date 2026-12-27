@@ -253,7 +253,11 @@ def test_rdh_download_logs_redact_query_password(rdh, requests_mock, caplog, use
     assert "RDH: Downloading" in caplog.text
     assert "RDH: Saved" in caplog.text
     assert SECRET not in caplog.text
-    assert "password=[REDACTED]&format=csv" in caplog.text
+    # The download filename is derived from the URL path only, so the query
+    # string -- and its credentials -- never reach the on-disk name or its log
+    # line: there is nothing left to redact there. (#1124)
+    assert "data.csv" in caplog.text
+    assert "password=" not in caplog.text
 
 
 @pytest.mark.parametrize("trusted_host", [
