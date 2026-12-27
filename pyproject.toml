@@ -472,6 +472,11 @@ siege_utilities = [
     "reporting/theming/tokens/*.theme.json",
     # reporting.theming.assets.registry loads bundled asset catalogs
     "reporting/theming/assets/*.assets.yaml",
+    # reporting.templates.base_template registers vendored OFL fonts for brand
+    # profiles (elect.info civic faces, #1165); ship the TTFs + OFL licenses.
+    "reporting/theming/fonts/*/*.ttf",
+    "reporting/theming/fonts/*/*.txt",
+    "reporting/theming/fonts/*/*.md",
     # reference.naics_soc_crosswalk loads the bundled NAICS concordance CSVs
     "reference/data/*.csv",
     # geo.crosswalk.ct_planning_region loads the vendored Connecticut
