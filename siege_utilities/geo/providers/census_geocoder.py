@@ -534,12 +534,13 @@ def geocode_results_to_dataframe(
 
     Returns:
         DataFrame with columns: ``input_id``, ``input_address``, ``matched``,
-        ``match_type``, ``matched_address``, ``latitude``, ``longitude``,
+        ``match_type``, ``matched_address``, ``lat``, ``lon``,
         ``state_geoid``, ``county_geoid``, ``tract_geoid``, ``block_geoid``,
         ``block_group_geoid``, ``state_fips``, ``county_fips``, ``tract``,
         ``block``, ``side``, ``tiger_line_id``.
-        For unmatched rows, latitude/longitude are ``None`` and GEOID
-        columns are empty strings.
+        For unmatched rows, ``lat``/``lon`` are ``None`` and GEOID
+        columns are empty strings. (Coordinate columns are ``lat``/``lon``
+        library-wide as of 9.0.0 — #2596.)
 
     Raises:
         TypeError: If *results* is not a list.
@@ -563,8 +564,8 @@ def geocode_results_to_dataframe(
         "matched",
         "match_type",
         "matched_address",
-        "latitude",
-        "longitude",
+        "lat",
+        "lon",
         "state_geoid",
         "county_geoid",
         "tract_geoid",
@@ -590,8 +591,8 @@ def geocode_results_to_dataframe(
                 "matched": r.matched,
                 "match_type": r.match_type,
                 "matched_address": r.matched_address,
-                "latitude": r.lat,
-                "longitude": r.lon,
+                "lat": r.lat,
+                "lon": r.lon,
                 "state_geoid": r.state_geoid,
                 "county_geoid": r.county_geoid,
                 "tract_geoid": r.tract_geoid,

@@ -55,8 +55,8 @@ SCHOOL_LOCATION_COLUMNS = {
     "LEAID": "lea_id",
     "ST": "state_abbr",
     "LOCALE": "locale_code",
-    "LAT": "latitude",
-    "LON": "longitude",
+    "LAT": "lat",
+    "LON": "lon",
     "SURVYEAR": "survey_year",
 }
 

@@ -283,8 +283,8 @@ class TestGenerateSyntheticHousing:
 
     def test_us_locale_defaults(self, small_housing):
         assert "square_feet" in small_housing.columns
-        assert "latitude" in small_housing.columns
-        assert "longitude" in small_housing.columns
+        assert "lat" in small_housing.columns
+        assert "lon" in small_housing.columns
 
     def test_uk_locale(self):
         df = generate_synthetic_housing(housing_count=10, locale="uk")
@@ -313,15 +313,15 @@ class TestGenerateSyntheticHousing:
         preset = HOUSING_LOCALE_PRESETS["us"]
         lat_min, lat_max = preset["lat_range"]
         lon_min, lon_max = preset["lon_range"]
-        assert (small_housing["latitude"] >= lat_min).all()
-        assert (small_housing["latitude"] <= lat_max).all()
-        assert (small_housing["longitude"] >= lon_min).all()
-        assert (small_housing["longitude"] <= lon_max).all()
+        assert (small_housing["lat"] >= lat_min).all()
+        assert (small_housing["lat"] <= lat_max).all()
+        assert (small_housing["lon"] >= lon_min).all()
+        assert (small_housing["lon"] <= lon_max).all()
 
     def test_no_coordinates(self):
         df = generate_synthetic_housing(housing_count=5, include_coordinates=False)
-        assert "latitude" not in df.columns
-        assert "longitude" not in df.columns
+        assert "lat" not in df.columns
+        assert "lon" not in df.columns
 
     def test_custom_property_types(self):
         types = {"mansion": 0.5, "shack": 0.5}
@@ -332,10 +332,10 @@ class TestGenerateSyntheticHousing:
         df = generate_synthetic_housing(
             housing_count=10, lat_range=(10.0, 11.0), lon_range=(20.0, 21.0)
         )
-        assert (df["latitude"] >= 10.0).all()
-        assert (df["latitude"] <= 11.0).all()
-        assert (df["longitude"] >= 20.0).all()
-        assert (df["longitude"] <= 21.0).all()
+        assert (df["lat"] >= 10.0).all()
+        assert (df["lat"] <= 11.0).all()
+        assert (df["lon"] >= 20.0).all()
+        assert (df["lon"] <= 21.0).all()
 
     def test_override_value_range(self):
         df = generate_synthetic_housing(
@@ -459,13 +459,13 @@ class TestGenerateSyntheticHousingUnit:
         unit = _generate_synthetic_housing_unit("single_family")
         assert unit["property_type"] == "single_family"
         assert "square_feet" in unit
-        assert "latitude" in unit
-        assert "longitude" in unit
+        assert "lat" in unit
+        assert "lon" in unit
 
     def test_no_coordinates(self):
         unit = _generate_synthetic_housing_unit("apartment", include_coordinates=False)
-        assert "latitude" not in unit
-        assert "longitude" not in unit
+        assert "lat" not in unit
+        assert "lon" not in unit
 
     def test_custom_geo_config(self):
         config = {
@@ -479,8 +479,8 @@ class TestGenerateSyntheticHousingUnit:
         }
         unit = _generate_synthetic_housing_unit("condo", geo_config=config)
         assert "square_metres" in unit
-        assert 40.0 <= unit["latitude"] <= 41.0
-        assert -74.0 <= unit["longitude"] <= -73.0
+        assert 40.0 <= unit["lat"] <= 41.0
+        assert -74.0 <= unit["lon"] <= -73.0
         assert 50 <= unit["square_metres"] <= 200
         assert 100_000 <= unit["value"] <= 500_000
 
@@ -569,7 +569,7 @@ class TestJoinBoundariesAndData:
 class TestCreateTractGeoDataFrame:
     def test_creates_geodataframe_from_population(self):
         """Verify that _create_tract_geodataframe adds a tract_geometry column
-        when latitude/longitude are present."""
+        when lat/lon are present."""
         from siege_utilities.reference.sample_data import _create_tract_geodataframe, GEOPANDAS_AVAILABLE
 
         if not GEOPANDAS_AVAILABLE:
@@ -577,8 +577,8 @@ class TestCreateTractGeoDataFrame:
 
         pop_df = pd.DataFrame({
             "name": ["A", "B", "C"],
-            "latitude": [34.0, 34.1, 34.2],
-            "longitude": [-118.0, -118.1, -118.2],
+            "lat": [34.0, 34.1, 34.2],
+            "lon": [-118.0, -118.1, -118.2],
         })
         tract_info = {"state_fips": "06", "county_fips": "037", "tract_fips": "0001"}
         try:
@@ -596,5 +596,5 @@ class TestCreateTractGeoDataFrame:
             with pytest.raises(ImportError, match="geopandas"):
                 _create_tract_geodataframe(pop_df, {})
         else:
-            with pytest.raises(ValueError, match="latitude"):
+            with pytest.raises(ValueError, match="lat"):
                 _create_tract_geodataframe(pop_df, {})

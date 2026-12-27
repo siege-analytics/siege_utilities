@@ -276,7 +276,7 @@ def test_geographic_example_popup_escapes_city_and_column(tmp_path):
     pytest.importorskip('folium')
     pd = pytest.importorskip('pandas')
     from siege_utilities.reporting.examples.ga_geographic_analysis import create_city_heatmap
-    data = pd.DataFrame({'latitude': [40.0], 'longitude': [-90.0], 'city': [PAYLOAD], PAYLOAD: [1]})
+    data = pd.DataFrame({'lat': [40.0], 'lon': [-90.0], 'city': [PAYLOAD], PAYLOAD: [1]})
     output = tmp_path / 'cities.html'
     create_city_heatmap(data, value_column=PAYLOAD, output_path=str(output))
     text = output.read_text()

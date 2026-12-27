@@ -880,8 +880,8 @@ def _generate_synthetic_housing_unit(property_type: str,
     if include_coordinates:
         lat_min, lat_max = geo_config["lat_range"]
         lon_min, lon_max = geo_config["lon_range"]
-        housing['latitude'] = np.random.uniform(lat_min, lat_max)
-        housing['longitude'] = np.random.uniform(lon_min, lon_max)
+        housing['lat'] = np.random.uniform(lat_min, lat_max)
+        housing['lon'] = np.random.uniform(lon_min, lon_max)
 
     return housing
 
@@ -910,7 +910,7 @@ def _create_tract_geodataframe(population_data: pd.DataFrame, tract_info: Dict) 
 
     Raises:
         ImportError: If geopandas is not installed.
-        ValueError: If latitude/longitude columns are missing from the data.
+        ValueError: If lat/lon columns are missing from the data.
     """
     if not GEOPANDAS_AVAILABLE:
         raise ImportError(
@@ -918,14 +918,14 @@ def _create_tract_geodataframe(population_data: pd.DataFrame, tract_info: Dict) 
             "Install with: pip install geopandas"
         )
 
-    if 'latitude' not in population_data.columns or 'longitude' not in population_data.columns:
+    if 'lat' not in population_data.columns or 'lon' not in population_data.columns:
         raise ValueError(
-            "population_data must contain 'latitude' and 'longitude' columns; "
+            "population_data must contain 'lat' and 'lon' columns; "
             f"got: {list(population_data.columns)}"
         )
 
-    min_lat, max_lat = population_data['latitude'].min(), population_data['latitude'].max()
-    min_lon, max_lon = population_data['longitude'].min(), population_data['longitude'].max()
+    min_lat, max_lat = population_data['lat'].min(), population_data['lat'].max()
+    min_lon, max_lon = population_data['lon'].min(), population_data['lon'].max()
 
     # Expand boundaries slightly
     lat_buffer = (max_lat - min_lat) * 0.1
