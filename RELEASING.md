@@ -44,8 +44,18 @@ publish job succeeds, with notes from `CHANGELOG.md`.
 
 ## Cutting a release
 
-1. On `develop`: the version is already bumped (RC), `CHANGELOG.md` has a
-   dated section for it, and CI is green.
+1. On `develop`: the version is already bumped (RC), and CI is green.
+   Assemble the per-PR changelog fragments into a dated section (#1749):
+
+   ```bash
+   python scripts/assemble_changelog.py --preview            # sanity-check
+   python scripts/assemble_changelog.py --release X.Y.Z       # or --date YYYY-MM-DD
+   ```
+
+   This promotes every `changelog.d/` fragment into a `## [X.Y.Z] - DATE`
+   section of `CHANGELOG.md` (folding in any remaining hand-written
+   `[Unreleased]` content), deletes the consumed fragments, and leaves an
+   empty `[Unreleased]` on top. Commit the result as part of the release PR.
    Re-prune the allow-list in each release PR: cut
    `scripts/contracts/contract_allowlist.json` to the entries the new baseline
    still needs. CI compares the public API against the latest PyPI release, so

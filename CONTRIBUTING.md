@@ -152,7 +152,35 @@ python scripts/contracts/compare_public_api_contracts.py \
   --candidate /tmp/contract_candidate.json \
   --release-impact "$IMPACT" \
   --allowlist scripts/contracts/contract_allowlist.json
+
+# 6. Changelog fragment (if you changed siege_utilities/** — see below)
+python scripts/assemble_changelog.py --check     # fragment filenames valid
+python scripts/assemble_changelog.py --preview    # see the assembled block
 ```
+
+### Changelog fragments (`changelog.d/`)
+
+Do **not** edit the `## [Unreleased]` block in `CHANGELOG.md` directly. Every
+PR that changes `siege_utilities/**` adds a small fragment file under
+[`changelog.d/`](changelog.d/README.md) instead:
+
+```
+changelog.d/<id>.<category>.md
+```
+
+`<id>` is the issue/PR number (or a short slug); `<category>` is one of
+`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`. The file body
+is the Markdown bullet(s) for your change. Because each PR touches a distinct
+file, fragments never conflict across concurrent PRs, and the release-time
+restructure no longer hard-conflicts every open PR (#1749).
+
+A source change that genuinely needs no user-facing note adds a `none`
+fragment (`changelog.d/<id>.none.md`) with a one-line reason; the assembler
+ignores it. CI (`static guards`) rejects a `siege_utilities/**` PR that adds
+no fragment, and rejects malformed fragment filenames. At release time
+`scripts/assemble_changelog.py --release X.Y.Z` folds the fragments into a
+dated section of `CHANGELOG.md` and deletes them (see
+[RELEASING.md](RELEASING.md)).
 
 ### Notebooks
 
@@ -233,8 +261,9 @@ Run the full pre-PR lint commands above rather than a hand-picked subset.
 
 ### A stale merge conflict silently suppresses CI
 
-If a PR branch drifts to `mergeable: CONFLICTING` (its base advanced — commonly the
-`CHANGELOG.md` `[Unreleased]` section or `scripts/exception_contracts_allowlist.json`),
+If a PR branch drifts to `mergeable: CONFLICTING` (its base advanced — commonly
+`scripts/exception_contracts_allowlist.json`; `CHANGELOG.md` is no longer a source
+of this since per-PR fragments replaced the shared `[Unreleased]` block, #1749),
 GitHub Actions **stops creating CI runs for new pushes to that branch**: the run never
 registers and `gh pr checks` shows only the external checks. Pushing empty commits or
 closing/reopening the PR does not help while it stays conflicting. Clear it by merging the
@@ -255,6 +284,7 @@ Before blaming runner-pool lag for a missing run, check `gh pr view <n> --json m
 4. Keep PRs focused — one logical change per PR
 5. Update notebooks and documentation if you changed user-facing behavior
 6. If you add public API symbols, update the contract allowlist
+7. Add a `changelog.d/` fragment if you changed `siege_utilities/**` (see above)
 
 ## Project Structure
 

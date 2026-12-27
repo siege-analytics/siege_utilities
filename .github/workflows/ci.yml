@@ -71,6 +71,9 @@ jobs:
     # release — which is correct for a security/correctness guard.
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so the changelog-fragment guard can diff base..head.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -155,6 +158,22 @@ jobs:
         run: |
           python -m pip install pytest
           python -m pytest -c /dev/null -p no:cacheprovider --confcutdir=tests/guard tests/guard/test_lazy_categorization_guard.py -q
+      - name: 'changelog fragment names valid (#1749): Reject malformed changelog.d/ fragment filenames'
+        if: ${{ !cancelled() }}
+        run: python scripts/assemble_changelog.py --check
+      - name: 'changelog fragment required (#1749): Library-code PRs must add a changelog.d/ fragment'
+        if: ${{ !cancelled() }}
+        # Enforced on pull_request / merge_group only; empty SHAs (push,
+        # workflow_call) skip. In `static guards` on purpose: this reds the PR
+        # for the author but is not a required merge-queue check (#1986), so it
+        # nudges without re-introducing the concurrent-PR throttle #1749 removes.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          python scripts/check_changelog_fragment.py \
+            --base-sha "${BASE_SHA}" \
+            --head-sha "${HEAD_SHA}"
 
   static-guards-advisory:
     runs-on: ubuntu-24.04
