@@ -46,6 +46,19 @@ def test_elect_info_is_token_backed_not_hardcoded():
     assert get_theme(ELECT_INFO).to_branding_config()["name"] == "elect.info"
 
 
+def test_elect_info_carries_the_civic_collar():
+    # #1165: header left is the elect.info wordmark (never "Siege Analytics
+    # Report"); the footer names elect.info + the reporting engine. The token
+    # SoT owns colours/fonts; this collar layers over it.
+    from siege_utilities.reporting.client_branding import ClientBrandingManager
+    b = ClientBrandingManager().get_client_branding(ELECT_INFO)
+    assert b["header"]["left_text"] == "elect.info"
+    assert "Siege Analytics" not in b["header"].get("right_text", "")
+    assert b["footer"]["left_text"] == "elect.info"
+    # colours/fonts still came from the token, not the collar entry
+    assert b["colors"]["primary"].upper() == CIVIC["pine"]
+
+
 def test_elect_info_branding_has_no_siege_copy():
     from siege_utilities.reporting.client_branding import ClientBrandingManager
     import json

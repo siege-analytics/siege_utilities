@@ -231,45 +231,22 @@ class ClientBrandingManager:
                     'right': 0.75
                 }
             },
-            # elect.info was unreachable when this template was seeded
-            # (2026-04-24). Colors / fonts / logo are civic-tech placeholders —
-            # swap in real brand assets when the site is up.
+            # elect.info (#1165): colour + typography are owned by the theming
+            # token SoT (tokens/elect_info.theme.json, Civic pine) and layer in
+            # below via to_branding_config(). This entry carries only the running
+            # collar the token model does not express — the header/footer text
+            # from the elect.info brief. Header left is the wordmark; the footer
+            # names the reporting engine. No Siege logo and no raster mark: the
+            # cover wordmark renders as type, so there is no logo key here.
             'elect_info': {
-                'name': 'ElectInfo',
-                'colors': {
-                    'primary': '#0B3D91',
-                    'secondary': '#D32F2F',
-                    'accent': '#FFB300',
-                    'text_color': '#1A1A1A',
-                    'header_footer_text_color': '#555555',
-                    'background': '#FFFFFF',
-                },
-                'fonts': {
-                    'default_font': 'Helvetica',
-                    'h1': {'font_size': 24, 'leading': 28},
-                    'h2': {'font_size': 18, 'leading': 22},
-                    'h3': {'font_size': 14, 'leading': 18},
-                    'BodyText': {'font_size': 11, 'leading': 14},
-                },
-                'logo': {
-                    'image_url': 'https://elect.info/logo.png',
-                    'width': 1.5,
-                    'height': 0.6,
-                },
                 'header': {
-                    'left_text': 'ElectInfo Analysis',
-                    'right_text': 'Political & Civic Analytics',
+                    'left_text': 'elect.info',
+                    'right_text': '',
                 },
                 'footer': {
-                    'left_text': 'Prepared by: ElectInfo',
-                    'right_text': 'elect.info',
+                    'left_text': 'elect.info',
+                    'right_text': 'Reporting engine: Siege Utilities',
                     'page_number_format': 'Page %s',
-                },
-                'page_margins': {
-                    'top': 1.0,
-                    'bottom': 1.0,
-                    'left': 0.75,
-                    'right': 0.75,
                 },
             },
         }
@@ -285,7 +262,15 @@ class ClientBrandingManager:
         # is authoritative. This is the clean brand source downstream profiles
         # (e.g. the elect.info PDF profile, #1165) consume.
         for theme_name in list_themes():
-            self.branding_templates[theme_name] = get_theme(theme_name).to_branding_config()
+            token_config = get_theme(theme_name).to_branding_config()
+            # The token artifact owns colour/typography tokens, but a
+            # hand-maintained entry of the same slug may still carry keys the
+            # token model does not express — the running header/footer collar and
+            # logo. Layer the token over the existing entry so the token wins on
+            # its own keys (colours, fonts, name, margins) while the non-token
+            # collar survives (the elect.info header/footer, #1165).
+            existing = self.branding_templates.get(theme_name, {})
+            self.branding_templates[theme_name] = {**existing, **token_config}
 
     def create_client_branding(self, client_name: str, branding_config: Dict[str, Any]) -> Path:
         """
