@@ -9,6 +9,12 @@ import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+# This module imports matplotlib and reportlab at module scope (below), so skip
+# it cleanly where those extras are absent (e.g. the geo-without-reporting CI
+# leg) rather than erroring at collection (#2224).
+pytest.importorskip("matplotlib")
+pytest.importorskip("reportlab")
+
 from siege_utilities.reporting.chart_generator import ChartGenerator
 
 
