@@ -73,6 +73,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `political` SQL schema now enforces the same single-PRESIDENT rule as the
+  GeoDjango `Seat` model (#1910, follow-up to #1623 / #1755). The Django
+  `seat_president_singleton` constraint (`0020_seat_uniqueness`) admits exactly
+  one PRESIDENT seat whatever its other fields, but the SQL `uq_seats_natural_key`
+  (V0002) keyed on `(office_code, COALESCE(state_code, ''), district_label,
+  COALESCE(senate_class, -1))`, so under the SQL schema alone several PRESIDENT
+  rows could coexist when they differed by `district_label` or `senate_class`.
+  New migration `V0005__president_singleton_uniqueness.sql` adds the matching
+  partial unique index `uq_seats_president_singleton` (keyed WHERE
+  `office_code = 'PRESIDENT'`), so the ORM and the SQL schema now agree. The
+  index can fail to build on a table that already holds more than one PRESIDENT
+  row — reconcile duplicates first, the same precondition the Django precheck
+  reports on. This change is PRESIDENT-only; the `senate_class` identity
+  semantics are unchanged.
+
 - Reverse `place_history` lineage (#2016, follow-up to #1434/#1772):
   - `place_history()` now accepts and forwards `min_weight`, so reverse pruning
     is reachable from the public entry point (it prunes branches whose

@@ -74,3 +74,40 @@ def test_congressional_terms_allow_same_congress_successors() -> None:
         "ON political.congressional_terms "
         "(congress_number, seat_id, office_term_id);"
     ) in sql
+
+
+def test_v0005_aligns_president_singleton_with_django() -> None:
+    """#1910: the SQL schema must enforce the same single-PRESIDENT rule as the
+    Django ``seat_president_singleton`` constraint (0020_seat_uniqueness).
+
+    V0002's ``uq_seats_natural_key`` keys on
+    ``(office_code, COALESCE(state_code, ''), district_label,
+    COALESCE(senate_class, -1))``, which admits several PRESIDENT rows that
+    differ only by ``district_label`` or ``senate_class``. V0005 closes that
+    gap with a matching partial unique index keyed WHERE the office is
+    PRESIDENT. Dropping or broadening this index (e.g. removing the WHERE
+    clause, or keying on more than ``office_code``) must turn this red."""
+    path = schema_migrations_dir() / "V0005__president_singleton_uniqueness.sql"
+    assert path.exists(), "V0005 PRESIDENT-singleton alignment migration is missing"
+    sql = " ".join(path.read_text(encoding="utf-8").split())
+    assert (
+        "CREATE UNIQUE INDEX uq_seats_president_singleton "
+        "ON political.seats (office_code) "
+        "WHERE office_code = 'PRESIDENT';"
+    ) in sql
+
+
+def test_v0005_does_not_touch_senate_class() -> None:
+    """The #1910 alignment is PRESIDENT-only; the senate_class SEMANTICS are
+    held for a separate decision. V0005 must not add or alter any senate_class
+    constraint."""
+    path = schema_migrations_dir() / "V0005__president_singleton_uniqueness.sql"
+    sql = path.read_text(encoding="utf-8")
+    # A comment may mention senate_class for context, but no DDL statement may
+    # reference it. Strip comment lines, then assert senate_class is absent.
+    ddl = "\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    )
+    assert "senate_class" not in ddl, (
+        "V0005 must not touch senate_class DDL (held for Dheeraj, #1910)"
+    )
