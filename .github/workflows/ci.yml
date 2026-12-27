@@ -178,6 +178,11 @@ jobs:
   static-guards-advisory:
     runs-on: ubuntu-24.04
     name: "static guards (advisory)"
+    # Not run on pull_request (#1849): advisory-only, not a required context.
+    # Still runs on merge_group + push + publish-tag, so it catches before
+    # anything lands on develop/main. Trims the per-PR job count to relieve
+    # the ~20-job cap that was starving the merge_group run.
+    if: ${{ github.event_name != 'pull_request' }}
     # ADVISORY robustness guards, split out of `static guards` so a failure
     # here can never fail the workflow run and so can never silently abort a
     # PyPI release (#2214). publish-tag.yml does `needs: ci`; before this
@@ -670,6 +675,10 @@ jobs:
     # per the issue's "Done when".
     runs-on: ubuntu-24.04
     name: "pandas floor (2.0.x)"
+    # Not run on pull_request (#1849): non-required compat lane; still runs on
+    # merge_group + push + publish-tag, so a floor-only break is caught before
+    # landing on develop/main. Trims per-PR job count (merge-queue starvation).
+    if: ${{ github.event_name != 'pull_request' }}
 
     steps:
     - uses: actions/checkout@v4
@@ -803,6 +812,10 @@ jobs:
     # declared floor honest without gating the merge queue.
     runs-on: ubuntu-24.04
     name: "msal floor (1.27.x)"
+    # Not run on pull_request (#1849): non-required compat lane; still runs on
+    # merge_group + push + publish-tag, so a floor-only break is caught before
+    # landing on develop/main. Trims per-PR job count (merge-queue starvation).
+    if: ${{ github.event_name != 'pull_request' }}
 
     steps:
     - uses: actions/checkout@v4
@@ -873,6 +886,10 @@ jobs:
   test-parsons:
     runs-on: ubuntu-24.04
     name: "parsons connector tests"
+    # Not run on pull_request (#1849): non-required connector lane; still runs
+    # on merge_group + push + publish-tag, so a break is caught before landing
+    # on develop/main. Trims per-PR job count (merge-queue starvation).
+    if: ${{ github.event_name != 'pull_request' }}
     # The parsons integration tests (tests/integrations/parsons/) importorskip
     # the optional `parsons` package, so they are SILENTLY SKIPPED in every
     # other job (none install a parsons extra). This dedicated job installs
@@ -1130,6 +1147,10 @@ jobs:
   griffe-api-diff:
     runs-on: ubuntu-24.04
     name: "griffe api-diff (writing-releases:1, advisory)"
+    # Not run on pull_request (#1849): advisory-only (never fails), not a
+    # required context; still runs on merge_group + push + publish-tag. Trims
+    # per-PR job count (merge-queue starvation).
+    if: ${{ github.event_name != 'pull_request' }}
     # Advisory: this job never fails. Griffe diffs every public module
     # against the base branch and reports removed objects, parameters and
     # changed defaults as a warning annotation, so the reviewer can check for
