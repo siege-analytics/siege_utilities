@@ -46,20 +46,42 @@ def test_caller_owned_select_prefixed_row_locks_do_not_commit(query, should_comm
 
 
 @pytest.mark.parametrize("connector_type", [PostGISConnector, DuckDBConnector])
-def test_characterization_caller_owned_close_delegates_to_driver(connector_type):
-    """Document, without endorsing, develop's caller-owned close behavior."""
-    from unittest.mock import MagicMock, call
+def test_caller_owned_close_delegates_to_driver_without_commit(connector_type, caplog):
+    """#1853: close() still delegates to the driver ``close()`` and never commits
+    or rolls back a caller-owned transaction. Post-#1853 it additionally probes
+    the transaction status (a non-mutating read) so an open transaction's silent
+    discard can be warned about; with no open transaction it stays silent. This
+    supersedes the #1818 ``== [call.close()]`` characterization, which documented
+    (without endorsing) the pre-#1853 delegate-only behavior."""
+    import logging
+    from unittest.mock import MagicMock
 
     connector = connector_type.__new__(connector_type)
     connection = MagicMock()
+    if connector_type is PostGISConnector:
+        import psycopg2
+
+        connector.psycopg2 = psycopg2
+        connection.get_transaction_status.return_value = (
+            psycopg2.extensions.TRANSACTION_STATUS_IDLE
+        )
+    else:
+        # Distinct current_transaction_id() reads => no open transaction.
+        connection.execute.return_value.fetchone.side_effect = [(1,), (2,)]
     connector.connection = connection
+    caplog.set_level(
+        logging.WARNING, logger="siege_utilities.geo.spatial_transformations"
+    )
 
     connector.close()
 
     connection.commit.assert_not_called()
     connection.rollback.assert_not_called()
-    assert connection.mock_calls == [call.close()]
+    connection.close.assert_called_once()
     assert connector.connection is None
+    assert not any(
+        "open transaction" in record.getMessage() for record in caplog.records
+    ), "no open transaction -> close() stays silent"
 
 
 def test_b2_legacy_caller_metadata_is_preserved(duck_connector):
