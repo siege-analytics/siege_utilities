@@ -147,6 +147,14 @@ jobs:
       - name: 'lazy import integrity: Verify every _LAZY_IMPORTS entry resolves'
         if: ${{ !cancelled() }}
         run: python scripts/check_lazy_imports.py
+      - name: 'lazy categorization ratchet (#1176): Reject a new lazy symbol with no public/internal decision'
+        if: ${{ !cancelled() }}
+        run: python scripts/check_lazy_categorization.py --list
+      - name: 'lazy categorization ratchet (#1176): Verify guard detection (unlisted and stale)'
+        if: ${{ !cancelled() }}
+        run: |
+          python -m pip install pytest
+          python -m pytest -c /dev/null -p no:cacheprovider --confcutdir=tests/guard tests/guard/test_lazy_categorization_guard.py -q
 
   static-guards-advisory:
     runs-on: ubuntu-24.04
