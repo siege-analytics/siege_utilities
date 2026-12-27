@@ -149,8 +149,8 @@ def test_create_marker_map_delegates(monkeypatch):
 
     assert create_marker_map(
         data,
-        latitude_column="lat",
-        longitude_column="lon",
+        lat_col="lat",
+        lon_col="lon",
         value_column="mag",
         label_column="name",
         title="Markers",
@@ -167,8 +167,8 @@ def test_create_marker_map_delegates(monkeypatch):
             (),
             {
                 "data": data,
-                "latitude_column": "lat",
-                "longitude_column": "lon",
+                "lat_col": "lat",
+                "lon_col": "lon",
                 "value_column": "mag",
                 "label_column": "name",
                 "title": "Markers",
@@ -188,10 +188,10 @@ def test_create_flow_map_delegates(monkeypatch):
 
     assert create_flow_map(
         data,
-        origin_lat_column="olat",
-        origin_lon_column="olon",
-        dest_lat_column="dlat",
-        dest_lon_column="dlon",
+        origin_lat_col="olat",
+        origin_lon_col="olon",
+        dest_lat_col="dlat",
+        dest_lon_col="dlon",
         flow_value_column="volume",
         title="Flows",
         width=12.0,
@@ -205,10 +205,10 @@ def test_create_flow_map_delegates(monkeypatch):
             (),
             {
                 "data": data,
-                "origin_lat_column": "olat",
-                "origin_lon_column": "olon",
-                "dest_lat_column": "dlat",
-                "dest_lon_column": "dlon",
+                "origin_lat_col": "olat",
+                "origin_lon_col": "olon",
+                "dest_lat_col": "dlat",
+                "dest_lon_col": "dlon",
                 "flow_value_column": "volume",
                 "title": "Flows",
                 "width": 12.0,

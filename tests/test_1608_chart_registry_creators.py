@@ -55,16 +55,16 @@ MINIMAL = {
     "bivariate_choropleth": (False, lambda: dict(
         data=_tracts(), location_column="geoid", value_column1="v1", value_column2="v2")),
     "marker_map": (True, lambda: dict(
-        data=POINTS, latitude_column="lat", longitude_column="lon")),
+        data=POINTS, lat_col="lat", lon_col="lon")),
     "3d_map": (False, lambda: dict(
-        data=POINTS, latitude_column="lat", longitude_column="lon", elevation_column="value")),
+        data=POINTS, lat_col="lat", lon_col="lon", elevation_column="value")),
     "heatmap_map": (True, lambda: dict(
-        data=POINTS, latitude_column="lat", longitude_column="lon", value_column="value")),
+        data=POINTS, lat_col="lat", lon_col="lon", value_column="value")),
     "cluster_map": (True, lambda: dict(
-        data=POINTS, latitude_column="lat", longitude_column="lon")),
+        data=POINTS, lat_col="lat", lon_col="lon")),
     "flow_map": (True, lambda: dict(
-        data=FLOWS, origin_lat_column="o_lat", origin_lon_column="o_lon",
-        dest_lat_column="d_lat", dest_lon_column="d_lon")),
+        data=FLOWS, origin_lat_col="o_lat", origin_lon_col="o_lon",
+        dest_lat_col="d_lat", dest_lon_col="d_lon")),
     "layered_vector_map": (False, lambda: dict(
         polygons=gpd.GeoDataFrame(geometry=[shapely_geometry.box(0, 0, 1, 1)]),
         lines=gpd.GeoDataFrame(geometry=[shapely_geometry.LineString([(0, 0), (1, 1)])]),

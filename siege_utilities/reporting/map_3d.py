@@ -126,8 +126,8 @@ class ThreeDMapRenderer:
     def create_hexagon_layer(
         self,
         df: "pd.DataFrame",
-        lat_col: str = "latitude",
-        lon_col: str = "longitude",
+        lat_col: str = "lat",
+        lon_col: str = "lon",
         value_col: Optional[str] = None,
         radius: int = 1000,
         elevation_scale: int = 100,
@@ -187,8 +187,8 @@ class ThreeDMapRenderer:
     def create_column_layer(
         self,
         df: "pd.DataFrame",
-        lat_col: str = "latitude",
-        lon_col: str = "longitude",
+        lat_col: str = "lat",
+        lon_col: str = "lon",
         value_col: str = "value",
         radius: int = 500,
         elevation_scale: int = 1,
@@ -345,8 +345,8 @@ class ThreeDMapRenderer:
 
 def create_3d_hexbin(
     df: "pd.DataFrame",
-    lat_col: str = "latitude",
-    lon_col: str = "longitude",
+    lat_col: str = "lat",
+    lon_col: str = "lon",
     **kwargs,
 ) -> "pdk.Deck":
     """Convenience wrapper — create a hexagonal-bin 3D map.
@@ -363,8 +363,8 @@ def create_3d_hexbin(
 
 def create_3d_columns(
     df: "pd.DataFrame",
-    lat_col: str = "latitude",
-    lon_col: str = "longitude",
+    lat_col: str = "lat",
+    lon_col: str = "lon",
     value_col: str = "value",
     **kwargs,
 ) -> "pdk.Deck":

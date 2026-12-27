@@ -42,11 +42,11 @@ def flow_data():
 
 def _call(method, data):
     if method == "create_flow_map":
-        return dict(origin_lat_column="origin_lat", origin_lon_column="origin_lon",
-                    dest_lat_column="dest_lat", dest_lon_column="dest_lon")
+        return dict(origin_lat_col="origin_lat", origin_lon_col="origin_lon",
+                    dest_lat_col="dest_lat", dest_lon_col="dest_lon")
     if method == "create_heatmap_map":
-        return dict(latitude_column="lat", longitude_column="lon", value_column="value")
-    return dict(latitude_column="lat", longitude_column="lon")
+        return dict(lat_col="lat", lon_col="lon", value_column="value")
+    return dict(lat_col="lat", lon_col="lon")
 
 
 FOLIUM_METHODS = {

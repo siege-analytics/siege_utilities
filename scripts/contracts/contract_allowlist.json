@@ -795,6 +795,30 @@
         "runtime": null,
         "static": "class[SiegeGeoError, LookupError]{}"
       }
+    },
+    {
+      "name": "create_flow_map",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], origin_lat_column: str = None, origin_lon_column: str = None, dest_lat_column: str = None, dest_lon_column: str = None, flow_value_column: str = None, title: str = '', width: float = 12.0, height: float = 10.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], origin_lat_column: str=None, origin_lon_column: str=None, dest_lat_column: str=None, dest_lon_column: str=None, flow_value_column: str=None, title: str='', width: float=12.0, height: float=10.0, **kwargs) -> 'Image'"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], origin_lat_col: str = None, origin_lon_col: str = None, dest_lat_col: str = None, dest_lon_col: str = None, flow_value_column: str = None, title: str = '', width: float = 12.0, height: float = 10.0, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], origin_lat_col: str=None, origin_lon_col: str=None, dest_lat_col: str=None, dest_lon_col: str=None, flow_value_column: str=None, title: str='', width: float=12.0, height: float=10.0, **kwargs) -> 'Image'"
+      }
+    },
+    {
+      "name": "create_marker_map",
+      "baseline": "8.0.0",
+      "before": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], latitude_column: str = None, longitude_column: str = None, value_column: str = None, label_column: str = None, title: str = '', width: float = 10.0, height: float = 8.0, map_style: str = 'open-street-map', zoom_level: int = 10, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], latitude_column: str=None, longitude_column: str=None, value_column: str=None, label_column: str=None, title: str='', width: float=10.0, height: float=8.0, map_style: str='open-street-map', zoom_level: int=10, **kwargs) -> 'Image'"
+      },
+      "after": {
+        "runtime": "(data: Union[ForwardRef('pd.DataFrame'), Dict[str, Any]], lat_col: str = None, lon_col: str = None, value_column: str = None, label_column: str = None, title: str = '', width: float = 10.0, height: float = 8.0, map_style: str = 'open-street-map', zoom_level: int = 10, **kwargs) -> 'Image'",
+        "static": "(data: Union['pd.DataFrame', Dict[str, Any]], lat_col: str=None, lon_col: str=None, value_column: str=None, label_column: str=None, title: str='', width: float=10.0, height: float=8.0, map_style: str='open-street-map', zoom_level: int=10, **kwargs) -> 'Image'"
+      }
     }
   ],
   "kind_changes": [

@@ -147,7 +147,7 @@ def test_map_wrappers_forward_explicit_geometry(df, spy_engine, method, columns)
             charts.MapChartMixin,
             ("a", "b"),
             {"zoom_level": 4},
-            {"latitude_column": "a", "longitude_column": "b"},
+            {"lat_col": "a", "lon_col": "b"},
         ),
         (
             "create_flow_map",
@@ -155,10 +155,10 @@ def test_map_wrappers_forward_explicit_geometry(df, spy_engine, method, columns)
             ("a", "b", "a", "b"),
             {},
             {
-                "origin_lat_column": "a",
-                "origin_lon_column": "b",
-                "dest_lat_column": "a",
-                "dest_lon_column": "b",
+                "origin_lat_col": "a",
+                "origin_lon_col": "b",
+                "dest_lat_col": "a",
+                "dest_lon_col": "b",
             },
         ),
     ],
