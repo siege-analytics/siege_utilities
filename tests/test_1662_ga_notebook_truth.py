@@ -112,6 +112,10 @@ def test_fixture_ignores_credentials_and_labels_fixed_comparison(
 def test_pure_offline_cells_generate_a_labelled_pdf(monkeypatch):
     """Run every code cell in normal CI, without credentials or an API service."""
     PdfReader = pytest.importorskip("pypdf").PdfReader
+    # The notebook's final cell renders a PDF via reportlab. Guard it too: with
+    # matplotlib now a dev dependency (#2224), this module no longer skips on a
+    # reporting-less leg, so this PDF cell must skip on absent reportlab itself.
+    pytest.importorskip("reportlab")
     monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
     monkeypatch.delenv("GA_PROPERTY_ID", raising=False)
     indices = [i for i, cell in enumerate(_notebook().cells) if cell.cell_type == "code"]

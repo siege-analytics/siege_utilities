@@ -10,7 +10,7 @@ GDAL (Databricks, Colab, SageMaker) work with a plain `pip install`.
 
 | Extra | What it installs | System deps | Works on |
 |-------|-----------------|-------------|----------|
-| `[geo]` | geopandas, fiona, shapely, pyproj, rtree, mapclassify, tobler, osmnx, pysal, censusgeocode | **None** (bundled in wheels) | Everywhere, incl. Databricks / Colab / SageMaker |
+| `[geo]` | geopandas, fiona, shapely, pyproj, rtree, mapclassify, tobler, censusgeocode | **None** (bundled in wheels) | Everywhere, incl. Databricks / Colab / SageMaker |
 | `[gdal]` | native OSGeo `gdal` Python bindings (`from osgeo import gdal`) | system libgdal, **version-matched** | Hosts with system GDAL |
 | `[geodjango]` | `[geo]` use + Django, DRF, DRF-GIS, PostGIS bindings | system libgdal at runtime + PostgreSQL | Full PostGIS stack |
 

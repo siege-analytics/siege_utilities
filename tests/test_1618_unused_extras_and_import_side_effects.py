@@ -6,14 +6,16 @@
    reconfigure the host application's root logger (its ``basicConfig`` call
    moved under ``if __name__ == "__main__"``).
 
-Scope note (#1618): pypdf, osmnx and pysal are intentionally retained even
-though no module under ``siege_utilities/`` imports them. Each is load-bearing
-for the TEST matrix, not the library:
-  - pypdf is used by reporting tests (PDF readback) and is kept in [reporting]
-    alongside reportlab so those tests skip together where reporting is absent;
-  - osmnx and pysal each transitively provision matplotlib into the [geo] test
-    environment where reporting tests are collected.
-Removing them is a separate CI-environment-decoupling follow-up.
+Scope note (#1618 → resolved by #2224): pypdf, osmnx and pysal were once
+retained despite no ``siege_utilities/`` module importing them, because each
+was load-bearing for the TEST matrix. #2224 decoupled the test env from the
+shipped extras, so they have now left the shipped extras:
+  - matplotlib (needed by reporting tests collected in the [geo] leg) is now a
+    direct ``dev`` dependency, so osmnx/pysal no longer need to pull it
+    transitively and were removed from [geo]/[all] (with numba, pysal's
+    transitive floor);
+  - pypdf (test-only PDF readback) moved from [reporting]/[all] to ``dev``, and
+    the reporting tests importorskip-guard it so they skip where it is absent.
 """
 
 import logging
