@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any, BinaryIO, Dict, List, Optional, Union
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlparse, urlunparse
 
 from siege_utilities.core._http import redact_url_secrets
 from siege_utilities.files.paths import _safe_extractall
@@ -140,6 +140,23 @@ class RDHDatasetType(str, Enum):
 # Data models
 # ---------------------------------------------------------------------------
 
+
+def _filename_from_url(url: str) -> str:
+    """Return the on-disk filename for a download URL.
+
+    The RDH catalog hands back a download URL that carries its credential
+    query string after the file component
+    (``.../VA+2020+Block.zip?username=...&password=...``), so a naive
+    ``rsplit("/")`` would fold the whole query -- including the credentials --
+    into the filename. The path component is isolated first, then its
+    percent-escapes are decoded so a space-bearing name
+    (``VA%202020%20Block.zip``) lands on disk as ``VA 2020 Block.zip``. (#1124)
+    """
+    if not url:
+        return ""
+    return unquote(urlparse(url).path.rsplit("/", 1)[-1])
+
+
 @dataclass
 class RDHDataset:
     """Metadata for a single RDH dataset entry."""
@@ -157,7 +174,7 @@ class RDHDataset:
     @property
     def filename(self) -> str:
         """Extract filename from URL."""
-        return self.url.rsplit("/", 1)[-1] if self.url else ""
+        return _filename_from_url(self.url)
 
     @property
     def is_shapefile(self) -> bool:
@@ -561,6 +578,22 @@ class RDHClient:
         """
         return self.credentials_present()
 
+    def _is_rdh_host(self, url: str) -> bool:
+        """Whether ``url`` targets the RDH host or one of its subdomains.
+
+        Credentials -- whether appended as params or substituted into a
+        catalog-provided download URL -- are only ever attached for a URL on
+        this host, so they are never leaked to an unrelated URL a caller
+        passes. (#1115, #1124)
+        """
+        host = urlparse(url).hostname
+        base_host = urlparse(self.base_url).hostname
+        return bool(host) and (
+            host == base_host
+            or host == "redistrictingdatahub.org"
+            or host.endswith(".redistrictingdatahub.org")
+        )
+
     def _auth_params(self, url: str) -> Dict[str, str]:
         """Return RDH auth query params for a request to the RDH host.
 
@@ -569,18 +602,61 @@ class RDHClient:
         only attached for URLs on the RDH host, so they are never leaked to an
         unrelated download URL passed by a caller. Returns an empty dict when
         credentials are unset or the URL targets a different host. (#1115)
+
+        Returns an empty dict too when the URL already carries a ``username``
+        or ``password`` query parameter: a catalog download URL embeds literal
+        ``YOURUSERNAME``/``YOURPASSWORD`` placeholders that
+        ``_prepare_download_url`` substitutes in place, and appending a second
+        pair here would send duplicate params and auth-fail. (#1124)
         """
         if not (self.username and self.password):
             return {}
-        host = urlparse(url).hostname
-        base_host = urlparse(self.base_url).hostname
-        if host and (
-            host == base_host
-            or host == "redistrictingdatahub.org"
-            or host.endswith(".redistrictingdatahub.org")
+        if not self._is_rdh_host(url):
+            return {}
+        existing = {key.lower() for key, _ in parse_qsl(urlparse(url).query)}
+        if "username" in existing or "password" in existing:
+            return {}
+        return {"username": self.username, "password": self.password}
+
+    def _prepare_download_url(self, url: str) -> str:
+        """Normalise a catalog download URL before the authenticated GET.
+
+        Two RDH quirks are corrected, both only for URLs on the RDH host so a
+        caller-supplied foreign URL is never rewritten with real credentials:
+
+        * **Placeholder substitution.** The catalog embeds literal
+          ``username=YOURUSERNAME`` / ``password=YOURPASSWORD`` placeholders in
+          the download URL. They are replaced with the real, percent-encoded
+          credentials in place, so the GET carries exactly one credential pair
+          (``_auth_params`` then appends nothing -- see its docstring). This
+          matches the working consumer client, which substitutes rather than
+          appends. (#1124)
+        * **Path ``+`` -> ``%20``.** RDH returns ``+`` for spaces in the URL
+          *path*, but ``+`` only denotes a space in the query string, so a GET
+          of the raw path 404s. The path's ``+`` are normalised to ``%20``;
+          the query string is left untouched. (#1124)
+        """
+        parsed = urlparse(url)
+        if "+" in parsed.path:
+            parsed = parsed._replace(path=parsed.path.replace("+", "%20"))
+            url = urlunparse(parsed)
+        has_placeholder = (
+            "username=YOURUSERNAME" in url or "password=YOURPASSWORD" in url
+        )
+        if (
+            has_placeholder
+            and self.username
+            and self.password
+            and self._is_rdh_host(url)
         ):
-            return {"username": self.username, "password": self.password}
-        return {}
+            url = url.replace(
+                "username=YOURUSERNAME",
+                f"username={quote(str(self.username), safe='')}",
+            ).replace(
+                "password=YOURPASSWORD",
+                f"password={quote(str(self.password), safe='')}",
+            )
+        return url
 
     # -- Listing datasets -----------------------------------------------------
 
@@ -710,7 +786,12 @@ class RDHClient:
             return None
 
         title = entry.get("title", entry.get("name", ""))
-        url = entry.get("url", entry.get("download_url", entry.get("link", "")))
+        # The live RDH catalog returns the download link under the capitalised
+        # key ``URL`` (as the working consumer client reads it); the lowercase
+        # variants are kept for mocks and older shapes. Missing it entirely
+        # drops the dataset, so the capital key must be in the lookup. (#1124)
+        url = entry.get("url") or entry.get("URL") or entry.get(
+            "download_url") or entry.get("link", "")
 
         if not url:
             return None
@@ -787,10 +868,15 @@ class RDHClient:
         """
         if isinstance(dataset, str):
             url = dataset
-            filename = url.rsplit("/", 1)[-1]
         else:
             url = dataset.url
-            filename = dataset.filename
+
+        # Substitute catalog credential placeholders and fix path encoding
+        # before deriving the filename or issuing the GET, so the on-disk name
+        # excludes the query string and the request carries one credential
+        # pair. (#1124)
+        url = self._prepare_download_url(url)
+        filename = _filename_from_url(url)
 
         if output_dir is None:
             output_dir = self.cache_dir
