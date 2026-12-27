@@ -1,0 +1,50 @@
+{
+  "name": "elect_info",
+  "label": "elect.info",
+  "description": "elect.info public brand (Civic pine, fec-api #310/#1165): paper #eceee8 surface, ink #1a1c19 text, pine #3c5a3a for the wordmark and in-spec marks (NOT every heading — headings render in ink via text_color), water #2f6b7a for links/accents. Type is Source Serif 4 (ledes/titles), Libre Franklin (body), Source Code Pro (ids/figures/collar). Deliberately NOT the Siege navy/orange or Masai/Hillcrest templates; forbids Siege cream/rust/phosphor and the Siege mark.",
+  "color": {
+    "primary": "#3C5A3A",
+    "secondary": "#2F6B7A",
+    "accent": "#2F6B7A",
+    "surface": "#ECEEE8",
+    "surface_raised": "#E2E5DC",
+    "text_primary": "#1A1C19",
+    "text_secondary": "#3C5A3A",
+    "series": ["#3C5A3A", "#2F6B7A", "#1A1C19", "#5A7A58", "#8FA98D"]
+  },
+  "typography": {
+    "sans": "Libre Franklin",
+    "display": "Source Serif 4",
+    "callout": "Source Code Pro",
+    "mono": "Source Code Pro",
+    "serif": "Source Serif 4",
+    "hero": 40,
+    "h1": 24,
+    "h2": 18,
+    "h3": 14,
+    "body": 11,
+    "label": 9,
+    "small": 7,
+    "line_height": 1.4
+  },
+  "spacing": {"unit": "pt", "xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 40},
+  "components": {
+    "table": {
+      "header_bg": "#3C5A3A",
+      "header_text": "#ECEEE8",
+      "row_bg": "#ECEEE8",
+      "row_bg_alt": "#E2E5DC",
+      "grid": "#8FA98D",
+      "text": "#1A1C19"
+    },
+    "badge": {"bg": "#E2E5DC", "text": "#3C5A3A", "radius": 6.0},
+    "card": {"bg": "#E2E5DC", "border": "#8FA98D", "radius": 6.0},
+    "chart": {"palette": "Greens", "background": "#ECEEE8", "grid": "#8FA98D"}
+  },
+  "templates": {
+    "slide_master": "elect-info-light",
+    "page_template": "elect-info-report",
+    "logo": null,
+    "brand_mark": null
+  }
+}

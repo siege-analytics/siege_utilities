@@ -76,6 +76,13 @@ FILE_RELATIVE_REFERENCES: dict[str, tuple[str, ...]] = {
     "siege_utilities/reporting/theming/assets/registry.py": (
         "siege_utilities/reporting/theming/assets/*.assets.yaml",
     ),
+    # templates.base_template registers vendored OFL fonts for brand profiles
+    # (elect.info civic faces, #1165) from the installed package via
+    # importlib.resources; the TTFs must ship in the wheel or an installed copy
+    # falls back to Helvetica (the exact acceptance failure #1165 guards).
+    "siege_utilities/reporting/templates/base_template.py": (
+        "siege_utilities/reporting/theming/fonts/*/*.ttf",
+    ),
     # testing.runner resolves __file__ to the repo root only to glob TEST files
     # under tests/ for build_pytest_command(module=...); those are not part of
     # the wheel, so nothing is shipped for this reference (#1603).

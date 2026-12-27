@@ -77,6 +77,77 @@ def _bold_font_name(font_family: str) -> str:
     return _STANDARD_BOLD_FONTS.get(font_family, f"{font_family}-Bold")
 
 
+# Fonts bundled inside the package so a branding profile that names them (e.g.
+# the elect.info Civic-pine profile, #1165) registers real faces instead of
+# silently falling back to Helvetica. Static TTF instances (ReportLab's TTFont
+# requires static, not variable). The family keys MUST match the typography
+# tokens in the themes that select them. Vendored under
+# ``reporting/theming/fonts/elect_info/`` (see FONTS.md there) and shipped as
+# package-data, so an installed wheel registers them, not just the source tree.
+_BUNDLED_FONT_FAMILIES = {
+    "Source Serif 4": {"normal": "SourceSerif4-Regular.ttf", "bold": "SourceSerif4-Bold.ttf"},
+    "Libre Franklin": {"normal": "LibreFranklin-Regular.ttf", "bold": "LibreFranklin-Bold.ttf"},
+    "Source Code Pro": {"normal": "SourceCodePro-Regular.ttf", "bold": "SourceCodePro-Bold.ttf"},
+}
+
+
+def _bundled_font_dir() -> "Path | None":
+    """Resolve the directory holding the vendored TTFs.
+
+    Honors a documented ``SIEGE_FONT_DIR`` override; otherwise locates the
+    package-data dir via ``importlib.resources`` so it resolves from the
+    *installed* package (wheel), not only the source tree.
+    """
+    import os
+    override = os.environ.get("SIEGE_FONT_DIR")
+    if override:
+        p = Path(override)
+        return p if p.is_dir() else None
+    try:
+        from importlib.resources import files
+        anchor = files("siege_utilities.reporting.theming").joinpath("fonts", "elect_info")
+        p = Path(str(anchor))
+        return p if p.is_dir() else None
+    except (ModuleNotFoundError, AttributeError, TypeError, OSError):
+        return None
+
+
+def _register_bundled_fonts() -> set:
+    """Register the vendored bundled font families with ReportLab.
+
+    Idempotent (ReportLab tolerates re-registration). Registers Regular + Bold
+    per family and wires ``registerFontFamily`` so bold resolves. Returns the
+    set of family names successfully registered.
+    """
+    registered = set()
+    if pdfmetrics is None or TTFont is None:
+        return registered
+    font_dir = _bundled_font_dir()
+    if font_dir is None:
+        return registered
+    for family, faces in _BUNDLED_FONT_FAMILIES.items():
+        normal = font_dir / faces["normal"]
+        bold = font_dir / faces["bold"]
+        if not normal.is_file() or not bold.is_file():
+            # A bundled face is missing (packaging gap): do NOT silently accept
+            # Helvetica — leave the family unregistered so the caller's guard
+            # names it. (#1165)
+            log.error("Bundled font face missing for %r under %s", family, font_dir)
+            continue
+        try:
+            pdfmetrics.registerFont(TTFont(family, str(normal)))
+            pdfmetrics.registerFont(TTFont(f"{family}-Bold", str(bold)))
+            pdfmetrics.registerFontFamily(
+                family, normal=family, bold=f"{family}-Bold",
+                italic=family, boldItalic=f"{family}-Bold",
+            )
+            registered.add(family)
+            log.info("Registered bundled font family %r from %s", family, font_dir)
+        except (OSError, ValueError, KeyError) as e:
+            log.error("Failed to register bundled font %r: %s", family, e)
+    return registered
+
+
 class BaseReportTemplate:
     """
     A base class for generating PDF reports using ReportLab.
@@ -183,6 +254,11 @@ class BaseReportTemplate:
 
     def _register_fonts(self):
         """Registers fonts specified in branding config or uses defaults."""
+        # Bundled package-data font families (e.g. the elect.info civic faces,
+        # #1165) — registered from the installed package so a profile that names
+        # them does not fall back to Helvetica. Independent of the system
+        # Liberation probe below.
+        self._bundled_fonts_registered = _register_bundled_fonts()
         # Default font registration. Candidate locations differ per OS:
         # Linux ships Liberation under /usr/share/fonts/truetype/liberation,
         # macOS under /Library/Fonts (and /System/Library/Fonts since

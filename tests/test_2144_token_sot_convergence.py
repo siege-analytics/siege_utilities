@@ -35,12 +35,23 @@ def _sot_config():
 
 # --------------------------------------------------- client_branding reads SoT
 def test_manager_registers_every_bundled_theme_from_the_artifact():
-    """Each bundled theme is a predefined template sourced from its token file."""
+    """Each bundled theme's design tokens are sourced from its token file.
+
+    #2144's guarantee is that the manager reads the colour/typography tokens
+    from the artifact rather than hand-copying them. A themed brand may still
+    layer keys the token model does not express — e.g. the elect.info running
+    header/footer collar (#1165) — so every token-owned key must be
+    value-identical to the artifact, while extra non-token keys are permitted.
+    """
     mgr = ClientBrandingManager()
     for name in list_themes():
         assert name in mgr.branding_templates
-        # Value-identical to the token artifact: not a hand-copied subset.
-        assert mgr.get_client_branding(name) == get_theme(name).to_branding_config()
+        served = mgr.get_client_branding(name)
+        token = get_theme(name).to_branding_config()
+        # Token-owned keys flow value-identical from the artifact (not a
+        # hand-copied subset); the brand may carry additional collar keys.
+        for key, value in token.items():
+            assert served[key] == value, f"{name}.{key} diverged from the token artifact"
 
 
 def test_manager_storeminder_template_equals_the_token_source():

@@ -140,6 +140,28 @@ deck = PowerPointGenerator(theme=acme_theme)
 deck.rebrand(theme=globex_theme)                      # theme=None clears to unbranded
 ```
 
+## elect.info branded PDF reports (#1165)
+
+elect.info reports use the bundled `elect_info` branding profile (Civic pine:
+paper `#eceee8`, ink `#1a1c19`, pine `#3c5a3a`, water `#2f6b7a`; Source Serif 4 /
+Libre Franklin / Source Code Pro). Select it by client name — the profile is
+token-backed (`reporting/theming/tokens/elect_info.theme.json`) and the civic
+fonts are vendored in the package, so the PDF renders in the elect.info look, not
+a Siege or Hillcrest template, with no Helvetica fallback.
+
+```python
+from siege_utilities.reporting import ReportGenerator
+
+report = ReportGenerator(client_name="elect_info")     # Civic pine + Franklin faces
+content = report.create_comprehensive_report(title="elect.info briefing")
+report.add_text_section(content, title="Summary",
+                        text_content="As of: 2026-01-01 | Vintage: 2020\n\n…")
+report.generate_pdf_report(content, "briefing.pdf")
+```
+
+A PDF is a composed document, not a DataFrame dump: `save_tabular` / `save_spatial`
+deliberately do not emit PDF (csv/parquet/gpkg/geojson/shp only).
+
 ## Scope Rule
 
 Examples are for demonstrations and integration guidance. Contributor-facing policy and operational workflow documentation should live in `docs/` and not inside ad hoc example markdown files.

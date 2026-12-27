@@ -480,7 +480,9 @@ def test_branding_config_must_be_a_mapping(tmp_path):
 def test_template_for_builtin_client_has_branding(tmp_path):
     rg = ReportGenerator(client_name="elect_info", output_dir=tmp_path / "o")
     template = rg._get_template(str(tmp_path / "t.pdf"))
-    assert template.branding_config["header"]["left_text"] == "ElectInfo Analysis"
+    # elect_info is now token-backed (Civic pine, #1165); the running collar is
+    # the elect.info wordmark, never the old "ElectInfo Analysis" placeholder.
+    assert template.branding_config["header"]["left_text"] == "elect.info"
 
 
 def test_builtin_client_margins_and_frame_width_reach_the_template(tmp_path):
