@@ -643,7 +643,7 @@ class ReportGenerator:
             'title': title,
             'type': 'comprehensive_report',
             'metadata': {
-                'author': author or 'Siege Analytics',
+                'author': author or self.branding_config.get('name', 'Siege Analytics'),
                 'client': client,
                 'report_type': report_type,
                 'created_date': datetime.now().isoformat(),
@@ -659,7 +659,7 @@ class ReportGenerator:
                     'type': 'title_page',
                     'title': title,
                     'subtitle': f"{report_type.title()} Report",
-                    'author': author or 'Siege Analytics',
+                    'author': author or self.branding_config.get('name', 'Siege Analytics'),
                     'client': client,
                     'date': datetime.now().strftime('%B %d, %Y'),
                     'level': 0
