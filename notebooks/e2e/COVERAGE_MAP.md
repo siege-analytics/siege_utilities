@@ -29,6 +29,30 @@ Each rig `0N` is pinned against decay by a paired
 #2567 honest-outcome pattern): the truth test asserts the real assertion
 strings remain present in named cells.
 
+### Per-rig CI status (sharpened — for H-D / wiki PATTERNS)
+
+Each row verified by executing the rig through the real notebook harness on
+2026-12-28. "CI lane" is the governance group in `tests/test_notebooks.py`;
+"asserts" counts `assert` / `raise AssertionError` / `*.testing.assert_*` on
+composed outcomes (not smoke/exists). Every `0N` rig is truth-pinned.
+
+| Rig | CI lane | Executes green | Real asserts | Truth-pinned |
+|-----|---------|----------------|--------------|--------------|
+| `e2e/01_geo_composition_chain` | geo (GDAL) | ✅ | ✅ 34 | ✅ |
+| `e2e/02_engine_parity_pipeline` | spark (offline, no live cluster) | ✅ | ✅ 8 | ✅ |
+| `e2e/03_connector_to_report` | pure | ✅ | ✅ 13 | ✅ |
+| `e2e/04_census_classify` | pure | ✅ | ✅ 13 | ✅ |
+| `e2e/05_survey_to_banner_book` | pure | ✅ | ✅ 12 | ✅ |
+| `e2e/06_redistricting_temporal` | pure | ✅ | ✅ 17 | ✅ |
+| `e2e/07_identifiers_fuzzy_seam` | pure | ✅ | ✅ 10 | ✅ |
+| `e2e/08_political_schema_fixture` | pure | ✅ | ✅ 21 | ✅ |
+
+All 8 `e2e/` rigs are **execution-governed** (not present-but-ungoverned): they
+sit in the `pure` / `geo` / `spark` groups of `tests/test_notebooks.py` and each
+carries a `test_2539_e2e_*_notebook_truth.py` gate. (The older
+`notebooks/README.md` "32 governed" count that omitted `e2e/` was stale; it is
+corrected in the same PR as this map update.)
+
 ## Subsystem → asserted-rig reachability (deliverable #1)
 
 Scope = the 18 packages classified **`demonstrated`** (user-facing surface) in
