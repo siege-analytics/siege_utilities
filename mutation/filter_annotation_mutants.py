@@ -98,7 +98,6 @@ def main(argv: list[str]) -> int:
             else:
                 cache[module_path] = _annotation_bitor_positions(src)
         ann, nonann = cache[module_path]
-        pos = (row, col)
         # BinOp col_offset is the start of the LEFT operand, not the '|' token;
         # cosmic-ray's start_pos is the operator. Match by LINE when the line's
         # BitOr(s) are ALL annotation-context (no non-annotation BitOr on it).
