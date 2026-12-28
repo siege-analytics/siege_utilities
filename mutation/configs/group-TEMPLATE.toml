@@ -1,0 +1,20 @@
+# TEMPLATE for a per-spoke module-group mutation config (epic #2655 fan-out).
+# Copy to group-<name>.toml, set module-path to the group's package subtree
+# (cosmic-ray accepts a directory — it mutates every .py under it), and pin
+# test-command to the tests that exercise the group.
+#
+# Discover the test set:
+#   grep -rl '<TopClass|module_name>' tests/ --include='test_*.py' | sort -u
+# then prune tangential matches and exclude heavy lanes you are not running
+# (document any excluded lane as a triage category, per MUTATION_TESTING.md).
+#
+# Run sharded across the box's cores, e.g.:
+#   uv run --no-sync bash mutation/shard.sh mutation/configs/group-<name>.toml OUTDIR 8
+[cosmic-ray]
+module-path = "siege_utilities/<group-dir>"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' <group test files>"
+
+[cosmic-ray.distributor]
+name = "local"
