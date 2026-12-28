@@ -121,6 +121,18 @@ is the standout: high test COUNT, low test SUBSTANCE.
 
 ### Tamper-proven test fixes landed (this session)
 
+**Four** fixes, each green→RED-on-mutant→green (3 salesforce + 1 geo). Beyond #1/#2:
+
+3. **salesforce `SOQLQuery.where(is_null=…)`** — `is_null is True` guard degraded
+   to `is False` undetected; the null-check branch was wholly untested. Added
+   build() assertions: is_null True/False → `= null` / `!= null`
+   (`tests/test_1430_soql_date_literals.py`).
+4. **salesforce `_bulk_collect_results` succeeded count** — `succeeded = processed
+   - failed` degraded to XOR undetected; the one existing bulk test used
+   processed=1/failed=1 (succeeded 0, where `-` and `^` coincide). Added a
+   processed=5/failed=2 case; the `len(success_data) != succeeded` guard turns a
+   wrong count into a raise (`tests/test_1438_crm_upsert_indices_timeout.py`).
+
 1. **connectors/salesforce.py `to_crm_contacts` metadata** — survivor: the
    metadata comprehension `... if r.get(k) is not None` degraded to `is None`
    undetected. The canonical-mapping tests only asserted which keys are
