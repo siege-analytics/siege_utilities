@@ -752,6 +752,38 @@ def _normalize_geography_level(geography_level: str) -> str:
     return "block_group" if geo == "blockgroup" else geo
 
 
+def _merge_data_onto_source_boundaries(source_boundaries, df, geoid_column):
+    """Attach demographic ``df`` to ``source_boundaries`` for areal interpolation.
+
+    A requested variable in ``df`` whose name also exists as a source-boundary
+    attribute (TIGER ships ``NAME``, ``ALAND``, ``AWATER``, ``INTPTLAT`` ...)
+    would otherwise be auto-suffixed by the join to ``<name>_x``/``<name>_y``,
+    so the bare name disappears from the merged frame and
+    :func:`interpolate_areal` raises ``Variables not found in source`` -- the
+    requested variable is silently suffixed away. The ``df`` values are the
+    authoritative data here, so the colliding boundary attributes are dropped
+    before the join (never the join key or the geometry). Non-colliding
+    boundary attributes are preserved. (#1373)
+
+    Uses an inner join: ``df`` rows whose GEOID is absent from the boundaries
+    are dropped; the caller logs that loss.
+    """
+    geom_name = source_boundaries.geometry.name
+    df_columns = set(df.columns)
+    collisions = [
+        c for c in source_boundaries.columns
+        if c in df_columns and c not in ("GEOID", geom_name) and c != geoid_column
+    ]
+    if collisions:
+        log.debug(
+            "Dropping source-boundary attribute(s) %s shadowed by requested "
+            "variables before areal interpolation (#1373)",
+            sorted(collisions),
+        )
+        source_boundaries = source_boundaries.drop(columns=collisions)
+    return source_boundaries.merge(df, left_on="GEOID", right_on=geoid_column)
+
+
 @dataclass
 class AlignmentResult:
     """Result of a longitudinal alignment operation.
@@ -1232,7 +1264,9 @@ class LongitudinalAligner:
         # Merge data onto source boundaries. Inner join drops df rows whose
         # GEOID is absent from the source boundaries; log the loss rather than
         # letting rows vanish silently (data-trust: log loss after every join).
-        source_gdf = source_boundaries.merge(df, left_on="GEOID", right_on=geoid_column)
+        # The helper drops any boundary attribute whose name collides with a
+        # requested variable, so the variable is not suffixed away (#1373).
+        source_gdf = _merge_data_onto_source_boundaries(source_boundaries, df, geoid_column)
         dropped = len(df) - len(source_gdf)
         if dropped > 0:
             log.warning(
