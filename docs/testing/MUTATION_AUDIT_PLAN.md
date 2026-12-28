@@ -216,3 +216,54 @@ surfaced as an anomaly and kept, never silently suppressed. The exclusion can
 therefore never become over-broad. The rare order-flaky test is a bar-3 defect
 handed to the connectors spoke (fair-eagle): rare, order-dependent, salesforce
 suite, reproduce with a `pytest-randomly` seed sweep under `-x`.
+
+## A9 identifiers — COMPLETE (spoke 261228-awake-cedar, 2026-12-28, #2676)
+
+Exhaustive, full suite. SECURITY tier (UUID5/namespace/normalizer keys = the
+merge/dedup/idempotency seeds; a surviving mutant is a silent wrong-key).
+
+**Mutant-count correction (678 → 153).** The 678 the gate-reshape quoted counted
+the whole `siege_utilities/identifiers` subtree, which includes the package's own
+`tests/` dir — cosmic-ray was mutating the TEST code (525 of 678). Mutating test
+code measures nothing about source robustness and only inflates the denominator.
+`group-identifiers.toml` now sets `excluded-modules = ["*/identifiers/tests/*"]`
+and names the package suite in the test-command, so the gate scores **source
+only: 153 mutants** (`__init__.py` 0, `namespaces.py` 8, `uuid_generation.py` 30,
+`normalize.py` 115).
+
+| module | mutants | killed | survived | killable survivors | killable score |
+|---|---:|---:|---:|---:|---:|
+| namespaces.py | 8 | 8 | 0 | 0 | **100%** |
+| uuid_generation.py | 30 | 30 | 0 | 0 | **100%** |
+| normalize.py | 115 | 103 | 12 (all equivalent) | 0 | **100%** |
+| **group** | **153** | **141** | **12** | **0** | **100%** (raw 92.2%) |
+
+Baseline before strengthening: 108 killed / 45 survived = 70.6%. Added
+tamper-proven tests (the re-run IS the tamper-proof: cosmic-ray applies each
+mutant and confirms the strengthened test goes RED) for: `normalize_name_v2`
+diacritic-block edges + `_v2_is_kept` underscore-keep/high-punct-drop
+(`identifiers/tests/test_1584_normalize_name_v2.py`); `normalize_phone_v1`
+digit-floor + US-prefix strip and `normalize_address_v1` exact-key assembly /
+unit-designator dedup / ZIP padding / city+state distinctness
+(`tests/test_identifiers_contact_normalizers.py`).
+
+### Triage — all 12 residual survivors are provably EQUIVALENT (0 killable)
+
+- **EQUIVALENT (10× diacritic-block boundary, `normalize.py:165–169`
+  `NumberReplacer` ±1 on `_V2_DIACRITIC_BLOCKS` edges):** a ±1 edge shift changes
+  block membership for exactly ONE code point, and for each of these 10 that code
+  point is unobservable — it either NFKD-decomposes to a different code point
+  BEFORE the block check (e.g. `lo-1` of block 2 = U+1DBF → θ U+03B8; `hi+1` of
+  block 2 = U+1E00 → A + U+0325 which is stripped by block 0 anyway) or it is an
+  unassigned/`Sk`/`So`/`Po` code point that `_v2_is_kept` drops regardless of the
+  strip step. Proven by exhaustive single-code-point check. The 10 KILLABLE edge
+  mutants (the other direction, where the boundary code point IS an NFKD-stable
+  category-M mark) are killed by the new boundary tests.
+- **EQUIVALENT (2× `normalize.py:300` `Eq_Is`, `token is "unit"` and
+  `street_tokens[position-1] is "unit"`):** every street token is produced by
+  `_STREET_ABBREVIATIONS.get(token, token)`, and `"unit"` is itself a key whose
+  value is the module-level interned literal `"unit"`, so any `"unit"` token IS
+  that interned object — `is` and `==` are indistinguishable for all reachable
+  inputs. (A fresh user-typed `"unit"` slice is not interned, but `.get()` maps it
+  to the interned value before the comparison.) Not killable without unreachable
+  state; label intentional.
