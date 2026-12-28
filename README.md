@@ -603,8 +603,27 @@ siege_utilities/
 
 ## Documentation
 
-- **Sphinx Docs**: [siege-analytics.github.io/siege_utilities](https://siege-analytics.github.io/siege_utilities/)
-- **Notebooks**: 42 notebooks in `notebooks/` — 30 live, 12 archived. Every live notebook is under the notebook hygiene checks, and all but `spatial/06_geodjango.ipynb` are in the execution list; `python3 scripts/check_notebook_inventory.py --json` prints the current inventory.
+Three layers, each answering a different question:
+
+- **[GitHub Wiki](https://github.com/siege-analytics/siege_utilities/wiki)** — the
+  **narrative, architecture and pattern** companion. Start at the
+  [Home](https://github.com/siege-analytics/siege_utilities/wiki) page for the
+  composition-chain overview, then
+  [Architecture Overview](https://github.com/siege-analytics/siege_utilities/wiki/Architecture-Overview)
+  and [Design Decisions](https://github.com/siege-analytics/siege_utilities/wiki/Design-Decisions)
+  for *why* the library is shaped the way it is, the domain how-to guides
+  (Geocoding, Census, Engines, Reporting, Survey, Political), and the
+  [Patterns](https://github.com/siege-analytics/siege_utilities/wiki/Patterns)
+  recipes for building common end-to-end tasks.
+- **[Sphinx / API Reference](https://siege-analytics.github.io/siege_utilities/)** —
+  the generated reference layer (every public symbol); source under `docs/`,
+  with architecture decisions recorded in `docs/adr/` and the upgrade guide in
+  [`docs/MIGRATING_TO_9.md`](docs/MIGRATING_TO_9.md).
+- **Notebooks** — runnable, asserted examples organized by capability (not by
+  module tree); see [`notebooks/README.md`](notebooks/README.md) for the map.
+  Every live notebook is under the notebook hygiene checks; run
+  `python3 scripts/check_notebook_inventory.py --json` for the authoritative
+  live/archived inventory and execution list.
 
 ## Contributing
 
