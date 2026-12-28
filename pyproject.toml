@@ -47,8 +47,15 @@ dependencies = [
 # Data manipulation (pandas, numpy, openpyxl, pyarrow, faker, scipy)
 # pandas capped below 3.0 (#1365): pandas 3.0 makes the default string dtype
 # Arrow-backed, so .str operations dispatch into pyarrow.compute and segfault
-# on 3.13 with the current native stack. Lift the cap once pandas 3.x + pyarrow
-# string interop is stable and verified green on the CI matrix.
+# on 3.13 with the current native stack. The cap is deliberate, not stale:
+# pandas 3.0.0 shipped 2026-01-21 (patches through 3.0.3, 2026-05-11), but the
+# segfault is unverified-as-fixed on our native (GDAL-capable) stack, so a blind
+# bump risks reddening the whole test matrix. Lifting it is a verification task,
+# not a version bump -- unpin on a throwaway branch, relock, run the full
+# test (3.x) + pandas-floor matrix, watch for a pyarrow.compute segfault in .str
+# ops on the native legs, then widen the bound and record the validated
+# pandas/pyarrow versions here. Revisit tracked in #1367; procedure in
+# docs/source/installation_troubleshooting.rst ("pandas is capped below 3.0").
 data = [
     "pandas>=2.0.0,<3.0",
     "numpy>=1.24.0",

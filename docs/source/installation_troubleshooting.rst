@@ -137,3 +137,37 @@ Common Errors
 **PostGIS "relation does not exist"**
     Run migrations first: ``python manage.py migrate``.
     Ensure PostGIS extension is enabled: ``CREATE EXTENSION IF NOT EXISTS postgis;``
+
+**macOS: "ArrowKeyError: ... filesystem with scheme 'file': already registered"**
+    On macOS with Homebrew GDAL, importing ``django.contrib.gis.gdal`` (which
+    loads the system libgdal) and then calling a pyarrow writer such as
+    ``DataFrame.to_parquet`` after ``django.setup()`` can raise this. Homebrew's
+    GDAL and pyarrow both register a ``file`` filesystem handler in the same
+    process, and the second registration fails. This is a local-dev
+    binary-linkage pathology only: it does not affect Linux CI (the 3.11-3.14
+    matrix runs the census parquet-cache tests green on manylinux wheels) or
+    production. No library change is warranted (#1367). For a local run that
+    hits it, disable the plugin that triggers the early GDAL import
+    (``PYTEST_DISABLE_PLUGIN_AUTOLOAD=1``) or use a non-GDAL local environment
+    (skip the ``[geodjango]``/``[gdal]`` extras) for parquet work.
+
+pandas is capped below 3.0
+--------------------------
+
+All extras pin ``pandas>=2.0.0,<3.0``. pandas 3.0 (released 2026-01-21) makes
+the dedicated string dtype the default; when pyarrow is installed that dtype
+is Arrow-backed, so ``.str`` operations dispatch into ``pyarrow.compute`` and
+segfault on the current native stack (#1365). The cap is deliberate, not
+stale — lifting it is a verification task, not a version bump:
+
+#. In a throwaway branch, drop the ``<3.0`` bound on every extra and relock
+   (``uv lock``).
+#. Run the **full** ``test (3.x)`` matrix (not just the local suite) plus the
+   ``pandas floor`` leg; watch specifically for a ``pyarrow.compute`` segfault
+   in ``.str`` operations on the native (GDAL-capable) legs, which a
+   pandas-only local run will not surface.
+#. Only widen the bound once that is green across the matrix, and record the
+   validated pandas/pyarrow versions in the ``pyproject.toml`` comment.
+
+Until that verification lands, keep the cap. See #1367 for the tracking
+decision.
