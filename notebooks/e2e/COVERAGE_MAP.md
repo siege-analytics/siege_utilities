@@ -50,30 +50,47 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 | `engines` | ✅ 02 (8) | 01_multi_engine=2, 04_statistics=0, 02_spark=0, 03_databricks=0 | **COVERED** (capability smoke/thin) |
 | `analytics` | ⚠️ 02 (GA path only, 8) | 01_connectors=0, 05_crm_sales=0, 06_forecast=0, 02_ga=2, 03_social=5 | **PARTIAL** — only GA submodule e2e; CRM/social/forecast paths un-asserted |
 | `distributed` | ⚠️ 02 (spark_utils only, 8) | 01_hdfs=0 (smoke) | **PARTIAL** — HDFS path un-asserted |
-| **`trino`** | ❌ none | 01_federation_views=1 (thin) | **GAP** |
-| **`databricks`** | ❌ none | 03_databricks_geo=0 (smoke) | **GAP** |
-| **`economic`** | ❌ none | economic_data_irs_bls=7 (capability only) | **GAP** |
-| **`git`** | ❌ none | repo_analysis=15 (capability only, decent) | **GAP** |
-| **`files`** | ❌ none | file_operations_and_security=6 (capability only) | **GAP** |
-| **`data`** | ❌ none dedicated | multi_engine=2, statistics=0, geocoding_quality=2 | **GAP** — exercised implicitly only |
+| **`trino`** | ✅ pytest (Batch 1) | 01_federation_views=1 (thin) | **CLOSED** |
+| **`databricks`** | ✅ pytest (Batch 1) | 03_databricks_geo=0 (smoke) | **CLOSED** |
+| **`economic`** | ✅ pytest (Batch 1) | economic_data_irs_bls=7 (capability only) | **CLOSED** |
+| **`git`** | ✅ pytest (pre-existing) | repo_analysis=15 (capability only, decent) | **COVERED** |
+| **`files`** | ✅ pytest (Batch 1) | file_operations_and_security=6 (capability only) | **CLOSED** |
+| **`data`** | ✅ pytest (Batch 1 compactness + Spark export) | multi_engine=2, statistics=0, geocoding_quality=2 | **CLOSED** |
 
-### Gaps to close (ranked by severity)
+> **Scope correction (Batch 1):** bar 4 counts a **pytest E2E** rig as an
+> asserted rig, not only a notebook. The table above originally scored notebooks
+> only. Re-scoring against `tests/integration/*_e2e.py` shows `git` was already
+> covered end-to-end by `test_git_status_pipeline_e2e.py` (not a gap), and the
+> `data` synthetic-generator row-count contract is covered by
+> `test_export_pipeline_e2e.py` (Spark lane).
 
-1. **`trino`** — no asserted e2e; capability notebook has 1 assert (SQL-injection
-   reject only). Federation-view SQL generation + identifier quoting need
-   asserted round-trip. → new asserted rig or pytest E2E.
-2. **`databricks`** — no asserted e2e; capability notebook 0 asserts (offline
-   lane). → deepen offline capability notebook + pytest E2E for the geo path.
-3. **`data`** — no dedicated asserted rig; only implicit via engines. → assert a
-   real data-pipeline outcome (dataframe builder / statistics primitives).
-4. **`economic`** — no e2e; capability 7 asserts isolated. → fold into a
-   connector→analysis rig or add pytest E2E (IRS/BLS crosswalk outcome).
-5. **`git`** — no e2e; capability 15 asserts (decent). → add pytest E2E
-   (repo-analysis real outcome on a fixture repo).
-6. **`files`** — no e2e; capability 6 asserts. → add pytest E2E (hashing /
-   secure-write round-trip outcome).
-7. **`analytics` / `distributed`** partials — deepen CRM/social/forecast and
-   HDFS capability notebooks from smoke → asserted outcomes.
+### Gaps and how Batch 1 closed them
+
+Batch 1 added five offline, deterministic, asserted pytest E2E rigs under
+`tests/integration/` (all `@pytest.mark.e2e`, so they run in the main unit lane;
+no network / Spark / workspace):
+
+1. **`trino`** → `test_trino_federation_pipeline_e2e.py` — exact federation
+   DDL (schema + one view per source table), identifier quoting, injection
+   rejection. **CLOSED.**
+2. **`databricks`** → `test_databricks_lakebase_sql_e2e.py` — JDBC/pgpass/psql
+   plumbing round-trips through `parse_conninfo`; Unity Catalog foreign-table
+   federation DDL; run-URL. (Pure runtime-free builders — no cluster.) **CLOSED.**
+3. **`data`** → `test_data_compactness_pipeline_e2e.py` — compactness metrics
+   asserted against geometric invariants (square Polsby-Popper = π/4, near-circle
+   → 1.0, convex-hull ratio = 1.0), batch report cross-checked vs primitives.
+   **CLOSED.**
+4. **`economic`** → `test_economic_soi_pipeline_e2e.py` — `url_for` canonical
+   URL, SOI fixture parse with ZIP/FIPS normalization, state filter + per-AGI
+   rollup asserted against hand-computed totals. **CLOSED.**
+5. **`files`** → `test_files_integrity_roundtrip_e2e.py` —
+   write→hash→backup→corrupt-detect→restore cycle + JSON round-trip. **CLOSED.**
+
+Remaining (Batch 2):
+
+- **`analytics` / `distributed`** partials — only GA (02) and spark_utils (02)
+  are e2e-asserted; CRM/social/forecast and the HDFS path are smoke. Deepen
+  those capability notebooks from smoke → asserted outcomes.
 
 ### Broader depth gap (bar 4 "representative sample")
 
