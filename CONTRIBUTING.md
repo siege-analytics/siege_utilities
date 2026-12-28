@@ -69,6 +69,33 @@ python -m pytest tests/ -m "not requires_gdal"  # Skip GDAL-dependent tests
 python -m pytest tests/ -v --cov=siege_utilities --cov-report=term-missing
 ```
 
+#### macOS: GDAL + pyarrow `file`-scheme collision (local dev only)
+
+On macOS with a Homebrew GDAL, importing `django.contrib.gis.gdal` (which
+loads the system libgdal) and then calling a pyarrow writer such as
+`DataFrame.to_parquet` after `django.setup()` can raise:
+
+```
+pyarrow.lib.ArrowKeyError: Could not register filesystem with scheme 'file': already registered
+```
+
+Homebrew's GDAL and pyarrow both register a `file` filesystem handler in the
+same process, and the second registration fails. **This is a local-dev
+binary-linkage pathology only** — it does not affect CI or production. Linux
+CI runs the same code path green: the 3.11–3.14 matrix exercises the census
+parquet-cache tests on manylinux wheels that do not collide. No library code
+change is warranted (#1367).
+
+Workarounds for local runs that hit it:
+
+```bash
+# Run the affected tests without the plugin that triggers the early GDAL import,
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -m "not requires_gdal"
+# or use a non-GDAL local env (skip the [geodjango]/[gdal] extras) for parquet work.
+```
+
+See `docs/source/installation_troubleshooting.rst` for the full entry.
+
 ### 5. Using UV (Alternative)
 
 If you prefer [UV](https://docs.astral.sh/uv/) for faster dependency resolution:
