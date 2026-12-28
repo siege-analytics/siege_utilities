@@ -580,8 +580,11 @@ class SpatialDataTransformer:
     def _convert_to_duckdb(self, gdf: GeoDataFrame, **kwargs) -> None:
         """Convert to DuckDB format and save to database.
 
-        The table does not record its CRS, so ``DuckDBConnector.download_spatial_data``
-        reads it with CRS ``None`` (#2036).
+        The table records its source CRS in the table comment, in the same
+        ``siege_utilities.crs.v1`` format the connector's ``upload_spatial_data``
+        uses, so ``DuckDBConnector.download_spatial_data`` reads it back with the
+        stored CRS instead of ``None`` (#2036). An append merges the incoming
+        CRS into the table's existing CRS metadata.
         """
         db_path = kwargs.get('db_path')
         if db_path is None and self.user_config is not None:
@@ -620,16 +623,32 @@ class SpatialDataTransformer:
                     f"pass if_exists='replace' or if_exists='append'"
                 )
             con.register("siege_upload_df", df)
+            incoming_crs = gdf.crs.to_wkt() if gdf.crs is not None else None
             try:
                 if if_exists == 'append' and table_exists:
+                    prior_comment, stored = _duckdb_table_metadata(con, table_name)
                     con.execute(
                         f"INSERT INTO {table_name} SELECT * FROM siege_upload_df"
                     )
+                    metadata = _merged_duckdb_crs_metadata(stored, gdf.crs, incoming_crs)
+                    prior_comment = (prior_comment or '').split(_DUCKDB_CRS_COMMENT, 1)[0]
                 else:
                     con.execute(
                         f"CREATE OR REPLACE TABLE {table_name} "
                         f"AS SELECT * FROM siege_upload_df"
                     )
+                    metadata = [incoming_crs]
+                    prior_comment = ''
+                # Record the source CRS in the table comment so a CRS-aware read
+                # (DuckDBConnector.download_spatial_data) recovers it instead of
+                # reading the table back with CRS None (#2036). Same storage
+                # format as the connector's upload path.
+                from siege_utilities.core.sql_safety import escape_sql_string_literal
+
+                comment = prior_comment + _DUCKDB_CRS_COMMENT + json.dumps(metadata)
+                con.execute(
+                    f"COMMENT ON TABLE {table_name} IS '{escape_sql_string_literal(comment)}'"
+                )
             finally:
                 try:
                     con.unregister("siege_upload_df")
@@ -1220,6 +1239,61 @@ def _duckdb_table_metadata(connection, table_name):
     return comment, None
 
 
+def _merged_duckdb_crs_metadata(stored, gdf_crs, incoming_crs_wkt):
+    """Merge an incoming CRS into a table's stored CRS metadata list.
+
+    Keeps one spelling per distinct CRS: when a stored value already equals the
+    incoming CRS (even with different WKT text) it is retained rather than
+    adding a second entry; ``None`` records an unknown-CRS write. Shared by the
+    DuckDB upload and convert paths so both record CRS identically (#2036).
+    """
+    from pyproj import CRS
+
+    metadata = list(dict.fromkeys(stored or []))
+    if gdf_crs is None:
+        already_recorded = None in metadata
+    else:
+        already_recorded = any(
+            value is not None and CRS.from_user_input(value) == gdf_crs
+            for value in metadata
+        )
+    if not already_recorded:
+        metadata.append(incoming_crs_wkt)
+    return metadata
+
+
+def _is_duckdb_checkpoint(statement) -> bool:
+    """True for a DuckDB ``CHECKPOINT`` / ``FORCE CHECKPOINT`` maintenance call.
+
+    ``CHECKPOINT`` is a ``StatementType.CALL`` that DuckDB classifies as
+    row-returning (``QUERY_RESULT``) yet yields zero rows, so the generic result
+    path returns an empty frame. It is a non-row maintenance command like the
+    other control statements, so the connector reports an affected-row count of
+    ``-1`` for it instead (#2036). Other ``CALL`` statements (e.g.
+    ``pragma_version()``) do return rows and are left alone: the leading
+    keyword, after any comment, must be ``CHECKPOINT`` (optionally preceded by
+    ``FORCE``).
+    """
+    import duckdb
+
+    if statement.type != duckdb.StatementType.CALL:
+        return False
+    query = statement.query
+    comment_kind = getattr(duckdb.token_type, "comment", None)
+    for position, kind in duckdb.tokenize(query):
+        if kind == duckdb.token_type.keyword:
+            word = query[position:].split(None, 1)[0].upper()
+            if word == "CHECKPOINT":
+                return True
+            if word != "FORCE":
+                return False
+        elif kind == comment_kind:
+            continue
+        else:
+            return False
+    return False
+
+
 def _duckdb_result_frame(df, *, source_crs=None, crs=None, stored_crs=()):
     """Decode stored WKT and table CRS without consuming caller attributes."""
     from pyproj import CRS
@@ -1446,19 +1520,10 @@ class DuckDBConnector(_RedactionFunnel):
                         if any(value is not None and CRS.from_user_input(value) != gdf.crs
                                for value in (stored or [])):
                             raise ValueError("Cannot append data with a different source CRS")
-                        # Keep one spelling per CRS: when a stored value already
-                        # equals the incoming CRS (even with different WKT text),
-                        # retain the stored spelling rather than adding a second.
-                        metadata = list(dict.fromkeys(stored or []))
-                        if gdf.crs is None:
-                            already_recorded = None in metadata
-                        else:
-                            already_recorded = any(
-                                value is not None and CRS.from_user_input(value) == gdf.crs
-                                for value in metadata
-                            )
-                        if not already_recorded:
-                            metadata.append(incoming_crs)
+                        # Keep one spelling per CRS (shared with the convert
+                        # path): a stored value equal to the incoming CRS is
+                        # retained rather than adding a second spelling.
+                        metadata = _merged_duckdb_crs_metadata(stored, gdf.crs, incoming_crs)
                         self.connection.execute(
                             f"INSERT INTO {table_name} BY NAME SELECT * FROM siege_upload_df"
                         )
@@ -1551,7 +1616,7 @@ class DuckDBConnector(_RedactionFunnel):
         Row-returning statements, including CTEs and DML with RETURNING,
         produce a GeoDataFrame (without active geometry for tabular results).
         Other statements return an affected-row count, or -1 if unavailable;
-        ``CHECKPOINT`` currently returns an empty frame instead (#2036).
+        ``CHECKPOINT`` is a non-row maintenance call and returns -1 too (#2036).
         On an autocommit connection, a mutating call runs in a connector-owned
         transaction that commits after the result is decoded and rolls back on
         any error, so a failed multi-statement write leaves nothing behind.
@@ -1631,6 +1696,11 @@ class DuckDBConnector(_RedactionFunnel):
                 self.connection.execute(statement)
             statement = statements[-1] if statements else None
             returns_rows = statement is not None and engine._statement_returns_rows(statement)
+            # CHECKPOINT is a non-row maintenance call that DuckDB marks
+            # row-returning but yields an empty frame; report it as an
+            # affected-row count of -1 like the other non-row statements (#2036).
+            if returns_rows and _is_duckdb_checkpoint(statement):
+                returns_rows = False
             result = self.connection.execute(statement if statement is not None else query)
             if returns_rows:
                 result = _duckdb_query_frame(result.df(), crs=crs)
