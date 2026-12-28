@@ -176,3 +176,32 @@ So vacuity cannot regress, a mutation-score floor is wired as a ratchet
 AST-level hollow-work guard (`scripts/check_hollow_work.py`, #2114) which
 catches *structural* emptiness but not a test that runs the code without
 asserting its behaviour. See the epic for the agreed floor and lane.
+
+## Killable score + the annotation-mutant filter (A0 methodology)
+
+The repo-wide `from __future__ import annotations` makes PEP 604 union
+annotations (`x: list | None`) stringized and never evaluated, so cosmic-ray's
+`ReplaceBinaryOperator_BitOr_*` mutants on annotation `|` are **provably
+equivalent** and un-killable. They inflate survivors and understate the score.
+
+`mutation/filter_annotation_mutants.py` excludes them — **precisely**:
+- it drops a mutant only when its `|` is a `BitOr` BinOp the **AST** places inside
+  a function-parameter / return / `AnnAssign` annotation (never a real bitwise-or
+  / set-union in executable code), and
+- **never drops a mutant carrying a non-SURVIVED result** — an equivalent mutant
+  cannot be legitimately killed, so a KILLED annotation-mutant is surfaced as an
+  **anomaly** (non-equivalent, or a flaky test) and kept, not suppressed. This is
+  the guard that keeps the filter from ever becoming a broad survivor-suppressor.
+
+Run it after `init`, before `exec` (pre-exec, all pending → excluded so never
+run). It prints the per-module excluded count.
+
+**Transparency reporting (Hub-16 verification).** Every per-module report shows:
+`raw survivors / annotation-|-equivalent-excluded (count) / other individually-
+triaged equivalents (each with a reason) / killable survivors / killable score`.
+Annotation-`|` is the ONLY blanket-equivalent class; everything else is triaged
+one-by-one. Example (salesforce.py, 150-mutant sample): raw survivors 67 →
+annotation-`|`-excluded 30 → killable survivors 37 → killable score 83/(83+37) ≈
+**69.2%** (vs raw 55.3%). ⚠ Anomaly found: 1 annotation-`|` mutant (`instance_url`
+return annotation, L412) was marked KILLED — impossible for a true equivalent →
+a **flaky test** in the salesforce suite; recorded, not excluded.
