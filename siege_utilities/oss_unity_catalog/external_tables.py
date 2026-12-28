@@ -14,7 +14,22 @@ can be used standalone with any HTTP client. The thin
 :func:`register_external_table` helper exists for the common case where
 the caller wants a one-line ``requests.post`` against an OSS UC server.
 
-See SU#521 (umbrella) and SU#519 (root context).
+Verified against the OSS Unity Catalog **v0.8.0** proto/OpenAPI
+(``api/all.yaml`` → ``CreateTable`` on ``/tables``). This endpoint is
+**external-table only**: ``storage_location`` is required and there is no
+``table_type`` selector. Two adjacent UC surfaces are deliberately NOT
+served here:
+
+* **Catalog-managed Delta tables** use a separate Delta coordinated-commit
+  API (``api/delta.yaml``,
+  ``POST /api/2.1/unity-catalog/delta/v1/catalogs/{catalog}/schemas/{schema}/tables``).
+  See :mod:`siege_utilities.oss_unity_catalog.managed_tables`.
+* **Native Iceberg** registration uses UC's Iceberg REST Catalog
+  interface, not this endpoint. Delta tables are reachable over Iceberg
+  REST only when written with UniForm metadata (see
+  :func:`siege_utilities.oss_unity_catalog.managed_tables.build_uniform_metadata`).
+
+See SU#521 (umbrella), SU#519 (root context) and #2262 (v0.8.0 bump).
 """
 
 from __future__ import annotations
@@ -31,9 +46,24 @@ __all__ = [
     'register_external_table',
 ]
 
-# OSS UC v0.4.0 supported data source formats (from the proto schema).
-# Update this set when OSS UC adds formats. Keys are upper-case because
-# OSS UC's REST API requires upper-case format names.
+# Data source formats accepted by the external-table create endpoint,
+# verified against the OSS UC **v0.8.0** proto. ``CreateTableRequest``'s
+# ``data_source_format`` carries a ``buf.validate`` constraint
+# ``in: {1,3,4,5,6,7,8}`` over the ``DataSourceFormat`` enum
+# ``1=DELTA 2=ICEBERG 3=CSV 4=JSON 5=AVRO 6=PARQUET 7=ORC 8=TEXT`` — i.e.
+# every format EXCEPT ICEBERG (2). This set already matched the allowed
+# values at v0.4.0 and still does at v0.8.0, so the bump adds no formats
+# here.
+#
+# Do NOT add ICEBERG to this set: the proto excludes it intentionally
+# ("Native Iceberg registration uses a different API and is intentionally
+# excluded"). Native Iceberg goes through UC's Iceberg REST Catalog
+# interface, not this external-table endpoint — adding it here would make
+# the server reject an otherwise-valid-looking payload (a correctness
+# regression). See #2262.
+#
+# Keys are upper-case because OSS UC's REST API requires upper-case format
+# names.
 SUPPORTED_DATA_SOURCE_FORMATS: frozenset[str] = frozenset({
     "DELTA",
     "PARQUET",
