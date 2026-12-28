@@ -174,3 +174,15 @@ operator exclusion). Without this, every module's mutation score is understated
 by its annotation density and the 80% floor is measured against noise. This is a
 harness follow-up to land alongside the ratchet (A0). The three tamper-proven
 fixes this session all targeted the REAL killable survivors, not the equivalents.
+
+## Baseline-green enforcement (Hub-16 verification) — #2675
+
+Every per-module score in this audit is produced only after `mutation/run.sh`
+verifies the config's test-command is GREEN on unmutated source (0 errors/
+failures) — the run ABORTS otherwise. This closes the worst failure mode: a
+non-green baseline makes cosmic-ray mark every mutant KILLED → a vacuous ~100%
+score. Verification checklist per slice: (a) baseline-green abort is in force
+(run.sh), (b) annotation-| equivalents filtered (count reported), (c) score is
+killable (raw→excluded→killable shown), (d) survivors each killed-by-tamper-proven
+-test or individually triaged. A0 ratchet (#2675) keeps covered modules from
+regressing.

@@ -176,3 +176,42 @@ So vacuity cannot regress, a mutation-score floor is wired as a ratchet
 AST-level hollow-work guard (`scripts/check_hollow_work.py`, #2114) which
 catches *structural* emptiness but not a test that runs the code without
 asserting its behaviour. See the epic for the agreed floor and lane.
+
+## ⚠ MANDATORY: baseline-green before every run (#2675)
+
+cosmic-ray treats a **non-green unmutated baseline** as every-mutant-KILLED. If a
+module's test-command includes a test that ERRORS on clean source (needs a DB /
+network / django it lacks), cosmic-ray can't tell a mutant-kill from the
+pre-existing failure → it marks everything KILLED → a **vacuous ~100% score that
+certifies the opposite of substance**. (Found live: a django/postgis test needing
+a DB at localhost:5432 pulled into a geo config's grep-derived set.)
+
+`mutation/run.sh` now **enforces this**: after init/sample and BEFORE exec it runs
+the config's own `test-command` on unmutated source and **aborts if it is not
+green**. Never bypass it. Corollaries:
+- **Prune** infra-requiring / baseline-erroring tests (DB/network/django-DB) from a
+  config's test-command — use the "## Config" test-selection recipe; a test must
+  pass on clean source to belong in the set.
+- Use **`-p no:randomly`** in test-commands for deterministic baselines (and so a
+  flaky-ordered test can't flip the baseline between runs).
+- A per-module score is only trustworthy with a GREEN baseline + the annotation-|
+  filter applied; report raw→excluded→killable (the Hub-16 transparency format).
+
+## A0 ratchet (so covered modules can't regress) — #2675
+
+1. **Annotation-| filter** — `mutation/filter_annotation_mutants.py` (run post-init,
+   pre-exec) removes the provably-equivalent PEP604 annotation-`|` mutants, AST-
+   precise and kill-guarded (never drops a non-SURVIVED mutant). Emits the
+   per-module excluded count for the scope table.
+2. **Static test-substance guard (advisory)** — `scripts/check_hollow_work.py
+   --test-substance` adds two AST checks over `tests/`: **assertion-free** test
+   functions (call code, assert nothing) and **presence-only** assertions
+   (truthiness / `is [not] None`, never a value). Opt-in (does not alter the
+   existing production hollow-work gate); advisory-first → promote to blocking per
+   module after cleanup. Tamper-tested in `tests/guard/test_test_substance_guard.py`
+   (RED on both vacuous shapes, GREEN on value-asserts / `pytest.raises` /
+   `assertEqual` / mock / pure-setup / mixed).
+3. **Off-PR score ratchet** — `scripts/mutation_score_ratchet.py` +
+   `lint_baselines/mutation_scores.json`: a scheduled job records each module's
+   killable score; floors only ratchet UP; reds on regression. NOT a per-PR gate
+   (runs too slow).
