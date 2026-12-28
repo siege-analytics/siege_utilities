@@ -129,6 +129,28 @@ governance — excluded.)
 After the Batch 2 PR set merges, no execution-governed notebook sits at 0
 asserts.
 
+### Assertion depth: offline-deterministic vs live-infra (honest scope)
+
+Per the Cut-Ready Standard, the table above counts **offline-deterministic**
+oracles only. Several notebooks demonstrate a surface whose *live* path needs
+infrastructure or credentials that CI does not have; for those, the asserts
+cover the honestly-checkable offline portion (builders, URL/DDL construction,
+schema/shape, offline fixtures) and the live path is **documented as not
+exercised** rather than faked:
+
+| Notebook | Asserted offline | Live path NOT exercised in CI |
+|----------|------------------|-------------------------------|
+| `engines/03_databricks_geo` | run-URL / conninfo-parse / foreign-table DDL builders (pure functions) | a live Databricks workspace + cluster (geopandas↔Spark round-trips) |
+| `engines/02_distributed_spark` | engine-registry enum + `SparkEngine` implements the `DataFrameEngine` interface | a live Spark DataFrame computation (the notebook deliberately does not spin one up) |
+| `analytics/02_ga_end_to_end` | the offline-fixture 7-day rollup + WoW | a live GA4 query (needs `GOOGLE_APPLICATION_CREDENTIALS` + property id) |
+| `analytics/01_connectors` | entry points callable + offline-fixture rollup | live GA4 / Snowflake queries (need service-account / config creds) |
+| `analytics/03_social_media_analytics` | its existing offline asserts | live social-platform API pulls (need tokens) |
+
+This is deliberate: an honest "live path not exercised offline" is recorded
+here instead of a hollow assert. The *subsystem* in each case is still reachable
+end-to-end with real outcomes elsewhere (e.g. `databricks` via the Batch 1
+pytest rig; `engines`/`analytics` via e2e rig `02`).
+
 ## Delivery record
 
 - **Batch 1** (PR #2661, MERGED) — 5 asserted pytest E2E rigs (trino, files,
