@@ -9,8 +9,10 @@ at source, tests, and architectural decisions.
 
 The notebooks tell a single story threaded through two partner firms of Siege
 Analytics. A first-time reader sees how the library's modules compose end-to-end
-for realistic work. The current repository has 32 live notebooks: 32 governed
-canonical notebooks; #1227 has no remaining legacy live notebook rewrite/archive backlog.
+for realistic work. The current repository has 41 live notebooks: 40
+execution-governed canonical notebooks plus one markdown-only schematic
+(`spatial/06_geodjango`); #1227 has no remaining legacy live notebook
+rewrite/archive backlog.
 
 - **ElectInfo** ([elect.info](https://elect.info)) — political / civic analytics. Owns the spatial,
   redistricting, survey, FEC / campaign-finance, engine-scaling, PDF reporting,
@@ -38,6 +40,8 @@ notebooks/
   reports/       chart gallery + PDF, slides (PPTX & Google), polling/survey
   analytics/     external data connectors, GA end-to-end
   engines/       pandas ↔ DuckDB ↔ Spark ↔ Databricks, statistics primitives
+  e2e/           cross-subsystem end-to-end rigs, truth-pinned (#2539)
+  acceptance/    installed-wheel release-seam acceptance rig
   playground/    pure/offline public API consumer-contract notebooks
   archive/       retired / superseded notebooks — not part of CI
 ```
@@ -155,10 +159,29 @@ If you have a bookmark or external link pointing at the old flat numbering, this
 |---|---|
 | [`repo_analysis.ipynb`](./git/repo_analysis.ipynb) | Repository status, branch, and commit analysis against a temporary fixture repo |
 
+### `e2e/`
+
+Cross-subsystem end-to-end rigs. Each executes green in a CI notebook-governance
+lane and carries **real asserted outcomes** (not smoke/exists), and each is
+pinned against decay by a paired `tests/test_2539_e2e_<name>_notebook_truth.py`
+(the #1676 claim/code-drift gate). See [`e2e/COVERAGE_MAP.md`](./e2e/COVERAGE_MAP.md)
+for the full subsystem → rig map.
+
+| File | CI lane | Workflow it proves end-to-end |
+|---|---|---|
+| [`01_geo_composition_chain.ipynb`](./e2e/01_geo_composition_chain.ipynb) | geo | address → geocoder → GEOID → boundary join → areal overlay → choropleth |
+| [`02_engine_parity_pipeline.ipynb`](./e2e/02_engine_parity_pipeline.ipynb) | spark | one analysis computed identically across pandas / DuckDB / Spark |
+| [`03_connector_to_report.ipynb`](./e2e/03_connector_to_report.ipynb) | pure | CRM connector → DataFrame → author-once report in many formats |
+| [`04_census_classify.ipynb`](./e2e/04_census_classify.ipynb) | pure | education ingest → urbanicity classify → address-weighted distribution |
+| [`05_survey_to_banner_book.ipynb`](./e2e/05_survey_to_banner_book.ipynb) | pure | survey waves → longitudinal tracker → banner-book report |
+| [`06_redistricting_temporal.ipynb`](./e2e/06_redistricting_temporal.ipynb) | pure | which redistricting plan applied when, on which Census vintage |
+| [`07_identifiers_fuzzy_seam.ipynb`](./e2e/07_identifiers_fuzzy_seam.ipynb) | pure | multi-vendor precinct seam: canonicalize → identity → fuzzy score |
+| [`08_political_schema_fixture.ipynb`](./e2e/08_political_schema_fixture.ipynb) | pure | political schema DDL shape + fixture-backed read path |
+
 ## Governance status
 
-All 32 live notebooks are listed in hygiene governance after #1227/#1225/#1226; 31 are in
-execution groups and `spatial/06` is a markdown-only schematic (#1671). No legacy live
+All 41 live notebooks are listed in hygiene governance; 40 are in execution
+groups and `spatial/06` is a markdown-only schematic (#1671). No legacy live
 notebook backlog remains.
 
 Run `python3 scripts/check_notebook_inventory.py --json` for the current
