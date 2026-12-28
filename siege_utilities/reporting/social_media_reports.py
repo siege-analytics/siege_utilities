@@ -457,6 +457,19 @@ class SocialMediaReportGenerator:
                 else:
                     top = posts.head(10)
 
+                # Display contract (#1915a-remaining): the top-posts table is a
+                # fidelity listing of what each connector returned, so a raw
+                # like/comment value is shown verbatim through ``_format_metric``
+                # — a missing value as "unavailable", numeric text such as "12"
+                # as 12, and any other text (e.g. "n/a" or the coerced-to-inf
+                # "Infinity") exactly as given. Only a genuinely missing value
+                # becomes "unavailable"; non-numeric or non-finite text is NOT
+                # masked here. The finite/numeric rule (``_numeric_likes``) is
+                # applied to the *analytics* — the likes chart total, the average
+                # and the top-post insight — not to this source-value table, so
+                # an operator can still see the exact value the platform sent.
+                # ``_format_metric`` never raises on these inputs, so a text or
+                # non-finite like count is listed, not a crash.
                 post_rows: list[list[str]] = []
                 for _, row in top.iterrows():
                     text = str(row.get("text", ""))[:80]

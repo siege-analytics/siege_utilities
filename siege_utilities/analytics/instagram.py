@@ -510,7 +510,16 @@ class InstagramConnector:
                 })
                 for m in insights.get("data", []):
                     row[m["name"]] = self._insight_value(m)
+            except SocialMediaRateLimitError:
+                # A rate limit is not a per-story miss to log-and-skip: swallowing
+                # it here would silently drop insight columns under a rate-limit
+                # storm and hide the platform's retry_after back-off hint. The
+                # typed subclass MUST propagate so the caller can back off
+                # (#1915; mirrors the CRM connectors' typed-subclass-first catch).
+                raise
             except SocialMediaError:
+                # Any other per-story retrieval failure is best-effort: log it
+                # (non-secret story id only) and continue with the rows gathered.
                 log.warning("Could not retrieve insights for story %s", story["id"])
             rows.append(row)
 

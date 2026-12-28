@@ -5,6 +5,26 @@ ticket_refs:
 
 # Self-review: #1469 / PR #1807 (social report failures, sample labels, unavailable metrics)
 
+## Current status (2026-12-28, #1915 follow-up)
+
+The #1807/#1469 work merged; the adjacent hardening tracked in #1915 then landed
+across later PRs, so the dated rounds below are retained for provenance but are
+superseded by the current tree:
+
+- Item (a) non-finite like-count guard — merged in #2446.
+- Items (b) retry_after + redacted diagnostic log, (c) boolean insight-column
+  exclusion, (d) inherited `pd.to_numeric` limits + tie-break — merged in #2481,
+  each pinned by tests.
+- Residual (#1915, this follow-up): the top-posts table source-value display is
+  now documented in-code and pinned by a report-level text-like-count test
+  (`tests/test_1915_social_report_text_like_counts.py`); notebook
+  `analytics/03_social_media_analytics.ipynb` now demonstrates `posts_limit` and
+  the `SocialMediaError` fail-closed path; the reviewer wording question (below)
+  is resolved. No open items remain.
+
+Integration rounds since `a30be796` are recorded in the ticket comments on
+siege-analytics/siege_utilities#1469 and #1915.
+
 ## Assumptions
 Domain(s): software engineering, analytics reporting
 Goal source: #1469 (capped post counts reported as window totals; swallowed connector errors)
@@ -135,7 +155,7 @@ Evidence: see "Round 2026-11-13" under Peer review.
 
 Not done in this step: no local full-suite run (the full suite is CI's exact-head run after publication). No notebook execution: `notebooks/analytics/03_social_media_analytics.ipynb` uses `SocialMediaReportGenerator`, but a grep finds none of the relabeled titles under `notebooks/`.
 
-Open reviewer question (no change made): the #1469 CHANGELOG Fixed entry says counts that are "NaN, text or unparseable" render as unavailable. The finite-count guard also makes `inf`, `-inf`, `"inf"` and `"Infinity"` unavailable, and the entry does not mention it. The accepted wording is kept as is. Whether to add the non-finite case is left to the reviewer.
+Reviewer question — RESOLVED (#1915, 2026-12-28): the earlier-open question was whether the "NaN, text or unparseable → unavailable" wording should also call out the non-finite case (`inf`, `-inf`, `"inf"`, `"Infinity"`). Resolution: yes, the non-finite case is now disclosed. The finite-count guard (`_numeric_likes` / `_numeric_count`) and its CHANGELOG/docstring notes landed in #2446 (item a) and #2481 (items b–d); the in-report average-likes sentence now reads "with known like counts" (covering both missing and non-numeric/non-finite), and the inherited `pd.to_numeric` limits are documented on `_numeric_count` and pinned by `tests/test_social_media_reports_nulls.py`. No open items remain.
 
 Inherited limits (unchanged, disclosed): `pd.to_numeric` turns the integer 10**30 into an inexact float, and an integer above float range such as 10**400 raises `OverflowError`. Ties for the largest audience go to the first platform in input order. The guard adds no float conversion, and a 2**63+1 case pins exact large-integer formatting.
 
