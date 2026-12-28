@@ -98,6 +98,45 @@ engine, switch that call site to ``query_to_pandas()``.
 Breaking changes from 8.0.0
 ---------------------------
 
+Coordinate vocabulary standardized to ``lat``/``lon``
+  Coordinate columns and coordinate-column *parameters* are now canonical
+  ``lat``/``lon`` library-wide (#2596, #2620), matching
+  ``geocoding.get_coordinates`` and ``DataFrameEngine.load_points``. Output
+  columns from ``geocode_results_to_dataframe``, the NCES school-location
+  downloads and ``reference.sample_data`` are now ``lat``/``lon`` (were
+  ``latitude``/``longitude``); the reporting-map methods and their
+  ``chart_generator`` wrappers take ``lat_col``/``lon_col`` (flow maps
+  ``origin_lat_col``/``origin_lon_col``/``dest_lat_col``/``dest_lon_col``). Two
+  CI drift-guards keep emitters and parameters canonical. Scalar point
+  arguments such as ``get_isochrone(latitude=…, longitude=…)`` are unaffected.
+
+``SparkEngine.read_csv`` no longer infers schema
+  ``SparkEngine.read_csv`` now defaults to ``inferSchema=False`` — every column
+  reads as a string unless you pass ``inferSchema=True`` or a ``schema`` — so ID
+  columns (ZIP/FIPS/GEOID) no longer silently lose their leading zeros (#1546,
+  #2437). The ``read_csv(path, *, schema={col: dtype})`` invariant now behaves
+  identically on Pandas, DuckDB and Spark.
+
+``convert_spatial_format(..., "wkb")`` now writes GeoParquet
+  ``convert_spatial_format(gdf, "wkb", ...)`` now writes GeoParquet (CRS
+  preserved) instead of a pandas pickle named ``*.wkb`` (#1586, #1590); read it
+  back with the new ``read_wkb_geoparquet(path)``. The old pickle output is not
+  readable by the new reader (the unsafe-deserialization path is removed) — re-
+  export affected files.
+
+Salesforce connector output contracts
+  ``SalesforceConnector.upsert_records`` writes nested cells as JSON on the Bulk
+  path too (#2120); its Composite path **returns** an ``UpsertResult`` on a
+  mid-run failure (keeping completed batches, recording the rest in ``errors``)
+  rather than discarding them (#2095); and ``soql`` flattens relationship
+  objects to dotted columns and unions columns across records (#2095).
+
+``CredentialManager.available_backends`` resolved lazily
+  External secret backends (``1password``, ``keychain``) are now detected on
+  first access rather than at construction (#2134), so ``available_backends``
+  may not be fully populated immediately after construction. Set
+  ``SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS`` to force them off.
+
 PL 94-171 geo-header columns renamed
   The misspelled geographic-header fields ``CHAESSION`` / ``AIESSION`` /
   ``AESSION`` are renamed to their verified Census names ``CHARITER`` /
