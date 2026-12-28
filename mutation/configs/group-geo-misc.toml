@@ -1,12 +1,21 @@
-# CORE geo sub-slice (#2655 fan-out). module-path(s) below.
-# Test set is grep-derived from pattern /geo\.schemas|geo\.overlays|geo\.interpolation|geo\.plans|overlay|interpolation/ — BROAD (safe: no false
-# survivors) but likely over-inclusive for geo (heavily interconnected); a spoke
-# SHOULD prune to the files that truly exercise this sub-slice before trusting
-# survivor counts (see docs/testing/MUTATION_TESTING.md test-selection recipe).
+# CORE geo slice (#2655). Keeps only: schemas overlays interpolation plans (module-path=geo + inverse-exclude;
+# cosmic-ray module-path is ONE path, so multi-subdir slices use excludes).
+# Test set BROAD -> prune per docs/testing/MUTATION_TESTING.md "## Config".
 [cosmic-ray]
-module-path = "siege_utilities/geo/schemas siege_utilities/geo/overlays siege_utilities/geo/interpolation siege_utilities/geo/plans"
+module-path = "siege_utilities/geo"
 timeout = 90.0
-excluded-modules = []
+excluded-modules = [
+  "siege_utilities/geo/providers/**/*.py",
+  "siege_utilities/geo/census/**/*.py",
+  "siege_utilities/geo/census_files/**/*.py",
+  "siege_utilities/geo/timeseries/**/*.py",
+  "siege_utilities/geo/temporal/**/*.py",
+  "siege_utilities/geo/crosswalk/**/*.py",
+  "siege_utilities/geo/gazetteers/**/*.py",
+  "siege_utilities/geo/django/**/*.py",
+  "siege_utilities/geo/*.py",
+]
 test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/test_1373_areal_source_collision.py tests/test_1403_sentinel_remainder.py tests/test_1411_geocode_match_quality.py tests/test_1457_default_provider_graceful.py tests/test_1466_place_history_overlays.py tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1494_crosswalk_advertised_transitions.py tests/test_1494_crosswalk_forward_fallback_real_client.py tests/test_1527_apportion_targets.py tests/test_1529_planregistry_normalize_and_cow.py tests/test_1530_schema_range_validators.py tests/test_1539_1550_bulk_sites.py tests/test_1563_extra_interpolation_sites.py tests/test_1563_sql_fstring_guard.py tests/test_1594_architecture_generators.py tests/test_1612_ci_gate_blind_spots.py tests/test_1817_cross_state_span.py tests/test_1846_r4_raise_log_contract.py tests/test_1908_place_history_overlay_hardening.py tests/test_1951_compute_area_weights_working_crs_support.py tests/test_1952_densification_convergence.py tests/test_2062_crosswalk_download_failure_not_unavailable.py tests/test_2188_areal_densify_conservation.py tests/test_2235_schema_choice_validators.py tests/test_2312_django_providers_postgis.py tests/test_2539_e2e_geo_chain_notebook_truth.py tests/test_2567_demo_notebook_assertions.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_2604_layered_vector_map.py tests/test_areal_equal_area.py tests/test_areal_interpolation.py tests/test_batch1_1373.py tests/test_boundary_providers.py tests/test_crosswalk_areal_missing_and_coverage.py tests/test_data_source_registry.py tests/test_demographic_schemas.py tests/test_demographics_overlay.py tests/test_events_overlay.py tests/test_final_hardening_consensus.py tests/test_longitudinal_aligner.py tests/test_longitudinal_normalization_consensus.py tests/test_overlay_registry.py tests/test_place_history.py tests/test_plans.py tests/test_pydantic_schemas.py tests/test_rdh_loader_demographics_1562.py tests/test_rdh_overlays.py tests/test_redistricting_data_hub.py tests/test_redistricting_models.py tests/test_release_seams_source.py tests/test_round5_class_hardening.py tests/test_round6_class_hardening.py tests/test_schemas_to_gdf.py tests/test_seats_overlay.py tests/test_snowflake_connector.py tests/test_temporal_builder_grouping_1891.py tests/test_temporal_political_models.py tests/test_urbanicity_overlay.py "
+
 [cosmic-ray.distributor]
 name = "local"
