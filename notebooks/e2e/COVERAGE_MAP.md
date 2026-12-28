@@ -86,43 +86,60 @@ no network / Spark / workspace):
 5. **`files`** → `test_files_integrity_roundtrip_e2e.py` —
    write→hash→backup→corrupt-detect→restore cycle + JSON round-trip. **CLOSED.**
 
-Remaining (Batch 2):
+**`analytics` / `distributed` partials — CLOSED.** The HDFS path
+(`distributed/01_hdfs_operations`), forecast (`analytics/06_forecast_accuracy`)
+and CRM (`analytics/05_crm_sales_reports`) capability notebooks are now asserted
+(Batch 2, PR #2662); `analytics/03_social_media_analytics` already carried real
+asserts. GA and spark_utils remain e2e-asserted via rig `02`.
 
-- **`analytics` / `distributed`** partials — only GA (02) and spark_utils (02)
-  are e2e-asserted; CRM/social/forecast and the HDFS path are smoke. Deepen
-  those capability notebooks from smoke → asserted outcomes.
+### Broader depth status (bar 4 "representative sample")
 
-### Broader depth gap (bar 4 "representative sample")
+The 12 SMOKE (0-assert) and 7 thin (1-2) capability notebooks have been
+converted to real asserted outcomes across the Batch 2 PR set. Each was verified
+by executing the real APIs, executes green in its CI notebook-governance lane,
+and was tamper-tested (a wrong value reds the lane).
 
-12 capability notebooks are **SMOKE (0 asserts)** and 7 are **thin (1-2)**.
-These execute green under CI but assert no outcomes, so they do not count toward
-bar 4's "asserted outcomes in real workflows". Converting them is Batch 2.
+| Notebook | Was | Now | Lane | PR |
+|----------|-----|-----|------|----|
+| `distributed/01_hdfs_operations` | SMOKE | asserted | pure | #2662 |
+| `analytics/06_forecast_accuracy` | SMOKE | asserted | pure | #2662 |
+| `analytics/05_crm_sales_reports` | SMOKE | asserted | pure | #2662 |
+| `engines/04_statistics_primitives` | SMOKE | asserted | pure | #2662 |
+| `engines/01_multi_engine_dataframes` | thin | asserted | pure | #2662 |
+| `spatial/01_boundaries` | SMOKE | asserted | geo | #2663 |
+| `spatial/05_multi_source_joins` | SMOKE | asserted | geo | #2663 |
+| `spatial/07_natural_language_to_geometry` | SMOKE | asserted | geo | #2663 |
+| `foundations/entity_identification` | SMOKE | asserted | pure | #2666 |
+| `foundations/02_profiles_branding` | SMOKE | asserted | pure | #2666 |
+| `analytics/02_ga_end_to_end` | thin | asserted | pure | #2666 |
+| `playground/01_geocoding_data_quality` | thin | asserted | pure | #2666 |
+| `reports/01_charts_and_pdf` | thin | asserted | pure | #2666 |
+| `analytics/01_connectors` | SMOKE | asserted | pure | #2667 |
+| `engines/02_distributed_spark` | SMOKE | asserted | spark | #2667 |
+| `engines/03_databricks_geo` | SMOKE | asserted | databricks | #2667 |
+| `reports/03_polling_survey_analysis` | thin | asserted | reports_integration | #2667 |
+| `reports/02_slides_pptx_and_google` | thin | asserted | reports_integration | #2667 |
 
-SMOKE (0): `distributed/01_hdfs_operations`, `analytics/06_forecast_accuracy`,
-`foundations/entity_identification`, `engines/03_databricks_geo`,
-`spatial/05_multi_source_joins`, `spatial/01_boundaries`,
-`foundations/02_profiles_branding`, `spatial/07_natural_language_to_geometry`,
-`analytics/05_crm_sales_reports`, `engines/04_statistics_primitives`,
-`analytics/01_connectors`, `engines/02_distributed_spark`.
+**One residual, honestly flagged:** `trino/01_federation_views` is still thin
+(1 assert) at the notebook level — but the `trino` subsystem is fully asserted
+end-to-end by the Batch 1 pytest rig `test_trino_federation_pipeline_e2e.py`, so
+it is not a bar-4 gap. (`spatial/06_geodjango` is markdown-only/schematic by
+governance — excluded.)
 
-THIN (1-2): `trino/01_federation_views`, `reports/02_slides_pptx_and_google`,
-`playground/01_geocoding_data_quality`, `engines/01_multi_engine_dataframes`,
-`reports/03_polling_survey_analysis`, `reports/01_charts_and_pdf`,
-`analytics/02_ga_end_to_end`.
+After the Batch 2 PR set merges, no execution-governed notebook sits at 0
+asserts.
 
-(`spatial/06_geodjango` is markdown-only/schematic by governance — excluded.)
+## Delivery record
 
-## Delivery plan
+- **Batch 1** (PR #2661, MERGED) — 5 asserted pytest E2E rigs (trino, files,
+  economic, data, databricks) under `tests/integration/` + this map.
+- **Batch 2 / 2b / 2c / 2d** (PRs #2662, #2663, #2666, #2667) — the 18 SMOKE/thin
+  capability-notebook conversions above.
+- **Doc honesty** (this PR) — `notebooks/README.md` count/layout fix (list
+  `e2e/`, 41 live / 40 execution-governed) and this status update to the map.
+- **Wiki** — H-D references this map from the PATTERNS pages (brokered through
+  Hub 2); the coverage map + README are the source of truth and are owned here,
+  not duplicated into the wiki.
 
-- **Batch 1** — close the hard GAPS (trino, files, git, economic, data,
-  databricks) by adding asserted pytest E2E under `tests/integration/` /
-  `tests/e2e` where a notebook can't assert cleanly, and deepening the thin
-  capability notebook where it can. One PR.
-- **Batch 2** — deepen the SMOKE/thin capability notebooks to real asserted
-  outcomes (analytics, engines, spatial, distributed/HDFS, databricks), each
-  guarded by a truth test where it mirrors an e2e seam. One or more PRs.
-- **Batch 3** — wire this coverage map into the wiki/docs index (H-D) and
-  update `notebooks/README.md` with the rig index.
-
-Each batch: PR base `develop`, title `...(#2657)`, body "Part of #2655.
-Addresses #2657.", reported to Hub 2, HELD for merge.
+Each PR: base `develop`, title `...(#2657)`, body "Part of #2655. Addresses
+#2657.", reported to Hub 2, HELD for merge.
