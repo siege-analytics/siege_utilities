@@ -174,3 +174,13 @@ operator exclusion). Without this, every module's mutation score is understated
 by its annotation density and the 80% floor is measured against noise. This is a
 harness follow-up to land alongside the ratchet (A0). The three tamper-proven
 fixes this session all targeted the REAL killable survivors, not the equivalents.
+
+## GATE RESHAPE (final, Hub 2 accepted 2026-12-28)
+
+Two risk-tier pulls INTO the gate (promote ⚠REC adopted; "tier by risk not convenience"):
+- **A9 identifiers (678)** — UUID/hashing/geoid = merge/dedup/idempotency keys; a silent wrong-key is data corruption. GATE.
+- **A10 config-security (1,842)** — the credential/secret/auth-URL SUBSET of config only: credential_manager.py (931), connections.py (480), models/database_connection.py (159, DSN/connection-string), models/oauth_integration.py (120, auth-URL), models/credential.py (111), models/_secret_scrub.py (36, redaction), models/_sensitivity.py (5). A mutant mangling secret handling or an auth URL is a security bug. The REST of config (plain settings/constants/registries/paths) stays BACKGROUND.
+
+**FINAL GATE** (blocks 9.0.0 cut; floor 80% killable + triage every survivor + ratchet A0 #2675): A1 connectors 4,976 · A2 engines 2,262 · A3/A4 geo-toplevel 13,555 · A5 geo-providers 3,578 · A6 geo-census 3,144 · A7 geo-timeseries 3,064 · A8 geo-crosswalk 2,664 · geo-misc 1,952 · **A9 identifiers 678 · A10 config-security 1,842**. (geo-core A1–A8 = 35,195; +A9+A10 = 37,715 gate.)
+
+**BACKGROUND / 9.0.x-immediate-follow** ($0 exhaustive sweep, non-gating): reporting-builders 7,883 · analytics 5,689 · core/files/git (minus identifiers) · distributed/survey/domain · config-REMAINDER · T3 presentational (reporting examples/templates/theming 14,477, geo/django 9,162 Postgres-lane, admin/dev, small utility). Ratchet A0 (#2675) lands OUT of the bootstrap PR.
