@@ -152,3 +152,25 @@ Honest triage per bar 3 — not every survivor is a test gap:
 The per-spoke workflow drives each covered module to the **80% floor** and
 triages EVERY remaining survivor into one of: killed-by-tamper-proven-test /
 equivalent / needs-heavy-lane / intentional. Nothing silently ignored.
+
+## ⚠ Harness-quality finding: equivalent annotation mutants inflate survivors
+
+Triaging salesforce's 67 survivors found **30 (45%) are mutations of the `|` in
+PEP 604 type annotations** (`in_: list | None` → `list ** None`, etc.). The
+module has `from __future__ import annotations`, so annotations are **stringized
+and never evaluated at runtime** — these mutants are **provably EQUIVALENT** (no
+behaviour change, un-killable by any test). They inflate the survivor count and
+depress the score:
+
+- salesforce raw: killed 83 / (83 + 67 survived) = **55.3%**
+- salesforce excluding the 30 equivalent annotation mutants (+1 bool-identity):
+  killed 83 / (83 + 36 killable) ≈ **69.7%** — the honest figure.
+
+**Recommendation (applies to EVERY module, since `from __future__ import
+annotations` is repo-wide):** filter annotation mutants before scoring — exclude
+the `ReplaceBinaryOperator_BitOr_*` family on parameter/variable-annotation lines
+(post-`init` work-item filter, same mechanism as `sample.py`; or a cosmic-ray
+operator exclusion). Without this, every module's mutation score is understated
+by its annotation density and the 80% floor is measured against noise. This is a
+harness follow-up to land alongside the ratchet (A0). The three tamper-proven
+fixes this session all targeted the REAL killable survivors, not the equivalents.
