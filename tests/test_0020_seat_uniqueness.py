@@ -72,7 +72,9 @@ def test_duplicate_presidents_rejected_before_constraint_changes(legacy_seats):
     presidents = [
         seat.objects.create(office="PRESIDENT"),
         seat.objects.create(office="PRESIDENT", state=state, district_label="national"),
-        seat.objects.create(office="PRESIDENT", senate_class=1),
+        # A third PRESIDENT (no senate_class — that would violate the 0024
+        # office/class rule the leaf schema restores in cleanup).
+        seat.objects.create(office="PRESIDENT", state=state, district_label="runoff"),
     ]
     seat.objects.create(office="US_SENATE", state=state, senate_class=1)
     original = _rows(seat)
@@ -119,7 +121,9 @@ def test_zero_or_one_president_migrates_and_enforces_identity(legacy_seats, pres
     for _ in range(president_count):
         seat.objects.create(office="PRESIDENT")
     seat.objects.create(office="US_SENATE", state=state, senate_class=1)
-    seat.objects.create(office="US_SENATE", state=state, district_label="at-large")
+    # GOVERNOR is the classless-row case for seat_identity_without_senate_class
+    # (a classless US_SENATE row is no longer valid under 0024, #1910).
+    seat.objects.create(office="GOVERNOR", state=state)
     seat.objects.create(office="US_HOUSE", state=state, district_label="12")
     original = _rows(seat)
 
@@ -133,7 +137,7 @@ def test_zero_or_one_president_migrates_and_enforces_identity(legacy_seats, pres
     after.objects.create(office="US_SENATE", state_id=state.pk, senate_class=2)
     duplicates = [
         dict(office="US_SENATE", state_id=state.pk, senate_class=1),
-        dict(office="US_SENATE", state_id=state.pk, district_label="at-large"),
+        dict(office="GOVERNOR", state_id=state.pk),
         dict(office="US_HOUSE", state_id=state.pk, district_label="12"),
     ]
     if president_count == 0:
@@ -158,3 +162,31 @@ def test_reverse_restores_old_key_without_touching_rows(legacy_seats):
 
     assert _rows(seat) == original
     assert _seat_constraints(seat) == (set(), True)
+
+
+def test_reverse_fails_with_two_classed_senate_seats(legacy_seats):
+    """#1910 item (c): reversing 0020 fails when a state holds two Senate seats.
+
+    0020 identity lets two classed US_SENATE seats for one state coexist
+    (classes 1 and 2); reversing 0020 recreates the old
+    ``(office, state, district_label)`` unique key, which both rows
+    ``(US_SENATE, state, '')`` violate. The reverse must fail and leave the
+    rows untouched.
+    """
+    state = _state(legacy_seats)
+
+    executor = MigrationExecutor(connection)
+    executor.migrate([CURRENT])
+    after = executor.loader.project_state([CURRENT]).apps.get_model("siege_geo", "Seat")
+    after.objects.create(office="US_SENATE", state_id=state.pk, senate_class=1)
+    after.objects.create(office="US_SENATE", state_id=state.pk, senate_class=2)
+    original = _rows(after)
+
+    # PostgreSQL rolls the failed reverse back atomically, so the two seats and
+    # the new constraints remain exactly as they were at CURRENT.
+    with pytest.raises(IntegrityError):
+        MigrationExecutor(connection).migrate([PREVIOUS])
+
+    assert _rows(after) == original
+    assert _seat_constraints(after) == (NEW_CONSTRAINTS, False)
+    assert CURRENT in MigrationExecutor(connection).loader.applied_migrations

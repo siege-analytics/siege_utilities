@@ -149,7 +149,11 @@ class Seat(models.Model):
         null=True,
         blank=True,
         choices=SENATE_CLASS_CHOICES,
-        help_text="Senate class (1, 2, or 3) — only for US_SENATE",
+        help_text=(
+            "Senate class — required for US_SENATE (1, 2, or 3), "
+            "must be NULL for every other office "
+            "(enforced by seat_senate_class_matches_office)"
+        ),
     )
     is_active = models.BooleanField(
         default=True,
@@ -190,6 +194,30 @@ class Seat(models.Model):
                     | models.Q(office="PRESIDENT")
                 ),
                 name="seat_state_required_unless_president",
+            ),
+            # senate_class identifies a U.S. Senate seat's class and nothing
+            # else: every US_SENATE seat carries a class in 1..3, and no other
+            # office carries a class at all. This closes both gaps left by the
+            # two partial-unique seat-identity constraints above (#1910): a
+            # classless US_SENATE row can no longer coexist with classed ones,
+            # and a non-Senate office can no longer hold a spurious class. The
+            # SQL schema enforces the same rule (V0006).
+            models.CheckConstraint(
+                # senate_class__isnull=False guards the IN test: without it,
+                # `senate_class IN (1,2,3)` is NULL for a classless US_SENATE
+                # row, and a CHECK passes on NULL — the row would slip through.
+                condition=(
+                    models.Q(
+                        office="US_SENATE",
+                        senate_class__isnull=False,
+                        senate_class__in=[1, 2, 3],
+                    )
+                    | (
+                        ~models.Q(office="US_SENATE")
+                        & models.Q(senate_class__isnull=True)
+                    )
+                ),
+                name="seat_senate_class_matches_office",
             ),
         ]
 

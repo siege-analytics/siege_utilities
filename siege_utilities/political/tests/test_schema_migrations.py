@@ -111,3 +111,25 @@ def test_v0005_does_not_touch_senate_class() -> None:
     assert "senate_class" not in ddl, (
         "V0005 must not touch senate_class DDL (held for Dheeraj, #1910)"
     )
+
+
+def test_v0006_ties_senate_class_to_us_senate() -> None:
+    """#1910 (held half): the SQL schema must enforce the same senate_class
+    rule as the Django ``seat_senate_class_matches_office`` constraint
+    (0024_seat_senate_class_matches_office) — every US_SENATE seat carries a
+    class in 1..3 and no other office carries a class at all.
+
+    V0002 only bounded ``senate_class`` to ``IS NULL OR IN (1, 2, 3)`` without
+    tying it to the office. Dropping or broadening this CHECK (removing either
+    branch, or relaxing the office test) must turn this red."""
+    path = schema_migrations_dir() / "V0006__seat_senate_class_matches_office.sql"
+    assert path.exists(), "V0006 senate_class/office alignment migration is missing"
+    sql = " ".join(path.read_text(encoding="utf-8").split())
+    assert (
+        "ALTER TABLE political.seats "
+        "ADD CONSTRAINT seat_senate_class_matches_office "
+        "CHECK ( "
+        "(office_code = 'US_SENATE' AND senate_class IS NOT NULL "
+        "AND senate_class IN (1, 2, 3)) "
+        "OR (office_code <> 'US_SENATE' AND senate_class IS NULL) );"
+    ) in sql

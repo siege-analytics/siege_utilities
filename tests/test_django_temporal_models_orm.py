@@ -262,12 +262,42 @@ class TestSeatORM:
         Seat.objects.create(office="PRESIDENT")
         with pytest.raises(IntegrityError):
             with transaction.atomic():
+                # PRESIDENT carries no senate_class (that would violate
+                # seat_senate_class_matches_office); the singleton must reject
+                # the second row on office alone, whatever its other fields.
                 Seat.objects.create(
                     office="PRESIDENT", state=state_tx,
-                    district_label="national", senate_class=1,
+                    district_label="national",
                 )
 
         assert Seat.objects.filter(office="PRESIDENT").count() == 1
+
+    def test_senate_seat_requires_a_class(self, state):
+        """#1910 item (a): a US_SENATE seat cannot be classless."""
+        from siege_utilities.geo.django.models import Seat
+
+        with pytest.raises(IntegrityError):
+            with transaction.atomic():
+                Seat.objects.create(office="US_SENATE", state=state, senate_class=None)
+
+    def test_senate_class_bounded_to_one_through_three(self, state):
+        """#1910: the office/class check also bounds the class to 1..3."""
+        from siege_utilities.geo.django.models import Seat
+
+        with pytest.raises(IntegrityError):
+            with transaction.atomic():
+                Seat.objects.create(office="US_SENATE", state=state, senate_class=4)
+
+    def test_non_senate_office_rejects_a_class(self, state):
+        """#1910 item (a): only US_SENATE seats carry a senate_class."""
+        from siege_utilities.geo.django.models import Seat
+
+        with pytest.raises(IntegrityError):
+            with transaction.atomic():
+                Seat.objects.create(
+                    office="US_HOUSE", state=state,
+                    district_label="12", senate_class=1,
+                )
 
     def test_str_output(self, seat):
         s = str(seat)
@@ -277,7 +307,11 @@ class TestSeatORM:
         "office,district_label,senate_class",
         [
             ("US_SENATE", "", 1),
-            ("US_SENATE", "", None),
+            # ("US_SENATE", "", None) is no longer a valid seat shape under
+            # seat_senate_class_matches_office (#1910): a classless US_SENATE
+            # row cannot exist. The classless (senate_class IS NULL) branch of
+            # seat_identity_without_senate_class stays covered by the
+            # non-Senate offices below.
             ("US_HOUSE", "12", None),
             ("GOVERNOR", "", None),
             ("STATE_SENATE", "1", None),
