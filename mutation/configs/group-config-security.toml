@@ -1,0 +1,44 @@
+# GATE slice A10 (#2655). config SECURITY subset ONLY — credential/secret
+# handling, redaction, OAuth auth-URL + DB connection-string (DSN) construction.
+# A mutant here that mangles secret handling or an auth URL is a SECURITY bug
+# (Hub 16 / Hub 2 ruling). The REST of siege_utilities/config (plain settings,
+# constants, registries, paths) stays BACKGROUND. module-path=config +
+# excluded-modules for every non-security file (cosmic-ray module-path is ONE path).
+[cosmic-ray]
+module-path = "siege_utilities/config"
+timeout = 90.0
+excluded-modules = [
+  "siege_utilities/config/__init__.py",
+  "siege_utilities/config/_home.py",
+  "siege_utilities/config/census_constants.py",
+  "siege_utilities/config/census_registry.py",
+  "siege_utilities/config/clients.py",
+  "siege_utilities/config/constants.py",
+  "siege_utilities/config/data_source_registry.py",
+  "siege_utilities/config/databases.py",
+  "siege_utilities/config/directories.py",
+  "siege_utilities/config/enhanced_config.py",
+  "siege_utilities/config/google_account_registry.py",
+  "siege_utilities/config/hydra_manager.py",
+  "siege_utilities/config/migration.py",
+  "siege_utilities/config/models/__init__.py",
+  "siege_utilities/config/models/_expiry.py",
+  "siege_utilities/config/models/actor_types.py",
+  "siege_utilities/config/models/branding_config.py",
+  "siege_utilities/config/models/client_profile.py",
+  "siege_utilities/config/models/data_sources.py",
+  "siege_utilities/config/models/export.py",
+  "siege_utilities/config/models/google_account.py",
+  "siege_utilities/config/models/person.py",
+  "siege_utilities/config/models/report_preferences.py",
+  "siege_utilities/config/models/social_media_account.py",
+  "siege_utilities/config/models/user_profile.py",
+  "siege_utilities/config/nces_constants.py",
+  "siege_utilities/config/paths.py",
+  "siege_utilities/config/projects.py",
+  "siege_utilities/config/user_config.py",
+]
+test-command = "python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration and not requires_api_key' tests/integrations/parsons/test_auth.py tests/test_1431_crm_authorization_url.py tests/test_1460_sensitive_field_bypass.py tests/test_1470_connection_checks.py tests/test_1490_database_connection_validation.py tests/test_1490_shipped_configs.py tests/test_1496_expiry_lifecycle.py tests/test_1496_expiry_timezones.py tests/test_1496_expiry_validators_reload.py tests/test_1496_far_future_expiry.py tests/test_1525_ga_credential_roundtrip.py tests/test_1658_export_config_allowlist.py tests/test_2014_from_account_deactivated_gate.py tests/test_2018_database_config_followups.py tests/test_2134_lazy_credential_backends.py tests/test_2523_errors_json_secret_leak.py tests/test_backward_compat.py tests/test_config_export_empty_secret_roundtrip.py tests/test_config_model_validation.py tests/test_config_redaction_exact_type_boundaries.py tests/test_config_redaction_falsey_nested_credentials.py tests/test_config_redaction_falsey_values.py tests/test_config_secret_repr.py tests/test_config_sensitive_fields.py tests/test_connectors_hubspot_errors.py tests/test_credential_backend_safety.py tests/test_credential_manager.py tests/test_data_source_registry.py tests/test_google_account.py tests/test_hydra_integration.py tests/test_person_actor.py tests/test_person_exclude_sensitive.py tests/test_secure_credential_writes.py tests/test_spatial_transformations.py tests/test_sprint_a_reliability.py tests/test_subprocess_option_safety.py tests/test_user_config_errors.py tests/test_user_config_export_changelog.py "
+
+[cosmic-ray.distributor]
+name = "local"

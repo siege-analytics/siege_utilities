@@ -1,0 +1,5 @@
+{
+  "_doc": "Per-module KILLABLE mutation-score baseline for the #2655 audit ratchet (#2675). OFF-PR: a scheduled job runs mutation/run.sh per module (annotation-| equivalents already filtered via mutation/filter_annotation_mutants.py, baseline-green verified), then `python scripts/mutation_score_ratchet.py OUTDIR/*.json` compares each module's killable score to its recorded floor. Floors only ratchet UP (--update), never down. NOT a per-PR gate (mutation runs are too slow); a regression alarm. Seeded empty; spokes populate floors as modules reach the 80% gate floor.",
+  "_gate_floor": 0.80,
+  "modules": {}
+}

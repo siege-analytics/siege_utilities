@@ -306,6 +306,121 @@ def check_notimplemented_no_ref(path: Path, tree: ast.Module, source: str) -> It
             yield f"{path}:{node.lineno}: raise NotImplementedError without ticket-ref in preceding 5 lines (writing-code:19)"
 
 
+def _func_has_real_assertion(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """True if the test function contains ANY real assertion signal:
+    an ``assert`` statement, a ``pytest.raises``/``warns``/``deprecated_call``
+    context or call, or an ``assert*``-named method call (``self.assertEqual``,
+    mock ``.assert_called_with``, ...)."""
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Assert):
+            return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            if attr.startswith("assert") or attr in ("assert_called", "assert_called_once",
+                                                      "assert_called_with", "assert_called_once_with",
+                                                      "assert_any_call", "assert_has_calls",
+                                                      "assert_not_called"):
+                return True
+            if attr in ("raises", "warns", "deprecated_call"):  # pytest.raises(...) etc.
+                return True
+    return False
+
+
+def _calls_into_code(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """True if the function body contains at least one call (so pure-skeleton
+    or data-only helpers aren't flagged as assertion-free 'tests')."""
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call):
+            return True
+    return False
+
+
+def _is_pytest_test(fn: ast.FunctionDef | ast.AsyncFunctionDef, cls: ast.ClassDef | None) -> bool:
+    if not fn.name.startswith("test"):
+        return False
+    # skip fixtures / parametrize-helper decorated as non-tests is rare; keep simple
+    for dec in fn.decorator_list:
+        d = dec.func if isinstance(dec, ast.Call) else dec
+        name = getattr(d, "attr", None) or getattr(d, "id", None)
+        if name in ("fixture", "skip", "xfail"):
+            return False
+    return True
+
+
+def _assert_is_presence_only(test: ast.expr) -> bool:
+    """A single ``assert`` test that only checks presence/truthiness, never a
+    concrete expected VALUE: ``assert foo(...)``, ``assert x``, ``assert x is
+    not None``, ``assert x is None``, ``assert not x``, ``assert x is True``."""
+    if isinstance(test, (ast.Call, ast.Name, ast.Attribute, ast.Subscript)):
+        return True
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        return True
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.Is, ast.IsNot)):
+        comp = test.comparators[0]
+        if isinstance(comp, ast.Constant) and comp.value in (None, True, False):
+            return True
+    return False
+
+
+def check_assertion_free_tests(path: Path, tree: ast.Module) -> Iterator[str]:
+    """ADVISORY: a ``test_*`` that calls into code but makes NO assertion of any
+    kind — the 'runs the code, checks nothing' shape mutation testing exposes."""
+    if not is_test_path(path):
+        return
+    for fn, cls in _collect_function_class_pairs(tree):
+        if not _is_pytest_test(fn, cls):
+            continue
+        if _func_has_real_assertion(fn):
+            continue
+        if not _calls_into_code(fn):
+            continue  # no call = setup/placeholder, not a vacuous assertion
+        yield (f"{path}:{fn.lineno}: test {fn.name}() exercises code but has NO "
+               f"assertion (assertion-free test; ADVISORY)")
+
+
+def check_presence_only_asserts(path: Path, tree: ast.Module) -> Iterator[str]:
+    """ADVISORY: a ``test_*`` whose EVERY assertion is presence-only (truthiness
+    / ``is [not] None``), never checking a computed VALUE — and uses no
+    ``assert*`` method / ``pytest.raises``. Catches tests that assert a call
+    merely ran, not that it returned the right thing."""
+    if not is_test_path(path):
+        return
+    for fn, cls in _collect_function_class_pairs(tree):
+        if not _is_pytest_test(fn, cls):
+            continue
+        asserts = [n for n in ast.walk(fn) if isinstance(n, ast.Assert)]
+        if not asserts:
+            continue  # assertion-free is the other check
+        # if it uses an assert*-method or pytest.raises, it's checking something
+        has_method_assert = False
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if node.func.attr.startswith("assert") or node.func.attr in ("raises", "warns", "deprecated_call"):
+                    has_method_assert = True
+                    break
+        if has_method_assert:
+            continue
+        if all(_assert_is_presence_only(a.test) for a in asserts):
+            yield (f"{path}:{fn.lineno}: test {fn.name}() has only presence-only "
+                   f"assertions (no value checked; ADVISORY)")
+
+
+def scan_tests_advisory(path: Path) -> list[str]:
+    """Run the ADVISORY test-substance checks on a single test file."""
+    try:
+        source = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return []
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return []
+    findings: list[str] = []
+    findings.extend(check_assertion_free_tests(path, tree))
+    findings.extend(check_presence_only_asserts(path, tree))
+    return findings
+
+
 def scan_file(path: Path) -> list[str]:
     """Run all 4 checks on a single file. Returns list of finding strings."""
     try:
@@ -330,6 +445,14 @@ def main() -> int:
                         help="Root path to scan (default: siege_utilities)")
     parser.add_argument("--strict", action="store_true",
                         help="Exit non-zero on any finding (default: report only)")
+    parser.add_argument("--tests-path", default="tests",
+                        help="Root for the ADVISORY test-substance checks "
+                             "(assertion-free + presence-only; default: tests)")
+    parser.add_argument("--test-substance", action="store_true",
+                        help="Run the ADVISORY test-substance scan (assertion-free "
+                             "+ presence-only tests, #2675). Opt-in so it does not "
+                             "alter the existing production hollow-work gate; wire a "
+                             "dedicated advisory CI step when ready.")
     args = parser.parse_args()
 
     root = REPO_ROOT / args.path if not Path(args.path).is_absolute() else Path(args.path)
@@ -354,6 +477,27 @@ def main() -> int:
             return 1
     else:
         print("OK: no hollow-work markers found.")
+
+    # ADVISORY test-substance scan (#2675): assertion-free + presence-only tests.
+    # Advisory-FIRST — reported, never fails the build yet; promote to blocking
+    # per module after cleanup (same ratchet rollout as the production checks).
+    if args.test_substance:
+        tests_root = (REPO_ROOT / args.tests_path
+                      if not Path(args.tests_path).is_absolute() else Path(args.tests_path))
+        if tests_root.exists():
+            tfiles = [p for p in sorted(tests_root.rglob("test_*.py"))
+                      if "__pycache__" not in p.parts]
+            advisory: list[str] = []
+            for p in tfiles:
+                advisory.extend(scan_tests_advisory(p))
+            print(f"\ncheck_hollow_work[test-substance, ADVISORY]: scanned "
+                  f"{len(tfiles)} test files under {tests_root}")
+            if advisory:
+                print(f"{len(advisory)} advisory finding(s) (NOT failing the build):")
+                for f in advisory:
+                    print(f"  {f}")
+            else:
+                print("OK: no assertion-free / presence-only tests found.")
 
     return 0
 
