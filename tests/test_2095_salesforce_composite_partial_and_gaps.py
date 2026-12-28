@@ -251,3 +251,16 @@ def test_hubspot_contact_without_company_has_none_account_id():
     df = pd.DataFrame([{"id": "4", "properties": {"firstname": "Al"}}])
     contacts = _hs().to_crm_contacts(df)
     assert contacts[0].account_id is None
+
+
+def test_composite_upsert_failed_record_without_errors_yields_fallback_error(monkeypatch):
+    """A failed composite record carrying NO error details must still produce a
+    fallback UpsertError (#2656 survivor: the `if not err_list:` guard degraded
+    to `if err_list:` dropped the failure silently). Prior tests only exercised
+    failures that HAD error details."""
+    c = _sf()
+    monkeypatch.setattr(c, "request", lambda *a, **k: [{"success": False}])
+    res = c._composite_upsert("Contact", [{"Email": "a@x.com"}], "Email")
+    assert res.failure_count == 1
+    assert len(res.errors) == 1
+    assert "failed without error details" in res.errors[0].message.lower()
