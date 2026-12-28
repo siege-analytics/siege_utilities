@@ -145,6 +145,9 @@ def test_cd112_migration_is_single_leaf_and_matches_model():
 
     loader = MigrationLoader(None)
     assert loader.graph.leaf_nodes("siege_geo") == [
+        ("siege_geo", "0024_seat_senate_class_matches_office"),
+    ]
+    assert loader.disk_migrations["siege_geo", "0024_seat_senate_class_matches_office"].dependencies == [
         ("siege_geo", "0023_urbanarea_population"),
     ]
     assert loader.disk_migrations["siege_geo", "0023_urbanarea_population"].dependencies == [
