@@ -64,22 +64,22 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 |---------|-------------------------|---------------------------|---------|
 | `geo` | ✅ 01, 04, 06 (34/13/17) | strong | **COVERED** |
 | `reporting` | ✅ 03, 05 (13/12) | survey_full_showcase=11 | **COVERED** |
-| `connectors` | ✅ 03 (13) | 01_connectors=0 (smoke), crm=3 | **COVERED** (capability thin) |
-| `survey` | ✅ 05 (12) | polling=2, showcase=11 | **COVERED** |
-| `identifiers` | ✅ 07 (10) | entity_identification=0 (smoke) | **COVERED** (capability smoke) |
+| `connectors` | ✅ 03 (13) | 01_connectors=10, crm_sales=18 (asserted) | **COVERED** |
+| `survey` | ✅ 05 (12) | polling=10, showcase=11 | **COVERED** |
+| `identifiers` | ✅ 07 (10) | entity_identification=9 (asserted) | **COVERED** |
 | `reference` | ✅ 07 (10) | — | **COVERED** |
 | `political` | ✅ 08 (21) | — | **COVERED** |
 | `education` | ✅ 04 (13) | — | **COVERED** |
 | `config` | ✅ 04 (nces) + foundations/01=14 | credential_mgmt=8 | **COVERED** |
-| `engines` | ✅ 02 (8) | 01_multi_engine=2, 04_statistics=0, 02_spark=0, 03_databricks=0 | **COVERED** (capability smoke/thin) |
-| `analytics` | ⚠️ 02 (GA path only, 8) | 01_connectors=0, 05_crm_sales=0, 06_forecast=0, 02_ga=2, 03_social=5 | **PARTIAL** — only GA submodule e2e; CRM/social/forecast paths un-asserted |
-| `distributed` | ⚠️ 02 (spark_utils only, 8) | 01_hdfs=0 (smoke) | **PARTIAL** — HDFS path un-asserted |
+| `engines` | ✅ 02 (8) | 01_multi_engine=6, 04_statistics=28, 02_spark=3, 03_databricks=6 (asserted) | **COVERED** |
+| `analytics` | ✅ 02 (GA, 8) + capability nbs asserted | 01_connectors=10, 05_crm_sales=18, 06_forecast=11, 02_ga=6, 03_social=5 | **COVERED** — CRM/forecast/GA/connector notebooks now carry real asserts |
+| `distributed` | ✅ 02 (spark_utils, 8) + 01_hdfs asserted | 01_hdfs=13 (asserted, **on develop via #2662**) | **COVERED** — HDFS path now asserted |
 | **`trino`** | ✅ pytest (Batch 1) | 01_federation_views=1 (thin) | **CLOSED** |
-| **`databricks`** | ✅ pytest (Batch 1) | 03_databricks_geo=0 (smoke) | **CLOSED** |
+| **`databricks`** | ✅ pytest (Batch 1) | 03_databricks_geo=6 (asserted, #2667) | **CLOSED** |
 | **`economic`** | ✅ pytest (Batch 1) | economic_data_irs_bls=7 (capability only) | **CLOSED** |
 | **`git`** | ✅ pytest (pre-existing) | repo_analysis=15 (capability only, decent) | **COVERED** |
 | **`files`** | ✅ pytest (Batch 1) | file_operations_and_security=6 (capability only) | **CLOSED** |
-| **`data`** | ✅ pytest (Batch 1 compactness + Spark export) | multi_engine=2, statistics=0, geocoding_quality=2 | **CLOSED** |
+| **`data`** | ✅ pytest (Batch 1 compactness + Spark export) | multi_engine=6, statistics=28, geocoding_quality=8 (asserted) | **CLOSED** |
 
 > **Scope correction (Batch 1):** bar 4 counts a **pytest E2E** rig as an
 > asserted rig, not only a notebook. The table above originally scored notebooks
@@ -87,6 +87,16 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 > covered end-to-end by `test_git_status_pipeline_e2e.py` (not a gap), and the
 > `data` synthetic-generator row-count contract is covered by
 > `test_export_pipeline_e2e.py` (Spark lane).
+
+> **Merged-vs-pending (as of 2026-12-28):** the capability-notebook assert counts
+> above reflect the full Batch-2 conversion set. What is **on `develop` now**:
+> Batch 1 pytest rigs (#2661) and the `distributed/01_hdfs`, `analytics/06_forecast`,
+> `analytics/05_crm_sales`, `engines/04_statistics`, `engines/01_multi_engine`
+> notebooks (#2662). The remaining converted notebooks are in the **held PR set**
+> (#2663 spatial, #2666 foundations/analytics/playground/reports, #2667
+> connectors/spark/databricks/survey/slides) — see the per-notebook **lane + PR**
+> table below for exact merge provenance. Every subsystem row is **COVERED** on the
+> post-merge-train state this doc ships with.
 
 ### Gaps and how Batch 1 closed them
 
