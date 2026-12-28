@@ -186,3 +186,33 @@ score. Verification checklist per slice: (a) baseline-green abort is in force
 killable (raw→excluded→killable shown), (d) survivors each killed-by-tamper-proven
 -test or individually triaged. A0 ratchet (#2675) keeps covered modules from
 regressing.
+
+## Anomaly probe: is the KILLED annotation-| a runtime-introspected exception? (verified)
+
+Hub 2 raised the right question: a `str | None` annotation whose `|`-mutant is
+KILLED is the classic signature of a RUNTIME-INTROSPECTED annotation (pydantic
+field / dataclass / `typing.get_type_hints`) — where the annotation IS evaluated,
+so the mutant genuinely raises and a test legitimately catches it. If so, the
+blanket "annotation-| is equivalent" class would need a scoped exception.
+
+**Verified — it is NOT introspected here.** `salesforce.py` `instance_url` is a
+plain `@property -> str | None` on a non-pydantic class (`_SecretRedactionMixin`);
+nothing calls `get_type_hints` on it. Applying the mutation (`-> str ^ None`) and
+running the FULL salesforce suite under DETERMINISTIC order
+(`-p no:randomly`): **2027 passed** — the mutant is NOT caught, i.e. it is a true
+stringized-annotation equivalent. The earlier KILLED was **spurious, order-
+dependent flakiness**: `pytest-randomly` IS installed, the proof test-command did
+not pin order, and with `-x` a rarely-order-flaky test failed early under one
+seed → cosmic-ray recorded KILLED. It did NOT reproduce in 4 subsequent random
+seeds (rare). This is the concrete live reason for the A0 **`-p no:randomly`**
+mandate.
+
+**Conclusion for Hub 16:** the blanket annotation-| exclusion is SOUND here (no
+runtime introspection → genuinely equivalent). The general principle still holds
+and is enforced structurally: IF a future annotation-| were runtime-introspected
+(pydantic model field, `get_type_hints`), its mutant would be KILLED, and the
+filter's **kill-guard never excludes a non-SURVIVED mutant** — so such a case is
+surfaced as an anomaly and kept, never silently suppressed. The exclusion can
+therefore never become over-broad. The rare order-flaky test is a bar-3 defect
+handed to the connectors spoke (fair-eagle): rare, order-dependent, salesforce
+suite, reproduce with a `pytest-randomly` seed sweep under `-x`.
