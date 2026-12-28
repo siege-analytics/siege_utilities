@@ -7,12 +7,42 @@ Django dependency.  Geometry handled via GeoDataFrame/WKT in converters.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .base import CensusTIGERSchema
+
+# A U.S. state/territory FIPS code is exactly two digits, zero-padded
+# ("06", not "6"). Shared by the schemas below that carry state_fips as
+# their own field (not the CensusTIGERSchema base field, #2235).
+_STATE_FIPS_RE = re.compile(r"^\d{2}$")
+
+
+def _require_choice(field_name: str, value: str, choices: frozenset) -> str:
+    """Return value if it is in choices, else raise a listing ValueError.
+
+    The current choice sets are authoritative (#2235): a value outside the
+    set is a data error to fix at the source, not a reason to widen the set.
+    """
+    if value not in choices:
+        raise ValueError(
+            f"{field_name} {value!r} is not a valid choice; "
+            f"expected one of {sorted(choices)}"
+        )
+    return value
+
+
+def _require_state_fips(value: str) -> str:
+    """Return a 2-digit state FIPS, else raise (rejects '6', 'TX', '')."""
+    if not _STATE_FIPS_RE.fullmatch(value):
+        raise ValueError(
+            f"state_fips {value!r} must be exactly two digits, zero-padded "
+            "(e.g. '06' for California, not '6')"
+        )
+    return value
 
 __all__ = [
     'CHAMBER_CHOICES',
@@ -66,6 +96,26 @@ class RedistrictingPlanSchema(BaseModel):
     data_source: str = Field(default="rdh", max_length=100)
 
     model_config = {"from_attributes": True}
+
+    @field_validator("state_fips")
+    @classmethod
+    def _check_state_fips(cls, v: str) -> str:
+        return _require_state_fips(v)
+
+    @field_validator("chamber")
+    @classmethod
+    def _check_chamber(cls, v: str) -> str:
+        return _require_choice("chamber", v, CHAMBER_CHOICES)
+
+    @field_validator("plan_type")
+    @classmethod
+    def _check_plan_type(cls, v: str) -> str:
+        return _require_choice("plan_type", v, PLAN_TYPE_CHOICES)
+
+    @field_validator("source")
+    @classmethod
+    def _check_source(cls, v: str) -> str:
+        return _require_choice("source", v, PLAN_SOURCE_CHOICES)
 
     @model_validator(mode="after")
     def validate_effective_range(self):
@@ -124,6 +174,11 @@ class DistrictDemographicsSchema(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @field_validator("dataset")
+    @classmethod
+    def _check_dataset(cls, v: str) -> str:
+        return _require_choice("dataset", v, DATASET_CHOICES)
+
     @model_validator(mode="after")
     def auto_populate_race_from_values(self):
         """Auto-populate race fields from Census variable codes if present.
@@ -173,6 +228,16 @@ class PrecinctElectionResultSchema(BaseModel):
     data_source: str = Field(default="rdh", max_length=100)
 
     model_config = {"from_attributes": True}
+
+    @field_validator("state_fips")
+    @classmethod
+    def _check_state_fips(cls, v: str) -> str:
+        return _require_state_fips(v)
+
+    @field_validator("office")
+    @classmethod
+    def _check_office(cls, v: str) -> str:
+        return _require_choice("office", v, OFFICE_CHOICES)
 
     @model_validator(mode="after")
     def validate_votes_within_total(self):
