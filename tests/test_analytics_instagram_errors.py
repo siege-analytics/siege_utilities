@@ -103,3 +103,43 @@ def test_request_url_retries_then_raises_on_request_exception():
     with pytest.raises(SocialMediaError) as exc_info:
         c._request_url("GET", "https://graph.facebook.com/v1/me")
     assert "failed after" in str(exc_info.value)
+
+
+# --- get_stories_insights typed-subclass-first catch (#1915, hub-flagged) ----
+
+
+def test_get_stories_insights_surfaces_rate_limit(monkeypatch):
+    """A rate limit during the per-story insights loop must SURFACE (not be
+    swallowed by the broad ``except SocialMediaError``), keeping retry_after so
+    the caller can back off; its secret-bearing text is not required to leak."""
+    c = _connector()
+    c._authenticated = True
+    c._ig_user_id = "123"
+
+    def fake_request(method, path, params=None):
+        if path.endswith("/stories"):
+            return {"data": [{"id": "s1", "media_type": "IMAGE"}]}
+        raise SocialMediaRateLimitError("rate limited", retry_after=30.0)
+
+    monkeypatch.setattr(c, "_request", fake_request)
+    with pytest.raises(SocialMediaRateLimitError) as exc:
+        c.get_stories_insights()
+    assert exc.value.retry_after == 30.0
+
+
+def test_get_stories_insights_best_effort_continues_on_other_error(monkeypatch):
+    """A non-rate-limit per-story failure stays best-effort: it is logged and the
+    loop continues, so every story is still listed (without its insight cols)."""
+    c = _connector()
+    c._authenticated = True
+    c._ig_user_id = "123"
+
+    def fake_request(method, path, params=None):
+        if path.endswith("/stories"):
+            return {"data": [{"id": "s1", "media_type": "IMAGE"},
+                             {"id": "s2", "media_type": "VIDEO"}]}
+        raise SocialMediaError("transient per-story failure")
+
+    monkeypatch.setattr(c, "_request", fake_request)
+    df = c.get_stories_insights()
+    assert list(df["id"]) == ["s1", "s2"]
