@@ -107,3 +107,31 @@ def test_bulk_timeout_defaults_when_unset():
     from siege_utilities.connectors.salesforce import BULK_TIMEOUT
     c = SalesforceConnector(client_id="id", client_secret="dummy-client-secret-1438")
     assert c._bulk_timeout == BULK_TIMEOUT
+
+
+def test_bulk_succeeded_count_is_processed_minus_failed(monkeypatch):
+    """succeeded = processed - failed (#2656 survivor: must not degrade to XOR or
+    another op). With processed=5, failed=2 the count MUST be 3 — the
+    success-results length guard (len(success_data) != succeeded) turns a wrong
+    succeeded into a raise. The existing bulk test used 1/1 (succeeded 0, where
+    '-' and '^' coincide)."""
+    c = connector("salesforce")
+
+    def fake_csv(path):
+        if "successfulResults" in path:
+            return [
+                {"sf__Id": "a", "sf__Created": "true"},
+                {"sf__Id": "b", "sf__Created": "false"},
+                {"sf__Id": "c", "sf__Created": "true"},
+            ]
+        return [
+            {"sf__Id": "", "sf__Error": "ERR_ONE:first"},
+            {"sf__Id": "", "sf__Error": "ERR_TWO:second"},
+        ]
+
+    monkeypatch.setattr(c, "_bulk_get_csv_results", fake_csv)
+    job_info = {"state": "JobComplete", "numberRecordsProcessed": 5, "numberRecordsFailed": 2}
+    res = c._bulk_collect_results("job1", job_info)
+    assert res.success_count == 3
+    assert len(res.created_ids) + len(res.updated_ids) == 3
+    assert res.failure_count == 2
