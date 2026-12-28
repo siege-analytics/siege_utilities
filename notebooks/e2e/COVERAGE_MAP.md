@@ -64,16 +64,16 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 |---------|-------------------------|---------------------------|---------|
 | `geo` | ✅ 01, 04, 06 (34/13/17) | strong | **COVERED** |
 | `reporting` | ✅ 03, 05 (13/12) | survey_full_showcase=11 | **COVERED** |
-| `connectors` | ✅ 03 (13) | 01_connectors=10, crm_sales=18 (asserted) | **COVERED** |
+| `connectors` | ✅ 03 (13) | crm_sales=18 (asserted); 01_connectors truth-tested (test_1661/1662/1780) | **COVERED** |
 | `survey` | ✅ 05 (12) | polling=10, showcase=11 | **COVERED** |
 | `identifiers` | ✅ 07 (10) | entity_identification=9 (asserted) | **COVERED** |
 | `reference` | ✅ 07 (10) | — | **COVERED** |
 | `political` | ✅ 08 (21) | — | **COVERED** |
 | `education` | ✅ 04 (13) | — | **COVERED** |
 | `config` | ✅ 04 (nces) + foundations/01=14 | credential_mgmt=8 | **COVERED** |
-| `engines` | ✅ 02 (8) | 01_multi_engine=6, 04_statistics=28, 02_spark=3, 03_databricks=6 (asserted) | **COVERED** |
-| `analytics` | ✅ 02 (GA, 8) + capability nbs asserted | 01_connectors=10, 05_crm_sales=18, 06_forecast=11, 02_ga=6, 03_social=5 | **COVERED** — CRM/forecast/GA/connector notebooks now carry real asserts |
-| `distributed` | ✅ 02 (spark_utils, 8) + 01_hdfs asserted | 01_hdfs=13 (asserted, **on develop via #2662**) | **COVERED** — HDFS path now asserted |
+| `engines` | ✅ 02 (8) | 01_multi_engine=6, 04_statistics=28, 03_databricks=6 (asserted); 02_distributed_spark truth-tested (test_1664) | **COVERED** |
+| `analytics` | ✅ 02 (GA, 8) + capability nbs asserted | 05_crm_sales=18, 06_forecast=11, 02_ga=6, 03_social=5; 01_connectors truth-tested (test_1661/1662/1780) | **COVERED** |
+| `distributed` | ✅ 02 (spark_utils, 8) + 01_hdfs asserted | 01_hdfs=13 (asserted, **on develop via #2662**); 02_distributed_spark truth-tested (test_1664) | **COVERED** — HDFS path now asserted |
 | **`trino`** | ✅ pytest (Batch 1) | 01_federation_views=1 (thin) | **CLOSED** |
 | **`databricks`** | ✅ pytest (Batch 1) | 03_databricks_geo=6 (asserted, #2667) | **CLOSED** |
 | **`economic`** | ✅ pytest (Batch 1) | economic_data_irs_bls=7 (capability only) | **CLOSED** |
@@ -94,7 +94,7 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 > `analytics/05_crm_sales`, `engines/04_statistics`, `engines/01_multi_engine`
 > notebooks (#2662). The remaining converted notebooks are in the **held PR set**
 > (#2663 spatial, #2666 foundations/analytics/playground/reports, #2667
-> connectors/spark/databricks/survey/slides) — see the per-notebook **lane + PR**
+> databricks/survey/slides) — see the per-notebook **lane + PR**
 > table below for exact merge provenance. Every subsystem row is **COVERED** on the
 > post-merge-train state this doc ships with.
 
@@ -148,11 +148,23 @@ and was tamper-tested (a wrong value reds the lane).
 | `analytics/02_ga_end_to_end` | thin | asserted | pure | #2666 |
 | `playground/01_geocoding_data_quality` | thin | asserted | pure | #2666 |
 | `reports/01_charts_and_pdf` | thin | asserted | pure | #2666 |
-| `analytics/01_connectors` | SMOKE | asserted | pure | #2667 |
-| `engines/02_distributed_spark` | SMOKE | asserted | spark | #2667 |
 | `engines/03_databricks_geo` | SMOKE | asserted | databricks | #2667 |
 | `reports/03_polling_survey_analysis` | thin | asserted | reports_integration | #2667 |
 | `reports/02_slides_pptx_and_google` | thin | asserted | reports_integration | #2667 |
+| `analytics/01_connectors` | — | already truth-tested (no inline change) | pure | n/a |
+| `engines/02_distributed_spark` | — | already truth-tested (no inline change) | spark | n/a |
+
+**Two notebooks are asserted by DEDICATED TRUTH TESTS, not inline (corrected):**
+`analytics/01_connectors` is driven cell-by-cell under credentialed / sparse /
+zero-session / multi-timezone scenarios by `test_1661_notebook_connector_truth`,
+`test_1662_ga_notebook_truth`, and the `test_1780_*` temporal/calendar suite;
+`engines/02_distributed_spark` is pinned as a schematic import-smoke notebook by
+`test_1664_spark_notebook_truth`. These are richer, polymorphic oracles than a
+single inline offline assert — an inline `assert data_source == 'offline fixture'`
+would in fact be *wrong* under the credentialed scenarios those truth tests run
+(it reddened #2667's geo-without-GDAL lane until reverted). So these two were
+never bar-4 gaps; my original notebook-only assert count missed their external
+truth-test coverage.
 
 **One residual, honestly flagged:** `trino/01_federation_views` is still thin
 (1 assert) at the notebook level — but the `trino` subsystem is fully asserted
@@ -160,8 +172,9 @@ end-to-end by the Batch 1 pytest rig `test_trino_federation_pipeline_e2e.py`, so
 it is not a bar-4 gap. (`spatial/06_geodjango` is markdown-only/schematic by
 governance — excluded.)
 
-After the Batch 2 PR set merges, no execution-governed notebook sits at 0
-asserts.
+After the Batch 2 PR set merges, every execution-governed notebook carries real
+asserted outcomes — inline for the converted set above, or via a dedicated
+notebook-truth test for `analytics/01_connectors` and `engines/02_distributed_spark`.
 
 ### Assertion depth: offline-deterministic vs live-infra (honest scope)
 
@@ -175,9 +188,9 @@ exercised** rather than faked:
 | Notebook | Asserted offline | Live path NOT exercised in CI |
 |----------|------------------|-------------------------------|
 | `engines/03_databricks_geo` | run-URL / conninfo-parse / foreign-table DDL builders (pure functions) | a live Databricks workspace + cluster (geopandas↔Spark round-trips) |
-| `engines/02_distributed_spark` | engine-registry enum + `SparkEngine` implements the `DataFrameEngine` interface | a live Spark DataFrame computation (the notebook deliberately does not spin one up) |
-| `analytics/02_ga_end_to_end` | the offline-fixture 7-day rollup + WoW | a live GA4 query (needs `GOOGLE_APPLICATION_CREDENTIALS` + property id) |
-| `analytics/01_connectors` | entry points callable + offline-fixture rollup | live GA4 / Snowflake queries (need service-account / config creds) |
+| `engines/02_distributed_spark` | schematic SQL + import-smoke scope pinned by `test_1664` (no inline outcome asserts — the notebook deliberately stays an import smoke) | a live Spark DataFrame computation |
+| `analytics/02_ga_end_to_end` | the offline-fixture 7-day rollup + WoW (inline, #2666) | a live GA4 query (needs `GOOGLE_APPLICATION_CREDENTIALS` + property id) |
+| `analytics/01_connectors` | offline-fixture rollup + credentialed / sparse / zero-session / multi-tz scenarios, all asserted by `test_1661`/`test_1662`/`test_1780_*` (no inline notebook asserts) | real live GA4 / Snowflake queries (need service-account / config creds) |
 | `analytics/03_social_media_analytics` | its existing offline asserts | live social-platform API pulls (need tokens) |
 
 This is deliberate: an honest "live path not exercised offline" is recorded
@@ -189,8 +202,10 @@ pytest rig; `engines`/`analytics` via e2e rig `02`).
 
 - **Batch 1** (PR #2661, MERGED) — 5 asserted pytest E2E rigs (trino, files,
   economic, data, databricks) under `tests/integration/` + this map.
-- **Batch 2 / 2b / 2c / 2d** (PRs #2662, #2663, #2666, #2667) — the 18 SMOKE/thin
-  capability-notebook conversions above.
+- **Batch 2 / 2b / 2c / 2d** (PRs #2662, #2663, #2666, #2667) — 16 inline
+  SMOKE/thin capability-notebook conversions above. (`analytics/01_connectors`
+  and `engines/02_distributed_spark` were left as-is: already asserted by
+  dedicated truth tests, not converted inline.)
 - **Doc honesty** (this PR) — `notebooks/README.md` count/layout fix (list
   `e2e/`, 41 live / 40 execution-governed) and this status update to the map.
 - **Wiki** — H-D references this map from the PATTERNS pages (brokered through
