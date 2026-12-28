@@ -692,13 +692,57 @@ class PostGISConnector(_RedactionFunnel):
             raise ConnectionError("Failed to connect to PostGIS") from e
 
     def close(self):
-        """Close the database connection."""
+        """Close the database connection.
+
+        .. note:: **Caller-owned uncommitted work is discarded on close
+           (#1853 / #1818).** ``close()`` delegates to the driver
+           ``connection.close()``; it does not commit or roll back first.
+           The connector's own execute/upload paths always resolve the
+           transactions they open, so any transaction still live at close
+           time is caller work issued directly on :attr:`connection` (outside
+           those paths). Closing discards that uncommitted work — this is the
+           deliberate, documented contract: lifecycle of a caller-driven
+           transaction belongs to the caller. Commit or roll back before
+           calling ``close()`` (or before the context manager exits). When an
+           open transaction is detected here the discard is logged at WARNING
+           so it is never silent.
+        """
         if self.connection is not None:
+            self._warn_if_open_transaction()
             try:
                 self.connection.close()
             except Exception as exc:
                 log.warning("Failed to close PostGIS connection: %s", exc)
             self.connection = None
+
+    def _warn_if_open_transaction(self):
+        """Log a WARNING when closing a connection with an open transaction.
+
+        PostgreSQL reports ``INTRANS`` (idle in transaction) or ``INERROR``
+        (failed transaction) whenever a transaction is open with work that has
+        been neither committed nor rolled back. Because the connector's own
+        execute/upload paths always resolve their transactions, an open
+        transaction at close time is caller-owned work that ``close()`` is
+        about to discard — make that observable (#1853). Probing the status
+        must never mask the close, so a driver error while reading it
+        (``psycopg2.Error`` / ``OSError`` on a dead connection) is swallowed
+        and treated as "nothing to warn about".
+        """
+        psycopg2 = getattr(self, "psycopg2", None)
+        if psycopg2 is None:
+            return
+        try:
+            status = self.connection.get_transaction_status()
+        except (_Psycopg2Error, OSError):
+            return
+        ext = psycopg2.extensions
+        if status in (ext.TRANSACTION_STATUS_INTRANS, ext.TRANSACTION_STATUS_INERROR):
+            log.warning(
+                "PostGISConnector.close(): connection has an open transaction "
+                "(transaction_status=%s); uncommitted caller work will be "
+                "discarded. Commit or roll back before closing (#1853).",
+                status,
+            )
 
     def __enter__(self):
         return self
@@ -1270,13 +1314,49 @@ class DuckDBConnector(_RedactionFunnel):
             raise RuntimeError(f"Failed to connect to DuckDB: {self._redact(e)}") from e
 
     def close(self):
-        """Close the database connection."""
+        """Close the database connection.
+
+        .. note:: **Caller-owned uncommitted work is discarded on close
+           (#1853 / #1818).** Same contract as
+           :meth:`PostGISConnector.close`: ``close()`` delegates to the driver
+           ``connection.close()`` without committing or rolling back. The
+           connector's own execute/upload paths resolve their transactions, so
+           an explicit transaction still open at close time is caller work
+           that will be discarded — its lifecycle belongs to the caller.
+           Commit or roll back before closing (or before the context manager
+           exits). When an open transaction is detected here the discard is
+           logged at WARNING so it is never silent.
+        """
         if self.connection is not None:
+            self._warn_if_open_transaction()
             try:
                 self.connection.close()
             except Exception as exc:
                 log.warning("Failed to close DuckDB connection: %s", exc)
             self.connection = None
+
+    def _warn_if_open_transaction(self):
+        """Log a WARNING when closing a connection with an open transaction.
+
+        Reuses :meth:`_caller_owns_transaction` to detect an explicit
+        transaction (two reads of ``current_transaction_id()`` return the same
+        id only inside one). Such a transaction at close time is caller-owned
+        work that ``close()`` is about to discard — make it observable
+        (#1853). Probing must never mask the close, so a failed/aborted
+        connection that raises a driver error (``duckdb.Error`` /
+        ``RuntimeError``) while being probed is treated as "nothing to warn
+        about".
+        """
+        try:
+            open_transaction = self._caller_owns_transaction()
+        except (_DuckDBError, RuntimeError):
+            return
+        if open_transaction:
+            log.warning(
+                "DuckDBConnector.close(): connection has an open transaction; "
+                "uncommitted caller work will be discarded. Commit or roll "
+                "back before closing (#1853)."
+            )
 
     def __enter__(self):
         return self
