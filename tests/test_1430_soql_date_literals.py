@@ -90,3 +90,16 @@ def test_strings_and_numbers_are_unchanged():
     assert cond("Name", ["a", "b"]) == "Name IN ('a', 'b')"
     soql = SOQLQuery().select("Id").from_("Contact").where("Name", eq="2024-01-01").build()
     assert soql.endswith("Name = '2024-01-01'")  # a string stays a quoted string
+
+
+def test_soql_where_is_null_true_and_false_render_distinct_null_checks():
+    """where(is_null=True/False) must render '= null' vs '!= null' (#2656
+    mutation survivor: the ``is_null is True`` guard degraded to ``is False``
+    undetected — the SOQL builder tests exercised eq/gt/comparison but never the
+    null-check branch at all)."""
+    true_q = SOQLQuery().select("Id").from_("Contact").where("Email", is_null=True).build()
+    false_q = SOQLQuery().select("Id").from_("Contact").where("Email", is_null=False).build()
+    assert "Email = null" in true_q
+    assert "Email != null" not in true_q
+    assert "Email != null" in false_q
+    assert "Email = null" not in false_q
