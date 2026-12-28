@@ -105,3 +105,19 @@ def test_unicode_dollar_tag_body_is_a_single_statement(tag):
     statements = _sql_statement_list(query)
     assert len(statements) == 1
     assert _transaction_control_kind(statements[0]) is None
+
+
+def test_sql_tokens_dollar_quote_offset_advances_exactly():
+    """A dollar-quoted body is one string lexeme and the lexer resumes right
+    after its closing tag (#2656 mutation survivor: the dollar branch offset
+    ``end + len(value)`` must not degrade to another arithmetic op). The inner
+    ``;`` must stay inside the string, and the trailing token after the close
+    must still be lexed — proving the offset advanced by exactly the tag length,
+    not exploded or collapsed."""
+    tokens = list(module._sql_tokens("SELECT $$a;b$$ x"))
+    # the whole dollar body, inner ';' included, is a single string lexeme
+    assert ('string', '$$a;b$$') in tokens
+    # the lexer resumed correctly and still produced the trailing word
+    assert ('word', 'x') in tokens
+    # and the inner ';' was NOT emitted as a statement-splitting symbol
+    assert ('symbol', ';') not in tokens
