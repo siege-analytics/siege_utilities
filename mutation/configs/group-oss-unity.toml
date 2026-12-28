@@ -1,0 +1,8 @@
+# GATE (connector-adjacent). Target: siege_utilities/oss_unity_catalog (306 mutants).
+[cosmic-ray]
+module-path = "siege_utilities/oss_unity_catalog"
+timeout = 90.0
+excluded-modules = []
+test-command = "python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/test_databricks_unity_catalog_shim.py tests/test_oss_unity_catalog_external_tables.py tests/test_oss_unity_catalog_managed_tables.py "
+[cosmic-ray.distributor]
+name = "local"

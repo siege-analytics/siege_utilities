@@ -1,0 +1,8 @@
+# GATE (connector-adjacent). Target: siege_utilities/integrations (406 mutants).
+[cosmic-ray]
+module-path = "siege_utilities/integrations"
+timeout = 90.0
+excluded-modules = []
+test-command = "python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration and not requires_api_key' tests/integrations/parsons/test_adapter.py tests/integrations/parsons/test_auth.py tests/integrations/parsons/test_auth_signatures.py tests/integrations/parsons/test_errors.py tests/integrations/parsons/test_integrations_parsons.py tests/integrations/parsons/test_van.py tests/test_1460_sensitive_field_bypass.py tests/test_1496_expiry_lifecycle.py tests/test_1496_expiry_timezones.py tests/test_1496_far_future_expiry.py tests/test_2014_from_account_deactivated_gate.py tests/test_config_export_empty_secret_roundtrip.py tests/test_config_redaction_exact_type_boundaries.py tests/test_config_redaction_falsey_nested_credentials.py tests/test_config_redaction_falsey_values.py tests/test_config_secret_repr.py tests/test_notebook_capability_coverage.py tests/test_person_exclude_sensitive.py "
+[cosmic-ray.distributor]
+name = "local"

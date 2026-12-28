@@ -1,0 +1,26 @@
+# CORE geo slice (#2655 fan-out). geo/*.py TOP-LEVEL only (~13,556 mutants);
+# the 12 geo subdirs are covered by their own slices and excluded here.
+# Test set is BROAD (prune per docs/testing/MUTATION_TESTING.md "## Config" ->
+# test-selection recipe before trusting survivors). ~13,556 mutants is large;
+# a spoke may split per-file (geo/spatial_transformations.py alone ~1,922).
+[cosmic-ray]
+module-path = "siege_utilities/geo"
+timeout = 90.0
+excluded-modules = [
+  "siege_utilities/geo/providers/**/*.py",
+  "siege_utilities/geo/census/**/*.py",
+  "siege_utilities/geo/census_files/**/*.py",
+  "siege_utilities/geo/timeseries/**/*.py",
+  "siege_utilities/geo/temporal/**/*.py",
+  "siege_utilities/geo/crosswalk/**/*.py",
+  "siege_utilities/geo/gazetteers/**/*.py",
+  "siege_utilities/geo/schemas/**/*.py",
+  "siege_utilities/geo/overlays/**/*.py",
+  "siege_utilities/geo/interpolation/**/*.py",
+  "siege_utilities/geo/plans/**/*.py",
+  "siege_utilities/geo/django/**/*.py",
+]
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/perf/test_iterrows_regressions.py tests/test_1414_spatial_transformations_writes.py tests/test_1451_locale_h3_s2_crs.py tests/test_1455_classify_numpy_jenks.py tests/test_1473_s2_signed.py tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1481_s2_antimeridian_cover.py tests/test_1487_grid_falsy_zero_and_s2_area.py tests/test_1493_spatial_data_wrappers.py tests/test_1537_crs_empty_reproject_and_polar_distance.py tests/test_1545_nominatim_policy.py tests/test_1553_geocode_cache_scope.py tests/test_1569_boundary_round_trip.py tests/test_1576_1583_swmaps_geom_security.py tests/test_1586_convert_format_outputs.py tests/test_1587_census_api_convenience.py tests/test_1616_geo_fips_normalize.py tests/test_1627_geodjango_crs.py tests/test_1697_geocoding_logs_no_pii.py tests/test_1818_extra_boundaries.py tests/test_1818_r2_duckdb.py tests/test_1818_r2_duckdb_and_lexer.py tests/test_1818_r3_scs_and_astral.py tests/test_1818_r7_review_findings.py tests/test_1818_spatial_review_postgis.py tests/test_1818_spatial_review_regressions.py tests/test_1841_boundary_staging_overwrite.py tests/test_1843_postgis_srid.py tests/test_1844_spatial_write_mode_duckdb.py tests/test_1846_r4_raise_log_contract.py tests/test_1851_query_table_crs_hint.py tests/test_1852_conversion_siblings.py tests/test_1852_duckdb_plain_frame_crs.py tests/test_1852_mixed_crs_inputs.py tests/test_1852_spark_apportion_crs.py tests/test_1853_close_warns_open_transaction.py tests/test_1855_explain_readonly.py tests/test_1905_geodjango_availability_cause.py tests/test_1949_projected_crs_validation_followups.py tests/test_1995_block_group_parent.py tests/test_2006_parquet_engine_guards.py tests/test_2010_classification_fallback.py tests/test_2017_grids_as_signed.py tests/test_2019_s2_float_rejection.py tests/test_2036_duckdb_convert_crs_and_checkpoint.py tests/test_2066_crosswalk_unavailable_export.py tests/test_2164_census_inventory_failed_refresh_preserves.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_batch_geocoder_normalization.py tests/test_batch_geocoder_review_regressions.py tests/test_boundary_population_published_urls.py tests/test_census_api_client.py tests/test_classification.py tests/test_country_codes.py tests/test_country_codes_standalone.py tests/test_crosswalk_areal_missing_and_coverage.py tests/test_crosswalk_weights_1409.py tests/test_crs.py tests/test_crs_axis_order.py tests/test_enhanced_census_utilities.py tests/test_enhanced_features_demo_errors.py tests/test_exception_contract_sites.py tests/test_exception_contracts.py tests/test_fetch_boundaries_scope_vintage_1482.py tests/test_geo_capabilities.py tests/test_geo_geocoding_core_errors.py tests/test_geo_geocoding_errors.py tests/test_geocode_results_to_dataframe.py tests/test_geocode_validation_crs.py tests/test_geocode_validation_pandas.py tests/test_geocoding_output_invariant.py tests/test_grids.py tests/test_gst_port.py tests/test_h3_utils.py tests/test_legend_data_accuracy.py tests/test_nominatim_batch.py tests/test_nominatim_geo_classifier.py tests/test_nominatim_geocoder_errors.py tests/test_property_geocoding.py tests/test_public_api_surface.py tests/test_redistricting_models.py tests/test_s2_utils.py tests/test_secure_credential_writes.py tests/test_smoke.py tests/test_spatial_transformations.py tests/test_spatialite_cache.py tests/test_tiger_url_residual_1464.py "
+
+[cosmic-ray.distributor]
+name = "local"
