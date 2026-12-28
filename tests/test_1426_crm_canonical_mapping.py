@@ -189,3 +189,26 @@ def test_dynamics_requests_formatted_values_on_every_page(monkeypatch):
     assert [record.industry for record in connector.to_crm_accounts(frame)] == [
         "Consulting", "Manufacturing",
     ]
+
+
+def test_salesforce_to_crm_contacts_metadata_keeps_nonnull_extras_only():
+    """to_crm_contacts carries non-null extra fields into metadata and drops
+    null ones (#2656 mutation survivor at salesforce.py metadata comprehension:
+    ``is not None`` must not degrade to ``is None`` or be dropped entirely).
+    The pre-existing canonical-mapping tests only asserted which keys are
+    EXCLUDED, never that a real extra value is INCLUDED, so the inversion
+    survived."""
+    connector = SalesforceConnector.__new__(SalesforceConnector)
+    df = pd.DataFrame([{
+        "Id": "003XX", "FirstName": "Ada", "LastName": "Lovelace",
+        "Email": "ada@example.com",
+        "Department": "Engineering",   # extra, non-null -> must land in metadata
+        "LeadSource": None,            # extra, null -> must be excluded
+    }])
+    contacts = connector.to_crm_contacts(df)
+    assert len(contacts) == 1
+    meta = contacts[0].metadata
+    # positive: the real extra value is present with its value (kills is-not-None -> is-None)
+    assert meta.get("Department") == "Engineering"
+    # negative: the null extra is excluded (kills dropping the None filter)
+    assert "LeadSource" not in meta

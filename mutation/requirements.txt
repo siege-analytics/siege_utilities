@@ -1,0 +1,7 @@
+# Mutation-testing harness tooling (#2656 / epic #2655).
+# cosmic-ray is a DEV TOOL, deliberately NOT a project dependency / extra:
+# keeping it out of pyproject avoids uv.lock churn and the extras-coherence
+# gate. Install into the project venv on demand:
+#   uv pip install -r mutation/requirements.txt
+# Pinned (verified against the 9.0.0 develop tree, Python 3.11.11).
+cosmic-ray==8.10.0

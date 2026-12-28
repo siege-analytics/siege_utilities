@@ -1,0 +1,14 @@
+# Proof module #2 (#2656). Target: siege_utilities/engines/dataframe_engine.py
+# Test-command is the CORE engine test set (fast, ~5s) for the bootstrap
+# sample; survivors are re-verified against the FULL relevant set (61 files)
+# before being reported as true gaps (see docs/testing/MUTATION_TESTING.md,
+# two-stage survivor verification). Spark/databricks lanes excluded -> mutations
+# only in those paths surface as survivors tagged needs-heavy-lane.
+[cosmic-ray]
+module-path = "siege_utilities/engines/dataframe_engine.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration and not requires_spark and not databricks' tests/test_dataframe_engine.py tests/test_dataframe_engine_errors.py tests/test_dataframe_engine_spatial.py tests/test_boundary_engine.py tests/test_2269_engine_registration_seam.py tests/test_engine_agg_set_consensus.py tests/test_2196_duckdb2_relation_fetchone.py tests/test_1546_read_csv_schema.py"
+
+[cosmic-ray.distributor]
+name = "local"
