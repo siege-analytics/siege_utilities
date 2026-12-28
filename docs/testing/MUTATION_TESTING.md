@@ -42,6 +42,29 @@ lazy-import shim resolves exactly as it does under CI. The per-module
 module's run to the tests that actually exercise it. Pinned in
 `mutation/requirements.txt` (`cosmic-ray==8.10.0`).
 
+## Harness honesty — run this FIRST (meta-tamper)
+
+Before trusting any mutation score, prove the engine can distinguish a caught
+mutant from an uncaught one — otherwise the score is as meaningless as a CI gate
+that can never go red. `mutation/selftest/selftest.sh` runs two controls over
+the **same** mutants of a tiny target (`selftest/target.py`), differing only in
+assertion strength:
+
+- **A — strong test** (pins values): the engine MUST report ≥1 **KILLED**.
+- **B — vacuous test** (presence-only `is not None`): the engine MUST report
+  **ALL SURVIVED**.
+
+```bash
+uv run --no-sync bash mutation/selftest/selftest.sh
+# control A (strong):  killed=7 survived=1 generated=8
+# control B (vacuous): killed=0 survived=8 generated=8
+# PASS: harness is honest (strong kills, vacuous survives).
+```
+
+It exits non-zero with a reason if the engine "kills" without a real assertion,
+or can't report KILLED/SURVIVED. Same code + same mutants, score swings 87.5% →
+0% purely on assertion strength. Re-run after any harness/toolchain change.
+
 ## Setup
 
 ```bash
