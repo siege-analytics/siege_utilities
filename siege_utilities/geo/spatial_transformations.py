@@ -937,12 +937,23 @@ class PostGISConnector(_RedactionFunnel):
         CRS and raises ``SpatialQueryError``; transform the geometries to one
         SRID in the query.
 
+        Pass the ``table=`` hint to attach a named table's declared CRS to a
+        result whose geometry carries no SRID (#1851): ``table`` names an
+        existing registered spatial table whose ``geometry_columns`` SRID is
+        resolved through ``spatial_ref_sys`` and applied to the result,
+        covering views, joins, aliases and empty results without parsing the
+        SQL. The caller is responsible for the hint matching the result
+        geometry. It raises if the table is missing, has no geometry metadata,
+        or if the result already carries a known, conflicting SRID, or returns
+        no geometry column (set ``geom_col=``) or no rows.
+
         Args:
             query: SQL query string
             crs: Optional output CRS. Omit to preserve the native SRID. With
                 SRID 0 (unknown) geometries, ``crs`` is assigned to them, with a
                 warning, without reprojection.
-            **kwargs: Additional parameters
+            **kwargs: Additional parameters. ``geom_col`` names the geometry
+                column (default ``geometry``); ``table`` is the CRS hint above.
 
         Returns:
             GeoDataFrame for row-returning queries, int rowcount for others.
@@ -1089,16 +1100,44 @@ class PostGISConnector(_RedactionFunnel):
                         # Match read_postgis's EPSG fallback for an absent row.
                         source_crs = f"{authority[0]}:{authority[1]}" if authority else f"EPSG:{srid}"
                         result = result.set_crs(source_crs)
-                    elif crs is None and len(non_null):
+                    elif crs is None and len(non_null) and kwargs.get('table') is None:
                         # Unknown coordinates stay unknown (#1843): never
                         # relabelled with the default CRS.
                         log.warning(
                             "PostGIS geometries have SRID 0 (unknown CRS); returning "
                             "them with crs=None. Pass crs= to declare their CRS."
                         )
+                    # CRS hint: attach the named table's declared CRS to a result
+                    # whose geometry carries no SRID, without parsing the SQL, so
+                    # views/joins/aliases/empty results get the source CRS. A
+                    # result that already carries a known SRID must match (#1851).
+                    hint_table = kwargs.get('table')
+                    if hint_table is not None:
+                        table_crs = _resolve_postgis_table_crs(
+                            self.connection, hint_table, geom_col
+                        )
+                        if srid:
+                            from pyproj import CRS as _HintCRS
+                            if _HintCRS.from_user_input(result.crs) != _HintCRS.from_user_input(table_crs):
+                                raise ValueError(
+                                    f"table={hint_table!r} stored CRS {table_crs} conflicts "
+                                    f"with the result geometry SRID {srid}"
+                                )
+                        else:
+                            result = result.set_crs(table_crs, allow_override=True)
                     if crs is not None:
                         result = reproject_if_needed(result, crs)
+                elif kwargs.get('table') is not None:
+                    raise ValueError(
+                        f"table={kwargs.get('table')!r} CRS hint requires the query to return "
+                        f"the geometry column {geom_col!r}; pass geom_col= to name it"
+                    )
             else:
+                if kwargs.get('table') is not None:
+                    raise ValueError(
+                        f"table={kwargs.get('table')!r} CRS hint requires a row-returning "
+                        "query; this statement reports only an affected-row count"
+                    )
                 result = cursor.rowcount
             if savepoint:
                 cursor.execute("RELEASE SAVEPOINT siege_spatial_query")
@@ -1237,6 +1276,113 @@ def _duckdb_table_metadata(connection, table_name):
     if comment and _DUCKDB_CRS_COMMENT in comment:
         return comment, json.loads(comment.rsplit(_DUCKDB_CRS_COMMENT, 1)[1])
     return comment, None
+
+
+def _duckdb_object_exists(connection, table_name):
+    """Whether ``table_name`` names an existing DuckDB base table or view."""
+    parts = []
+    for kind, value in _sql_tokens(table_name):
+        if kind in {'identifier', 'word'}:
+            parts.append(value[1:-1].replace('""', '"') if kind == 'identifier' else value)
+        elif value != '.':
+            break
+    if not parts:
+        return False
+    name = parts[-1]
+    rows = connection.execute(
+        "SELECT 1 FROM duckdb_tables() WHERE lower(table_name) = lower(?) "
+        "UNION ALL "
+        "SELECT 1 FROM duckdb_views() WHERE lower(view_name) = lower(?) LIMIT 1",
+        [name, name],
+    ).fetchall()
+    return bool(rows)
+
+
+def _resolve_named_table_crs(connection, table_name):
+    """Resolve a named table's single stored CRS for the query CRS hint (#1851).
+
+    Returns the stored CRS string (its original spelling). Raises ``ValueError``
+    on a missing table, a table carrying no siege CRS metadata, or metadata
+    recording more than one distinct CRS (compared semantically through pyproj,
+    not by raw string), so each failure is actionable rather than silently
+    producing an unknown or arbitrary CRS.
+    """
+    from pyproj import CRS
+
+    _comment, stored = _duckdb_table_metadata(connection, table_name)
+    if not stored:
+        if not _duckdb_object_exists(connection, table_name):
+            raise ValueError(f"table {table_name!r} not found")
+        raise ValueError(
+            f"table {table_name!r} has no stored CRS metadata to attach; write it "
+            f"through the spatial writer, or pass source_crs=/crs= explicitly"
+        )
+    known = []
+    for value in stored:
+        if value is not None and not any(CRS.from_user_input(value) == seen for seen in known):
+            known.append(CRS.from_user_input(value))
+    if not known:
+        raise ValueError(f"table {table_name!r} records only an unknown stored CRS")
+    if len(known) > 1:
+        raise ValueError(f"table {table_name!r} records conflicting stored CRSs")
+    for value in stored:
+        if value is not None and CRS.from_user_input(value) == known[0]:
+            return value
+    return None  # unreachable: known is non-empty
+
+
+def _resolve_postgis_table_crs(connection, table_name, geom_col):
+    """Resolve a named PostGIS table's declared CRS for the query CRS hint (#1851).
+
+    Reads the table's ``geometry_columns`` SRID and maps it through
+    ``spatial_ref_sys`` to an ``auth_name:auth_srid`` label (matching
+    ``read_postgis``'s fallback). ``table_name`` is resolved as a ``regclass``
+    so schema qualification, quoting and ``search_path`` behave exactly as in
+    SQL. Raises ``ValueError`` on a missing table, a table with no geometry
+    metadata, ambiguous multi-geometry metadata, or a declared SRID of 0.
+    """
+    import psycopg2
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT gc.f_geometry_column, gc.srid "
+                "FROM geometry_columns gc "
+                "JOIN pg_class c ON c.relname = gc.f_table_name "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = gc.f_table_schema "
+                "WHERE c.oid = %s::regclass",
+                (table_name,),
+            )
+            rows = cursor.fetchall()
+    except psycopg2.Error as exc:
+        # undefined_table (and friends) poison the transaction; surface a clear
+        # missing-table error and let the caller's handler roll back. The raw
+        # driver error is chained (``from exc``) but not interpolated into the
+        # message, so no connection/query detail leaks through it.
+        raise ValueError(f"table {table_name!r} not found") from exc
+    if not rows:
+        raise ValueError(
+            f"table {table_name!r} has no geometry_columns metadata to attach "
+            "(not a registered spatial table)"
+        )
+    matching = [r for r in rows if r[0] == geom_col] or rows
+    srids = {int(r[1]) for r in matching}
+    if len(srids) > 1:
+        raise ValueError(
+            f"table {table_name!r} registers geometry columns with differing SRIDs "
+            f"{sorted(srids)}; pass geom_col= to select one"
+        )
+    srid = next(iter(srids))
+    if srid == 0:
+        raise ValueError(
+            f"table {table_name!r} declares SRID 0 (unknown CRS); nothing to attach"
+        )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT auth_name, auth_srid FROM spatial_ref_sys WHERE srid = %s", (srid,)
+        )
+        authority = cursor.fetchone()
+    return f"{authority[0]}:{authority[1]}" if authority else f"EPSG:{srid}"
 
 
 def _merged_duckdb_crs_metadata(stored, gdf_crs, incoming_crs_wkt):
@@ -1627,12 +1773,23 @@ class DuckDBConnector(_RedactionFunnel):
         mixes a transaction-control statement with other statements is
         rejected before anything runs.
         WKT results assume EPSG:4326, as in 6.0.0. Pass crs to reproject.
-        Use download_spatial_data to attach a named table's stored CRS.
+        Use download_spatial_data to attach a named table's stored CRS, or pass
+        the ``table=`` hint here to attach it to an arbitrary query's result
+        (#1851): ``table`` names an existing table whose stored CRS is applied
+        to the result geometry instead of the EPSG:4326 assumption, without
+        parsing the SQL or inferring source tables, so views, joins and aliases
+        are all covered. The caller is responsible for the hint matching the
+        result geometry. It raises if the table is missing, carries no stored
+        CRS, or records conflicting CRSs, or if the query returns no geometry
+        column or no rows. ``crs=`` still reprojects (from the attached stored
+        CRS). Omitting ``table`` is byte-identical to before.
 
         Args:
             query: SQL query string
-            crs: Output CRS. WKT results start with an EPSG:4326 label.
-            **kwargs: Additional parameters.
+            crs: Output CRS. WKT results start with an EPSG:4326 label, or the
+                stored CRS of ``table`` when that hint is given.
+            **kwargs: Additional parameters. ``table`` is the CRS hint above;
+                ``source_crs`` declares the CRS of an unlabelled result.
 
         Returns:
             GeoDataFrame for row-returning queries, int rowcount for others.
@@ -1701,9 +1858,32 @@ class DuckDBConnector(_RedactionFunnel):
             # affected-row count of -1 like the other non-row statements (#2036).
             if returns_rows and _is_duckdb_checkpoint(statement):
                 returns_rows = False
+            crs_hint_table = kwargs.get('table')
+            if crs_hint_table is not None and not returns_rows:
+                raise ValueError(
+                    f"table={crs_hint_table!r} CRS hint requires a row-returning query; "
+                    "this statement reports only an affected-row count"
+                )
             result = self.connection.execute(statement if statement is not None else query)
             if returns_rows:
-                result = _duckdb_query_frame(result.df(), crs=crs)
+                frame = result.df()
+                if crs_hint_table is None:
+                    # Arbitrary SQL with no hint keeps the 6.0.0 WKT=EPSG:4326 assumption.
+                    result = _duckdb_query_frame(frame, crs=crs)
+                else:
+                    # CRS hint: attach the named table's stored CRS to the result
+                    # geometry instead of assuming EPSG:4326, without parsing the
+                    # SQL. Resolution validates missing/absent/conflicting metadata
+                    # (#1851).
+                    if 'geometry' not in frame.columns and 'geometry_wkt' not in frame.columns:
+                        raise ValueError(
+                            f"table={crs_hint_table!r} CRS hint requires the query to return a "
+                            "geometry column (aliased 'geometry' or 'geometry_wkt'); found none"
+                        )
+                    source_crs = _resolve_named_table_crs(self.connection, crs_hint_table)
+                    result = _duckdb_result_frame(
+                        frame, source_crs=source_crs, crs=crs, stored_crs=(),
+                    )
             else:
                 try:
                     row = result.fetchone()
