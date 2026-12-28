@@ -11,6 +11,11 @@ exactly what to do if a change touches you.
   - [Pluggable DataFrame executors](#pluggable-dataframe-executors)
   - [`query()` vs `query_to_pandas()`](#query-vs-query_to_pandas)
 - [Breaking changes from 8.0.0](#breaking-changes-from-800)
+  - [Coordinate vocabulary standardized to `lat`/`lon`](#coordinate-vocabulary-standardized-to-latlon)
+  - [`SparkEngine.read_csv` no longer infers schema](#sparkengineread_csv-no-longer-infers-schema)
+  - [`convert_spatial_format(..., "wkb")` now writes GeoParquet](#convert_spatial_format-wkb-now-writes-geoparquet)
+  - [Salesforce connector output contracts](#salesforce-connector-output-contracts)
+  - [`CredentialManager.available_backends` resolved lazily](#credentialmanageravailable_backends-resolved-lazily)
   - [PL 94-171 geo-header columns renamed](#pl-94-171-geo-header-columns-renamed)
   - [`user_config` module singleton removed](#user_config-module-singleton-removed)
   - [Analytics Spark writers no longer overwrite by default](#analytics-spark-writers-no-longer-overwrite-by-default)
@@ -123,6 +128,173 @@ If you previously relied on `query()` returning pandas from a non-pandas
 engine, switch that call site to `query_to_pandas()`.
 
 ## Breaking changes from 8.0.0
+
+### Coordinate vocabulary standardized to `lat`/`lon`
+
+9.0.0 makes coordinate columns and coordinate-column *parameters* canonical
+`lat`/`lon` library-wide (#2596, #2620), matching what
+`geocoding.get_coordinates` already returned (`(lat, lon)`), the
+`GeocodingResult` fields, `BatchGeocodingResult.to_dataframe`, and
+`DataFrameEngine.load_points` (`lat_col="lat"`). Two CI drift-guards keep it
+that way: `scripts/check_coordinate_vocab.py` fails if any emitter ships a
+non-canonical coordinate **column**, and
+`tests/test_2620_coordinate_param_coherence.py` fails if a divergent coordinate
+**parameter** name/default reappears. Scalar point arguments such as
+`get_isochrone(latitude=…, longitude=…)` are **not** affected — only DataFrame
+column names and column-selector parameters changed.
+
+**Renamed output columns.** These emitters now write `lat`/`lon` where they
+previously wrote `latitude`/`longitude`:
+
+| Emitter | Was | Now |
+|---|---|---|
+| `geo.geocode_results_to_dataframe` (a.k.a. `geo.providers.census_geocoder.geocode_results_to_dataframe`) | `latitude`, `longitude` | `lat`, `lon` |
+| NCES school-location downloads (`geo.providers.nces_download`, `SCHOOL_LOCATION_COLUMNS`) | `latitude`, `longitude` | `lat`, `lon` |
+| `reference.sample_data` synthetic generators | `latitude`, `longitude` | `lat`, `lon` |
+
+**Migration (columns):** read `df["lat"]` / `df["lon"]`, and update any
+`df[["latitude", "longitude"]]` selections. The `reference.sample_data`
+companion GeoDataFrame builder now **requires** input columns `lat`/`lon`
+(was `latitude`/`longitude`).
+
+```python
+# 8.0.0:
+df = geocode_results_to_dataframe(results)
+df[["latitude", "longitude"]]
+
+# 9.0.0:
+df = geocode_results_to_dataframe(results)
+df[["lat", "lon"]]
+```
+
+**Renamed keyword parameters.** The reporting-map methods and their
+`chart_generator` wrappers took `latitude_column`/`longitude_column`; callers
+passing them **by keyword** must rename:
+
+| Method(s) | Was | Now |
+|---|---|---|
+| `MapChartMixin` / `ChartGenerator` map methods (`create_marker_map`, `create_3d_map`, `create_heatmap_map`, `create_cluster_map`, `create_choropleth_map`) and the `chart_generator` wrappers (`create_marker_map`, `create_heatmap`, `create_choropleth_map`) | `latitude_column`, `longitude_column` | `lat_col`, `lon_col` |
+| `create_flow_map` (method and wrapper) | `origin_lat_column`, `origin_lon_column`, `dest_lat_column`, `dest_lon_column` | `origin_lat_col`, `origin_lon_col`, `dest_lat_col`, `dest_lon_col` |
+| `reporting.map_3d` (`create_3d_hexbin`, `create_3d_columns`, `ThreeDMapRenderer.create_hexagon_layer` / `create_column_layer`) | `lat_col`/`lon_col` **defaults** `"latitude"`/`"longitude"` | `lat_col`/`lon_col` **defaults** `"lat"`/`"lon"` |
+
+The `chart_types` registry `required_parameters` are updated to match.
+
+```python
+# 8.0.0:
+chart_gen.create_marker_map(data=df, latitude_column="lat", longitude_column="lon", ...)
+
+# 9.0.0:
+chart_gen.create_marker_map(data=df, lat_col="lat", lon_col="lon", ...)
+```
+
+**Genuinely out of scope (tracked in #2619):** the
+`CensusGeocodeResult.match_type` ↔ `GeocodingResult.match_quality` status-field
+divergence and the legacy `use_nominatim_geocoder`
+(`nominatim_lat`/`nominatim_lng`) and `SpatiaLiteCache` row outputs.
+
+### `SparkEngine.read_csv` no longer infers schema
+
+`SparkEngine.read_csv` previously forced `inferSchema=True`. It now defaults to
+Spark's own `inferSchema=False`, so **every column reads as a string** unless
+you pass `inferSchema=True` or a `schema` (#1546). This stops ID columns
+(ZIP/FIPS/GEOID) silently losing their leading zeros on the Spark engine — a
+join to string keys that matched on DuckDB would silently match nothing on
+Spark.
+
+The same release completes the `read_csv` schema invariant across every engine
+(#1546, #2437): `read_csv(path, *, schema={col: dtype})` (dtype one of
+`str`/`string`/`int`/`float`/`bool`) now coerces columns at parse time
+**identically** on Pandas, DuckDB and Spark. `DuckDBEngine.read_csv` accepts
+`schema` (other kwargs still raise); `SparkEngine.read_csv` casts the named
+columns after the read.
+
+**Migration:** callers that relied on Spark's numeric auto-detection must now
+pass `inferSchema=True` or a `schema`:
+
+```python
+# 8.0.0 — Spark auto-detected numeric types:
+engine.read_csv(path)
+
+# 9.0.0 — opt back into inference, or (preferred) pin the types you care about:
+engine.read_csv(path, inferSchema=True)
+engine.read_csv(path, schema={"zip": "str", "population": "int"})
+```
+
+### `convert_spatial_format(..., "wkb")` now writes GeoParquet
+
+`convert_spatial_format(gdf, "wkb", ...)` now writes **GeoParquet** (OGC
+Well-Known Binary geometry in a standard container, CRS preserved in the file's
+`geo` metadata) instead of a pandas **pickle** named `*.wkb` (#1586, #1590).
+The old output was not WKB, dropped the CRS, and could only be read with
+`pd.read_pickle`, which executes arbitrary code on a tampered file. The default
+`output_path` is now `output.parquet`.
+
+**Migration:** read the output back with the new `read_wkb_geoparquet(path)`
+(or `geopandas.read_parquet`). Files produced by the old behaviour are
+intentionally **not** readable by the new reader — re-export them; no pickle
+reader is kept, by design, so the unsafe-deserialization path is removed.
+
+```python
+from siege_utilities.geo.spatial_transformations import (
+    convert_spatial_format, read_wkb_geoparquet,
+)
+
+convert_spatial_format(gdf, "wkb", output_path="points.parquet")
+gdf2 = read_wkb_geoparquet("points.parquet")    # CRS preserved
+```
+
+Related, non-breaking in the same pass: `convert_spatial_format(gdf, "postgis",
+...)` now emits a loadable `CREATE TABLE` + per-row `INSERT` script carrying
+every attribute column and a preserved SRID (`ST_GeomFromText(wkt, <epsg>)`),
+and honours a `table_name` kwarg; and `"wkt"` writes a companion
+`<output_path>.crs` sidecar.
+
+### Salesforce connector output contracts
+
+Three `SalesforceConnector` output contracts changed (#2120, #2095). Each only
+affects callers that read the previous shape.
+
+- **`upsert_records` Bulk path now writes nested cells as JSON (#2120).**
+  Previously the CSV cell depended on row count: the Composite path (≤2000 rows)
+  sent JSON while the Bulk path (>2000 rows or `force_bulk=True`) wrote Python
+  `repr` (`{'Ref__c': 'a', 'Other': None}`), which is not JSON and whose missing
+  values read as the text `None`. A nested dict/list value now reaches Salesforce
+  as JSON (`{"Ref__c": "a", "Other": null}`) on **both** paths. Callers that
+  relied on the Python-text form in a Bulk CSV cell must now read JSON; plain
+  scalar cells are unchanged.
+
+- **`upsert_records` Composite path returns on mid-run failure (#2095).** A
+  session expiry, 429 or transport error on batch *k* previously discarded the
+  batches already written in Salesforce (ids/errors lived only in dropped local
+  lists). It now **returns** an `UpsertResult` instead of raising: completed
+  batches are kept (`success_count`, `created_ids`, `updated_ids`) and every row
+  not sent (the failing batch and any after it) is recorded in `errors` with
+  `failure_count`, so the result is resumable. (The Bulk path is unchanged and
+  still raises.) If you wrapped this call in `try/except` to detect partial
+  failure, switch to inspecting `result.failure_count` / `result.errors`.
+
+- **`soql` flattens relationship objects and unions columns (#2095).** A
+  selected relationship field such as `Account.Name` now comes back as a flat
+  `"Account.Name"` column, not a nested dict under `"Account"`; and a field
+  absent from the first record (null/omitted there) is no longer dropped.
+  `attributes` metadata is still excluded. Callers that reached into the nested
+  dict must read the dotted column instead.
+
+### `CredentialManager.available_backends` resolved lazily
+
+`CredentialManager` no longer runs the 1Password or macOS keychain CLIs at
+construction (#2134). The external backends (`1password`, `keychain`) are
+detected **lazily** — the first time that backend's availability is read or it
+is consulted for a credential — so constructing a manager (or an env-only /
+file-only lookup) spawns no subprocess. The probe is fail-safe: an
+`OSError`/`SubprocessError` is treated as "unavailable" rather than escaping.
+
+**BREAKING** only for callers that read `available_backends` immediately after
+construction expecting it fully populated — the external entries now resolve on
+first access. Explicitly assigning `available_backends['1password']` /
+`['keychain']` still overrides detection, and the new env opt-out
+`SIEGE_UTILITIES_DISABLE_EXTERNAL_SECRET_BACKENDS` forces both external backends
+off everywhere.
 
 ### PL 94-171 geo-header columns renamed
 

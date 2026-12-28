@@ -73,8 +73,8 @@ Marker Map with Geographic Data
     # Create marker map
     marker_map = chart_gen.create_marker_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        lat_col='latitude',
+        lon_col='longitude',
         value_column='population',
         label_column='city',
         title="US Cities Population Map"
@@ -88,8 +88,8 @@ Marker Map with Geographic Data
     # Create 3D elevation map
     elevation_map = chart_gen.create_3d_map(
         data=cities_df,
-        latitude_column='latitude',
-        longitude_column='longitude',
+        lat_col='latitude',
+        lon_col='longitude',
         elevation_column='elevation',
         title="City Elevation 3D Visualization"
     )
@@ -190,8 +190,8 @@ Marker Maps
 
     chart_gen.create_marker_map(
         data=dataframe,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         value_column='population',
         label_column='city',
         title="Location Map",
@@ -200,8 +200,8 @@ Marker Maps
     )
 
 **Parameters:**
-- ``latitude_column``: Column containing latitude values
-- ``longitude_column``: Column containing longitude values
+- ``lat_col``: Column containing latitude values
+- ``lon_col``: Column containing longitude values
 - ``value_column``: Column for marker size encoding
 - ``label_column``: Column for popup labels
 - ``map_style``: Map tile style selection
@@ -214,8 +214,8 @@ Marker Maps
 
     chart_gen.create_3d_map(
         data=dataframe,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         elevation_column='elevation',
         title="3D Visualization",
         view_angle=45,
@@ -234,8 +234,8 @@ Heatmap Maps
 
     chart_gen.create_heatmap_map(
         data=dataframe,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         value_column='intensity',
         title="Density Heatmap",
         grid_size=50,
@@ -253,8 +253,8 @@ Cluster Maps
 
     chart_gen.create_cluster_map(
         data=dataframe,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         cluster_column='region',
         label_column='city',
         title="Clustered Locations",
@@ -272,19 +272,19 @@ Flow Maps
 
     chart_gen.create_flow_map(
         data=dataframe,
-        origin_lat_column='origin_lat',
-        origin_lon_column='origin_lon',
-        dest_lat_column='dest_lat',
-        dest_lon_column='dest_lon',
+        origin_lat_col='origin_lat',
+        origin_lon_col='origin_lon',
+        dest_lat_col='dest_lat',
+        dest_lon_col='dest_lon',
         flow_value_column='volume',
         title="Flow Patterns"
     )
 
 **Parameters:**
-- ``origin_lat_column``: Origin latitude column
-- ``origin_lon_column``: Origin longitude column
-- ``dest_lat_column``: Destination latitude column
-- ``dest_lon_column``: Destination longitude column
+- ``origin_lat_col``: Origin latitude column
+- ``origin_lon_col``: Origin longitude column
+- ``dest_lat_col``: Destination latitude column
+- ``dest_lon_col``: Destination longitude column
 - ``flow_value_column``: Flow intensity values
 
 Advanced Choropleth Maps
@@ -436,8 +436,8 @@ Custom API Integration
     df = pd.DataFrame(custom_data)
     chart = chart_gen.create_marker_map(
         data=df,
-        latitude_column='lat',
-        longitude_column='lon',
+        lat_col='lat',
+        lon_col='lon',
         value_column='metric'
     )
 
