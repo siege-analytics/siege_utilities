@@ -3,10 +3,12 @@
 Per the triage on #1530, this covers only the genuinely-safe cross-field and
 count validators — the ones that reject data no caller legitimately produces.
 The choice-set (``*_CHOICES``) and FIPS/GEOID digit+exact-length parts are NOT
-enforced here: the schemas are permissive by design (Django free-form fields;
-GEOID length varies by summary level; the ``*_CHOICES`` are export/reference
-only), and enforcing them is a product decision + fixture migration tracked in
-a separate follow-up issue.
+covered here: enforcing them was a product decision + fixture migration
+tracked in #2235. Its first pass now enforces the redistricting ``*_CHOICES``
+and 2-digit ``state_fips`` (see ``test_2235_schema_choice_validators.py``); the
+base-class GEOID per-summary-level validator and the temporal_events /
+temporal_political / demographics choice sets remain enumerated #2235
+follow-ups.
 
 Each test below constructs the probe value the issue reported as wrongly
 accepted on v4.0.0 and asserts it now raises; positive controls confirm valid
