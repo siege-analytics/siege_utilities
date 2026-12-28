@@ -73,7 +73,7 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 | `config` | ✅ 04 (nces) + foundations/01=14 | credential_mgmt=8 | **COVERED** |
 | `engines` | ✅ 02 (8) | 01_multi_engine=6, 04_statistics=28, 03_databricks=6 (asserted); 02_distributed_spark truth-tested (test_1664) | **COVERED** |
 | `analytics` | ✅ 02 (GA, 8) + capability nbs asserted | 05_crm_sales=18, 06_forecast=11, 02_ga=6, 03_social=5; 01_connectors truth-tested (test_1661/1662/1780) | **COVERED** |
-| `distributed` | ✅ 02 (spark_utils, 8) + 01_hdfs asserted | 01_hdfs=13 (asserted, **on develop via #2662**); 02_distributed_spark truth-tested (test_1664) | **COVERED** — HDFS path now asserted |
+| `distributed` | ✅ 02 (spark_utils, 8) + 01_hdfs asserted | 01_hdfs=13 (asserted, #2662); 02_distributed_spark truth-tested (test_1664) | **COVERED** — HDFS path asserted |
 | **`trino`** | ✅ pytest (Batch 1) | 01_federation_views=1 (thin) | **CLOSED** |
 | **`databricks`** | ✅ pytest (Batch 1) | 03_databricks_geo=6 (asserted, #2667) | **CLOSED** |
 | **`economic`** | ✅ pytest (Batch 1) | economic_data_irs_bls=7 (capability only) | **CLOSED** |
@@ -88,15 +88,15 @@ oss_unity_catalog, schema) packages carry a deliberately lower bar.
 > `data` synthetic-generator row-count contract is covered by
 > `test_export_pipeline_e2e.py` (Spark lane).
 
-> **Merged-vs-pending (as of 2026-12-28):** the capability-notebook assert counts
-> above reflect the full Batch-2 conversion set. What is **on `develop` now**:
-> Batch 1 pytest rigs (#2661) and the `distributed/01_hdfs`, `analytics/06_forecast`,
-> `analytics/05_crm_sales`, `engines/04_statistics`, `engines/01_multi_engine`
-> notebooks (#2662). The remaining converted notebooks are in the **held PR set**
-> (#2663 spatial, #2666 foundations/analytics/playground/reports, #2667
-> databricks/survey/slides) — see the per-notebook **lane + PR**
-> table below for exact merge provenance. Every subsystem row is **COVERED** on the
-> post-merge-train state this doc ships with.
+> **All merged (as of 2026-12-28):** the entire #2657 PR set is on `develop` —
+> #2661 (Batch 1 pytest rigs), #2662 (`distributed/01_hdfs`, `analytics/06_forecast`,
+> `analytics/05_crm_sales`, `engines/04_statistics`, `engines/01_multi_engine`),
+> #2663 (spatial), #2666 (foundations/analytics/playground/reports), and #2667
+> (databricks/survey/slides). Nothing is pending. Every execution-governed notebook
+> now carries real asserted outcomes — inline for the converted set, or via a
+> dedicated notebook-truth test for `analytics/01_connectors` and
+> `engines/02_distributed_spark`. The per-notebook **lane + PR** table below records
+> which PR landed each.
 
 ### Gaps and how Batch 1 closed them
 
@@ -172,7 +172,7 @@ end-to-end by the Batch 1 pytest rig `test_trino_federation_pipeline_e2e.py`, so
 it is not a bar-4 gap. (`spatial/06_geodjango` is markdown-only/schematic by
 governance — excluded.)
 
-After the Batch 2 PR set merges, every execution-governed notebook carries real
+With the Batch 2 PR set merged, every execution-governed notebook carries real
 asserted outcomes — inline for the converted set above, or via a dedicated
 notebook-truth test for `analytics/01_connectors` and `engines/02_distributed_spark`.
 
@@ -213,4 +213,4 @@ pytest rig; `engines`/`analytics` via e2e rig `02`).
   not duplicated into the wiki.
 
 Each PR: base `develop`, title `...(#2657)`, body "Part of #2655. Addresses
-#2657.", reported to Hub 2, HELD for merge.
+#2657." — all merged to `develop` as of 2026-12-28.
