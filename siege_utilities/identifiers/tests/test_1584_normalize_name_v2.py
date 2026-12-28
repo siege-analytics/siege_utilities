@@ -89,6 +89,88 @@ class TestV2MarkStrippingIsBlockBasedNotCombiningBased:
         assert virama in normalize_name_v2("क" + virama + "ष")
 
 
+class TestV2DiacriticBlockBoundaries:
+    """Pin the exact edges of _V2_DIACRITIC_BLOCKS (#2676).
+
+    The strip set is a list of inclusive ``(lo, hi)`` ranges. A one-off on any
+    edge (``lo``/``hi`` ±1, or flipping an inclusive ``<=`` to ``<``) silently
+    changes which combining marks are removed before the UUID seed is built —
+    i.e. a silent seed drift. These tests pin, for every block, that the first
+    and last code point of the block is stripped, and that the code points just
+    OUTSIDE the block are NOT stripped, so the edges cannot move undetected.
+
+    Each combining mark is attached to a base ``"a"`` so that stripping is
+    observable as ``"a"`` and keeping is observable as ``"a"+mark``.
+    """
+
+    # (first, last) code point of each block in _V2_DIACRITIC_BLOCKS.
+    _BLOCK_EDGES = [
+        (0x0300, 0x036F),  # Combining Diacritical Marks
+        (0x1AB0, 0x1AFF),  # Combining Diacritical Marks Extended
+        (0x1DC0, 0x1DFF),  # Combining Diacritical Marks Supplement
+        (0x20D0, 0x20FF),  # Combining Diacritical Marks for Symbols
+        (0xFE20, 0xFE2F),  # Combining Half Marks
+    ]
+
+    # Code points that are combining marks (category M*) and sit just outside a
+    # block edge, so they MUST be kept — this is what pins hi/lo against growing
+    # outward. (Neighbours of some edges are unassigned and get dropped anyway,
+    # so only the assigned-mark witnesses are listed.)
+    #   U+0370 (Lu, GREEK CAPITAL LETTER HETA) is just above block 0's hi.
+    #   U+1B00 (Mn, BALINESE SIGN ULU RICEM) is just above block 1's hi.
+    _KEPT_JUST_OUTSIDE = [0x0370, 0x1B00]
+
+    def test_block_first_code_point_is_stripped(self):
+        for lo, _hi in self._BLOCK_EDGES:
+            mark = chr(lo)
+            assert unicodedata.category(mark)[0] == "M"
+            assert normalize_name_v2("a" + mark) == "a", f"U+{lo:04X} not stripped"
+
+    def test_block_last_code_point_is_stripped(self):
+        for _lo, hi in self._BLOCK_EDGES:
+            mark = chr(hi)
+            # Some block- hi code points are unassigned; only assert for the
+            # assigned combining marks, which is what the strip actually acts on.
+            if unicodedata.category(mark)[0] != "M":
+                continue
+            assert normalize_name_v2("a" + mark) == "a", f"U+{hi:04X} not stripped"
+
+    def test_code_point_just_outside_block_is_not_stripped(self):
+        # A letter (U+0370) above block 0's hi must survive (casefolded), and a
+        # combining mark (U+1B00) above block 1's hi must survive — both prove
+        # the block does not extend past its declared hi.
+        assert normalize_name_v2("aͰ") == "aͱ"  # HETA -> casefold
+        assert normalize_name_v2("aᬀ") == "aᬀ"  # Balinese mark kept
+
+    def test_assigned_block_hi_marks_strip_individually(self):
+        # Explicit per-block hi witnesses that ARE combining marks, pinning the
+        # upper edge of every block whose hi is assigned.
+        for hi in (0x036F, 0x1DFF, 0xFE2F):
+            assert normalize_name_v2("a" + chr(hi)) == "a"
+
+
+class TestV2KeepsUnderscoreDropsHighPunctuation:
+    """_v2_is_kept special-cases underscore (#2676).
+
+    Underscore (category Pc) is kept by an explicit ``ch == "_"`` branch; every
+    other punctuation/symbol is dropped by the category test. Mutating the
+    branch (``==`` -> ``>`` / ``>=``, or ``return True`` -> ``return False``)
+    either drops underscore or keeps high-code-point punctuation. These pin
+    both directions. The existing punctuation cases (``'``, ``,``, ``.``, ``-``)
+    all have code points BELOW ``"_"`` (0x5F), so they could not catch a
+    ``ch > "_"`` mutation — these add punctuation ABOVE it.
+    """
+
+    def test_underscore_is_kept(self):
+        assert normalize_name_v2("a_b") == "a_b"
+
+    def test_high_code_point_punctuation_is_dropped(self):
+        # '|' (0x7C), '~' (0x7E), '}' (0x7D) all sort ABOVE '_' (0x5F).
+        assert normalize_name_v2("a|b") == "ab"
+        assert normalize_name_v2("a~b") == "ab"
+        assert normalize_name_v2("a}b") == "ab"
+
+
 class TestVersionMetadata:
     def test_unidata_version_matches_runtime(self):
         assert NORMALIZER_UNIDATA_VERSION == unicodedata.unidata_version

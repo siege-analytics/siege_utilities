@@ -1,12 +1,16 @@
 # GATE slice (#2655). Target: siege_utilities/identifiers — UUID/hashing/geoid
 # keys. SECURITY/correctness: a surviving mutant = silent wrong dedup/merge key.
-# In the gate per Hub 16 ("don't let tiering skip a risky module"). 678 mutants.
-# Test set = the tests/ files importing the package; the package also ships
-# siege_utilities/identifiers/tests/ — a spoke may add those if a survivor needs it.
+# In the gate per Hub 16 ("don't let tiering skip a risky module").
+# Source modules only (153 mutants): __init__.py, namespaces.py, normalize.py,
+# uuid_generation.py. The package also ships siege_utilities/identifiers/tests/;
+# those are the module's own suite (named in test-command below, with the
+# top-level tests/ files that import the package) — they must NOT themselves be
+# mutated, so the tests subtree is excluded. Mutating test code measures nothing
+# about source robustness and only inflates the denominator (#2676).
 [cosmic-ray]
 module-path = "siege_utilities/identifiers"
 timeout = 60.0
-excluded-modules = []
-test-command = "python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/test_1416_dedup_weak_evidence.py tests/test_crm_dedup.py tests/test_identifiers_contact_normalizers.py tests/test_identifiers_namespaces_errors.py tests/test_identifiers_uuid_generation_errors.py"
+excluded-modules = ["*/identifiers/tests/*"]
+test-command = "python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/test_1416_dedup_weak_evidence.py tests/test_crm_dedup.py tests/test_identifiers_contact_normalizers.py tests/test_identifiers_namespaces_errors.py tests/test_identifiers_uuid_generation_errors.py siege_utilities/identifiers/tests/test_1584_normalize_name_v2.py siege_utilities/identifiers/tests/test_namespaces.py siege_utilities/identifiers/tests/test_normalize.py siege_utilities/identifiers/tests/test_uuid_generation.py"
 [cosmic-ray.distributor]
 name = "local"
