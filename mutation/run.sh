@@ -12,6 +12,21 @@
 #   uv pip install -r mutation/requirements.txt
 set -euo pipefail
 
+# GDAL/GEOS fallback (#2673): the live-PostGIS test lane needs django.contrib.gis
+# to ctypes-load libgdal / libgeos_c. If the SYSTEM libs are absent (e.g. a pod
+# image/restart without the geospatial system packages — observed 2026-12-29),
+# the whole test-command errors ("requires GDAL") and cosmic-ray records a bogus
+# all-killed dirty baseline. Point Django at the copies VENDORED in the pip
+# wheels (pyogrio/shapely). Only when unset + the system lib is not discoverable.
+if [ -z "${GDAL_LIBRARY_PATH:-}" ] && ! ldconfig -p 2>/dev/null | grep -q 'libgdal\.so'; then
+  _wg="$(ls .venv/lib/python*/site-packages/pyogrio.libs/libgdal-*.so.* 2>/dev/null | head -1 || true)"
+  [ -n "${_wg:-}" ] && export GDAL_LIBRARY_PATH="$PWD/${_wg#./}"
+fi
+if [ -z "${GEOS_LIBRARY_PATH:-}" ] && ! ldconfig -p 2>/dev/null | grep -q 'libgeos_c\.so'; then
+  _wge="$(ls .venv/lib/python*/site-packages/shapely.libs/libgeos_c-*.so.* 2>/dev/null | head -1 || true)"
+  [ -n "${_wge:-}" ] && export GEOS_LIBRARY_PATH="$PWD/${_wge#./}"
+fi
+
 CONFIG="${1:?usage: run.sh CONFIG.toml OUTDIR [SAMPLE_N] [SEED]}"
 OUTDIR="${2:?missing OUTDIR}"
 SAMPLE_N="${3:-0}"      # 0 = run every mutant (full module)

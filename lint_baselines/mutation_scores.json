@@ -45,7 +45,7 @@
       "killable_score": 0.7438
     },
     "siege_utilities/geo/providers/omb_delineation.py": {
-      "killable_score": 0.9622
+      "killable_score": 0.668
     },
     "siege_utilities/geo/providers/tamu_batch.py": {
       "killable_score": 0.7605
