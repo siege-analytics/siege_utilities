@@ -313,3 +313,47 @@ def test_longitudinal_single_ct_vintage_unchanged():
     out = _normalize_boundaries_multi_year(yearly, 2023, "tract", "09")
     for year in yearly:
         pd.testing.assert_frame_equal(out[year], yearly[year])
+
+
+# ---------------------------------------------------------------------------
+# #2673 mutation-hardening: direction/crossing detection + GEOID-shape guard.
+# These pin correctness-critical branches the prior suite exercised but did
+# not assert (mutation survivors: ct_recode_direction year-order, crossing
+# boundary, _looks_like_ct_recoded length-set + prefix).
+# ---------------------------------------------------------------------------
+
+
+def test_ct_recode_direction_is_year_ordered():
+    # forward span (old->new) and reverse span (new->old) must map to the
+    # right direction string; a flipped comparison silently reverses the map.
+    assert ct.ct_recode_direction(2020, 2022) == "forward"
+    assert ct.ct_recode_direction(2022, 2020) == "reverse"
+    # spans that do not straddle the 2022 recode have no direction.
+    assert ct.ct_recode_direction(2010, 2020) is None
+    assert ct.ct_recode_direction(2022, 2024) is None
+
+
+def test_ct_recode_crossed_boundary():
+    assert ct.ct_recode_crossed(2020, 2022) is True
+    assert ct.ct_recode_crossed(2022, 2020) is True
+    assert ct.ct_recode_crossed(2010, 2020) is False
+    # both years at/after the recode: no crossing (pins the < vs != boundary).
+    assert ct.ct_recode_crossed(2022, 2024) is False
+    assert ct.ct_recode_crossed(2023, 2024) is False
+
+
+def test_looks_like_ct_recoded_length_and_prefix():
+    # Every valid CT GEOID length with a real CT county-equivalent prefix is
+    # accepted (pins each member of the (5,10,11,12,15) length set).
+    for g in ("09001", "0900108070", "09001010101",
+              "090010101011", "090010101011000"):
+        assert ct._looks_like_ct_recoded(g) is True, g
+    # Lengths outside the set are rejected (kills NumberReplacer on the set).
+    for bad in ("090010",            # 6
+                "09001010",          # 8
+                "0900101010111"):    # 13
+        assert ct._looks_like_ct_recoded(bad) is False, bad
+    # Valid length but non-CT prefix is rejected (kills and->or and [:5]->[:6]).
+    assert ct._looks_like_ct_recoded("17031010100") is False  # IL tract, len 11
+    # Non-digit is rejected even with a CT prefix (kills the isdigit and->or).
+    assert ct._looks_like_ct_recoded("0900108X70") is False
