@@ -121,6 +121,32 @@ class TestCensusGeocodeResult:
         assert r.tract_geoid == ""
         assert r.block_geoid == ""
 
+    def test_geoids_require_every_prefix_component_present(self):
+        """A GEOID must be emitted ONLY when every component up to its level is
+        present; a missing component yields "" — never a truncated/wrong GEOID.
+        This pins the ``and`` chains in county/tract/block_geoid (a mutant that
+        turns an ``and`` into ``or`` would emit a short, wrong FIPS code, e.g.
+        "48" as a county GEOID or "48453001234" as a block GEOID)."""
+        # state present, county missing -> no county (or deeper) GEOID
+        state_only = CensusGeocodeResult(state_fips="48")
+        assert state_only.county_geoid == ""
+        assert state_only.tract_geoid == ""
+        assert state_only.block_geoid == ""
+
+        # state+county+tract present, block missing -> no block GEOID
+        no_block = CensusGeocodeResult(
+            state_fips="48", county_fips="453", tract="001234",
+        )
+        assert no_block.tract_geoid == "48453001234"
+        assert no_block.block_geoid == ""
+
+        # state+county+block present, tract missing -> still no block GEOID
+        no_tract = CensusGeocodeResult(
+            state_fips="48", county_fips="453", block="5678",
+        )
+        assert no_tract.tract_geoid == ""
+        assert no_tract.block_geoid == ""
+
 
 # --- geocode_single (mocked) ---
 
