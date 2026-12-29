@@ -1,0 +1,8 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/providers/boundary_providers.py"
+timeout = 120.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder SIEGE_TEST_POSTGIS=1 SIEGE_TEST_DB_HOST=127.0.0.1 SIEGE_TEST_DB_PORT=32768 SIEGE_TEST_DB_NAME=siege_geo SIEGE_TEST_DB_USER=autominder SIEGE_TEST_DB_PASSWORD=autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1480_rdh_chamber_sldu_sldl.py tests/test_1569_boundary_round_trip.py tests/test_1572_network_timeouts.py tests/test_1600_gadm_url.py tests/test_1841_boundary_staging_overwrite.py tests/test_1912_rdh_enacted_listing.py tests/test_2006_parquet_engine_guards.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_2597_boundary_input_error.py tests/test_boundary_engine.py tests/test_boundary_providers.py"
+
+[cosmic-ray.distributor]
+name = "local"
