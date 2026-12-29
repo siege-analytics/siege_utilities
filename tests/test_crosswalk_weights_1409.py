@@ -442,3 +442,37 @@ def test_carried_coverage_must_name_the_coverage_of_a_value_column(kwargs):
                           "other_coverage": [1.0]})
     with pytest.raises(ValueError):
         proc.transform(step1, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# #2673 mutation-hardening: pin the two apportionment-math helpers whose
+# arithmetic survived mutation (EQUAL weight = 1/N; MOE combine = RSS).
+# ---------------------------------------------------------------------------
+
+
+def test_equal_weight_is_one_over_n_targets():
+    from siege_utilities.geo.crosswalk.crosswalk_processor import (
+        _step_allocation_weight,
+    )
+    df = pd.DataFrame({
+        "source_geoid": ["S1", "S1", "S2"],
+        "target_geoid": ["T1", "T2", "T3"],
+    })
+    w = _step_allocation_weight(df, WeightMethod.EQUAL)
+    # S1 splits equally across its 2 targets (0.5 each); S2 maps 1:1 (1.0).
+    assert list(w) == [0.5, 0.5, 1.0]
+
+
+def test_rss_over_sources_is_root_sum_of_squares():
+    from siege_utilities.geo.crosswalk.crosswalk_processor import (
+        _rss_over_sources,
+    )
+    # Two distinct sources contributing MOEs 3 and 4 to one target combine by
+    # root-sum-of-squares to exactly 5 (the ACS handbook formula).
+    frame = pd.DataFrame({
+        "tgt": ["T", "T"],
+        "src": ["A", "B"],
+        "moe": [3.0, 4.0],
+    })
+    out = _rss_over_sources(frame, "moe", "tgt", "src")
+    assert out.loc["T"] == pytest.approx(5.0)
