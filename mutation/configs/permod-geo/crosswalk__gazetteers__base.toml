@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/gazetteers/base.py"
+timeout = 90.0
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1521_census_place_resolution.py tests/test_1521_wkls_gazetteer_contract.py tests/test_1672_gazetteer_notebook_truth.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_census_gazetteer.py tests/test_etter_to_geometry.py tests/test_gazetteer_errors.py tests/test_gazetteers.py tests/test_nominatim_gazetteer.py tests/test_wikidata_gazetteer.py"
+
+[cosmic-ray.distributor]
+name = "local"

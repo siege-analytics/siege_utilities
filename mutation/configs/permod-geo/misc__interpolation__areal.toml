@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/interpolation/areal.py"
+timeout = 90.0
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1373_areal_source_collision.py tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1951_compute_area_weights_working_crs_support.py tests/test_1952_densification_convergence.py tests/test_2188_areal_densify_conservation.py tests/test_2539_e2e_geo_chain_notebook_truth.py tests/test_areal_equal_area.py tests/test_areal_interpolation.py tests/test_batch1_1373.py tests/test_crosswalk_areal_missing_and_coverage.py tests/test_final_hardening_consensus.py tests/test_longitudinal_normalization_consensus.py tests/test_round5_class_hardening.py tests/test_round6_class_hardening.py"
+
+[cosmic-ray.distributor]
+name = "local"

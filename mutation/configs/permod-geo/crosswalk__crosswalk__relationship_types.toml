@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/crosswalk/relationship_types.py"
+timeout = 90.0
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1508_crosswalk_relationship_classification.py tests/test_crosswalk.py tests/test_crosswalk_weights_1409.py tests/test_geo_crosswalk_relationship_types_errors.py"
+
+[cosmic-ray.distributor]
+name = "local"
