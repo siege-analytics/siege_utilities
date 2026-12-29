@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/schemas/demographics.py"
+timeout = 90.0
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1403_sentinel_remainder.py tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1530_schema_range_validators.py tests/test_demographic_schemas.py tests/test_temporal_builder_grouping_1891.py tests/test_temporal_services.py"
+
+[cosmic-ray.distributor]
+name = "local"

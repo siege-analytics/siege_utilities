@@ -49,6 +49,105 @@
     },
     "siege_utilities/geo/providers/tamu_batch.py": {
       "killable_score": 0.7605
+    },
+    "siege_utilities/geo/crosswalk/__init__.py": {
+      "killable_score": 0.1538
+    },
+    "siege_utilities/geo/crosswalk/crosswalk_client.py": {
+      "killable_score": 0.6891
+    },
+    "siege_utilities/geo/crosswalk/crosswalk_processor.py": {
+      "killable_score": 0.7637
+    },
+    "siege_utilities/geo/crosswalk/ct_planning_region.py": {
+      "killable_score": 0.7414
+    },
+    "siege_utilities/geo/crosswalk/relationship_types.py": {
+      "killable_score": 0.7692
+    },
+    "siege_utilities/geo/gazetteers/__init__.py": {
+      "killable_score": 0.8776
+    },
+    "siege_utilities/geo/gazetteers/base.py": {
+      "killable_score": 0.7188
+    },
+    "siege_utilities/geo/gazetteers/census_gazetteer.py": {
+      "killable_score": 0.749
+    },
+    "siege_utilities/geo/gazetteers/nominatim_gazetteer.py": {
+      "killable_score": 0.5459
+    },
+    "siege_utilities/geo/gazetteers/wikidata_gazetteer.py": {
+      "killable_score": 0.5553
+    },
+    "siege_utilities/geo/gazetteers/wkls_gazetteer.py": {
+      "killable_score": 0.7112
+    },
+    "siege_utilities/geo/interpolation/areal.py": {
+      "killable_score": 0.7765
+    },
+    "siege_utilities/geo/overlays/demographics.py": {
+      "killable_score": 0.9014
+    },
+    "siege_utilities/geo/overlays/election_results.py": {
+      "killable_score": 0.7416
+    },
+    "siege_utilities/geo/overlays/events.py": {
+      "killable_score": 0.8833
+    },
+    "siege_utilities/geo/overlays/redistricting.py": {
+      "killable_score": 0.8411
+    },
+    "siege_utilities/geo/overlays/seats.py": {
+      "killable_score": 0.8173
+    },
+    "siege_utilities/geo/overlays/urbanicity.py": {
+      "killable_score": 0.8933
+    },
+    "siege_utilities/geo/plans/models.py": {
+      "killable_score": 0.9109
+    },
+    "siege_utilities/geo/plans/registry.py": {
+      "killable_score": 0.7143
+    },
+    "siege_utilities/geo/schemas/base.py": {
+      "killable_score": 0.303
+    },
+    "siege_utilities/geo/schemas/boundaries.py": {
+      "killable_score": 0.1389
+    },
+    "siege_utilities/geo/schemas/converters.py": {
+      "killable_score": 0.5938
+    },
+    "siege_utilities/geo/schemas/crosswalks.py": {
+      "killable_score": 0.0645
+    },
+    "siege_utilities/geo/schemas/demographics.py": {
+      "killable_score": 0.7662
+    },
+    "siege_utilities/geo/schemas/education.py": {
+      "killable_score": 0.0833
+    },
+    "siege_utilities/geo/schemas/federal.py": {
+      "killable_score": 0.125
+    },
+    "siege_utilities/geo/schemas/gadm.py": {
+      "killable_score": 0.0294
+    },
+    "siege_utilities/geo/schemas/intersections.py": {
+      "killable_score": 0.0
+    },
+    "siege_utilities/geo/schemas/political.py": {
+      "killable_score": 0.0455
+    },
+    "siege_utilities/geo/schemas/redistricting.py": {
+      "killable_score": 0.5207
+    },
+    "siege_utilities/geo/schemas/temporal_events.py": {
+      "killable_score": 0.5682
+    },
+    "siege_utilities/geo/schemas/temporal_political.py": {
+      "killable_score": 0.4444
     }
   }
 }

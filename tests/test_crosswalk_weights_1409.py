@@ -442,3 +442,61 @@ def test_carried_coverage_must_name_the_coverage_of_a_value_column(kwargs):
                           "other_coverage": [1.0]})
     with pytest.raises(ValueError):
         proc.transform(step1, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# #2673 mutation-hardening: pin the two apportionment-math helpers whose
+# arithmetic survived mutation (EQUAL weight = 1/N; MOE combine = RSS).
+# ---------------------------------------------------------------------------
+
+
+def test_equal_weight_is_one_over_n_targets():
+    from siege_utilities.geo.crosswalk.crosswalk_processor import (
+        _step_allocation_weight,
+    )
+    df = pd.DataFrame({
+        "source_geoid": ["S1", "S1", "S2"],
+        "target_geoid": ["T1", "T2", "T3"],
+    })
+    w = _step_allocation_weight(df, WeightMethod.EQUAL)
+    # S1 splits equally across its 2 targets (0.5 each); S2 maps 1:1 (1.0).
+    assert list(w) == [0.5, 0.5, 1.0]
+
+
+def test_rss_over_sources_is_root_sum_of_squares():
+    from siege_utilities.geo.crosswalk.crosswalk_processor import (
+        _rss_over_sources,
+    )
+    # Two distinct sources contributing MOEs 3 and 4 to one target combine by
+    # root-sum-of-squares to exactly 5 (the ACS handbook formula).
+    frame = pd.DataFrame({
+        "tgt": ["T", "T"],
+        "src": ["A", "B"],
+        "moe": [3.0, 4.0],
+    })
+    out = _rss_over_sources(frame, "moe", "tgt", "src")
+    assert out.loc["T"] == pytest.approx(5.0)
+
+
+def test_get_crosswalk_metadata_classification_counts(tmp_path, monkeypatch):
+    # Pin the source-unit relationship classification (one_to_one / merged /
+    # split / partial) and the material-weight filter against a crafted
+    # crosswalk hitting every category plus a non-material (zero-weight) row.
+    from siege_utilities.geo.crosswalk.crosswalk_client import CrosswalkClient
+
+    client = CrosswalkClient(cache_dir=tmp_path)
+    df = pd.DataFrame({
+        "source_geoid": ["S1", "S2", "S3", "S4", "S4", "S5", "S5", "S6", "S7"],
+        "target_geoid": ["T1", "T2", "T2", "T4", "T5", "T6", "T7", "T6", "T8"],
+        # S7->T8 is a zero-area (water/sliver) row: must be dropped.
+        "area_weight":  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0],
+    })
+    monkeypatch.setattr(client, "get_crosswalk", lambda *a, **k: df)
+
+    md = client.get_crosswalk_metadata(2010, 2020, "tract")
+    assert md.one_to_one_count == 1        # S1 (its sole target T1 is unshared)
+    assert md.merged_count == 3            # S2, S3, S6 (single target, shared)
+    assert md.partial_overlap_count == 1   # S5 (multi target, one shared)
+    assert md.split_count == 1             # S4 (multi target, none shared)
+    assert md.total_source_units == 6      # S1..S6; S7 dropped as non-material
+    assert md.total_target_units == 6      # T1,T2,T4,T5,T6,T7; T8 dropped

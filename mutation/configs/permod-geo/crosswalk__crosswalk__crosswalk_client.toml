@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/geo/crosswalk/crosswalk_client.py"
+timeout = 90.0
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1494_crosswalk_advertised_transitions.py tests/test_1494_crosswalk_forward_fallback_real_client.py tests/test_1508_crosswalk_relationship_classification.py tests/test_1514_crosswalk_analytics_integration.py tests/test_1994_crosswalk_cache_engine.py tests/test_2021_crosswalk_cache_integrity.py tests/test_2062_crosswalk_download_failure_not_unavailable.py tests/test_2066_crosswalk_unavailable_export.py tests/test_2128_crosswalk_chain_lineage.py tests/test_batch1_1373.py tests/test_crosswalk.py tests/test_crosswalk_areal_missing_and_coverage.py tests/test_crosswalk_carried_coverage_chains.py tests/test_crosswalk_own_table_then_normalize.py tests/test_crosswalk_service_1613.py tests/test_crosswalk_service_errors.py tests/test_crosswalk_weights_1409.py tests/test_geo_crosswalk_crosswalk_client_errors.py tests/test_longitudinal_aligner.py tests/test_round6_class_hardening.py"
+
+[cosmic-ray.distributor]
+name = "local"
