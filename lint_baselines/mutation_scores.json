@@ -24,7 +24,7 @@
       "killable_score": 0.6642
     },
     "siege_utilities/geo/providers/etter_to_geometry.py": {
-      "killable_score": 0.6946
+      "killable_score": 0.8189
     },
     "siege_utilities/geo/providers/nces_download.py": {
       "killable_score": 0.6303
@@ -48,7 +48,7 @@
       "killable_score": 0.9622
     },
     "siege_utilities/geo/providers/tamu_batch.py": {
-      "killable_score": 0.7305
+      "killable_score": 0.7605
     }
   }
 }
