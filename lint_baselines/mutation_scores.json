@@ -15,7 +15,7 @@
       "killable_score": 0.5949
     },
     "siege_utilities/geo/providers/census_geocoder.py": {
-      "killable_score": 0.5862
+      "killable_score": 0.7816
     },
     "siege_utilities/geo/providers/composite_geocoder.py": {
       "killable_score": 0.9327
