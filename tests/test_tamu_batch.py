@@ -273,6 +273,26 @@ class TestTAMUParseResponse:
         result = g._parse_response(data, addr)
         assert result is None
 
+    @pytest.mark.parametrize("lat,lon", [
+        ("-5.0", "0.0"),   # on the prime meridian, south of equator
+        ("5.0", "0.0"),    # on the prime meridian, north of equator
+        ("0.0", "-5.0"),   # on the equator, west of prime meridian
+        ("0.0", "5.0"),    # on the equator, east of prime meridian
+    ])
+    def test_single_zero_coordinate_is_not_null_island(self, lat, lon):
+        """Only the exact (0,0) null-island sentinel is rejected; a coordinate
+        with ONE zero component (a real point on the equator or the prime
+        meridian) is a valid hit and must be kept. Pins the null-island guard
+        to ``lat == 0 AND lon == 0`` (not <=/>=/or, which would wrongly discard
+        valid equator/meridian geocodes)."""
+        g = self._make_geocoder()
+        addr = self._make_addr()
+        data = _tamu_response(lat=lat, lon=lon)
+        result = g._parse_response(data, addr)
+        assert result is not None
+        assert result.lat == float(lat)
+        assert result.lon == float(lon)
+
     def test_no_census_values(self):
         g = self._make_geocoder()
         addr = self._make_addr()

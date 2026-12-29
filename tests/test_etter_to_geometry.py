@@ -20,6 +20,8 @@ from siege_utilities.geo.providers.etter_to_geometry import (
     EtterUnknownRelationError,
     RelationSemantics,
     etter_to_geometry,
+    _halfplane_geometry,
+    _make_centroid_predicate,
 )
 from siege_utilities.geo.gazetteers.base import GazetteerResult
 
@@ -252,3 +254,35 @@ class TestEtterGeometryResult:
         assert result.reference is not None
         assert result.reference.name == "Lausanne"
         assert any("buffer" in n for n in result.notes)
+
+
+# ---------------------------------------------------------------------------
+# Mutation-hardening (#2671): pin the directional geometry/predicate on ALL
+# four axes with discriminating points on BOTH sides, so a flipped comparison
+# (dy<0/dx<0, y<cy/x<cx) produces a wrong halfplane or wrong predicate side.
+# Lausanne centroid ~ (6.6, 46.5).
+# ---------------------------------------------------------------------------
+
+
+class TestDirectionalCorrectnessAllAxes:
+    # centroid at (cx=6.6, cy=46.5); (dx, dy, inside, outside) per direction.
+    CENTROID = Point(6.6, 46.5)
+    CASES = [
+        # north: dy>0, halfplane is lat >= cy; a point above is in, below is out
+        ("north", 0.0, 1.0, Point(6.6, 48.0), Point(6.6, 45.0)),
+        ("south", 0.0, -1.0, Point(6.6, 45.0), Point(6.6, 48.0)),
+        ("east", 1.0, 0.0, Point(8.0, 46.5), Point(5.0, 46.5)),
+        ("west", -1.0, 0.0, Point(5.0, 46.5), Point(8.0, 46.5)),
+    ]
+
+    @pytest.mark.parametrize("name,dx,dy,inside,outside", CASES)
+    def test_halfplane_covers_correct_side_only(self, name, dx, dy, inside, outside):
+        poly = _halfplane_geometry(self.CENTROID, dx, dy)
+        assert poly.contains(inside), f"{name}: halfplane must contain the {name} point"
+        assert not poly.contains(outside), f"{name}: halfplane must exclude the opposite point"
+
+    @pytest.mark.parametrize("name,dx,dy,inside,outside", CASES)
+    def test_predicate_true_on_correct_side_only(self, name, dx, dy, inside, outside):
+        predicate = _make_centroid_predicate(self.CENTROID, dx, dy)
+        assert predicate(inside) is True, f"{name}: predicate must accept the {name} point"
+        assert predicate(outside) is False, f"{name}: predicate must reject the opposite point"
