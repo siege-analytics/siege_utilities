@@ -2,7 +2,7 @@
 module-path = "siege_utilities/geo/providers/nominatim_batch.py"
 timeout = 120.0
 excluded-modules = []
-test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder SIEGE_TEST_POSTGIS=1 SIEGE_TEST_DB_HOST=127.0.0.1 SIEGE_TEST_DB_PORT=32768 SIEGE_TEST_DB_NAME=siege_geo SIEGE_TEST_DB_USER=autominder SIEGE_TEST_DB_PASSWORD=autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1107_geocoder_catch_narrowing.py tests/test_1411_geocode_match_quality.py tests/test_1545_nominatim_policy.py tests/test_batch_geocoder_normalization.py tests/test_batch_geocoder_review_regressions.py tests/test_nominatim_batch.py"
+test-command = "python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1107_geocoder_catch_narrowing.py tests/test_1411_geocode_match_quality.py tests/test_1545_nominatim_policy.py tests/test_batch_geocoder_normalization.py tests/test_batch_geocoder_review_regressions.py tests/test_nominatim_batch.py"
 
 [cosmic-ray.distributor]
 name = "local"
