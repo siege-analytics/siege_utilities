@@ -363,3 +363,86 @@ class TestCompositeFallback:
         assert result.results[0].backend == "census"
         assert result.results[1].backend == "nominatim"
         assert result.results[2].backend == "census"
+
+
+# ---------------------------------------------------------------------------
+# Mutation-hardening tests (#2671): pin behaviour the pre-existing suite
+# executed but did not assert on (surfaced by cosmic-ray survivors).
+# ---------------------------------------------------------------------------
+
+
+class TestCompositeAcceptanceBoundary:
+    def test_result_exactly_at_min_quality_is_accepted_without_fallback(self):
+        """A result whose quality EQUALS min_quality must be accepted (>=,
+        not >), so no later backend is consulted. The pre-existing
+        test_stops_early used EXACT (strictly above the default APPROXIMATE
+        min), so it could not catch a `>=`->`>` boundary regression."""
+        b1 = _StubGeocoder("census", results={
+            "123 Main St": _gr("0", MatchQuality.APPROXIMATE.value, "census"),
+        })
+        b2 = _StubGeocoder("nominatim", results={
+            "123 Main St": _gr("0", MatchQuality.EXACT.value, "nominatim"),
+        })
+        g = CompositeBatchGeocoder(
+            backends=[b1, b2], min_quality=MatchQuality.APPROXIMATE.value,
+        )
+        result = g.geocode(["123 Main St"])
+
+        # Accepted at the boundary -> kept census's approximate, never fell back.
+        assert result.results[0].match_quality == MatchQuality.APPROXIMATE.value
+        assert result.results[0].backend == "census"
+        assert b2.called_with is None
+
+    def test_approximate_result_resolves_and_is_not_mistaken_for_error(self):
+        """The accept gate is `quality != ERROR and rank >= min`. A plain
+        approximate result must satisfy the first clause (value-inequality to
+        "error"), resolving the row so no fallback happens."""
+        b1 = _StubGeocoder("census", results={
+            "123 Main St": _gr("0", MatchQuality.APPROXIMATE.value, "census"),
+        })
+        b2 = _StubGeocoder("nominatim")
+        g = CompositeBatchGeocoder(backends=[b1, b2])
+        result = g.geocode(["123 Main St"])
+
+        assert result.results[0].match_quality == MatchQuality.APPROXIMATE.value
+        assert b2.called_with is None
+
+
+class TestCompositeErrorQualityHandling:
+    def test_error_quality_as_plain_string_falls_back_and_is_surfaced(self):
+        """A backend may set match_quality from a parsed response as a plain
+        string rather than the interned MatchQuality.ERROR.value object. The
+        composite must recognise it by VALUE (==, not `is`): fall back to a
+        matching backend AND surface the error because a non-error result was
+        kept."""
+        err = "zerror"[1:]  # == "error" but a distinct, non-interned object
+        b1 = _StubGeocoder("census", results={
+            "123 Main St": _gr("0", err, "census"),
+        })
+        b2 = _StubGeocoder("nominatim", results={
+            "123 Main St": _gr("0", MatchQuality.EXACT.value, "nominatim"),
+        })
+        g = CompositeBatchGeocoder(backends=[b1, b2])
+        result = g.geocode(["123 Main St"])
+
+        assert result.results[0].match_quality == MatchQuality.EXACT.value
+        assert result.results[0].backend == "nominatim"
+        assert any("error result" in e.lower() and "census" in e.lower()
+                   for e in result.errors)
+
+    def test_error_is_kept_over_a_prior_unmatched_no_match(self):
+        """When the only prior result is unmatched (NO_MATCH) and a later
+        backend returns an ERROR, the ERROR is kept as the row's result (the
+        `not prev.matched and quality == ERROR` clause). Uses a non-interned
+        "error" string so the clause is pinned by value, not identity."""
+        err = "zerror"[1:]
+        b1 = _StubGeocoder("census", results={
+            "123 Main St": _gr("0", MatchQuality.NO_MATCH.value, "census"),
+        })
+        b2 = _StubGeocoder("nominatim", results={
+            "123 Main St": _gr("0", err, "nominatim"),
+        })
+        g = CompositeBatchGeocoder(backends=[b1, b2])
+        result = g.geocode(["123 Main St"])
+
+        assert result.results[0].match_quality == MatchQuality.ERROR.value
