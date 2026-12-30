@@ -12,6 +12,12 @@
 #   uv pip install -r mutation/requirements.txt
 set -euo pipefail
 
+# venv on PATH (#2673): when run.sh is invoked WITHOUT `uv run` (e.g. a
+# flock/orphan-proof direct launch), the config's bare `python -m pytest` would
+# hit a missing/system python -> every mutant errors -> bogus all-killed dirty
+# baseline. Prepend the project venv so `python` is always the venv interpreter.
+[ -x "$PWD/.venv/bin/python" ] && export PATH="$PWD/.venv/bin:$PATH"
+
 # GDAL/GEOS fallback (#2673): the live-PostGIS test lane needs django.contrib.gis
 # to ctypes-load libgdal / libgeos_c. If the SYSTEM libs are absent (e.g. a pod
 # image/restart without the geospatial system packages — observed 2026-12-29),
@@ -69,7 +75,14 @@ fi
 echo "[run] baseline GREEN — proceeding to exec"
 
 echo "[run] exec  $name"
-cosmic-ray exec "$CONFIG" "$session"
+# Fleet score serialization (#2673): cosmic-ray scoring is CPU-bound, so
+# concurrent spokes give ZERO total speedup AND cause PostGIS-contention
+# false-kills. Serialize the exec via a shared filesystem lock — full CPU +
+# contention-clean. The subshell scopes the lock to exec only (released on its
+# exit), giving fair round-robin across spokes. Census (proven non-DB) has a
+# sanctioned dispensation and may run unlocked.
+_SCORE_LOCK="${SIEGE_MUT_SCORE_LOCK:-/home/craftagents/.cache/siege-mut-score.lock}"
+( exec 9>"$_SCORE_LOCK"; flock 9; cosmic-ray exec "$CONFIG" "$session" )
 
 echo "[run] report $name"
 python mutation/report.py "$session" --label "$name" --json "$OUTDIR/$name.json" | tee "$OUTDIR/$name.md"
