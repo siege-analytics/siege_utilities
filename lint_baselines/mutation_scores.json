@@ -148,6 +148,9 @@
     },
     "siege_utilities/geo/schemas/temporal_political.py": {
       "killable_score": 0.4444
+    },
+    "siege_utilities/geo/providers/redistricting_data_hub.py": {
+      "killable_score": 0.8062
     }
   }
 }
