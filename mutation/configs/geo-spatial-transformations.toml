@@ -1,11 +1,17 @@
-# Proof module #1 (#2656). Target: siege_utilities/geo/spatial_transformations.py
-# Test-command = every tests/ file that exercises the module (full relevant
-# set), so a survivor is a change missed by the WHOLE suite, not just one file.
+# Per-module mutation config: siege_utilities/geo/spatial_transformations.py
+# (#2674, part of #2655). Test-command is the FULL covering set derived from
+# full-suite `--cov-context=test`: the 21 files that exercise the module by name
+# PLUS tests/test_1842_postgis_read_spatial_routing.py, which indirectly covers
+# `_leading_word` via engines/dataframe_engine.py (the only in-package indirect
+# consumer). The two test_2674_* files are the #2674 mutation-kill tests for the
+# SQL execution-routing + DuckDB cache/identity/CRS clusters; they run FIRST so
+# `-x` kills the correctness-critical mutants early. A survivor here is a real
+# change missed by the WHOLE covering set.
 [cosmic-ray]
 module-path = "siege_utilities/geo/spatial_transformations.py"
 timeout = 60.0
 excluded-modules = []
-test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider --no-cov -o addopts= -x -q -m 'not integration' tests/perf/test_iterrows_regressions.py tests/test_1414_spatial_transformations_writes.py tests/test_1586_convert_format_outputs.py tests/test_1818_extra_boundaries.py tests/test_1818_r2_duckdb.py tests/test_1818_r2_duckdb_and_lexer.py tests/test_1818_r3_scs_and_astral.py tests/test_1818_r7_review_findings.py tests/test_1818_spatial_review_postgis.py tests/test_1818_spatial_review_regressions.py tests/test_1843_postgis_srid.py tests/test_1844_spatial_write_mode_duckdb.py tests/test_1846_r4_raise_log_contract.py tests/test_1851_query_table_crs_hint.py tests/test_1853_close_warns_open_transaction.py tests/test_1855_explain_readonly.py tests/test_2036_duckdb_convert_crs_and_checkpoint.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_enhanced_features_demo_errors.py tests/test_exception_contract_sites.py tests/test_spatial_transformations.py "
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2674_spatial_transformations_mutation_kills.py tests/test_spatial_transformations.py tests/test_1586_convert_format_outputs.py tests/test_1818_r3_scs_and_astral.py tests/test_1818_r7_review_findings.py tests/test_1818_extra_boundaries.py tests/test_1818_spatial_review_regressions.py tests/test_1846_r4_raise_log_contract.py tests/test_1851_query_table_crs_hint.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_enhanced_features_demo_errors.py tests/test_exception_contract_sites.py tests/perf/test_iterrows_regressions.py tests/test_2674_spatial_transformations_crs_postgis.py tests/test_1842_postgis_read_spatial_routing.py tests/test_1414_spatial_transformations_writes.py tests/test_1818_r2_duckdb.py tests/test_1818_r2_duckdb_and_lexer.py tests/test_1844_spatial_write_mode_duckdb.py tests/test_2036_duckdb_convert_crs_and_checkpoint.py tests/test_1818_spatial_review_postgis.py tests/test_1843_postgis_srid.py tests/test_1853_close_warns_open_transaction.py tests/test_1855_explain_readonly.py "
 
 [cosmic-ray.distributor]
 name = "local"

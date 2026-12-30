@@ -151,6 +151,9 @@
     },
     "siege_utilities/geo/providers/redistricting_data_hub.py": {
       "killable_score": 0.8062
+    },
+    "siege_utilities/geo/spatial_transformations.py": {
+      "killable_score": 0.7858
     }
   }
 }
