@@ -25,9 +25,7 @@ import siege_utilities.connectors.dynamics as dynmod  # noqa: E402
 from siege_utilities.connectors._protocol import (  # noqa: E402
     ConnectorAuthError,
     ConnectorError,
-    UpsertError,
 )
-from siege_utilities.connectors._contracts import UpsertResult  # noqa: E402
 from siege_utilities.connectors.dynamics import DynamicsConnector  # noqa: E402
 from tests.crm_connector_factories import record_test_thread_sleeps  # noqa: E402
 

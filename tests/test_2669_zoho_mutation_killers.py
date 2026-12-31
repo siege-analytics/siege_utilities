@@ -15,7 +15,6 @@ parsing/tally/index logic — it does NOT stub the mutated code.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 
 import pandas as pd
 import pytest

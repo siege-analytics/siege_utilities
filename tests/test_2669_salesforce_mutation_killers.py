@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
-import requests
 
 from siege_utilities.connectors._protocol import (
     ConnectorAuthError,
