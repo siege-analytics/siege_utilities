@@ -22,3 +22,12 @@ etc.) that already ships. The gate-critical security surface — value redaction
 secret scrubbing, credential-in-error funnel, retry/backoff caps — is at
 killable-100%; every mutation of it is caught. No strengthening needed; the
 existing suite is substance-complete here.
+
+## Ratchet note
+The helpers floor is recorded under the GROUP label
+`siege_utilities/connectors (helpers group)` in `lint_baselines/mutation_scores.json`
+(not per-module) because a 100%-killable group has zero survivors, so the ratchet
+has no `survivors[0].module_path` to key per-file. The scheduled off-PR ratchet
+MUST re-run the helpers group via `mutation/configs/connectors-helpers.toml` and
+report with that same `--label "siege_utilities/connectors (helpers group)"` so
+the score maps to this floor row.
