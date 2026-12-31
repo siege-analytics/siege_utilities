@@ -154,6 +154,21 @@
     },
     "siege_utilities/geo/spatial_transformations.py": {
       "killable_score": 0.7858
+    },
+    "siege_utilities/connectors/dynamics.py": {
+      "killable_score": 0.8053
+    },
+    "siege_utilities/connectors (helpers group)": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/connectors/hubspot.py": {
+      "killable_score": 0.8136
+    },
+    "siege_utilities/connectors/salesforce.py": {
+      "killable_score": 0.8264
+    },
+    "siege_utilities/connectors/zoho.py": {
+      "killable_score": 0.8441
     }
   }
 }
