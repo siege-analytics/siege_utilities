@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/h3_utils.py (Group D, #2732).
+# H3 cell math; covering set = direct h3 refs. h3>=4 installed so v4 path exercised; v3-fallback branch noted in triage.
+[cosmic-ray]
+module-path = "siege_utilities/geo/h3_utils.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_h3_utils.py tests/test_grids.py tests/test_1451_locale_h3_s2_crs.py tests/test_1487_grid_falsy_zero_and_s2_area.py tests/test_2017_grids_as_signed.py tests/test_2407_point_coordinate_validation.py tests/property/test_grid_invariants.py tests/test_public_api_surface.py tests/test_2732_h3_utils_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

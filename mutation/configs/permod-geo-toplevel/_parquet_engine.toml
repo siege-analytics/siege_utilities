@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/_parquet_engine.py (Group D, #2732).
+# Parquet-engine missing-dep policy; covering set = #2006 guards.
+[cosmic-ray]
+module-path = "siege_utilities/geo/_parquet_engine.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2006_parquet_engine_guards.py tests/test_2732_parquet_engine_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

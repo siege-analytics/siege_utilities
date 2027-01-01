@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/crs.py (Group D, #2732).
+# CRS transform + axis-order + distance math; covering set = direct geo.crs importers/fn-refs (django/integration lanes pruned).
+[cosmic-ray]
+module-path = "siege_utilities/geo/crs.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_crs.py tests/test_crs_axis_order.py tests/test_1537_crs_empty_reproject_and_polar_distance.py tests/test_1627_geodjango_crs.py tests/test_1852_conversion_siblings.py tests/test_1852_duckdb_plain_frame_crs.py tests/test_1852_mixed_crs_inputs.py tests/test_1954_antimeridian_compactness.py tests/test_2123_spatial_wrapper_pins.py tests/test_geo_spatial_wrapper_contracts.py tests/test_exception_contract_sites.py tests/test_gst_port.py tests/test_public_api_surface.py tests/test_2732_crs_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

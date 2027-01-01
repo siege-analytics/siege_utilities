@@ -1,0 +1,12 @@
+# Per-module mutation config — siege_utilities/geo/isochrones.py (Group D, #2732).
+# Full covering set = grep of isochrone symbol refs across tests/ (444 tests,
+# 92% line coverage of the module). Network I/O is mocked (httpx); no live
+# service needed, so PostGIS DSN is harmless/unused here.
+[cosmic-ray]
+module-path = "siege_utilities/geo/isochrones.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1505_isochrone_request.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_geo_isochrones_contracts.py tests/test_isochrone_service_errors.py tests/test_isochrones.py tests/test_public_api_surface.py tests/test_2732_isochrones_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"
