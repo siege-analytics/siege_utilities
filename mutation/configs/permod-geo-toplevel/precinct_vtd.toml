@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/precinct_vtd.py (#2674, NOLOCK).
+# Precinct↔VTD reconciliation (spatial/name/official) — fuzzy-match + confidence scoring. API/file, no live DB.
+[cosmic-ray]
+module-path = "siege_utilities/geo/precinct_vtd.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_precinct_vtd.py tests/test_precinct_vtd_county_scope.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_2674_precinct_vtd_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

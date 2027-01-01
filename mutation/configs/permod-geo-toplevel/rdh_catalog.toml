@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/rdh_catalog.py (#2674, NOLOCK).
+# Redistricting Data Hub catalog search/scoring. API/file, no live DB.
+[cosmic-ray]
+module-path = "siege_utilities/geo/rdh_catalog.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_rdh_catalog.py tests/test_1534_rdh_search_hard_filters.py tests/test_2674_rdh_catalog_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"
