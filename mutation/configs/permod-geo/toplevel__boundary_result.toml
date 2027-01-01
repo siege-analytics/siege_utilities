@@ -1,0 +1,13 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/boundary_result.py (typed boundary exceptions +
+# BoundaryFetchResult ok/fail/__bool__/raise_on_error stage->exc routing).
+# Covering set = mock/unit files that construct results & exercise raise_on_error
+# (network/PostGIS-pipeline files excluded; they surface as needs-heavy-lane).
+[cosmic-ray]
+module-path = "siege_utilities/geo/boundary_result.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_2597_boundary_input_error.py tests/test_boundary_diagnostics.py tests/test_geo_spatial_download_wrappers.py tests/test_smoke.py tests/test_tiger_url_residual_1464.py tests/test_vtd_tiger2020pl.py tests/test_mut2733_group_e_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

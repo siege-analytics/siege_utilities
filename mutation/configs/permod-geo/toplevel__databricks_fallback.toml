@@ -1,0 +1,12 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/databricks_fallback.py (spatial-loader SELECTION,
+# census vintage table-name building, de-dup ingest targets). Audited as a CORE
+# (builds census vintage table-names + loader selection), not a tail leaf.
+[cosmic-ray]
+module-path = "siege_utilities/geo/databricks_fallback.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_databricks_fallback.py tests/test_spatial_runtime.py tests/test_mut2733_group_e_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

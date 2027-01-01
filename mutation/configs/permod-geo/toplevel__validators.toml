@@ -1,0 +1,13 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/validators.py (GEOID/FIPS standalone validators +
+# Django validator classes). Covering set pruned to files importing
+# siege_utilities.geo.validators (others matched 'validators' incidentally:
+# git/schema/actor validators in different modules).
+[cosmic-ray]
+module-path = "siege_utilities/geo/validators.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1512_geoid_locale_validators.py tests/test_geoid_validators.py"
+
+[cosmic-ray.distributor]
+name = "local"
