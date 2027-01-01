@@ -169,6 +169,9 @@
     },
     "siege_utilities/connectors/zoho.py": {
       "killable_score": 0.8441
+    },
+    "siege_utilities/geo/spatial_data.py": {
+      "killable_score": 0.69
     }
   }
 }

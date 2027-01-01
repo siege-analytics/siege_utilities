@@ -1,0 +1,13 @@
+# Per-module mutation config: siege_utilities/geo/spatial_data.py (#2674 A3/A4).
+# Covering set = 45 tests referencing spatial_data by name (non-PostGIS first,
+# PostGIS last for -x speed). Covering set touches live PostGIS (9 files) =>
+# run under the fleet scoring-lock. Prune tangential matches per
+# docs/testing/MUTATION_TESTING.md "## Config" before trusting survivors.
+[cosmic-ray]
+module-path = "siege_utilities/geo/spatial_data.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2674_spatial_data_mutation_kills.py tests/test_1423_census_source_protocol_rename.py tests/test_1448_config_lazy_home.py tests/test_1477_acs_moe_temporal_timeseries.py tests/test_1493_spatial_data_wrappers.py tests/test_1616_geo_fips_normalize.py tests/test_1818_r2_duckdb.py tests/test_1818_r2_duckdb_and_lexer.py tests/test_2036_duckdb_convert_crs_and_checkpoint.py tests/test_2123_spatial_wrapper_pins.py tests/test_2164_census_inventory_failed_refresh_preserves.py tests/test_2236_congress_mapping_single_source.py tests/test_batch1_1373.py tests/test_boundary_catalog.py tests/test_boundary_diagnostics.py tests/test_boundary_engine.py tests/test_boundary_providers.py tests/test_boundary_smoke_matrix.py tests/test_census_bug_fix.py tests/test_crosswalk_areal_missing_and_coverage.py tests/test_enhanced_census_utilities.py tests/test_exception_contracts.py tests/test_fetch_boundaries_scope_vintage_1482.py tests/test_final_hardening_consensus.py tests/test_geo_alignment.py tests/test_geo_spatial_download_wrappers.py tests/test_geo_spatial_wrapper_contracts.py tests/test_geo_ssl_policy.py tests/test_geographic_levels.py tests/test_longitudinal_normalization_consensus.py tests/test_public_api_surface.py tests/test_review_fixes.py tests/test_smoke.py tests/test_spatial_data_errors.py tests/test_tiger_url_network_1464.py tests/test_tiger_url_residual_1464.py tests/test_vtd_tiger2020pl.py tests/test_1414_spatial_transformations_writes.py tests/test_1818_download_transaction.py tests/test_1818_r7_review_findings.py tests/test_1818_spatial_review_postgis.py tests/test_1818_spatial_review_regressions.py tests/test_1851_query_table_crs_hint.py tests/test_boundary_population_published_urls.py tests/test_exception_contract_sites.py tests/test_spatial_transformations.py "
+
+[cosmic-ray.distributor]
+name = "local"
