@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/overlay_registry.py (Group D, #2732).
+# Overlay registry behavior; covering set = overlay registry tests.
+[cosmic-ray]
+module-path = "siege_utilities/geo/overlay_registry.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_overlay_registry.py tests/test_1908_place_history_overlay_hardening.py tests/test_place_history.py tests/test_2732_overlay_registry_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"
