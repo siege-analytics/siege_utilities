@@ -1,0 +1,13 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/swmaps_reader.py (SWMaps .swmz/.sqlite reader:
+# zip-bomb + path-traversal guards, RO-SQLite URI build, feature/geometry
+# construction via shapely, attribute join). Test set = grep name-ref covering
+# set, pruned to files green on clean source. shapely required (geo extra).
+[cosmic-ray]
+module-path = "siege_utilities/geo/swmaps_reader.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1576_1583_swmaps_geom_security.py tests/test_data_reception.py tests/test_exception_contract_review.py tests/test_exception_contract_sites.py tests/test_swmaps_reader.py tests/test_mut2733_group_e_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

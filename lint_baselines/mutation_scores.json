@@ -172,6 +172,33 @@
     },
     "siege_utilities/geo/spatial_data.py": {
       "killable_score": 0.69
+    },
+    "siege_utilities/geo/boundary_result.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/capabilities.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_urbanicity.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/databricks_fallback.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/geocoding_core.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/plan_lifecycle.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/spatial_runtime.py": {
+      "killable_score": 0.9737
+    },
+    "siege_utilities/geo/swmaps_reader.py": {
+      "killable_score": 0.8632
+    },
+    "siege_utilities/geo/validators.py": {
+      "killable_score": 1.0
     }
   }
 }

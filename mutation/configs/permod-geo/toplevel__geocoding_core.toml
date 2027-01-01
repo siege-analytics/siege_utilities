@@ -1,0 +1,14 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/geocoding_core.py (stdlib-only geocoding
+# constants + helpers: country-code maps, is_public_nominatim, address
+# normalization/concatenation). Test set = grep name-ref covering set
+# (geocoding_core symbols + facade re-exports), pruned to files green on
+# clean source. No heavy lane needed (pure stdlib module).
+[cosmic-ray]
+module-path = "siege_utilities/geo/geocoding_core.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1545_nominatim_policy.py tests/test_1697_geocoding_logs_no_pii.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py tests/test_backward_compat.py tests/test_batch_geocoder_normalization.py tests/test_batch_geocoder_review_regressions.py tests/test_country_codes.py tests/test_country_codes_standalone.py tests/test_geo_geocoding_core_errors.py tests/test_geo_geocoding_errors.py tests/test_geocoding_output_invariant.py tests/test_gst_port.py tests/test_nominatim_batch.py tests/test_nominatim_geocoder_errors.py tests/test_property_geocoding.py tests/test_public_api_surface.py tests/test_spatialite_cache.py tests/test_mut2733_group_e_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

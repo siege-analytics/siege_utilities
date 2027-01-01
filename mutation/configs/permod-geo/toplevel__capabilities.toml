@@ -1,0 +1,12 @@
+# Per-module mutation config (#2733 Group E / epic #2655).
+# Target: siege_utilities/geo/capabilities.py (optional-package probing +
+# tier SELECTION branching geodjango/geo/geo-lite/none). Audited as a CORE
+# (backend-selection logic), not a tail leaf.
+[cosmic-ray]
+module-path = "siege_utilities/geo/capabilities.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_geo_capabilities.py tests/test_geo_capabilities_errors.py tests/test_mut2733_group_e_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"
