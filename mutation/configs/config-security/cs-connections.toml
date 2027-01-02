@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/config/connections.py"
+timeout = 600.0
+test-command = "python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration and not requires_api_key and not requires_spark and not databricks and not slow' tests/test_1470_connection_checks.py tests/test_config_connections.py tests/test_config_profile_contracts.py tests/test_secure_credential_writes.py tests/test_2677_connections_hardening.py "
+
+[cosmic-ray.distributor]
+name = "local"
