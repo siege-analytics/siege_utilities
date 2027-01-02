@@ -169,6 +169,102 @@
     },
     "siege_utilities/connectors/zoho.py": {
       "killable_score": 0.8441
+    },
+    "siege_utilities/geo/spatial_data.py": {
+      "killable_score": 0.69
+    },
+    "siege_utilities/geo/boundary_result.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/capabilities.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_urbanicity.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/databricks_fallback.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/geocoding_core.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/plan_lifecycle.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/spatial_runtime.py": {
+      "killable_score": 0.9737
+    },
+    "siege_utilities/geo/swmaps_reader.py": {
+      "killable_score": 0.8632
+    },
+    "siege_utilities/geo/validators.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/precinct_vtd.py": {
+      "killable_score": 0.9727
+    },
+    "siege_utilities/geo/rdh_catalog.py": {
+      "killable_score": 0.9368
+    },
+    "siege_utilities/geo/_acs_moe.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/_parquet_engine.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/overlay_registry.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/nces_download.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_demographics.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/h3_utils.py": {
+      "killable_score": 0.9728
+    },
+    "siege_utilities/geo/isochrones.py": {
+      "killable_score": 0.8986
+    },
+    "siege_utilities/geo/crs.py": {
+      "killable_score": 0.9815
+    },
+    "siege_utilities/geo/census/__init__.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/_dual_source_types.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/api.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_cache.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_docs.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_populator.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/dataset_selector.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/dual_source.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/tiger_state.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/variable_registry.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census_files/pl_downloader.py": {
+      "killable_score": 1.0
     }
   }
 }

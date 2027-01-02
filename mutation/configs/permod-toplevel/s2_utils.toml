@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/s2_utils.py (#2730, group B).
+# Covering set: pytest --cov-context=test coverers ∪ grep name refs. Baseline GREEN.
+[cosmic-ray]
+module-path = "siege_utilities/geo/s2_utils.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_s2_utils.py tests/test_1451_locale_h3_s2_crs.py tests/test_1473_s2_signed.py tests/test_1481_s2_antimeridian_cover.py tests/test_2015_geographic_crs_range_check.py tests/test_2017_grids_as_signed.py tests/test_2019_s2_float_rejection.py tests/test_2407_point_coordinate_validation.py tests/test_grids.py tests/test_grids_engine_integration.py tests/property/test_grid_invariants.py tests/test_2730_geo_toplevel_mutation.py"
+
+[cosmic-ray.distributor]
+name = "local"

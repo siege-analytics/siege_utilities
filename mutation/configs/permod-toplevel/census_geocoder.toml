@@ -1,0 +1,12 @@
+# Per-module mutation config — siege_utilities/geo/census_geocoder.py (#2730, B).
+# census_geocoder.py is a DEPRECATION SHIM (impl moved to geo/providers/
+# census_geocoder.py, covered by the geo-providers slice). It had ZERO coverage;
+# tests/test_2730_census_geocoder_shim.py is the new covering+kill set. Baseline GREEN.
+[cosmic-ray]
+module-path = "siege_utilities/geo/census_geocoder.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2730_census_geocoder_shim.py"
+
+[cosmic-ray.distributor]
+name = "local"

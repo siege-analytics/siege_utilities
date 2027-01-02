@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/_fips_normalize.py (#2730, group B).
+# Covering set: pytest --cov-context=test coverers ∪ grep name refs. Baseline GREEN.
+[cosmic-ray]
+module-path = "siege_utilities/geo/_fips_normalize.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1616_geo_fips_normalize.py tests/test_geo_spatial_normalization_contracts.py tests/test_exception_contract_sites.py"
+
+[cosmic-ray.distributor]
+name = "local"
