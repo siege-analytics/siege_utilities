@@ -265,6 +265,9 @@
     },
     "siege_utilities/geo/census_files/pl_downloader.py": {
       "killable_score": 1.0
+    },
+    "siege_utilities/geo/place_history.py": {
+      "killable_score": 0.9636
     }
   }
 }
