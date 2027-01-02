@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/vector_files.py (#2730, group B).
+# Covering set: pytest --cov-context=test coverers ∪ grep name refs. Baseline GREEN.
+[cosmic-ray]
+module-path = "siege_utilities/geo/vector_files.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_gst_port.py tests/test_2730_geo_toplevel_mutation.py"
+
+[cosmic-ray.distributor]
+name = "local"

@@ -1,0 +1,12 @@
+# Per-module mutation config — siege_utilities/geo/locale.py (#2730, group B).
+# Covering set derived from `pytest --cov-context=test` (module imported,
+# 86.98% line cov) ∪ grep name references, pruned to the 7 files that actually
+# exercise locale.py lines. Baseline GREEN on clean source (200 passed).
+[cosmic-ray]
+module-path = "siege_utilities/geo/locale.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_locale.py tests/test_1451_locale_h3_s2_crs.py tests/test_1512_geoid_locale_validators.py tests/test_2186_urbanicity_membership.py tests/test_nces_download.py tests/test_exception_contract_sites.py tests/test_exception_contracts.py tests/test_2730_geo_toplevel_mutation.py"
+
+[cosmic-ray.distributor]
+name = "local"
