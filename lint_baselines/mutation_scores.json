@@ -265,6 +265,30 @@
     },
     "siege_utilities/geo/census_files/pl_downloader.py": {
       "killable_score": 1.0
+    },
+    "siege_utilities/geo/boundary_providers.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/_admin_areas.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_summary.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_blocks.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/choropleth.py": {
+      "killable_score": 0.5853
+    },
+    "siege_utilities/geo/geoid_utils.py": {
+      "killable_score": 0.9316
+    },
+    "siege_utilities/geo/grids.py": {
+      "killable_score": 0.9802
+    },
+    "siege_utilities/geo/_geographic_crs.py": {
+      "killable_score": 0.9877
     }
   }
 }

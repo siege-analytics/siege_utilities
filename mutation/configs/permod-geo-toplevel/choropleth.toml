@@ -1,0 +1,15 @@
+# Per-module mutation config for siege_utilities/geo/choropleth.py (#2731, part
+# of #2674 / #2655). Covering set = coverage --cov-context=test over every
+# geo-referencing test ∪ grep name-ref, pruned to the 3 files that actually
+# EXECUTE choropleth.py lines (the broad group-geo-toplevel list under-covers
+# it — most "choropleth"-referencing reporting tests go through wrappers that
+# never import geo.choropleth). `-p no:randomly` pins a deterministic,
+# baseline-green order.
+[cosmic-ray]
+module-path = "siege_utilities/geo/choropleth.py"
+timeout = 120.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1455_classify_numpy_jenks.py tests/test_1462_bivariate_choropleth_ties.py tests/test_choropleth.py tests/test_2731_choropleth_binning_killers.py"
+
+[cosmic-ray.distributor]
+name = "local"
