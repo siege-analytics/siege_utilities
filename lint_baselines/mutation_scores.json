@@ -229,6 +229,42 @@
     },
     "siege_utilities/geo/crs.py": {
       "killable_score": 0.9815
+    },
+    "siege_utilities/geo/census/__init__.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/_dual_source_types.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/api.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_cache.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_docs.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/catalog_populator.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/dataset_selector.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/dual_source.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/tiger_state.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census/variable_registry.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/census_files/pl_downloader.py": {
+      "killable_score": 1.0
     }
   }
 }
