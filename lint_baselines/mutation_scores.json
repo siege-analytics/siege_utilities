@@ -265,6 +265,27 @@
     },
     "siege_utilities/geo/census_files/pl_downloader.py": {
       "killable_score": 1.0
+    },
+    "siege_utilities/config/connections.py": {
+      "killable_score": 0.8396
+    },
+    "siege_utilities/config/models/credential.py": {
+      "killable_score": 0.8919
+    },
+    "siege_utilities/config/credential_manager.py": {
+      "killable_score": 0.8002
+    },
+    "siege_utilities/config/models/database_connection.py": {
+      "killable_score": 0.8994
+    },
+    "siege_utilities/config/models/oauth_integration.py": {
+      "killable_score": 0.925
+    },
+    "siege_utilities/config/models/_secret_scrub.py": {
+      "killable_score": 0.8611
+    },
+    "siege_utilities/config/models/_sensitivity.py": {
+      "killable_score": 1.0
     }
   }
 }

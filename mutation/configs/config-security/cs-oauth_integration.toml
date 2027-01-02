@@ -1,0 +1,7 @@
+[cosmic-ray]
+module-path = "siege_utilities/config/models/oauth_integration.py"
+timeout = 600.0
+test-command = "python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration and not requires_api_key and not requires_spark and not databricks and not slow' tests/test_1460_sensitive_field_bypass.py tests/test_1496_expiry_lifecycle.py tests/test_1496_expiry_timezones.py tests/test_1496_expiry_validators_reload.py tests/test_1496_far_future_expiry.py tests/test_2014_from_account_deactivated_gate.py tests/test_2523_errors_json_secret_leak.py tests/test_config_model_validation.py tests/test_config_redaction_exact_type_boundaries.py tests/test_config_redaction_falsey_nested_credentials.py tests/test_config_redaction_falsey_values.py tests/test_config_secret_repr.py tests/test_google_account.py tests/test_person_exclude_sensitive.py tests/test_2677_oauth_integration_hardening.py "
+
+[cosmic-ray.distributor]
+name = "local"
