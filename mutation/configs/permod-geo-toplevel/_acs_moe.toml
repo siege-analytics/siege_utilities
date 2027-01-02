@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/_acs_moe.py (Group D, #2732).
+# ACS MOE usability rule (usable_moe); CORE correctness-critical (wrong MOE = wrong statistical bound).
+[cosmic-ray]
+module-path = "siege_utilities/geo/_acs_moe.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1477_acs_moe_temporal_timeseries.py tests/test_2732_acs_moe_mutation_kills.py"
+
+[cosmic-ray.distributor]
+name = "local"

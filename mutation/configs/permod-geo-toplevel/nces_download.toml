@@ -1,0 +1,10 @@
+# Per-module mutation config — siege_utilities/geo/nces_download.py (Group D, #2732).
+# 30-line DEPRECATION SHIM re-exporting geo/providers/nces_download.py (audited, ratcheted 0.6303, covered by its #2683). Audited for completeness per hub.
+[cosmic-ray]
+module-path = "siege_utilities/geo/nces_download.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_nces_download.py tests/test_nces_service.py tests/test_1605_nces_downloader.py tests/test_public_api_surface.py tests/test_2594_geo_exceptions_in_siege_hierarchy.py"
+
+[cosmic-ray.distributor]
+name = "local"

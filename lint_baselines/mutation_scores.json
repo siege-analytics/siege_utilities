@@ -205,6 +205,30 @@
     },
     "siege_utilities/geo/rdh_catalog.py": {
       "killable_score": 0.9368
+    },
+    "siege_utilities/geo/_acs_moe.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/_parquet_engine.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/overlay_registry.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/nces_download.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/codification_demographics.py": {
+      "killable_score": 1.0
+    },
+    "siege_utilities/geo/h3_utils.py": {
+      "killable_score": 0.9728
+    },
+    "siege_utilities/geo/isochrones.py": {
+      "killable_score": 0.8986
+    },
+    "siege_utilities/geo/crs.py": {
+      "killable_score": 0.9815
     }
   }
 }
