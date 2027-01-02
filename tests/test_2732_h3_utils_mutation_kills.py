@@ -21,13 +21,15 @@ Requires h3>=4 (installed); the h3-v3 fallback branches and the h3-absent
 ``_require_h3`` path are triaged separately (see mutation/triage/h3_utils.md).
 """
 
-import math
-
-import h3
 import pandas as pd
 import pytest
 
-from siege_utilities.geo.h3_utils import (
+# h3 is absent on the "geo without GDAL" CI leg; the whole module then has
+# nothing to exercise (h3_utils requires h3), so skip rather than error at
+# collection.
+h3 = pytest.importorskip("h3")
+
+from siege_utilities.geo.h3_utils import (  # noqa: E402
     h3_index_points,
     h3_index_polygon,
     h3_resolution_for_area,

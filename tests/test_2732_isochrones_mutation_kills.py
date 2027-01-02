@@ -18,6 +18,8 @@ Correctness clusters covered:
 * provider ABC abstractness, defaults and factory (lines 485, 507, 525, 562, 612, 614)
 """
 
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
@@ -55,11 +57,13 @@ class _Resp:
 
 @pytest.fixture
 def sleeps(monkeypatch):
-    """Record time.sleep durations instead of sleeping. The module's real
-    ISOCHRONE_RETRY_BACKOFF_BASE (1) is left in force (NOT overridden) so the
-    asserted schedule also pins that constant (kills its NumberReplacer)."""
+    """Record back-off durations instead of sleeping. Replaces only the
+    isochrones module's OWN ``time`` binding with a stand-in (leak-free per
+    #1917 — never patches the shared ``time.sleep``). The module's real
+    ISOCHRONE_RETRY_BACKOFF_BASE (1) is left in force so the asserted schedule
+    also pins that constant."""
     calls = []
-    monkeypatch.setattr("siege_utilities.geo.isochrones.time.sleep", lambda s: calls.append(s))
+    monkeypatch.setattr(iso, "time", SimpleNamespace(sleep=lambda s: calls.append(s)))
     return calls
 
 

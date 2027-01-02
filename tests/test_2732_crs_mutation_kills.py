@@ -8,8 +8,6 @@ exact conversion, the pole behaviour, the ±180 clamps and their signs, plus the
 ``detect_crs`` guard and the ``reproject_geom`` default target.
 """
 
-import math
-
 import pytest
 
 from siege_utilities.geo.crs import (
