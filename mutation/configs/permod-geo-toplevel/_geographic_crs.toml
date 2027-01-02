@@ -1,0 +1,12 @@
+# Per-module mutation config for siege_utilities/geo/_geographic_crs.py (#2731,
+# part of #2674 / #2655). CORRECTNESS-CRITICAL: coordinate-range validation — a
+# wrong range guard accepts/rejects wrong coordinates. Covering set = cov-context
+# ∪ grep-ref over _geographic_crs consumers (grids/s2/h3 call its validators).
+[cosmic-ray]
+module-path = "siege_utilities/geo/_geographic_crs.py"
+timeout = 120.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/property/test_grid_invariants.py tests/test_1451_locale_h3_s2_crs.py tests/test_1473_s2_signed.py tests/test_1481_s2_antimeridian_cover.py tests/test_2015_geographic_crs_range_check.py tests/test_2017_grids_as_signed.py tests/test_2407_point_coordinate_validation.py tests/test__geographic_crs.py tests/test_grids.py tests/test_grids_engine_integration.py tests/test_h3_utils.py tests/test_s2_utils.py tests/test_2731_geographic_crs_killers.py"
+
+[cosmic-ray.distributor]
+name = "local"

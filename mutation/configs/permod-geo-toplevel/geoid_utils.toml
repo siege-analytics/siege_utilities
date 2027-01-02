@@ -1,0 +1,11 @@
+# Per-module mutation config for siege_utilities/geo/geoid_utils.py (#2731, part of
+# #2674 / #2655). Covering set = coverage --cov-context=test ∪ grep name-ref,
+# pruned to tests that EXECUTE the module. -p no:randomly pins baseline-green order.
+[cosmic-ray]
+module-path = "siege_utilities/geo/geoid_utils.py"
+timeout = 120.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_1486_geoid_utils.py tests/test_1489_geoid_slug_roundtrip.py tests/test_1656_vtd_ascii_prefix.py tests/test_1995_block_group_parent.py tests/test_census_api_client.py tests/test_crosswalk.py tests/test_e2e_workflow_smokes.py tests/test_geo_alignment.py tests/test_geographic_levels.py tests/test_geoid_slugs.py tests/test_geoid_utils.py tests/test_2731_geoid_fips_killers.py tests/test_2731_geoid_validate_killers.py"
+
+[cosmic-ray.distributor]
+name = "local"

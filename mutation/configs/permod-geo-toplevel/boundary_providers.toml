@@ -1,0 +1,14 @@
+# Per-module mutation config for siege_utilities/geo/boundary_providers.py
+# (#2731). TOP-LEVEL file is a deprecation SHIM (re-exports geo/providers/
+# boundary_providers + a DeprecationWarning). The real provider logic is
+# audited separately (providers/boundary_providers.py @0.7939, #2683 child).
+# Covering set is a dedicated kill-test that forces a fresh import to catch the
+# warning + asserts re-export identity and __all__.
+[cosmic-ray]
+module-path = "siege_utilities/geo/boundary_providers.py"
+timeout = 90.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/test_2731_boundary_providers_shim.py"
+
+[cosmic-ray.distributor]
+name = "local"

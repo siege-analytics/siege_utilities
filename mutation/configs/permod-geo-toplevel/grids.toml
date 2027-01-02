@@ -1,0 +1,11 @@
+# Per-module mutation config for siege_utilities/geo/grids.py (#2731, part of
+# #2674 / #2655). Covering set = coverage --cov-context=test ∪ grep name-ref,
+# pruned to tests that EXECUTE the module. -p no:randomly pins baseline-green order.
+[cosmic-ray]
+module-path = "siege_utilities/geo/grids.py"
+timeout = 120.0
+excluded-modules = []
+test-command = "env SIEGE_TEST_POSTGIS_DSN=postgresql://autominder:autominder@127.0.0.1:32768/autominder python -m pytest -p no:cacheprovider -p no:randomly --no-cov -o addopts= -x -q -m 'not integration' tests/property/test_grid_invariants.py tests/test_1487_grid_falsy_zero_and_s2_area.py tests/test_2015_geographic_crs_range_check.py tests/test_2017_grids_as_signed.py tests/test_grids.py tests/test_grids_engine_integration.py tests/test_2731_grids_killers.py"
+
+[cosmic-ray.distributor]
+name = "local"
