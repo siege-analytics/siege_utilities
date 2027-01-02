@@ -199,6 +199,12 @@
     },
     "siege_utilities/geo/validators.py": {
       "killable_score": 1.0
+    },
+    "siege_utilities/geo/precinct_vtd.py": {
+      "killable_score": 0.9727
+    },
+    "siege_utilities/geo/rdh_catalog.py": {
+      "killable_score": 0.9368
     }
   }
 }
